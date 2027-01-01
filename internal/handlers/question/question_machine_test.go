@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	fat "github.com/reliant-labs/forge/pkg/accesstoken"
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -37,7 +38,7 @@ func newPendingQuestionFixture(t *testing.T) *pendingQuestionFixture {
 	t.Helper()
 	f := &pendingQuestionFixture{
 		attendance: &question.MockChatAttendance{ChatUnattendedFunc: func(context.Context, *db.Chat) bool { return false }},
-		repo: &question.MockRepository{GetQuestionByIDFunc: func(_ context.Context, id string) (*db.Question, error) {
+		repo: &question.MockRepository{RunTxFunc: func(ctx context.Context, _ orm.TxPolicy, f func(context.Context) error) error { return f(ctx) }, GetQuestionByIDFunc: func(_ context.Context, id string) (*db.Question, error) {
 			return &db.Question{ID: id, ChatID: "chat-1", ThreadID: "chat-1", WorkflowID: "chat-1",
 				TemporalWorkflowID: "chat-1", Status: db.QuestionStatusPending}, nil
 		}},

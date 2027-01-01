@@ -3,9 +3,11 @@ package question
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 
 	"connectrpc.com/connect"
 
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -13,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // ResolveQuestion resolves a pending question with the user's answer
@@ -145,7 +148,27 @@ func (s *Service) resolvePending(
 	if s.deps.Collaboration.GetEnabled() && !authz.IsChatOwner(userID, chat) {
 		answeredBy = userID
 	}
-	resolved, err := s.deps.Resolver.AnswerQuestionOwingDelivery(ctx, question.ID, responseData, answeredBy, false, waitingAnswerLease)
+	// The answer, its debt and the message that carries it are saved together:
+	// whoever takes the answer to the run (this request, the reconciler, or the
+	// run itself at its time limit) finds the message its next turn reads.
+	resolved := false
+	err := s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
+		var err error
+		resolved, err = s.deps.Resolver.AnswerQuestionOwingDelivery(txCtx, question.ID, responseData, answeredBy, false, waitingAnswerLease)
+		if err != nil || !resolved {
+			return err
+		}
+		if action != "reply" || responseData == nil || !isAskUserQuestion(question.Metadata) {
+			return nil
+		}
+		if ok, err := s.takesMessages(txCtx, question.ThreadID); err != nil || !ok {
+			return err
+		}
+		if err := s.saveUserReplyMessage(txCtx, question, *responseData); err != nil {
+			return fmt.Errorf("failed to save the reply message: %w", err)
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to resolve question"))
 	}
@@ -160,18 +183,6 @@ func (s *Service) resolvePending(
 	// to, the reconciler sends (waiting_answer.go).
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), afterAnswerTimeout)
 	defer cancel()
-
-	// For "reply" action with response_data and ask_user metadata: save user message to thread
-	if action == "reply" && responseData != nil && question.Metadata != nil {
-		if isAskUserQuestion(question.Metadata) {
-			if err := s.saveUserReplyMessage(ctx, question, *responseData); err != nil {
-				// The run must not get the answer before the message it
-				// reads next: the reconciler tries that once more.
-				logging.WarnContext(ctx, "[Question] Failed to save user reply message; the reconciler sends the answer", "error", err, "questionID", question.ID)
-				return connect.NewResponse(&reliantv1.ResolveQuestionResponse{Success: true}), nil
-			}
-		}
-	}
 
 	// Signal the Temporal workflow, handing the run the owner's current
 	// sign-in when the owner answered (auth.OwnerSession) and may hand it
@@ -223,6 +234,23 @@ func (s *Service) signalQuestion(ctx context.Context, question *db.Question, sig
 	}
 }
 
+// takesMessages reports whether a message can be saved to a question's thread:
+// a question asked outside a thread, or whose thread is gone, has none. Its
+// answer is saved without a message. A failed read is an error, not a no.
+func (s *Service) takesMessages(ctx context.Context, threadID string) (bool, error) {
+	if threadID == "" {
+		return false, nil
+	}
+	_, err := s.deps.Repo.GetThread(ctx, threadID)
+	if svcerr.IsNotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("failed to read the question's thread: %w", err)
+	}
+	return true, nil
+}
+
 // isAskUserQuestion checks if the question metadata indicates an ask_user type
 func isAskUserQuestion(metadata *string) bool {
 	if metadata == nil {
@@ -238,15 +266,14 @@ func isAskUserQuestion(metadata *string) bool {
 	return false
 }
 
-// saveUserReplyMessage saves the user's reply as a user message in the
-// question's thread, once: sent again, it finds the one there is.
+// saveUserReplyMessage saves the user's reply as a user message in the question's thread
 func (s *Service) saveUserReplyMessage(ctx context.Context, question *db.Question, responseData string) error {
 	// Parse response data to get the user's reply text
 	var response map[string]interface{}
 	if err := json.Unmarshal([]byte(responseData), &response); err != nil {
 		// If not JSON, use the raw string as the reply
-		_, _, err := s.deps.Writer.SaveMessageToThreadOnce(ctx, question.ChatID, question.ThreadID,
-			int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), responseData, &question.WorkflowID, nil, nil, replyMessageID(question))
+		_, err := s.deps.Writer.SaveMessageToThread(ctx, question.ChatID, question.ThreadID,
+			int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), responseData, &question.WorkflowID, nil, nil)
 		return err
 	}
 
@@ -268,8 +295,8 @@ func (s *Service) saveUserReplyMessage(ctx context.Context, question *db.Questio
 		return nil
 	}
 
-	_, _, err := s.deps.Writer.SaveMessageToThreadOnce(ctx, question.ChatID, question.ThreadID,
-		int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), replyText, &question.WorkflowID, nil, nil, replyMessageID(question))
+	_, err := s.deps.Writer.SaveMessageToThread(ctx, question.ChatID, question.ThreadID,
+		int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), replyText, &question.WorkflowID, nil, nil)
 	return err
 }
 

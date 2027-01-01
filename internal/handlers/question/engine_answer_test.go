@@ -16,6 +16,7 @@ import (
 
 	fat "github.com/reliant-labs/forge/pkg/accesstoken"
 	"github.com/reliant-labs/forge/pkg/authn"
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/auth"
@@ -51,7 +52,7 @@ func newAnswerFixture(t *testing.T) *answerFixture {
 		Logger:     slog.Default(), Config: &config.Config{},
 		Writer: &MockMessageWriter{}, Refetch: &MockUserRefetch{}, ChatRows: &MockChatRows{},
 		Questions: &MockQuestions{}, Mailbox: &MockMailbox{}, Messages: &MockMessenger{},
-		Repo: &MockRepository{GetQuestionByIDFunc: func(_ context.Context, id string) (*db.Question, error) {
+		Repo: &MockRepository{RunTxFunc: func(ctx context.Context, _ orm.TxPolicy, f func(context.Context) error) error { return f(ctx) }, GetThreadFunc: func(_ context.Context, id string) (*db.Thread, error) { return &db.Thread{ID: id}, nil }, GetQuestionByIDFunc: func(_ context.Context, id string) (*db.Question, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			if q, ok := f.questions[id]; ok {

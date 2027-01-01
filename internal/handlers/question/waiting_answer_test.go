@@ -4,6 +4,7 @@ package question
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -25,6 +26,7 @@ const styleAnswer = `{"answers":[{"question":"Which style?","selected":["Bold"]}
 
 // runSignals records what runs are sent.
 type runSignals struct {
+	mu     sync.Mutex
 	err    error
 	ended  bool
 	sent   []map[string]interface{}
@@ -34,7 +36,9 @@ type runSignals struct {
 func (s *runSignals) RefuseWhileHeld(context.Context, string) error { return nil }
 
 func (s *runSignals) SignalWithRecovery(ctx context.Context, _, _ string, data interface{}, _ map[string]interface{}) error {
+	s.mu.Lock()
 	s.resets++
+	s.mu.Unlock()
 	_, err := s.record(ctx, data)
 	return err
 }
@@ -44,6 +48,8 @@ func (s *runSignals) SignalOpenRun(ctx context.Context, _, _ string, data interf
 }
 
 func (s *runSignals) record(ctx context.Context, data interface{}) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if err := errors.Join(ctx.Err(), s.err); err != nil {
 		return false, err
 	}
@@ -100,53 +106,133 @@ func TestWaitingAnswer_IsSentByTheRequest(t *testing.T) {
 	assert.Len(t, signals.sent, 1)
 }
 
-// The signal fails, or the process died before it. The next pass sends the
-// answer; the message it goes with is there once.
+// The signal does not arrive. The next pass sends the answer, whose message is
+// there from the moment the answer is.
 func TestWaitingAnswer_IsSentLater(t *testing.T) {
-	for name, save := range map[string]func(*testing.T, *asyncAnswerFixture, *runSignals){
-		"the signal failed": func(t *testing.T, f *asyncAnswerFixture, signals *runSignals) {
-			signals.err = errors.New("temporal is away")
-			require.NoError(t, f.answer(t, "q-late", styleAnswer), "the answer is accepted")
-			signals.err = nil
-		},
-		"the process died": func(t *testing.T, f *asyncAnswerFixture, _ *runSignals) {
-			saved, err := f.svc.deps.Resolver.AnswerQuestionOwingDelivery(context.Background(), "q-late", proto.String(styleAnswer), "", false, waitingAnswerLease)
-			require.NoError(t, err)
-			require.True(t, saved)
-		},
-	} {
+	f, signals := newWaitingAnswerFixture(t)
+	f.askWaiting(t, "q-late")
+	signals.err = errors.New("temporal is away")
+	require.NoError(t, f.answer(t, "q-late", styleAnswer), "the answer is accepted")
+	signals.err = nil
+	require.True(t, f.owed(t, "q-late"))
+	require.Equal(t, 1, f.replies(t), "the run may take the answer from now on")
+	resets := signals.resets
+
+	assert.Zero(t, f.deliverOwed(t), "the request still has time")
+	f.due(t)
+	assert.Equal(t, 1, f.deliverOwed(t))
+	f.due(t)
+	assert.Zero(t, f.deliverOwed(t), "settled")
+
+	require.Len(t, signals.sent, 1)
+	assert.Equal(t, styleAnswer, signals.sent[0]["response_data"])
+	assert.Equal(t, resets, signals.resets, "a pass resets no run")
+	assert.Equal(t, 1, f.replies(t))
+}
+
+// failingWriter cannot save a message.
+type failingWriter struct{ MessageWriter }
+
+func (failingWriter) SaveMessageToThread(context.Context, string, string, int32, string, *string, []string, *int32) (*db.Message, error) {
+	return nil, errors.New("the database is away")
+}
+
+// The run's next turn reads the answer's message, so no answer is saved without
+// it: the question stays open, and can be answered again.
+func TestWaitingAnswer_IsNotSavedWithoutItsMessage(t *testing.T) {
+	f, signals := newWaitingAnswerFixture(t)
+	f.askWaiting(t, "q-nomsg")
+	writer := f.svc.deps.Writer
+	f.svc.deps.Writer = failingWriter{writer}
+
+	require.Error(t, f.answer(t, "q-nomsg", styleAnswer))
+
+	q, err := f.svc.deps.Repo.GetQuestionByID(context.Background(), "q-nomsg")
+	require.NoError(t, err)
+	assert.Equal(t, db.QuestionStatusPending, q.Status)
+	assert.Nil(t, q.ResponseData)
+	assert.False(t, f.owed(t, "q-nomsg"))
+	assert.Empty(t, signals.sent)
+
+	f.svc.deps.Writer = writer
+	require.NoError(t, f.answer(t, "q-nomsg", styleAnswer))
+	assert.Len(t, signals.sent, 1)
+	assert.Equal(t, 1, f.replies(t))
+}
+
+// A question whose thread cannot take a message is answered without one.
+func TestWaitingAnswer_OfAQuestionWithoutAThread(t *testing.T) {
+	for name, threadID := range map[string]string{"asked outside a thread": "", "its thread is gone": "gone"} {
 		t.Run(name, func(t *testing.T) {
 			f, signals := newWaitingAnswerFixture(t)
-			f.askWaiting(t, "q-late")
-			save(t, f, signals)
-			require.True(t, f.owed(t, "q-late"))
-			resets := signals.resets
+			metadata := `{"type":"ask_user","questions":[{"question":"Which style?"}]}`
+			require.NoError(t, questions.NewFromRepo(f.repo).CreateQuestion(context.Background(), &db.Question{
+				ID: "q-nothread", ChatID: f.chatID, WorkflowID: f.chatID, TemporalWorkflowID: f.chatID, ThreadID: threadID, StepID: "ask",
+				Status: db.QuestionStatusPending, Metadata: &metadata, CreatedAt: time.Now().UTC(),
+			}))
 
-			assert.Zero(t, f.deliverOwed(t), "the request still has time")
-			f.due(t)
-			assert.Equal(t, 1, f.deliverOwed(t))
-			f.due(t)
-			assert.Zero(t, f.deliverOwed(t), "settled")
-
+			require.NoError(t, f.answer(t, "q-nothread", styleAnswer))
 			require.Len(t, signals.sent, 1)
 			assert.Equal(t, styleAnswer, signals.sent[0]["response_data"])
-			assert.Equal(t, resets, signals.resets, "a pass resets no run")
-			assert.Equal(t, 1, f.replies(t))
+			assert.Zero(t, f.replies(t))
 		})
 	}
 }
 
-// A reply message that cannot be saved holds the answer back once, not for good.
-func TestWaitingAnswer_IsSentWithoutAMessageThatCannotBeSaved(t *testing.T) {
-	f, signals := newWaitingAnswerFixture(t)
-	f.svc.deps.Writer = &MockMessageWriter{}
-	f.askWaiting(t, "q-nomsg")
+// noThreadReads cannot tell whether a thread is there.
+type noThreadReads struct{ Repository }
 
-	require.NoError(t, f.answer(t, "q-nomsg", styleAnswer))
-	assert.Empty(t, signals.sent, "the message is tried once more first")
+func (noThreadReads) GetThread(context.Context, string) (*db.Thread, error) {
+	return nil, errors.New("the database is away")
+}
+
+// Not knowing whether the thread takes a message is no reason to leave it out.
+func TestWaitingAnswer_IsNotSavedWhenItsThreadCannotBeRead(t *testing.T) {
+	f, signals := newWaitingAnswerFixture(t)
+	f.askWaiting(t, "q-unread")
+	f.svc.deps.Repo = noThreadReads{f.svc.deps.Repo}
+
+	require.Error(t, f.answer(t, "q-unread", styleAnswer))
+	assert.Equal(t, db.QuestionStatusPending, f.status(t, "q-unread").Status)
+	assert.Empty(t, signals.sent)
+}
+
+// An owed answer whose message is missing is sent all the same: its person
+// cannot give it again.
+func TestWaitingAnswer_OwedWithoutItsMessageIsStillSent(t *testing.T) {
+	f, signals := newWaitingAnswerFixture(t)
+	f.askWaiting(t, "q-bare")
+	saved, err := f.svc.deps.Resolver.AnswerQuestionOwingDelivery(context.Background(), "q-bare", proto.String(styleAnswer), "", false, waitingAnswerLease)
+	require.NoError(t, err)
+	require.True(t, saved)
+
 	f.due(t)
 	assert.Equal(t, 1, f.deliverOwed(t))
-	assert.Len(t, signals.sent, 1)
+	require.Len(t, signals.sent, 1)
+	assert.Equal(t, styleAnswer, signals.sent[0]["response_data"])
+	assert.False(t, f.owed(t, "q-bare"))
+}
+
+// Of answers given at once, or sent again after a reply was lost, one is saved,
+// with one message.
+func TestWaitingAnswer_GivenTwiceIsSavedOnce(t *testing.T) {
+	f, signals := newWaitingAnswerFixture(t)
+	f.askWaiting(t, "q-twice")
+	signals.err = errors.New("temporal is away")
+
+	errs := make(chan error, 4)
+	for range cap(errs) {
+		go func() { errs <- f.answer(t, "q-twice", styleAnswer) }()
+	}
+	accepted := 0
+	for range cap(errs) {
+		if <-errs == nil {
+			accepted++
+		}
+	}
+	assert.Equal(t, 1, accepted)
+	require.Error(t, f.answer(t, "q-twice", styleAnswer), "answered already")
+	assert.Equal(t, 1, f.replies(t))
 }
 
 // A run that ended keeps its answer owed for a day, for its owner may continue

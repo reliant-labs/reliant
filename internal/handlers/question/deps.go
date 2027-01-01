@@ -9,6 +9,8 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/reliant-labs/forge/pkg/orm"
+
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -47,13 +49,17 @@ type ChatAttendance interface {
 // Repository is the slice of rowreads.Repo the question handlers use.
 type Repository interface {
 	GetQuestionByID(ctx context.Context, id string) (*db.Question, error)
+	// GetThread answers whether a question's thread can take a message: a
+	// missing one is svcerr.NotFound.
+	GetThread(ctx context.Context, id string) (*db.Thread, error)
+	// RunTx saves an answer and the message that carries it together.
+	RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error
 }
 
 // MessageWriter saves the user's reply after the question is authorized.
 // messagewrite.Service satisfies it.
 type MessageWriter interface {
-	// SaveMessageToThreadOnce saves at most once under messageID.
-	SaveMessageToThreadOnce(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32, messageID string) (*db.Message, bool, error)
+	SaveMessageToThread(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32) (*db.Message, error)
 }
 
 // Resolver resolves a question and announces the chat's activity; AnswerQuestion

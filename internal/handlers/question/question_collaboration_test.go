@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -78,7 +79,7 @@ func newQService(t *testing.T, on bool, gate ReplyGate, q *db.Question, wins boo
 	deps := Deps{
 		Attendance: &MockChatAttendance{},
 		Logger:     slog.Default(), Config: &config.Config{},
-		Repo: &MockRepository{GetQuestionByIDFunc: func(context.Context, string) (*db.Question, error) {
+		Repo: &MockRepository{RunTxFunc: func(ctx context.Context, _ orm.TxPolicy, f func(context.Context) error) error { return f(ctx) }, GetThreadFunc: func(_ context.Context, id string) (*db.Thread, error) { return &db.Thread{ID: id}, nil }, GetQuestionByIDFunc: func(context.Context, string) (*db.Question, error) {
 			c := *q
 			return &c, nil
 		}},
@@ -107,9 +108,9 @@ func newQService(t *testing.T, on bool, gate ReplyGate, q *db.Question, wins boo
 				return wins, nil
 			},
 		},
-		Writer: &MockMessageWriter{SaveMessageToThreadOnceFunc: func(ctx context.Context, _, _ string, _ int32, _ string, _ *string, _ []string, _ *int32, _ string) (*db.Message, bool, error) {
+		Writer: &MockMessageWriter{SaveMessageToThreadFunc: func(ctx context.Context, _, _ string, _ int32, _ string, _ *string, _ []string, _ *int32) (*db.Message, error) {
 			author(ctx)
-			return &db.Message{ID: "m"}, true, nil
+			return &db.Message{ID: "m"}, nil
 		}},
 		Messages: &MockMessenger{
 			SendMessageFunc: func(ctx context.Context, _ *connect.Request[reliantv1.SendMessageRequest]) (*connect.Response[reliantv1.SendMessageResponse], error) {
