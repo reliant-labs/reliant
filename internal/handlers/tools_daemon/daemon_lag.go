@@ -73,6 +73,24 @@ func (s *Service) fleetLag() []observability.DaemonFleetLag {
 	return out
 }
 
+// minorsBehind is how many minor versions build trails the latest release, for
+// a watched machine's health line; nil when the latest release or the build's
+// version is not known, or the build is a major behind. It never waits.
+func (s *Service) minorsBehind(build db.DaemonBuild) *int {
+	if s.deps.Releases == nil {
+		return nil
+	}
+	latest, ok := s.deps.Releases.Cached()
+	if !ok {
+		return nil
+	}
+	lag := buildLag(build, latest)
+	if !lag.Known || lag.MajorsBehind != 0 || lag.MinorsBehind < 0 {
+		return nil
+	}
+	return &lag.MinorsBehind
+}
+
 // farBehindAttrs is the registration warning's attributes for a daemon whose
 // build trails latest far enough to warrant one (ok), else nothing.
 func farBehindAttrs(userID, daemonID string, build db.DaemonBuild, latest cliupdate.LatestRelease) ([]any, bool) {

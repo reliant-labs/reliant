@@ -273,6 +273,31 @@ func TestHeartbeatLinesOmitMissingReadings(t *testing.T) {
 		"a heartbeat with nothing still says the machine is reporting")
 }
 
+// The release the daemon runs, and how far it trails the latest, are on the
+// health line only, right after the identity. 0 is a reading ("current"); nil
+// is none.
+func TestHeartbeatLinesVersion(t *testing.T) {
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	disk := &reliantv1.DiskReport{Volumes: []*reliantv1.DiskVolume{{Label: "home", TotalBytes: 10, FreeBytes: 1}}}
+	for _, behind := range []int{0, 7} {
+		id := Identity{Machine: "cicd", DaemonID: "d-1", OrgID: "org-0", Version: "1.93.0", MinorsBehind: &behind}
+		health, volumes := HeartbeatLines(id, &reliantv1.DaemonHeartbeat{Disk: disk}, now)
+		assert.Equal(t, []string{
+			"machine_source", "machine", "daemon_id", "org_id", "version", "minors_behind",
+			"disk_min_free_ratio", "disk_min_free_volume",
+		}, keys(health))
+		assert.Equal(t, "1.93.0", attrs(health)["version"])
+		assert.Equal(t, behind, attrs(health)["minors_behind"])
+		require.Len(t, volumes, 1)
+		assert.NotContains(t, keys(volumes[0]), "version")
+		assert.NotContains(t, keys(volumes[0]), "minors_behind")
+	}
+
+	health, _ := HeartbeatLines(Identity{Machine: "cicd", DaemonID: "d-1", OrgID: "org-0", Version: "1.93.0"}, nil, now)
+	assert.Equal(t, []string{"machine_source", "machine", "daemon_id", "org_id", "version"}, keys(health),
+		"an unknown lag is not a zero")
+}
+
 // TestHeartbeatLinesResourceKeys pins the keys the process, cgroup and newer
 // machine readings add to the health line, after the original ones and before
 // the disk's. Like the original keys, dashboards may query them by name.

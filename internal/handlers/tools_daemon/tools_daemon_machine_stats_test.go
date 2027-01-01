@@ -12,6 +12,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/authz"
+	"github.com/reliant-labs/reliant/internal/cliupdate"
 	"github.com/reliant-labs/reliant/internal/db"
 )
 
@@ -124,6 +125,39 @@ func TestMachineStatsLinesForASelectedMachine(t *testing.T) {
 	h.now = h.now.Add(15 * time.Second)
 	assert.Len(t, h.heartbeat(fullHeartbeat()), 3, "a minute after the last lines")
 	assert.Equal(t, 1, h.reads, "labels are read at most every five minutes")
+}
+
+// The health line names the release the daemon runs and how many minor versions
+// it trails the latest; a lag that cannot be told is left out, never zero.
+func TestMachineStatsLinesCarryTheVersion(t *testing.T) {
+	latest := cliupdate.LatestRelease{Version: "1.100.0", CommitTimeUnix: 2000}
+	for name, tc := range map[string]struct {
+		build    db.DaemonBuild
+		releases LatestReleases
+		behind   any
+	}{
+		"behind":            {db.DaemonBuild{Version: "1.93.0", CommitTimeUnix: 1000}, fixedReleases{latest: latest, known: true}, 7},
+		"current":           {db.DaemonBuild{Version: "1.100.0", CommitTimeUnix: 2000}, fixedReleases{latest: latest, known: true}, 0},
+		"nothing read yet":  {db.DaemonBuild{Version: "1.93.0", CommitTimeUnix: 1000}, fixedReleases{}, nil},
+		"no release source": {db.DaemonBuild{Version: "1.93.0", CommitTimeUnix: 1000}, nil, nil},
+		"a major behind":    {db.DaemonBuild{Version: "0.9.0", CommitTimeUnix: 1000}, fixedReleases{latest: latest, known: true}, nil},
+		"no version":        {db.DaemonBuild{CommitTimeUnix: 1000}, fixedReleases{latest: latest, known: true}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newMachineStatsHarness(t)
+			h.conn.build = tc.build
+			h.svc.deps.Releases = tc.releases
+			lines := h.heartbeat(fullHeartbeat())
+			require.NotEmpty(t, lines)
+			health := lines[0].attrs
+			assert.Equal(t, tc.behind, health["minors_behind"])
+			if tc.build.Version == "" {
+				assert.NotContains(t, health, "version")
+			} else {
+				assert.Equal(t, tc.build.Version, health["version"])
+			}
+		})
+	}
 }
 
 // A daemon that predates machine stats still logs its identity, disk and
