@@ -45,7 +45,8 @@ interface FoldHeadingProps {
 /** A folded section's heading: a disclosure button, and its select button for whoever may delete. */
 export function SectionFoldHeading({ id, label, count, open, onToggle, controls, selectSome }: FoldHeadingProps) {
   return (
-    <div className="flex items-center gap-2 px-1">
+    // Wraps: on a phone the button takes its own line rather than squeeze the heading.
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1">
       <h2 id={id} className="text-ui font-medium text-muted-foreground">
         <button
           type="button"
