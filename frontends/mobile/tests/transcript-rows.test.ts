@@ -1,6 +1,7 @@
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { expect, it } from "@jest/globals";
 import type { ChatState } from "@reliantlabs/sdk/client";
+import { agentMailFixture } from "../../../packages/app-core/test/agent-mail-fixture";
 import {
   AgentMessageKind,
   ContentBlockType as B,
@@ -204,6 +205,16 @@ it("keeps sibling and inherited context while taking spawned prose out of the de
     "parent",
     "sibling",
   ]);
+});
+
+it.each(agentMailFixture)("classifies shared agent-mail boundary: $name", (fixture) => {
+  const event = message("mail", [text("report")], {
+    role: R.USER,
+    sender: { threadId: fixture.threadId, kind: fixture.kind as AgentMessageKind },
+    displayStyle: "warning" in fixture && fixture.warning ? DisplayStyle.WARNING : DisplayStyle.UNSPECIFIED,
+    attachments: "attachment" in fixture && fixture.attachment ? [{ id: "file" }] : [],
+  });
+  expect(isRoutineAgentMail(event)).toBe(fixture.expected);
 });
 
 it("folds ordinary reports alongside work but keeps warnings and standalone mail visible", () => {
