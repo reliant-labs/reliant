@@ -5,10 +5,11 @@
 // however many times the step's execution runs.
 //
 // Linear has no idempotency key, but IssueCreateInput.id lets the caller
-// choose the issue's UUID. The id is derived from the step's scheduled
-// execution (CallSite.ExecutionKey), so every retry of it asks for the same
-// issue. That id is read before the create, so a retry finds what an earlier
-// attempt made, and read again after a create that did not plainly succeed (a
+// choose the issue's UUID. The id is derived from the step's write
+// (CallSite.ExecutionKey), so every retry of it asks for the same issue, and
+// so does the step when it is started again. That id is read before the create,
+// so a retry finds what an earlier attempt made, and read again after a create
+// that did not plainly succeed (a
 // lost answer, or two attempts overlapping and Linear refusing the second).
 // Nothing depends on what Linear answers to an id it already has: it does not
 // document that.
@@ -24,7 +25,7 @@
 //
 // forge:outbound-io
 //
-// At most three requests to the linear manifest's base_url, as the call's
+// At most four requests to the linear manifest's base_url, as the call's
 // connection, through the guarded runner's HTTP client.
 package linearissue
 
@@ -122,14 +123,23 @@ func run(ctx context.Context, call httpaction.ExecutorCall) (*httpaction.Result,
 		return call.Do(ctx, sub, map[string]any{"body": map[string]any{"query": query, "variables": variables}})
 	}
 
-	read := func() (*httpaction.Result, error) {
+	read := func(id string) (*httpaction.Result, error) {
 		return send(readQuery, map[string]any{"id": id}, "response.data.issue")
+	}
+
+	// In a rolling deploy the attempt before may have run on a worker that keys
+	// the id on the execution.
+	if prior := call.Site.PriorExecutionKey; prior != "" && call.Site.Attempt > 1 {
+		found, err := read(ID(prior))
+		if err != nil || isIssue(found, nil) || found.Retryable {
+			return found, err
+		}
 	}
 
 	// An id Linear does not have is a refusal ("Entity not found"), so a
 	// refusal goes on to the create. A look that could not be answered (no
 	// response, a rate limit, a server error) sends nothing.
-	found, readErr := read()
+	found, readErr := read(id)
 	if readErr != nil {
 		return nil, readErr
 	}
@@ -145,7 +155,7 @@ func run(ctx context.Context, call httpaction.ExecutorCall) (*httpaction.Result,
 	if isRateLimited(res, err) {
 		return res, nil
 	}
-	found, readErr = read()
+	found, readErr = read(id)
 	if isIssue(found, readErr) {
 		return found, nil
 	}

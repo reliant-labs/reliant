@@ -4,6 +4,7 @@ package builtin_test
 import (
 	"testing"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/workflow/builtin"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
@@ -244,4 +245,40 @@ func TestParseBuiltinWorkflow(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestAgentWorkflowHasNoActionStep: every sub-agent runs agent.yaml, and past
+// the history limit a run carries one over in the middle of an iteration, which
+// then starts again. An action step in it would be a new write there and could
+// be sent twice (runtime/write_redispatch.go), so a sub-agent's write has to be
+// carried over too before agent.yaml gets one.
+func TestAgentWorkflowHasNoActionStep(t *testing.T) {
+	t.Parallel()
+	data, err := builtin.BuiltinWorkflowsFS.ReadFile("agent.yaml")
+	if err != nil {
+		t.Fatalf("Failed to read agent.yaml: %v", err)
+	}
+	wf, err := v2.ParseWorkflowProtoBytes(data)
+	if err != nil {
+		t.Fatalf("Failed to parse agent.yaml: %v", err)
+	}
+	const why = "A run that continues as new past the history limit starts a sub-agent's iteration again under a new run id, " +
+		"which gives its action step a new write: a comment or an order already sent would be sent twice. " +
+		"Carry the step's write over in SpawnHandoff first (runtime/write_redispatch.go)."
+	var check func(nodes []*reliantv1.Node)
+	check = func(nodes []*reliantv1.Node) {
+		for _, node := range nodes {
+			switch node.GetType() {
+			case model.NodeTypeAction, model.NodeTypeWorkflow, model.NodeTypeRouter:
+				t.Errorf("node %q is a %s, so agent.yaml can now make a write as an action step. %s", node.GetId(), node.GetType(), why)
+			case model.NodeTypeLoop:
+				body := model.GetLoopArgs(node).GetInline()
+				if body == nil {
+					t.Errorf("loop %q runs another workflow, so agent.yaml can now make a write as an action step. %s", node.GetId(), why)
+				}
+				check(body.GetNodes())
+			}
+		}
+	}
+	check(wf.GetNodes())
 }

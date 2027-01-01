@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"time"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -190,14 +191,26 @@ type CallSite struct {
 	ToolCallID string
 	// ExecutionKey names one scheduled execution of a workflow step: the
 	// same on every retry of it, different for every other execution
-	// (serveraction.Invocation.ExecutionKey). An executor that creates
-	// something keys it on this so a retry creates nothing more. "" for a
-	// call nothing retries.
+	// and, for a step's write, when the step is started again (after a pause,
+	// an interrupt, or when its retries ran out). An executor that creates
+	// something keys it on this so neither creates anything more. "" for a call
+	// nothing retries.
 	ExecutionKey string
 	// Attempt is which attempt of that execution this call is, from 1; 0 for a
 	// call nothing retries. The write ledger recognises a write an earlier
 	// attempt may have sent by the two together.
 	Attempt int32
+	// Dispatch counts, from 1, how often the step was started for this write;
+	// 0 where nothing counts it. DispatchAttempts is how many attempts each
+	// start may make, and FirstDispatch when the first one was. The write
+	// ledger looks up what the earlier ones may have sent.
+	Dispatch         int32
+	DispatchAttempts int32
+	FirstDispatch    time.Time
+	// PriorExecutionKey is what a worker that does not name writes calls this
+	// execution, "" where ExecutionKey is that name. A rolling deploy can run
+	// one attempt on such a worker and the next here.
+	PriorExecutionKey string
 	// ActingIdentity and Automation: see CredentialRequest.
 	ActingIdentity string
 	Automation     string

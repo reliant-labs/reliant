@@ -12,6 +12,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/interceptor"
 	"go.temporal.io/sdk/temporal"
 
 	"github.com/reliant-labs/reliant/internal/db"
@@ -27,12 +28,14 @@ import (
 )
 
 // slowReceiver counts the requests that reach it, keeps their idempotency keys
-// and answers none while hold is set.
+// and answers none while hold is set. limit refuses one request for a rate
+// limit.
 type slowReceiver struct {
 	*httptest.Server
-	got  atomic.Int32
-	hold atomic.Bool
-	keys chan string
+	got   atomic.Int32
+	hold  atomic.Bool
+	limit atomic.Bool
+	keys  chan string
 }
 
 func newSlowReceiver(t *testing.T) *slowReceiver {
@@ -41,6 +44,11 @@ func newSlowReceiver(t *testing.T) *slowReceiver {
 	r.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		r.got.Add(1)
 		r.keys <- req.Header.Get("Idempotency-Key")
+		if r.limit.CompareAndSwap(true, false) {
+			w.Header().Set("Retry-After", "60")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
 		if r.hold.Load() {
 			<-req.Context().Done()
 			return
@@ -54,9 +62,7 @@ func newSlowReceiver(t *testing.T) *slowReceiver {
 // sendRig runs a workflow whose one step makes method requests to srv, with 2
 // seconds for each. method may carry further params of the step.
 func sendRig(t *testing.T, srv *slowReceiver, method string) *msgRig {
-	guard := netguard.New()
-	guard.AllowLoopback = true
-	return newMsgRigWithAction(t, `
+	return actionRig(t, `
 name: agent
 entry: [send]
 nodes:
@@ -66,10 +72,18 @@ nodes:
     args:
       uses: http/request@1
       with: {url: "`+srv.URL+`/orders", method: `+method+`}
-`, func(repo *db.TestDB) *handlers.ActionActivity {
+`)
+}
+
+// actionRig runs source with its action nodes recording in the write ledger and
+// allowed to reach this machine.
+func actionRig(t *testing.T, source string, ic ...interceptor.WorkerInterceptor) *msgRig {
+	guard := netguard.New()
+	guard.AllowLoopback = true
+	return newMsgRigWithAction(t, source, func(repo *db.TestDB) *handlers.ActionActivity {
 		return handlers.NewActionActivityWith(catalog.MustBuiltin(), httpaction.NewRunner(guard), nil).
 			WithLedger(writeledger.New(writeledger.Deps{Store: writeledger.NewLedger(store.NewIntegrationWriteExtStore(repo.ORM())), Runs: nil, Workflows: nil, PRLinks: nil, Now: time.Now}))
-	}, nil)
+	}, ic)
 }
 
 // A write that runs out of its step's time is sent once and the run pauses.
@@ -124,7 +138,9 @@ func TestAPutOutOfTimeIsMadeAgain(t *testing.T) {
 }
 
 // A step's retries all send the idempotency key its first attempt sent, also
-// one made from the time. Continuing the run works the key out again.
+// one made from the time. Continuing the run works the key out again, so the
+// service could not tell that request from the first: a person is asked before
+// it is sent.
 func TestAnIdempotencyKeyIsTheSameUntilSomeoneContinues(t *testing.T) {
 	testkit.Slow(t, "runs a Temporal dev server")
 	srv := newSlowReceiver(t)
@@ -140,6 +156,10 @@ func TestAnIdempotencyKeyIsTheSameUntilSomeoneContinues(t *testing.T) {
 		require.Equal(t, first, <-srv.keys)
 	}
 	srv.hold.Store(false)
+	r.signal(wf.SignalResume)
+	r.waitError(types.WriteCutOffMessage)
+	require.Empty(t, srv.keys, "sent with another key before anybody was asked")
+
 	r.signal(wf.SignalResume)
 	r.complete(run)
 	require.NotEqual(t, first, <-srv.keys)

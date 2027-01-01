@@ -2102,10 +2102,7 @@ func (e *InlineLoopExecutor) executeIteration(askUserHandoff *toolBatchHandoff, 
 						// a tool batch an interrupt cancelled is settled
 						// instead of run again (interrupt_settle.go).
 						iterExecutor.noteCancelled(running)
-						newRunning := iterExecutor.Start(&core.TriggeredNode{
-							Node:  running.Node,
-							Event: running.Event,
-						})
+						newRunning := iterExecutor.startAgain(running, stepEvent.Error)
 						runningSteps = append(runningSteps, newRunning)
 						continue
 					}
@@ -2128,10 +2125,7 @@ func (e *InlineLoopExecutor) executeIteration(askUserHandoff *toolBatchHandoff, 
 						"error", stepEvent.Error,
 					)
 					_ = workflow.Sleep(e.ctx, 0)
-					newRunning := iterExecutor.Start(&core.TriggeredNode{
-						Node:  running.Node,
-						Event: running.Event,
-					})
+					newRunning := iterExecutor.startAgain(running, stepEvent.Error)
 					runningSteps = append(runningSteps, newRunning)
 					continue
 				}
@@ -2163,10 +2157,7 @@ func (e *InlineLoopExecutor) executeIteration(askUserHandoff *toolBatchHandoff, 
 								reports:     e.childTracker.detachedReportCount(thread),
 							}
 						}
-						newRunning := iterExecutor.Start(&core.TriggeredNode{
-							Node:  running.Node,
-							Event: running.Event,
-						})
+						newRunning := iterExecutor.startAgain(running, stepEvent.Error)
 						runningSteps = append(runningSteps, newRunning)
 						continue
 					}
@@ -2205,10 +2196,7 @@ func (e *InlineLoopExecutor) executeIteration(askUserHandoff *toolBatchHandoff, 
 									reports:     e.childTracker.detachedReportCount(thread),
 								}
 							}
-							newRunning := iterExecutor.Start(&core.TriggeredNode{
-								Node:  running.Node,
-								Event: running.Event,
-							})
+							newRunning := iterExecutor.startAgain(running, stepEvent.Error)
 							runningSteps = append(runningSteps, newRunning)
 							continue
 						}
@@ -2284,11 +2272,7 @@ func (e *InlineLoopExecutor) executeIteration(askUserHandoff *toolBatchHandoff, 
 					// Retry the step with whatever the user changed while it
 					// was paused (see the cancelled branch above).
 					e.syncIterationInputs(iterInputs)
-					triggeredNode := &core.TriggeredNode{
-						Node:  running.Node,
-						Event: running.Event,
-					}
-					newRunning := iterExecutor.Start(triggeredNode)
+					newRunning := iterExecutor.startAgain(running, stepEvent.Error)
 					runningSteps = append(runningSteps, newRunning)
 					continue
 				}

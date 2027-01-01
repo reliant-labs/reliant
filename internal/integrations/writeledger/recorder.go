@@ -64,7 +64,7 @@ type recorded struct {
 // is how two workflows loop forever. The refusal is a retryable error result,
 // and nothing was sent, so retrying is safe.
 //
-// Neither is one an earlier attempt of the same step may have sent
+// Neither is one an earlier attempt or start of the same step may have sent
 // (cutoff.go): the error is then a *CutOffError or an *UnreadError.
 func (d *recorded) RunAuthenticated(ctx context.Context, m *reliantv1.IntegrationManifest, a *reliantv1.ActionSpec, params map[string]any, src httpaction.CredentialSource, site httpaction.CallSite) (*httpaction.Result, error) {
 	if !a.GetMutates() {
@@ -140,7 +140,14 @@ func (d *recorded) RunAuthenticated(ctx context.Context, m *reliantv1.Integratio
 		Status:      core.IntegrationWriteIntent,
 		CreatedAt:   r.now().UTC(),
 	}
+	if digest := keyDigest(params); digest != "" {
+		w.Correlation[keyDigestField] = digest
+	}
 	runID := r.attributeRun(ctx, w, site.RunID)
+	// After attribution: the rows it takes belong to the run's chat too.
+	if err := r.earlierDispatch(ctx, w, a, params, site); err != nil {
+		return nil, err
+	}
 	if err := r.createIntent(ctx, w); err != nil {
 		var cut *CutOffError
 		if errors.As(err, &cut) {

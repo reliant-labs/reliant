@@ -235,3 +235,183 @@ func TestWriteCutOffByTheStepsOwnTimeFailsTheStep(t *testing.T) {
 	_, _, cut = writeCutOff(t.Context(), "signer/sign@1", false, &httpaction.CredentialError{Code: "needs_reauth"})
 	assert.False(t, cut, "any other failure is the action's own")
 }
+
+// What a step ends with that was started again after it may have sent: a person
+// is asked, and with nobody there the run goes on.
+func TestWriteCutOffInAStepStartedAgain(t *testing.T) {
+	t.Parallel()
+	unknown := &writeledger.CutOffError{Restarted: true}
+
+	out, err, cut := writeCutOff(t.Context(), "signer/sign@1", false, unknown)
+	require.True(t, cut)
+	require.Nil(t, out)
+	var app *temporal.ApplicationError
+	require.ErrorAs(t, err, &app)
+	assert.Equal(t, types.WriteCutOffErrType, app.Type())
+	assert.Equal(t, types.WriteCutOffMessage+types.WriteCutOffResume, app.Message())
+	assert.True(t, app.NonRetryable())
+
+	out, err, cut = writeCutOff(t.Context(), "signer/sign@1", true, unknown)
+	require.True(t, cut)
+	require.NoError(t, err)
+	assertOutput(t, &reliantv1.ActionOutput{Uses: "signer/sign@1", IsError: true, ErrorCode: "outcome_unknown", Content: types.WriteCutOffMessage}, out)
+
+	// Also after the step's time ran out as the pause landed: nobody there ends
+	// no run over a pause.
+	out, err, cut = writeCutOff(t.Context(), "signer/sign@1", true, &writeledger.CutOffError{Restarted: true, RanOutOfTime: true})
+	require.True(t, cut)
+	require.NoError(t, err)
+	assert.Equal(t, "outcome_unknown", out.GetErrorCode())
+
+	out, err, cut = writeCutOff(t.Context(), "signer/sign@1", false, &writeledger.CutOffError{Restarted: true, WentThrough: true})
+	require.True(t, cut)
+	require.NoError(t, err)
+	assert.Contains(t, out.GetContent(), "went through")
+
+	// So long ago that the ledger cannot say whether it sent.
+	forgotten := &writeledger.CutOffError{Restarted: true, Forgotten: true}
+	_, err, cut = writeCutOff(t.Context(), "signer/sign@1", false, forgotten)
+	require.True(t, cut)
+	require.ErrorAs(t, err, &app)
+	assert.Equal(t, types.WriteForgottenMessage+types.WriteCutOffResume, app.Message())
+	out, err, cut = writeCutOff(t.Context(), "signer/sign@1", true, forgotten)
+	require.True(t, cut)
+	require.NoError(t, err)
+	assertOutput(t, &reliantv1.ActionOutput{Uses: "signer/sign@1", IsError: true, ErrorCode: "outcome_unknown", Content: types.WriteForgottenMessage}, out)
+}
+
+// A step that is started again is a new activity. An integration's write keeps
+// its key then, and one of Reliant's own actions gets a new one: closing a pull
+// request again would undo a person who reopened it meanwhile.
+func TestOnlyAnIntegrationsWriteKeepsItsKeyWhenTheStepIsStartedAgain(t *testing.T) {
+	t.Parallel()
+	var suite temporaltest.WorkflowTestSuite
+	env := suite.NewTestWorkflowEnvironment()
+	var writes, priors, own []string
+	env.RegisterActivityWithOptions(func(ctx context.Context, rtx types.RuntimeContext) error {
+		inv := serverActionInvocation(ctx, rtx)
+		key, prior := writeKeys(inv, rtx)
+		writes, priors, own = append(writes, key), append(priors, prior), append(own, inv.ExecutionKey)
+		return nil
+	}, activity.RegisterOptions{Name: "Key"})
+	env.ExecuteWorkflow(func(ctx workflow.Context) error {
+		ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: time.Minute})
+		for dispatch := int32(1); dispatch <= 2; dispatch++ {
+			rtx := types.RuntimeContext{WorkflowID: "run-1", StepID: "send", WriteID: "write-1", WriteDispatch: dispatch}
+			if err := workflow.ExecuteActivity(ctx, "Key", rtx).Get(ctx, nil); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	require.NoError(t, env.GetWorkflowError())
+	require.Len(t, writes, 2)
+	assert.Equal(t, writes[0], writes[1])
+	assert.NotEqual(t, own[0], own[1])
+	assert.Equal(t, own, priors, "what a worker that does not name writes calls each execution")
+}
+
+// A rolling deploy: a worker from before the write id ran attempt 1 and died
+// with the request out. The attempt that follows here still finds its row.
+func TestActionNodeFindsWhatAWorkerWithoutWriteIDsSent(t *testing.T) {
+	t.Parallel()
+	a, input, calls := scripted(t, true, ok200())
+	ledger := newMemoryLedger()
+	lost, alive := over(a, dying{ledger}), over(a, ledger)
+	old := input
+	input.Runtime.WriteID, input.Runtime.WriteDispatch = "write-1", 1
+	var suite temporaltest.WorkflowTestSuite
+	env := suite.NewTestWorkflowEnvironment()
+	env.RegisterActivityWithOptions(func(ctx context.Context, in types.ActivityInput) (*reliantv1.ActionOutput, error) {
+		if activity.GetInfo(ctx).Attempt > 1 {
+			return alive.Execute(ctx, in)
+		}
+		_, _ = lost.Execute(ctx, old)
+		return nil, errors.New("the worker died")
+	}, activity.RegisterOptions{Name: "Action"})
+	var out reliantv1.ActionOutput
+	env.ExecuteWorkflow(func(ctx workflow.Context) error {
+		ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: time.Minute,
+			RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: types.StepActivityMaxAttempts}})
+		return workflow.ExecuteActivity(ctx, "Action", input).Get(ctx, &out)
+	})
+	require.NoError(t, env.GetWorkflowError())
+
+	assert.Equal(t, 1, *calls)
+	assert.Equal(t, "outcome_unknown", out.GetErrorCode())
+}
+
+// down is a ledger that cannot be reached.
+type down struct{ *memoryLedger }
+
+func (down) CreateIntegrationWrite(context.Context, *core.IntegrationWrite) error {
+	return errors.New("the database is unreachable")
+}
+
+// Every attempt of a step was lost, and the run went on: the step is started
+// again as the same write. It sends unless one of the lost attempts may have.
+func TestActionNodeStartedAgainAfterItsRetriesRanOut(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		// lost is what each attempt of the first start did before it was lost.
+		lost func(ctx context.Context, a *ActionActivity, ledger *memoryLedger, in types.ActivityInput)
+		// refused: the service refuses the first start's requests for a rate
+		// limit.
+		refused bool
+		// calls is how many requests the service has seen in the end.
+		calls int
+		code  string
+	}{
+		"nothing went out": {lost: func(context.Context, *ActionActivity, *memoryLedger, types.ActivityInput) {}, calls: 1},
+		"the ledger was unreachable": {lost: func(ctx context.Context, a *ActionActivity, ledger *memoryLedger, in types.ActivityInput) {
+			_, _ = over(a, down{ledger}).Execute(ctx, in)
+		}, calls: 1},
+		"the service refused": {lost: func(ctx context.Context, a *ActionActivity, ledger *memoryLedger, in types.ActivityInput) {
+			_, _ = over(a, ledger).Execute(ctx, in)
+		}, refused: true, calls: int(types.StepActivityMaxAttempts) + 1},
+		"it may have gone out": {lost: func(ctx context.Context, a *ActionActivity, ledger *memoryLedger, in types.ActivityInput) {
+			_, _ = over(a, dying{ledger}).Execute(ctx, in)
+		}, calls: 1, code: "outcome_unknown"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			responses := []scriptedCall{ok200()}
+			if tc.refused {
+				responses = nil
+				for range types.StepActivityMaxAttempts {
+					responses = append(responses, limited())
+				}
+				responses = append(responses, ok200())
+			}
+			a, input, calls := scripted(t, true, responses...)
+			input.Runtime.Unattended = true
+			input.Runtime.WriteID, input.Runtime.WriteStartedAt = "write-1", time.Now()
+			ledger := newMemoryLedger()
+			var suite temporaltest.WorkflowTestSuite
+			env := suite.NewTestWorkflowEnvironment()
+			env.RegisterActivityWithOptions(func(ctx context.Context, in types.ActivityInput) (*reliantv1.ActionOutput, error) {
+				if in.Runtime.WriteDispatch == 1 {
+					tc.lost(ctx, a, ledger, in)
+					return nil, errors.New("the worker died")
+				}
+				return over(a, ledger).Execute(ctx, in)
+			}, activity.RegisterOptions{Name: "Action"})
+			var out reliantv1.ActionOutput
+			env.ExecuteWorkflow(func(ctx workflow.Context) error {
+				ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: time.Minute,
+					RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: types.StepActivityMaxAttempts}})
+				first, second := input, input
+				first.Runtime.WriteDispatch, second.Runtime.WriteDispatch = 1, 2
+				if err := workflow.ExecuteActivity(ctx, "Action", first).Get(ctx, nil); err == nil {
+					return errors.New("the first start was not lost")
+				}
+				return workflow.ExecuteActivity(ctx, "Action", second).Get(ctx, &out)
+			})
+			require.NoError(t, env.GetWorkflowError())
+
+			assert.Equal(t, tc.calls, *calls)
+			assert.Equal(t, tc.code, out.GetErrorCode())
+			assert.Equal(t, tc.code != "", out.GetIsError(), out.GetContent())
+		})
+	}
+}
