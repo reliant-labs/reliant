@@ -348,7 +348,9 @@ const WebhookPreviousTokenGrace = 4 * time.Minute
 // for WebhookPreviousTokenGrace. It is stored with the pending token, because
 // another provision may promote it. false also holds for a token already
 // pending, and ends a previous token now; true never changes one staged with
-// false.
+// false. Nor does it keep the current token once a project move has said that
+// it ends with the next one (moveProjectOrgTriggerSQL), which promoting that
+// one settles.
 func StageTriggerWebhookPendingToken(ctx context.Context, db orm.Context, id string, hash, sealed []byte, keepPrevious bool) (bool, error) {
 	if id == "" {
 		return false, errors.New("trigger ID cannot be empty")
@@ -366,7 +368,7 @@ func StageTriggerWebhookPendingToken(ctx context.Context, db orm.Context, id str
 	res, err := db.Bun().NewUpdate().Model((*Trigger)(nil)).
 		Set("webhook_token_pending_hash = ?", hash).
 		Set("webhook_token_pending_sealed = ?", sealed).
-		Set("webhook_token_pending_keeps_previous = ?", keepPrevious).
+		Set("webhook_token_pending_keeps_previous = ? AND COALESCE(webhook_token_pending_keeps_previous, TRUE)", keepPrevious).
 		Set("updated_at = NOW()").
 		Where("id = ?", id).
 		Where("webhook_token_pending_hash IS NULL").

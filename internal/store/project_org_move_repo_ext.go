@@ -347,12 +347,13 @@ UPDATE workflows SET org_id = ?1
 WHERE chat_id IN (SELECT c.id FROM chats c WHERE c.project_id = ?0)`
 
 	// moveProjectOrgTriggerSQL restamps one trigger, pauses it (when the
-	// move paused it) and clears an org-connection binding. A pause ends its
-	// previous webhook token, as every one does (writeTrigger).
+	// move paused it) and clears an org-connection binding. The source org's
+	// alerts may still be sent with its old webhook tokens, so the move ends
+	// the previous one and lets no renewal keep the one it replaces
+	// (StageTriggerWebhookPendingToken), on or off.
 	moveProjectOrgTriggerSQL = `
 UPDATE triggers SET org_id = ?1, enabled = ?2, paused_reason = ?3, connection_id = ?4, updated_at = NOW(),
-	webhook_token_previous_hash = CASE WHEN ?2 THEN webhook_token_previous_hash END,
-	webhook_token_previous_until = CASE WHEN ?2 THEN webhook_token_previous_until END
+	webhook_token_previous_hash = NULL, webhook_token_previous_until = NULL, webhook_token_pending_keeps_previous = FALSE
 WHERE id = ?0`
 )
 
