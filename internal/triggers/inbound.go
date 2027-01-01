@@ -195,7 +195,8 @@ func (in *Intake) Accept(ctx context.Context, trigger *core.Trigger, ev InboundE
 		occurredAt = in.now().UTC()
 	}
 
-	d, err := &decision{trigger: trigger, outcome: core.TriggerEventSkipped, detail: opts.Skip}, error(nil)
+	d := &decision{trigger: trigger, outcome: core.TriggerEventSkipped, detail: opts.Skip}
+	var err error
 	if opts.Skip == "" {
 		if d, err = in.decide(ctx, trigger, &ev, occurredAt, opts); err != nil {
 			return nil, err
