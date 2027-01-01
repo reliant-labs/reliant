@@ -23,7 +23,7 @@ Every machine runs a daemon that dials out to Reliant and holds one stream open.
     | **`<name>` is offline** | The daemon on that machine isn't connected |
     | **Waking `<name>`…** | A suspended cloud machine is starting. Wait for it |
     | **This chat's machine is no longer available** | The machine was deleted. Start a new chat on one you have |
-    | **Paused: this chat has been unable to reach its machine for two minutes.** | The run stopped calling tools on a missing machine. It continues by itself once the machine is back |
+    | **Paused: this chat has been unable to reach its machine for two minutes.** | The run stopped calling tools on a missing machine. It continues by itself once the machine is back, unless someone paused it |
 
     A run pauses only after three steps in a row failed to reach the machine over at least two minutes, so a short drop never stops it.
   </Step>
