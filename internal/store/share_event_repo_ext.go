@@ -156,22 +156,47 @@ func ListShareEvents(ctx context.Context, db orm.Context, kind core.ShareKind, r
 	return out, nil
 }
 
-// ListSharedChats lists the chats of f.OrgID its owners shared with the org,
-// most recently active first, leaving out f.ViewerUserID's own (those are in
-// their own list) and archived chats. It is a visibility predicate, not a
-// decision: the caller still passes each row through authz (a viewer must be
-// a live member of the org). An empty org or viewer lists nothing.
+// ListSharedChats lists the chats of f.OrgID shared with the org, most
+// recently active first, leaving out f.ViewerUserID's own (those are in their
+// own list) and archived chats: those their owners shared, and those that
+// follow a project shared with the org (whereChatSharedWithOrg). It is a
+// visibility predicate, not a decision: the caller still passes each row
+// through authz (a viewer must be a live member of the org). Every row carries
+// its project's sharing. An empty org or viewer lists nothing.
 func ListSharedChats(ctx context.Context, db orm.Context, f core.SharedChatFilters) ([]*core.Chat, error) {
 	if f.OrgID == "" || f.ViewerUserID == "" {
 		return []*core.Chat{}, nil
 	}
+	rows, err := ListChatsWithActivity(ctx, db, sharedChatsOptions(f)...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list shared chats: %w", err)
+	}
+	return withChatProjects(ctx, db, chatsFromView(rows), nil)
+}
+
+// whereChatSharedWithOrg keeps the chats of orgID that its members read
+// without a grant: shared by their owner, or following a project shared with
+// that org. The list's org_id predicate is what makes the two orgs one.
+//
+// The IN stands beside the rule, not in it: it is the predicate of
+// chats_shared_or_following_by_org, which the planner must be able to prove.
+func whereChatSharedWithOrg(orgID string) orm.QueryOption {
+	return func(q *bun.SelectQuery) {
+		q.Where("? IN ('org', 'project')", bun.Ident(ChatsWithActivityFieldVisibility)).
+			Where("(? = 'org' OR EXISTS (SELECT 1 FROM projects sp WHERE sp.id = ? AND sp.org_id = ? AND sp.visibility = 'org'))",
+				bun.Ident(ChatsWithActivityFieldVisibility), bun.Ident(ChatsWithActivityFieldProjectID), orgID)
+	}
+}
+
+// sharedChatsOptions is ListSharedChats' query.
+func sharedChatsOptions(f core.SharedChatFilters) []orm.QueryOption {
 	limit := f.Limit
 	if limit <= 0 {
 		limit = 100
 	}
 	opts := []orm.QueryOption{
 		orm.WhereEq(ChatsWithActivityFieldOrgID, f.OrgID),
-		orm.WhereEq(ChatsWithActivityFieldVisibility, string(core.VisibilityOrg)),
+		whereChatSharedWithOrg(f.OrgID),
 		orm.WhereNotEq(ChatsWithActivityFieldUserID, f.ViewerUserID),
 		orm.WhereNotEq(ChatsWithActivityFieldState, core.ChatStateArchived),
 		whereProjectLive(ChatsWithActivityFieldProjectID),
@@ -189,11 +214,7 @@ func ListSharedChats(ctx context.Context, db orm.Context, f core.SharedChatFilte
 	if f.Offset > 0 {
 		opts = append(opts, orm.WithOffset(f.Offset))
 	}
-	rows, err := ListChatsWithActivity(ctx, db, opts...)
-	if err != nil {
-		return nil, fmt.Errorf("failed to list shared chats: %w", err)
-	}
-	return chatsFromView(rows), nil
+	return opts
 }
 
 // ListSharedProjects lists the projects of f.OrgID their owners shared with

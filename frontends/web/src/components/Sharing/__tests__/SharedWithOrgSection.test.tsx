@@ -61,6 +61,13 @@ describe("SharedWithOrgSection", () => {
     expect(mocks.openSharedChat).toHaveBeenCalledWith(expect.objectContaining({ id: "c1", userId: "dana" }));
   });
 
+  it("lists and opens a shared chat that names no project", () => {
+    state.chats = [{ id: "c3", title: "From a private project", userId: "dana", projectId: "" }];
+    render(<SharedWithOrgSection activeChatId={null} />);
+    fireEvent.click(screen.getByTestId("shared-chat-c3"));
+    expect(mocks.openSharedChat).toHaveBeenCalledWith(expect.objectContaining({ id: "c3", projectId: "" }));
+  });
+
   it("marks the open shared chat", () => {
     render(<SharedWithOrgSection activeChatId="c1" />);
     expect(screen.getByTestId("shared-chat-c1")).toHaveAttribute("aria-current", "true");

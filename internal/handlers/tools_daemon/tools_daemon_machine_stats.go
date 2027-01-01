@@ -115,6 +115,7 @@ func (s *Service) logMachineStatsLines(ctx context.Context, conn *daemonConnecti
 	}
 	health, volumes := machinehealth.HeartbeatLines(machinehealth.Identity{
 		Machine: name, DaemonID: conn.daemonID, OrgID: org,
+		Version: conn.build.Version, MinorsBehind: s.minorsBehind(conn.build),
 	}, hb, now)
 	s.logMachineStats(ctx, machinehealth.HealthMessage, health...)
 	for _, v := range volumes {
