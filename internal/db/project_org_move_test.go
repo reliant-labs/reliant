@@ -855,7 +855,7 @@ func TestMoveProjectOrg_SkipsWaitingEventsOfTheSourceOrg(t *testing.T) {
 		t.Helper()
 		id := "ev-" + triggerID + "-" + string(outcome)
 		created, err := store.InsertTriggerEventIfAbsent(ctx, f.repo.ORM(), &core.TriggerEvent{ID: id, TriggerID: &triggerID, UserID: moveOwner,
-			Kind: core.TriggerEventIntegration, DedupeKey: id, OccurredAt: time.Now().UTC(), Outcome: outcome})
+			Kind: core.TriggerEventKindIntegration, DedupeKey: id, OccurredAt: time.Now().UTC(), Outcome: outcome})
 		require.NoError(t, err)
 		require.True(t, created)
 		return id
