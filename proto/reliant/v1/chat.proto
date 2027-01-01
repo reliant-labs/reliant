@@ -957,11 +957,16 @@ message Chat {
   // reply or manage reads this, never usage_limit_provider or
   // usage_limit_resumes_at (the owner's provider and its limits).
   optional UsageLimitWaitReason usage_limit_wait_reason = 54;
+  // A branch whose inherited history comes from a run nobody watched: one a
+  // schedule, webhook, integration event, workflow event or due record started,
+  // or a branch of such a chat. Set when the branch is made, and kept when its
+  // source is deleted. launch_kind still says what started this chat itself.
+  bool history_unattended = 55;
   // The chat's access is "the same as its project": the org reads it while
   // the project is shared with it, and only its owner otherwise. visibility
   // says which of the two it is now. False for a chat shared or made private
   // on its own, and from a server that predates it.
-  bool follows_project = 55;
+  bool follows_project = 56;
 }
 
 // UsageLimitWaitReason is why a run waits in WAITING_FOR_USAGE_LIMIT, as a

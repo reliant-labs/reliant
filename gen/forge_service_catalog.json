@@ -13689,6 +13689,10 @@
               "optional": true
             },
             {
+              "name": "history_unattended",
+              "kind": "bool"
+            },
+            {
               "name": "follows_project",
               "kind": "bool"
             }
@@ -77833,6 +77837,10 @@
               "kind": "enum",
               "type_name": "reliant.v1.UsageLimitWaitReason",
               "optional": true
+            },
+            {
+              "name": "history_unattended",
+              "kind": "bool"
             },
             {
               "name": "follows_project",

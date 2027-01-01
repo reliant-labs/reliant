@@ -2131,11 +2131,16 @@ type Chat struct {
 	// reply or manage reads this, never usage_limit_provider or
 	// usage_limit_resumes_at (the owner's provider and its limits).
 	UsageLimitWaitReason *UsageLimitWaitReason `protobuf:"varint,54,opt,name=usage_limit_wait_reason,json=usageLimitWaitReason,proto3,enum=reliant.v1.UsageLimitWaitReason,oneof" json:"usage_limit_wait_reason,omitempty"`
+	// A branch whose inherited history comes from a run nobody watched: one a
+	// schedule, webhook, integration event, workflow event or due record started,
+	// or a branch of such a chat. Set when the branch is made, and kept when its
+	// source is deleted. launch_kind still says what started this chat itself.
+	HistoryUnattended bool `protobuf:"varint,55,opt,name=history_unattended,json=historyUnattended,proto3" json:"history_unattended,omitempty"`
 	// The chat's access is "the same as its project": the org reads it while
 	// the project is shared with it, and only its owner otherwise. visibility
 	// says which of the two it is now. False for a chat shared or made private
 	// on its own, and from a server that predates it.
-	FollowsProject bool `protobuf:"varint,55,opt,name=follows_project,json=followsProject,proto3" json:"follows_project,omitempty"`
+	FollowsProject bool `protobuf:"varint,56,opt,name=follows_project,json=followsProject,proto3" json:"follows_project,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -2462,6 +2467,13 @@ func (x *Chat) GetUsageLimitWaitReason() UsageLimitWaitReason {
 		return *x.UsageLimitWaitReason
 	}
 	return UsageLimitWaitReason_USAGE_LIMIT_WAIT_REASON_UNSPECIFIED
+}
+
+func (x *Chat) GetHistoryUnattended() bool {
+	if x != nil {
+		return x.HistoryUnattended
+	}
+	return false
 }
 
 func (x *Chat) GetFollowsProject() bool {
@@ -9744,7 +9756,7 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\n" +
 	"project_id\x18\x02 \x01(\tR\tprojectId\"T\n" +
 	"\x1dDetachProjectFromChatResponse\x123\n" +
-	"\bprojects\x18\x01 \x03(\v2\x17.reliant.v1.ChatProjectR\bprojects\"\xfb\x11\n" +
+	"\bprojects\x18\x01 \x03(\v2\x17.reliant.v1.ChatProjectR\bprojects\"\xaa\x12\n" +
 	"\x04Chat\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x14\n" +
@@ -9801,8 +9813,9 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\n" +
 	"phone_chat\x184 \x01(\bR\tphoneChat\x12C\n" +
 	"\faccess_level\x185 \x01(\x0e2\x1b.reliant.v1.ChatAccessLevelH\x10R\vaccessLevel\x88\x01\x01\x12\\\n" +
-	"\x17usage_limit_wait_reason\x186 \x01(\x0e2 .reliant.v1.UsageLimitWaitReasonH\x11R\x14usageLimitWaitReason\x88\x01\x01\x12'\n" +
-	"\x0ffollows_project\x187 \x01(\bR\x0efollowsProject\x1aB\n" +
+	"\x17usage_limit_wait_reason\x186 \x01(\x0e2 .reliant.v1.UsageLimitWaitReasonH\x11R\x14usageLimitWaitReason\x88\x01\x01\x12-\n" +
+	"\x12history_unattended\x187 \x01(\bR\x11historyUnattended\x12'\n" +
+	"\x0ffollows_project\x188 \x01(\bR\x0efollowsProject\x1aB\n" +
 	"\x14SelectedPresetsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x0e\n" +

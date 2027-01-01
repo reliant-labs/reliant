@@ -50,17 +50,22 @@ type sourceDeletedEnv struct {
 	branchID string
 }
 
+// useEndedRuns gives the service a run registry over temporal.
+func (e *sourceDeletedEnv) useEndedRuns(temporal endedTemporal) {
+	o := e.repo.ORM()
+	e.svc.deps.Questions = store.NewQuestionExtStore(o)
+	e.svc.runs = runs.New(runs.Deps{Repo: rowreads.WithRepo(e.repo), Locks: locks.NewFromORM(o), Resolver: questions.NewFromRepo(e.repo),
+		Chats: store.NewChatsWithActivityExtStore(o), Workflows: store.NewWorkflowExtStore(o), Questions: store.NewQuestionExtStore(o), Temporal: temporal, Pause: nil, Waits: nil})
+}
+
 // newSourceDeletedEnv is a finished source chat ("hello", "source answer") and
 // a branch of it, whose runs have ended.
 func newSourceDeletedEnv(t *testing.T) *sourceDeletedEnv {
 	t.Helper()
 	e := &sourceDeletedEnv{branchContinueEnv: newBranchContinueEnv(t)}
-	o := e.repo.ORM()
 	temporal := endedTemporal{e.temporal}
 	e.svc.deps.Temporal = temporal
-	e.svc.deps.Questions = store.NewQuestionExtStore(o)
-	e.svc.runs = runs.New(runs.Deps{Repo: rowreads.WithRepo(e.repo), Locks: locks.NewFromORM(o), Resolver: questions.NewFromRepo(e.repo),
-		Chats: store.NewChatsWithActivityExtStore(o), Workflows: store.NewWorkflowExtStore(o), Questions: store.NewQuestionExtStore(o), Temporal: temporal, Pause: nil, Waits: nil})
+	e.useEndedRuns(temporal)
 	e.answer(t, e.sourceID, "source answer")
 	branch, err := e.svc.BranchChat(e.ctx, connect.NewRequest(&reliantv1.BranchChatRequest{ChatId: e.sourceID, MessageId: e.lastMessageID(t)}))
 	require.NoError(t, err)
