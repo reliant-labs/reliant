@@ -435,6 +435,11 @@ var purgeSteps = []step{
 	// The app deletions the person's project deletes asked for: they name
 	// the person, and the control plane refuses a departed actor anyway.
 	{"project_app_deletions", `DELETE FROM project_app_deletions WHERE actor_user_id = $1`},
+	// The list of deleted chats' attachments names a file by id alone, so its
+	// owner is found through the file, which goes next.
+	{"attachment_delete_queue", `
+		DELETE FROM attachment_delete_queue
+		WHERE attachment_id IN (SELECT id FROM attachments WHERE user_id = $1)`},
 	{"attachments", `DELETE FROM attachments WHERE user_id = $1`},
 
 	// The LLM usage ledger and its daily rollup: counts keyed by the user. Both

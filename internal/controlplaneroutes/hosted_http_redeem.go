@@ -12,7 +12,7 @@ import (
 // NewHostedHTTPRedeemHandler is the controller-only one-use ticket route. It
 // accepts the existing short-lived internal-service JWT, never a user JWT/API
 // key. An absent shared secret or store leaves the handler closed.
-func NewHostedHTTPRedeemHandler(store hosteduse.Store, secret string) http.Handler {
+func NewHostedHTTPRedeemHandler(store hosteduse.Store, keys *auth.InternalServiceKeys) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != http.MethodPost {
@@ -20,7 +20,7 @@ func NewHostedHTTPRedeemHandler(store hosteduse.Store, secret string) http.Handl
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		if secret == "" || store == nil || !validHostedRedeemBearer(r.Header.Get("Authorization"), secret) {
+		if store == nil || !keys.ValidBearer(r.Context(), r.Header.Get("Authorization")) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -44,8 +44,4 @@ func NewHostedHTTPRedeemHandler(store hosteduse.Store, secret string) http.Handl
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(metadata)
 	})
-}
-
-func validHostedRedeemBearer(header, secret string) bool {
-	return auth.ValidInternalServiceBearer(header, secret)
 }

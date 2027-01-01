@@ -39,9 +39,9 @@ import (
 // budget, except the input of someone other than the run's own agents, which
 // buys one turn.
 //
-// A sub-agent's own budget lasts until it has finished: when its loop runs again,
-// for a message, after a passing error or because it is resumed after a failure,
-// it goes on with what is left of it.
+// Within a run, a sub-agent's own budget lasts until it has finished: when its
+// loop runs again, for a message, after a passing error or because it is resumed
+// after a failure, it goes on with what is left of it.
 
 // loopBudgetChangeID gates enforcing a loop's budget (workflow.GetVersion),
 // asked once when a loop that sets one starts: a run recorded by a worker that

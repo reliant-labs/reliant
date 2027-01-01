@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -278,4 +279,127 @@ func TestScratch_StripRemovesCleanPushedWorktrees(t *testing.T) {
 	require.False(t, exists(clean))
 	require.True(t, exists(filepath.Join(dirty, "package.json")))
 	require.NotContains(t, gitRun(t, main, "worktree", "list"), "wt-clean")
+}
+
+// A forge query record is git-ignored and exists nowhere else: it keeps the
+// directory from being removed whole, in a git checkout or not, at any depth.
+// Without it the same directory goes.
+func TestScratch_QueryRecordHoldsWholeRemoval(t *testing.T) {
+	requireSafeRemoval(t)
+	t.Parallel()
+	h := newHarness(t)
+	checkout := h.chat("checkout")
+	clone := pushedClone(t, t.TempDir(), filepath.Join(checkout, "repo"))
+	write(t, clone, ".git/info/exclude", ".forge/\n")
+	records := map[string]string{
+		h.chat("plain"):      ".forge/audit/prod.jsonl",
+		h.chat("nested"):     strings.Repeat("d/", 15) + ".forge/audit/preview.jsonl",
+		h.chat("unreadable"): ".forge/audit/dev.jsonl",
+		checkout:             "repo/.forge/audit/dev.jsonl",
+	}
+	for dir, rel := range records {
+		write(t, dir, rel, `{"sql":"select 1"}`)
+		h.age(dir, 8*day)
+	}
+	require.NoError(t, os.Chmod(filepath.Join(h.r.ScratchRoot, "unreadable", ".forge/audit/dev.jsonl"), 0))
+
+	rep := h.pass()
+	for dir, rel := range records {
+		require.True(t, exists(filepath.Join(dir, rel)), dir)
+		require.Equal(t, []string{"the whole directory: " + rel + " is a forge query record"}, h.entry(rep, dir).Held)
+	}
+
+	for dir, rel := range records {
+		require.NoError(t, os.Remove(filepath.Join(dir, rel)))
+		h.age(dir, 8*day)
+	}
+	rep = h.pass()
+	for dir := range records {
+		require.Equal(t, ActionRemoved, h.entry(rep, dir).Action, dir)
+		require.False(t, exists(dir))
+	}
+}
+
+// An empty record file records nothing, and a .jsonl elsewhere is not a
+// record: neither keeps the directory.
+func TestScratch_EmptyQueryRecordDoesNotHold(t *testing.T) {
+	requireSafeRemoval(t)
+	t.Parallel()
+	h := newHarness(t)
+	dir := h.chat("c1")
+	write(t, dir, ".forge/audit/prod.jsonl", "")
+	write(t, dir, "audit/prod.jsonl", "{}")
+	write(t, dir, ".forge/prod.jsonl", "{}")
+	h.age(dir, 8*day)
+
+	require.Equal(t, ActionRemoved, h.entry(h.pass(), dir).Action)
+	require.False(t, exists(dir))
+}
+
+// A sub-agent's directory is decided on its own in a chat directory still in
+// use, and its query record keeps it just the same.
+func TestScratch_QueryRecordHoldsSubAgentDirectory(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	dir := h.chat("c1")
+	agent := filepath.Join(dir, "11111111-2222-3333-4444-555555555555")
+	write(t, agent, "repo/.forge/audit/prod.jsonl", "{}")
+	h.age(dir, 8*day)
+	write(t, dir, "briefing.md", "updated just now")
+
+	e := h.entry(h.pass(), agent)
+	require.True(t, exists(filepath.Join(agent, "repo/.forge/audit/prod.jsonl")))
+	require.Equal(t, []string{"the whole directory: repo/.forge/audit/prod.jsonl is a forge query record"}, e.Held)
+}
+
+// The removal checks again on a fresh scan, under its admission: a record
+// the deciding scan did not see still holds.
+func TestScratch_RemovalChecksQueryRecordsAgain(t *testing.T) {
+	requireSafeRemoval(t)
+	t.Parallel()
+	h := newHarness(t)
+	ctx := context.Background()
+	dir := h.chat("c1")
+	h.age(dir, 8*day)
+	before := scanDir(ctx, dir)
+	write(t, dir, ".forge/audit/prod.jsonl", "{}")
+	h.age(dir, 8*day)
+
+	var e Entry
+	require.NoError(t, h.r.underLease(ctx, dir, h.r.ScratchRoot, func(ctx context.Context) error {
+		e = h.r.removeScratchDir(ctx, dir, before, Entry{Path: dir}, true)
+		return nil
+	}))
+	require.True(t, exists(filepath.Join(dir, ".forge/audit/prod.jsonl")))
+	require.Equal(t, ActionHeld, e.Action)
+	require.Equal(t, "removing it: .forge/audit/prod.jsonl is a forge query record", e.Reason)
+}
+
+// A scan that stops before it reaches a record has not found there is none:
+// the directory stays, at the deciding scan and at the removal's own check.
+// Not parallel: it lowers the walk's limit.
+func TestScratch_QueryRecordBeyondAnEarlyStopKeepsTheDirectory(t *testing.T) {
+	requireSafeRemoval(t)
+	h := newHarness(t)
+	ctx := context.Background()
+	dir := h.chat("c1")
+	h.age(dir, 8*day)
+	before := scanDir(ctx, dir)
+	write(t, dir, "z/.forge/audit/prod.jsonl", "{}")
+	h.age(dir, 8*day)
+	limit := maxScanEntries
+	maxScanEntries = 3 // dir, briefing.md, z
+	t.Cleanup(func() { maxScanEntries = limit })
+
+	e := h.entry(h.pass(), dir)
+	require.Equal(t, ActionHeld, e.Action)
+	require.Equal(t, "too large to inspect completely", e.Reason)
+
+	require.NoError(t, h.r.underLease(ctx, dir, h.r.ScratchRoot, func(ctx context.Context) error {
+		e = h.r.removeScratchDir(ctx, dir, before, Entry{Path: dir}, true)
+		return nil
+	}))
+	require.Equal(t, ActionHeld, e.Action)
+	require.Equal(t, "removing it: scratch authorization changed", e.Reason)
+	require.True(t, exists(filepath.Join(dir, "z/.forge/audit/prod.jsonl")))
 }

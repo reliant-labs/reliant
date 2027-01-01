@@ -74,6 +74,7 @@
         "IntegrationSettings",
         "IntegrationsWriteledger",
         "InternalControlPlane",
+        "InternalServiceKeys",
         "LLMUsageRetention",
         "LightTool",
         "LightTools",
@@ -103028,6 +103029,18 @@
       "source": {
         "path": "internal/app/variant_internal_control_plane.go",
         "symbol": "NewInternalControlPlane"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "InternalServiceKeys",
+      "name": "InternalServiceKeys",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/auth.InternalServiceKeys",
+      "source": {
+        "path": "internal/app/providers_api.go",
+        "symbol": "NewInternalServiceKeys"
       },
       "methods": [],
       "implementation_candidates": []

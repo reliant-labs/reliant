@@ -1,3 +1,4 @@
+import { navigation } from "@reliantlabs/app-core/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { getIdentityEpoch, onSessionTokenChange } from "../lib/auth/session-token";
@@ -250,7 +251,7 @@ function EnvironmentPanels({
   return (
     <View key={`${selection.orgId}:${selection.app}:${selection.environment.id}`}>
       <ForgeEnvironmentPanel
-        label="Vulnerabilities"
+        label={navigation.vulnerabilities.label}
         signal={verifier.signal}
         verify={verifier.verify}
         read={(signal) => controlPlaneRead({ vulnerabilitySummary: scope }, signal)}
@@ -258,7 +259,7 @@ function EnvironmentPanels({
         render={(summary) => <ForgeVulnerabilitySummaryPanel summary={summary} />}
       />
       <ForgeEnvironmentPanel
-        label="Recent Test Runs"
+        label={`Recent Test ${navigation["test-runs"].label}`}
         signal={verifier.signal}
         verify={verifier.verify}
         read={(signal) => controlPlaneRead({ recentTestRuns: scope }, signal)}

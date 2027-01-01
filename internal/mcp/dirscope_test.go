@@ -3,6 +3,8 @@ package mcp
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -345,5 +347,60 @@ func TestRemoveServer_ClosesDirScopedClients(t *testing.T) {
 	}
 	if lc, isLazy := client.(*lazyClient); isLazy && lc.IsConnected() {
 		t.Error("removing a server must close its per-project clients, not orphan them")
+	}
+}
+
+// A project whose folder is not there: the server would inherit the daemon's
+// directory and answer from that tree. It is not started, the folder is named,
+// and it starts once the folder is back — a server that was already registered
+// for the project included. A folder pinned in the config is the user's choice.
+func TestDirClients_AreNotStartedForAMissingProjectFolder(t *testing.T) {
+	m := NewManager(RoleDaemon)
+	defer func() { _ = m.Close() }()
+	var started []string
+	m.clientFactory = func(_ string, cfg projectconfig.MCPServer) (Client, error) {
+		started = append(started, cfg.Dir)
+		return &recordingClient{cfg: cfg}, nil
+	}
+	base := projectconfig.MCPServer{Command: "lsp-bin", Type: projectconfig.MCPStdio, Enabled: true, DirScoped: true}
+	needs, pinned := base, base
+	needs.RequiresFiles, pinned.Dir = []string{"go.mod"}, t.TempDir()
+	m.serverConfigs["lsp"], m.serverConfigs["needs"], m.serverConfigs["pinned"] = base, needs, pinned
+
+	project := filepath.Join(t.TempDir(), "shop: v2")
+	refused := func(server string) {
+		t.Helper()
+		_, ok, err := m.dirClientFor(server, project)
+		if ok || err == nil || !strings.Contains(err.Error(), "does not exist: "+project) {
+			t.Fatalf("%s: ok=%v err=%v, want a refusal naming %s", server, ok, err, project)
+		}
+	}
+	refused("lsp")
+	refused("needs")
+	if _, ok, err := m.dirClientFor("pinned", project); !ok || err != nil {
+		t.Fatalf("a pinned folder is not the project's: ok=%v err=%v", ok, err)
+	}
+
+	if err := os.Mkdir(project, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(project, "go.mod"), []byte("module x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := m.dirClientFor("needs", project); !ok || err != nil {
+		t.Fatalf("the folder is back, but the server was remembered as not applying: ok=%v err=%v", ok, err)
+	}
+	lsp, ok, err := m.dirClientFor("lsp", project)
+	if !ok || err != nil {
+		t.Fatalf("the folder is back: ok=%v err=%v", ok, err)
+	}
+	if err := os.RemoveAll(project); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lsp.CallTool("noop", nil); err == nil || !strings.Contains(err.Error(), project) {
+		t.Fatalf("started in a folder that is gone: %v", err)
+	}
+	if len(started) != 0 {
+		t.Fatalf("servers started in %v, want none", started)
 	}
 }

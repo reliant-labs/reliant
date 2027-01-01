@@ -47,7 +47,7 @@ func TestHostedRedeemAuthenticationAndWire(t *testing.T) {
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
 			store := &redeemStore{}
-			h := NewHostedHTTPRedeemHandler(store, secret)
+			h := NewHostedHTTPRedeemHandler(store, oneKey(t, secret))
 			req := httptest.NewRequest(tt.method, "/internal/hosted-http/redeem", strings.NewReader(tt.body))
 			if tt.token != "" {
 				req.Header.Set("Authorization", "Bearer "+tt.token)
@@ -73,7 +73,7 @@ func TestHostedRedeemAuthenticationAndWire(t *testing.T) {
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/internal/hosted-http/redeem", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+token)
-	NewHostedHTTPRedeemHandler(&redeemStore{}, "").ServeHTTP(w, req)
+	NewHostedHTTPRedeemHandler(&redeemStore{}, oneKey(t, "")).ServeHTTP(w, req)
 	require.Equal(t, 401, w.Code)
 }
 
@@ -108,7 +108,7 @@ func TestHostedRedeemJWTClaimRestrictions(t *testing.T) {
 			}
 			token, err := jwt.NewWithClaims(alg, claims).SignedString([]byte(key))
 			require.NoError(t, err)
-			require.False(t, validHostedRedeemBearer("Bearer "+token, "secret"))
+			require.False(t, oneKey(t, "secret").ValidBearer(t.Context(), "Bearer "+token))
 		})
 	}
 }

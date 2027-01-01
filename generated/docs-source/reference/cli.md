@@ -1658,7 +1658,8 @@ A database with reliant's tables but no migration record is refused with
 nothing applied. `db migrate status` previews what `up` will do.
 
 --connect-wait keeps trying to connect for that long, for a Job that may start
-before its proxy is up or its login exists. Once connected, nothing is retried.
+before its proxy is up or its login exists. Once connected, only a migration
+that times out waiting for a lock is retried, up to five attempts in all.
 
 ```
 reliant db migrate up [flags]
@@ -36559,8 +36560,10 @@ The daemon frees the disk of directories nobody is using, in two places:
   package.json; target beside a Cargo.toml) and its clean, pushed, unlocked
   git worktrees are removed. After 7 days unused, also counted from its chat's
   last tool call, the whole directory is removed, unless a git working tree in
-  it holds work that exists nowhere else. A .keep file at the top of a scratch
-  directory keeps it and everything in it.
+  it holds work that exists nowhere else. A forge query record in it (a
+  .forge/audit/*.jsonl file that is not empty) also keeps it from being removed
+  whole. A .keep file at the top of a scratch directory keeps it and everything
+  in it.
 
   Daemon work that has shown no activity for 48h (a command that never
   returned, a background process or terminal of a chat whose run is stuck

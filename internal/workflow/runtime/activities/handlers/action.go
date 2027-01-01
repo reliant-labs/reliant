@@ -238,6 +238,7 @@ func (a *ActionActivity) Execute(ctx context.Context, input ActivityInput) (*rel
 	site := httpaction.CallSite{
 		RunID: rtx.WorkflowID, NodeID: rtx.StepID, ToolCallID: invokeToolCallID(rtx.WorkflowID, rtx.StepID, rtx.LoopNodeID, rtx.LoopIteration),
 		ExecutionKey: inv.ExecutionKey, Attempt: inv.Attempt,
+		WriteKey: writeKey(inv, rtx), Dispatch: rtx.WriteDispatch, DispatchAttempts: activitytypes.StepActivityMaxAttempts, FirstDispatch: rtx.WriteStartedAt,
 		ActingIdentity: rtx.ActingIdentity, Automation: rtx.Automation,
 		// A workflow's own action step: the one caller a server-side
 		// repository content write is allowed from (httpaction's
