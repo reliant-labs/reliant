@@ -1035,10 +1035,17 @@ tasks:
     # control-plane's public contract. To pull a new contract first:
     # task contract:controlplane:sync (which also runs this). Both output dirs are
     # replaced wholesale, but only after buf succeeds.
-    desc: Regenerate the control-plane clients (gen/controlplane, frontends/web/src/gen/controlplane) from proto-vendor/
+    desc: Regenerate the Go, web and native control-plane clients from proto-vendor/
     deps: [deps:protoc-gen-es, deps:go-protoc-plugins]
     cmds:
       - '{{.GEN_ENV}} scripts/proto-generate-atomic.sh buf.gen.controlplane.yaml gen/controlplane frontends/web/src/gen/controlplane'
+      - task: generate:controlplane:mobile
+
+  generate:controlplane:mobile:
+    desc: Regenerate only the native control-plane descriptor subset from proto-vendor/
+    deps: [deps:protoc-gen-es]
+    cmds:
+      - '{{.GEN_ENV}} scripts/proto-generate-atomic.sh buf.gen.controlplane-mobile.yaml frontends/mobile/src/gen-controlplane'
 
   generate:docs:
     # Every docs generator — each tools/docgen program and the Mintlify

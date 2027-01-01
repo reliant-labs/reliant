@@ -193,6 +193,11 @@ generate:
           phase: input
           command: [scripts/proto-generate-atomic.sh, buf.gen.controlplane.yaml, gen/controlplane, frontends/web/src/gen/controlplane]
           writes: [gen/controlplane, frontends/web/src/gen/controlplane]
+        # The native app uses only explicitly selected methods, not the web tree.
+        - name: controlplane-mobile-client
+          phase: input
+          command: [scripts/proto-generate-atomic.sh, buf.gen.controlplane-mobile.yaml, frontends/mobile/src/gen-controlplane]
+          writes: [frontends/mobile/src/gen-controlplane]
         # The TypeScript SDK's generated protobuf subset (@reliantlabs/sdk),
         # from buf.gen.sdk-ts.yaml. Replaced wholesale, only after buf succeeds.
         - name: sdk-ts-gen

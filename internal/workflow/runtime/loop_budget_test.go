@@ -635,6 +635,60 @@ func TestLoopBudget_MessageToAStoppedSubAgent(t *testing.T) {
 	}
 }
 
+// Completion bookkeeping can receive a wake before resumeStoppedSpawn checks
+// budgets. An uncapped root must not hand off a stopped, exhausted sub-agent.
+func TestLoopBudget_StoppedSubAgentsOwnBudgetAtTheEnd(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		sig       ThreadWakeSignal
+		continues bool
+	}{
+		"its own agent": {sig: ThreadWakeSignal{KeepsRunIdentity: true, FromOwnAgent: true}},
+		"a person":      {sig: ThreadWakeSignal{FromUser: true}, continues: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			const chatID = "chat-budget-own-late"
+			parent, child := "thread-"+chatID, canChildThread("tc-spawn")
+			var suite temporaltest.WorkflowTestSuite
+			env := suite.NewTestWorkflowEnvironment()
+			e := newBudgetEnv(t, env)
+			// The child fails after a successful call has used up its own cap.
+			yaml := strings.Replace(budgetE2EYAML, "while: (outputs", "while: 'inputs.max_cost_usd > 0.0 ? int(outputs.text) > 0 : (outputs", 1)
+			yaml = strings.Replace(yaml, "size(outputs.tool_calls) > 0)\n", "size(outputs.tool_calls) > 0)'\n", 1)
+			yaml = strings.Replace(yaml, "        tool_calls: \"{{nodes.call_llm.tool_calls}}\"\n      entry", "        tool_calls: \"{{nodes.call_llm.tool_calls}}\"\n        text: \"{{nodes.call_llm.response_text}}\"\n      entry", 1)
+			wf, err := wfyaml.ParseWorkflow([]byte(yaml))
+			require.NoError(t, err)
+			e.wfJSON, err = protojson.Marshal(wf)
+			require.NoError(t, err)
+			env.RegisterActivityWithOptions(func(context.Context, types.LoadPresetParamsInput) (map[string]interface{}, error) {
+				return map[string]interface{}{"max_cost_usd": 0.1}, nil
+			}, activity.RegisterOptions{Name: "LoadPresetParams"})
+			e.scripts[parent] = spawnTurnOf("tc-spawn")
+			e.turnOutput = costs(0.1)
+			env.RegisterActivityWithOptions(func(_ context.Context, in map[string]interface{}) (map[string]interface{}, error) {
+				if in["thread"] == parent && in["status"] == "completed" {
+					sig := tc.sig
+					sig.Thread = child
+					env.SignalWorkflow(ThreadWakeSignalName, sig)
+				}
+				return map[string]interface{}{"success": true}, nil
+			}, activity.RegisterOptions{Name: "WorkflowStatus"})
+
+			env.ExecuteWorkflow(DynamicWorkflow, budgetInput(chatID, nil))
+
+			require.True(t, env.IsWorkflowCompleted())
+			var contErr *workflow.ContinueAsNewError
+			assert.Equal(t, tc.continues, errors.As(env.GetWorkflowError(), &contErr), "%v", env.GetWorkflowError())
+			if !tc.continues {
+				require.NoError(t, env.GetWorkflowError())
+			}
+			assert.Equal(t, 1, e.llmCalls[child], "the exhausted sub-agent stays stopped")
+			assert.Contains(t, e.toolStatusesFor("tc-spawn"), "failed")
+		})
+	}
+}
+
 // A sub-agent's own budget lasts through the retries after an error that may
 // pass.
 func TestLoopBudget_RetriesKeepTheSubAgentsBudget(t *testing.T) {

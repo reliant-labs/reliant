@@ -280,6 +280,16 @@ export function findingsOf(audit: SiteAudit, category: AuditCategory): AuditFind
   return audit.findings.filter((f) => f.category === category);
 }
 
+/**
+ * The site's own scripts and stylesheets that its visitors do not get (a 404,
+ * a 403), and the routes that ask for them. Such a route is scored the way its
+ * visitors get it, in both categories, so every view that shows a score says so.
+ */
+export function missingFiles(audit: SiteAudit | undefined): { files: string[]; routes: ReadonlySet<string> } {
+  const found = (audit?.findings ?? []).filter((f) => f.code === "resource_missing");
+  return { files: [...new Set(found.map((f) => f.ref))].sort(), routes: new Set(found.map((f) => f.route || "/")) };
+}
+
 /** The audit's score for a category. */
 export function categoryScore(run: AuditRun | AuditPrevious | null, category: AuditCategory): number | null {
   if (!run) return null;

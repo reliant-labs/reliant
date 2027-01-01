@@ -28,6 +28,8 @@ const unbindDomain = vi.fn();
 const listRetainedDatabases = vi.fn();
 const listIdentities = vi.fn();
 const getIdentityStatus = vi.fn();
+const beginEnvironmentDeletionStepUp = vi.fn();
+const completeEnvironmentDeletionStepUp = vi.fn();
 let role: string | null = "admin";
 
 vi.mock("@/services/forge/cloudEnvs", async (importOriginal) => {
@@ -111,7 +113,10 @@ const onManageDomains = vi.fn();
 
 function wrap(onDeleted = vi.fn(), status: CloudEnvStatus = STATUS) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  const transport = mockTransport(serviceHandlers("IdentityService", { listIdentities, getIdentityStatus }));
+  const transport = mockTransport({
+    ...serviceHandlers("IdentityService", { listIdentities, getIdentityStatus }),
+    ...serviceHandlers("DeployService", { beginEnvironmentDeletionStepUp, completeEnvironmentDeletionStepUp }),
+  });
   const scope = createTransportScope({ id: "env-teardown", transport, queryClient: client });
   const ui = (s: CloudEnvStatus) => (
     <TransportScopeProvider scope={scope}>
@@ -186,6 +191,8 @@ beforeEach(() => {
   listRetainedDatabases.mockReset().mockResolvedValue([]);
   listIdentities.mockReset().mockResolvedValue({ identities: [{ name: "identity", hasInstance: true }] });
   getIdentityStatus.mockReset().mockResolvedValue({ hasInstance: true, ownerEnvironmentId: "env_1" });
+  beginEnvironmentDeletionStepUp.mockReset().mockResolvedValue({ sentTo: "a***@acme.dev", expiresAt: timestampFromMs(Date.now() + 10 * 60_000) });
+  completeEnvironmentDeletionStepUp.mockReset().mockResolvedValue({ validUntil: timestampFromMs(Date.now() + 15 * 60_000) });
   useKeptDataChecks.setState({ checks: [] });
 });
 
@@ -615,5 +622,183 @@ describe("delete: the users' sign-in accounts", () => {
     expect(confirmButton().disabled).toBe(false);
     await userEvent.click(confirmButton());
     await waitFor(() => expect(deleteEnvironment).toHaveBeenCalledWith("env_1", { keepData: false }));
+  });
+});
+
+describe("delete: a protected environment asks for a code", () => {
+  const refusal = (reason: string, message: string) =>
+    new ConnectError(message, Code.FailedPrecondition, new Headers({ "x-forge-error-reason": reason }));
+  const CODE_REQUIRED = refusal("environment_deletion_step_up_required", 'environment "prod" is protected');
+
+  /** Asks to delete prod, data included unless `data` is "keep". */
+  async function askToDelete(data: "delete" | "keep" = "delete") {
+    await openDelete();
+    if (data === "keep") await keepOffered();
+    await userEvent.click(screen.getByTestId(`delete-environment-data-${data}`));
+    await typeName();
+    await userEvent.click(confirmButton());
+  }
+
+  async function typeCode() {
+    await userEvent.click(await screen.findByTestId("step-up-send"));
+    await userEvent.type(await screen.findByTestId("step-up-code"), "abcde-fghjk");
+  }
+
+  it("emails a code only when asked, then sends the same delete again", async () => {
+    deleteEnvironment.mockRejectedValueOnce(CODE_REQUIRED);
+    const onDeleted = wrap();
+    await askToDelete("keep");
+
+    expect(await screen.findByTestId("step-up-intro")).toHaveTextContent("prod is protected. Deleting it needs a one-time code");
+    expect(screen.queryByTestId("delete-environment-error")).toBeNull();
+    expect(beginEnvironmentDeletionStepUp).not.toHaveBeenCalled();
+
+    await typeCode();
+    expect(screen.getByTestId("step-up-sent")).toHaveTextContent("prod is deleted as soon as the code is confirmed.");
+    expect(deleteEnvironment).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByTestId("step-up-confirm"));
+
+    await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+    expect(beginEnvironmentDeletionStepUp.mock.calls[0]![0]).toMatchObject({ environmentId: "env_1" });
+    expect(completeEnvironmentDeletionStepUp.mock.calls[0]![0]).toMatchObject({ environmentId: "env_1", code: "abcde-fghjk" });
+    expect(deleteEnvironment.mock.calls).toEqual([
+      ["env_1", { keepData: true }],
+      ["env_1", { keepData: true }],
+    ]);
+  });
+
+  it("goes back to the filled-in dialog on Cancel, with nothing deleted", async () => {
+    deleteEnvironment.mockRejectedValue(CODE_REQUIRED);
+    const onDeleted = wrap();
+    await askToDelete();
+    await userEvent.click(await screen.findByTestId("step-up-cancel"));
+
+    await waitFor(() => expect(screen.queryByTestId("step-up")).toBeNull());
+    expect((screen.getByTestId("delete-environment-confirm-input") as HTMLInputElement).value).toBe("prod");
+    expect(screen.queryByTestId("delete-environment-error")).toBeNull();
+    expect(screen.queryByTestId("delete-environment-code-lapsed")).toBeNull();
+    expect(deleteEnvironment).toHaveBeenCalledTimes(1);
+    expect(onDeleted).not.toHaveBeenCalled();
+  });
+
+  it("says so when the delete is refused again after the code, and asks for a new one on the next delete", async () => {
+    deleteEnvironment.mockRejectedValue(CODE_REQUIRED);
+    const onDeleted = wrap();
+    await askToDelete();
+    await typeCode();
+    await userEvent.click(screen.getByTestId("step-up-confirm"));
+
+    expect(await screen.findByTestId("delete-environment-code-lapsed")).toHaveTextContent(
+      "The code was no longer valid for this delete. Nothing was deleted. Delete again to get a new code."
+    );
+    await waitFor(() => expect(screen.queryByTestId("step-up")).toBeNull());
+    expect(deleteEnvironment).toHaveBeenCalledTimes(2);
+    expect(onDeleted).not.toHaveBeenCalled();
+
+    await userEvent.click(confirmButton());
+    expect(await screen.findByTestId("step-up-intro")).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("step-up-cancel"));
+    await waitFor(() => expect(screen.queryByTestId("step-up")).toBeNull());
+    expect(screen.queryByTestId("delete-environment-code-lapsed")).toBeNull();
+    expect(deleteEnvironment).toHaveBeenCalledTimes(3);
+  });
+
+  it("sends nothing after the code when the databases changed meanwhile, and asks again", async () => {
+    deleteEnvironment.mockRejectedValueOnce(CODE_REQUIRED);
+    const onDeleted = wrap();
+    await askToDelete();
+    await typeCode();
+    rerenderWith(withDatabases("db", "orders"));
+    await userEvent.click(screen.getByTestId("step-up-confirm"));
+
+    expect(await screen.findByTestId("delete-environment-choice-stale")).toHaveTextContent("Nothing has been deleted. Choose again.");
+    await waitFor(() => expect(screen.queryByTestId("step-up")).toBeNull());
+    expect(deleteEnvironment).toHaveBeenCalledTimes(1);
+    expect(onDeleted).not.toHaveBeenCalled();
+  });
+
+  it("says who can delete it when the person can't be sent a code", async () => {
+    deleteEnvironment.mockRejectedValue(CODE_REQUIRED);
+    beginEnvironmentDeletionStepUp.mockRejectedValue(new ConnectError("not an admin", Code.PermissionDenied));
+    wrap();
+    await askToDelete();
+    await userEvent.click(await screen.findByTestId("step-up-send"));
+
+    expect(await screen.findByTestId("step-up-failed")).toHaveTextContent("only an organization owner or admin can delete it. Nothing was deleted.");
+  });
+
+  it("asks for no code when another step-up is missing, and shows the refusal", async () => {
+    deleteEnvironment.mockRejectedValue(refusal("step_up_required", "a step-up is needed"));
+    wrap();
+    await askToDelete();
+
+    expect(await screen.findByTestId("delete-environment-error")).toHaveTextContent("a step-up is needed");
+    expect(screen.queryByTestId("step-up")).toBeNull();
+  });
+
+  it("deletes with one call, and no other, when the control plane asks for no code", async () => {
+    const onDeleted = wrap();
+    await askToDelete();
+
+    await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+    expect(deleteEnvironment.mock.calls).toEqual([["env_1", { keepData: false }]]);
+    expect(beginEnvironmentDeletionStepUp).not.toHaveBeenCalled();
+    expect(completeEnvironmentDeletionStepUp).not.toHaveBeenCalled();
+  });
+
+  // A workload that states no tier: what runs there is not known yet.
+  const LOADING: CloudEnvStatus = { ...STATUS, workloads: [{ ...STATUS.workloads[0]!, tier: "" }] };
+
+  it.each([
+    ["changed", STATUS, withDatabases("db", "orders"), "changed since you chose"],
+    ["were only loaded", LOADING, STATUS, "have only been loaded now"],
+  ])("asks for the choice again, and for no code, when the databases %s while the delete was on its way", async (_name, before, after, why) => {
+    let refuse: (err: unknown) => void = () => {};
+    deleteEnvironment.mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)));
+    wrap(vi.fn(), before);
+    await askToDelete("keep");
+    rerenderWith(after);
+    await act(async () => refuse(CODE_REQUIRED));
+
+    await waitFor(() => expect(screen.getByTestId("delete-environment-confirm-input")).toBeEnabled());
+    expect(screen.queryByTestId("step-up")).toBeNull();
+    expect(screen.getByTestId("delete-environment-choice-stale")).toHaveTextContent(
+      `You chose Keep data, but the databases this environment runs ${why}. Nothing has been deleted. Choose again.`
+    );
+  });
+
+  it("doesn't claim that nothing was deleted while the delete is on its way, or once it timed out", async () => {
+    let fail: (err: unknown) => void = () => {};
+    deleteEnvironment.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)));
+    wrap(vi.fn(), LOADING);
+    await askToDelete();
+    rerenderWith(STATUS);
+    expect(screen.queryByTestId("delete-environment-choice-stale")).toBeNull();
+
+    await act(async () => fail(new ConnectError("DeleteEnvironment timed out", Code.DeadlineExceeded)));
+    const stale = await screen.findByTestId("delete-environment-choice-stale");
+    expect(stale).toHaveTextContent("have only been loaded now. Choose again.");
+    expect(stale).not.toHaveTextContent("Nothing has been deleted");
+    expect(screen.getByTestId("delete-environment-error")).toHaveTextContent("timed out");
+  });
+
+  it("leaves the code panel when the databases are loaded while it is open, and deletes once chosen again", async () => {
+    deleteEnvironment.mockRejectedValueOnce(CODE_REQUIRED);
+    const onDeleted = wrap(vi.fn(), LOADING);
+    await askToDelete();
+    await screen.findByTestId("step-up-intro");
+    rerenderWith(STATUS);
+
+    await waitFor(() => expect(screen.queryByTestId("step-up")).toBeNull());
+    expect(screen.getByTestId("delete-environment-choice-stale")).toHaveTextContent(
+      "You chose Delete the data, but the databases this environment runs have only been loaded now. Nothing has been deleted. Choose again."
+    );
+    expect(beginEnvironmentDeletionStepUp).not.toHaveBeenCalled();
+    expect(deleteEnvironment).toHaveBeenCalledTimes(1);
+    expect(confirmButton().disabled).toBe(true);
+
+    await userEvent.click(screen.getByTestId("delete-environment-data-delete"));
+    await userEvent.click(confirmButton());
+    await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
   });
 });

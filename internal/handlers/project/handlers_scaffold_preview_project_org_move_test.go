@@ -64,6 +64,7 @@ func TestPreviewProjectOrgMove_Generated(t *testing.T) {
 		},
 	}
 	storeLedger := &project.MockMoveLedger{
+		ProjectOwnedHostedAppsFunc: func(context.Context, string) ([]core.OwnedHostedApp, error) { return nil, nil },
 		ProjectOrgMoveBlockersFunc: func(context.Context, string) (*core.ProjectOrgMoveBlockers, error) {
 			return &core.ProjectOrgMoveBlockers{
 				Chats:      []core.ProjectOrgMoveBlockedChat{{ChatID: "c-1", Title: "release v2", Activity: int32(pb.ChatActivity_CHAT_ACTIVITY_AWAITING_INPUT)}},

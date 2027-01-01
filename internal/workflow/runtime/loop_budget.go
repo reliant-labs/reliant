@@ -567,6 +567,12 @@ func (t *ChildWorkflowTracker) markBudgetUsedUp(key string) {
 // under is used up.
 func (t *ChildWorkflowTracker) endsStoppedOnBudget(ctx workflow.Context, h SpawnHandoff) bool {
 	usedUp := t.rootBudgetUsedUp || t.usedUpBudgets[h.Budget] || t.budgetRefusedResumes[h.ChildThread]
+	if !usedUp {
+		// A wake during completion bypasses resumeStoppedSpawn's budget check.
+		// Inspect retained own and ancestor budgets even without a prior refusal.
+		scoped := withBudgetScope(ctx, t.spawnBudgetScope(h))
+		usedUp = t.usedUpForSpawn(scoped, h.ToolCallID) != ""
+	}
 	return usedUp && t.wokenOnlyByOwnAgents(h.ChildThread) && budgetHoldsForRestarts(ctx)
 }
 
