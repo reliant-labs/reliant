@@ -49,7 +49,7 @@ func NewChatVisibility(ctx context.Context, c NewChat) core.Visibility {
 // stored as following its project: each of them is among projects, not
 // scheduled for deletion, and shared with that org. False for no projects at
 // all. The answer holds only while the projects are locked
-// (store.LockProjectsForFollow).
+// (store.LockSharedProjects).
 func EveryProjectShared(chatOrg *string, projectIDs []string, projects []*core.Project) bool {
 	byID := make(map[string]*core.Project, len(projects))
 	for _, p := range projects {
