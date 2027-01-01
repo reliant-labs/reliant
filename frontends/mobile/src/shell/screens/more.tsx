@@ -10,10 +10,10 @@ export function MoreScreen() {
   const session = useShell()?.session;
   return (
     <Screen>
+      {session ? <OrganizationControl session={session} /> : null}
       <Section title="Account">
         <Row title={session?.email || "Signed in to Reliant"} />
       </Section>
-      {session ? <OrganizationControl session={session} /> : null}
       <Section title={navigation.settings.label}>
         <WebRow
           title={`${navigation.settings.label} on the web`}

@@ -217,7 +217,7 @@ export function OrganizationControl({ session }: { session: ShellSession }) {
         ]}
       >
         <NativeIcon name="building.2" size={16} color={c.action} />
-        <Text numberOfLines={1} style={[styles.orgName, { color: c.action }]}>
+        <Text numberOfLines={2} style={[styles.orgName, { color: c.action }]}>
           {label}
         </Text>
         <NativeIcon name="chevron.up.chevron.down" size={12} color={c.action} />
@@ -275,7 +275,8 @@ export function WithSession({ children }: { children: (session: ShellSession) =>
 }
 
 const styles = StyleSheet.create({
-  content: { paddingTop: 8, alignItems: "center" },
+  // Aligned with the large title, not centered under it on a wide screen.
+  content: { paddingTop: 8, alignItems: "flex-start" },
   column: { width: "100%", maxWidth: 640, gap: 20 },
   section: { gap: 7 },
   sectionHeader: { paddingHorizontal: 16, gap: 1 },
@@ -288,6 +289,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
     paddingHorizontal: 14,
+    paddingVertical: 6,
     borderRadius: 22,
   },
   orgName: { flexShrink: 1, fontSize: 16, fontWeight: "600" },

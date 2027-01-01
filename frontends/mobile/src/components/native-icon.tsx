@@ -30,6 +30,7 @@ const fallback: Partial<Record<SFSymbol, string>> = {
   "arrow.up.circle": "↑",
   "arrow.up.right": "↗",
   "building.2": "▦",
+  "bubble.left.and.bubble.right": "▢",
   "chevron.up.chevron.down": "⇅",
   bell: "○",
   tray: "▱",
