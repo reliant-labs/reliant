@@ -267,9 +267,7 @@ it("pushes only user-selected route changes, not Settings", async () => {
   await act(async () => tree.root.findByType(WorkspaceSidebar).props.onRuns());
   expect(navigate).toHaveBeenCalledTimes(2);
   expect(navigate).toHaveBeenLastCalledWith("/workflows/runs");
-  await act(async () =>
-    tree.update(<HomeScreen pathname="/workflows/runs" navigate={navigate} />),
-  );
+  await act(async () => tree.update(<HomeScreen pathname="/workflows/runs" navigate={navigate} />));
   await act(async () =>
     tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress(),
   );
@@ -401,17 +399,15 @@ it("puts transcript jumps on Duo’s right rail in either posture without losing
   });
   const nav: TranscriptNavigation = {
     canJumpToBottom: true,
-    canJumpToLastUserMessage: true,
     jumpToBottom: jest.fn(),
-    jumpToLastUserMessage: jest.fn(),
   };
   const publish = (id: string) =>
     tree.root.findByType(Conversation).props.onTranscriptNavigationChange(id, nav);
-  const jumpControls = () => tree.root.findByType(TranscriptJumpControls);
   await act(async () => publish("other-chat"));
   expect(tree.root.findAllByType(TranscriptJumpControls)).toHaveLength(0);
   await act(async () => publish(mockChat.id));
-  expect(jumpControls().props.placement).toBe("inline");
+  expect(tree.root.findAllByType(TranscriptJumpControls)).toHaveLength(1);
+  expect(tree.root.findAllByProps({ testID: "duo-transcript-rail" })).toHaveLength(0);
 
   mockModelId = "iPhone19,4";
   mockHeight = 678;
@@ -423,23 +419,19 @@ it("puts transcript jumps on Duo’s right rail in either posture without losing
   expect(nativeButtons().map((button) => button.props.accessibilityLabel)).toEqual([
     "Search chats",
     "New chat",
-    "Scroll to last user message",
     "Scroll to bottom",
   ]);
   const directChildren = rightToolbar().props.children.filter(Boolean);
-  expect(directChildren.slice(-2).map((child: { type: unknown }) => child.type)).toEqual([
-    Stack.Toolbar.Button,
-    Stack.Toolbar.Button,
-  ]);
+  expect(directChildren.at(-1).type).toBe(Stack.Toolbar.Button);
   expect(tree.root.findAllByType(TranscriptJumpControls)).toHaveLength(0);
-  await act(async () => nativeButtons()[3].props.onPress());
+  await act(async () => nativeButtons()[2].props.onPress());
   expect(nav.jumpToBottom).toHaveBeenCalledTimes(1);
   await act(async () =>
     tree.root
       .findByType(Conversation)
       .props.onTranscriptNavigationChange(mockChat.id, { ...nav, canJumpToBottom: false }),
   );
-  expect(nativeButtons()[3].props.disabled).toBe(true);
+  expect(nativeButtons()[2].props.disabled).toBe(true);
   await act(async () =>
     tree.root.findByProps({ accessibilityLabel: "Search chats" }).props.onPress(),
   );
@@ -453,14 +445,13 @@ it("puts transcript jumps on Duo’s right rail in either posture without losing
   mockRightInset = 82;
   await act(async () => tree.update(<HomeScreen />));
   expect(tree.root.findAllByProps({ testID: "duo-transcript-rail" })).toHaveLength(0);
-  await act(async () => nativeButtons()[2].props.onPress());
-  expect(nav.jumpToLastUserMessage).toHaveBeenCalledTimes(1);
+  expect(nativeButtons().at(-1)!.props.accessibilityLabel).toBe("Scroll to bottom");
 
   mockWidth = 669;
   mockHeight = 951;
   mockRightInset = 0;
   await act(async () => tree.update(<HomeScreen />));
-  expect(jumpControls().props.placement).toBe("rail");
+  expect(tree.root.findAllByType(TranscriptJumpControls)).toHaveLength(1);
   expect(tree.root.findAllByProps({ testID: "duo-transcript-rail" })).not.toHaveLength(0);
   expect(nativeButtons()).toHaveLength(0);
 
@@ -469,7 +460,8 @@ it("puts transcript jumps on Duo’s right rail in either posture without losing
   mockHeight = 1194;
   mockRightInset = 0;
   await act(async () => tree.update(<HomeScreen />));
-  expect(jumpControls().props.placement).toBe("inline");
+  expect(tree.root.findAllByType(TranscriptJumpControls)).toHaveLength(1);
+  expect(tree.root.findAllByProps({ testID: "duo-transcript-rail" })).toHaveLength(0);
   expect(mockOpen.mock.calls).toEqual([[mockChat.id]]);
   act(() => tree.unmount());
 });

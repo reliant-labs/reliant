@@ -66,9 +66,7 @@ type ContextUsageListener = (chatId: string, usage: { used: number; limit: numbe
 
 export type TranscriptNavigation = {
   canJumpToBottom: boolean;
-  canJumpToLastUserMessage: boolean;
   jumpToBottom: () => void;
-  jumpToLastUserMessage: () => void;
 };
 type NavigationListener = (chatId: string, navigation: TranscriptNavigation | null) => void;
 
@@ -162,7 +160,7 @@ function Transcript({
   const userScrolling = useRef(false);
   const [canJumpToBottom, setCanJumpToBottom] = useState(false);
   const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingJump = useRef<{ id: string; attempts: number; restore?: boolean } | null>(null);
+  const pendingJump = useRef<{ id: string; attempts: number } | null>(null);
   const cancelJump = useCallback(() => {
     if (retry.current) clearTimeout(retry.current);
     retry.current = null;
@@ -523,15 +521,14 @@ function Transcript({
       const index = messagesRef.current.findIndex((message) => message.id === id);
       if (index < 0) return;
       cancelJump();
-      pendingJump.current = { id, attempts: 0, restore: true };
+      pendingJump.current = { id, attempts: 0 };
       list.current?.scrollToIndex({ index, animated: false, viewPosition: 0 });
     },
     [cancelJump],
   );
   const cancelIndexRecovery = useCallback(
     (id: string) => {
-      const pending = pendingJump.current;
-      if (pending?.restore && pending.id === id) cancelJump();
+      if (pendingJump.current?.id === id) cancelJump();
     },
     [cancelJump],
   );
@@ -551,12 +548,7 @@ function Transcript({
     followLatest.current = atBottom;
     setCanJumpToBottom(!atBottom);
   };
-  const lastUserId = messages.findLast(
-    (message) =>
-      isPersonMessage(message) &&
-      message.kind === "message" &&
-      (!!message.body.trim() || message.attachments.length > 0),
-  )?.id;
+  const hasMessages = messages.length > 0;
   const jumpToBottom = useCallback(() => {
     cancelJump();
     cancelResize();
@@ -566,34 +558,9 @@ function Transcript({
     setCanJumpToBottom(false);
     list.current?.scrollToEnd({ animated: true });
   }, [cancelJump, cancelResize]);
-  const jumpToLastUserMessage = useCallback(() => {
-    if (!lastUserId) return;
-    const index = messagesRef.current.findIndex((message) => message.id === lastUserId);
-    if (index < 0) return;
-    cancelJump();
-    cancelResize();
-    userScrolling.current = false;
-    readingActivity.current = true;
-    followLatest.current = false;
-    setCanJumpToBottom(true);
-    pendingJump.current = { id: lastUserId, attempts: 0 };
-    list.current?.scrollToIndex({ index, animated: true, viewPosition: 0 });
-  }, [cancelJump, lastUserId, cancelResize]);
   useEffect(() => {
-    onTranscriptNavigationChange?.(chat.id, {
-      canJumpToBottom,
-      canJumpToLastUserMessage: !!lastUserId,
-      jumpToBottom,
-      jumpToLastUserMessage,
-    });
-  }, [
-    chat.id,
-    onTranscriptNavigationChange,
-    canJumpToBottom,
-    lastUserId,
-    jumpToBottom,
-    jumpToLastUserMessage,
-  ]);
+    onTranscriptNavigationChange?.(chat.id, hasMessages ? { canJumpToBottom, jumpToBottom } : null);
+  }, [chat.id, onTranscriptNavigationChange, canJumpToBottom, hasMessages, jumpToBottom]);
   useEffect(
     () => () => onTranscriptNavigationChange?.(chat.id, null),
     [chat.id, onTranscriptNavigationChange],
@@ -768,7 +735,7 @@ function Transcript({
             if (nextIndex < 0) return cancelJump();
             list.current?.scrollToIndex({
               index: nextIndex,
-              animated: !pending.restore,
+              animated: false,
               viewPosition: 0,
             });
           }, 100);
