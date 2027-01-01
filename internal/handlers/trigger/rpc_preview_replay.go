@@ -47,6 +47,9 @@ func (s *Service) PreviewReplay(
 	if err != nil {
 		return nil, svcerr.InvalidArgument(err.Error())
 	}
+	if err := triggers.CheckReplayedEvent(ctx, s.deps.FiringReads, userID, replay); err != nil {
+		return nil, svcerr.Wrap(err)
+	}
 
 	wf, err := launch.ResolveRunWorkflow(ctx, s.deps.Repo, userID, msg.GetWorkflow(), msg.GetProjectId())
 	if err != nil {

@@ -222,10 +222,14 @@ func (s *Service) startChat(
 		chosen = ""
 	}
 	if id := msg.GetChatId(); id != "" && !spec.NoMachine {
-		// A branch's first send.
-		if branch, getErr := s.getChatForUser(ctx, id, userID); getErr == nil {
-			wakeChat = branch
+		// A branch's first send must resolve to an owned chat before selecting
+		// or waking a machine. A failed lookup cannot fall back to the
+		// request's project or the caller's default machine.
+		branch, getErr := s.getChatForUser(ctx, id, userID)
+		if getErr != nil {
+			return nil, svcerr.WrapOr(getErr, svcerr.Internal("failed to get chat"))
 		}
+		wakeChat = branch
 	}
 	if chosen != "" {
 		projectID := msg.ProjectId

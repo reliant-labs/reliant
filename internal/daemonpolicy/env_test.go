@@ -112,7 +112,7 @@ func TestChildEnv_OmitsHostAutoUpdateSoak(t *testing.T) {
 // inherits, each for a reason. Anything else DaemonConfig reads is the
 // daemon's identity and belongs in daemonIdentityEnvVars.
 var daemonConfigEnvPassedThrough = map[string]string{
-	"RELIANT_DAEMON_TYPE": "the CLI reads it to recognise a cloud machine (isManagedMachine, loopbackUnreachable)",
+	"RELIANT_DAEMON_TYPE": "the CLI reads it to recognise a cloud machine (IsManagedMachine, loopbackUnreachable)",
 	// Generic names: a user's own programs read these too, and the daemon
 	// does not own them.
 	"TLS_CERT_FILE": "generic name a user's programs use",

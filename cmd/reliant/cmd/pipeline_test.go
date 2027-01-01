@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 )
@@ -62,8 +63,8 @@ func TestPipelineCommandsDialTheServer(t *testing.T) {
 	mux.Handle(reliantv1connect.NewPipelineServiceHandler(fake))
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	t.Setenv(envServerURL, srv.URL)
-	t.Setenv(envToken, "rlat_login")
+	t.Setenv(cliconn.EnvServerURL, srv.URL)
+	t.Setenv(cliconn.EnvToken, "rlat_login")
 
 	out, err := executeRoot(t, "pipeline", "status", "acme/widgets")
 	require.NoError(t, err)

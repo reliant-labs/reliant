@@ -86,9 +86,10 @@ type MemoryLearnableFilter struct {
 // memoryLearnableQuery is the learnable-thread selection, as a statement
 // whose rows are MemoryLearnableThread: the owner's threads with activity in
 // (Since, Cut], not excluded from ambient memory (the thread or any ancestor
-// latched exclude_ambient_memory, as ResolveThreadAmbientMemoryExclusion
-// reads it), not an app's end-user chat, with at least MinUserMessages owner
-// messages, and not already summarised through their newest message.
+// latched exclude_ambient_memory or is a branch whose source chat is gone, as
+// ResolveThreadAmbientMemoryExclusion reads it), not an app's end-user chat,
+// with at least MinUserMessages owner messages, and not already summarised
+// through their newest message.
 func memoryLearnableQuery(scope memscope.ReadScope, f MemoryLearnableFilter, q *memQ) string {
 	actor, cut := q.arg(scope.Actor()), q.arg(f.Cut)
 	only := ""
@@ -109,10 +110,10 @@ func memoryLearnableQuery(scope memscope.ReadScope, f MemoryLearnableFilter, q *
   WHERE c.user_id = ` + actor + ` AND ` + ownerChatSQL + ` AND c.engine_app_id IS NULL
     AND NOT EXISTS (
       WITH RECURSIVE lineage(id, parent, excluded, depth) AS (
-          SELECT x.id, x.parent_thread_id, x.exclude_ambient_memory, 0 FROM threads x WHERE x.id = th.id
+          SELECT t.id, t.parent_thread_id, t.exclude_ambient_memory OR ` + threadSourceGone + `, 0 FROM threads t WHERE t.id = th.id
         UNION ALL
-          SELECT p.id, p.parent_thread_id, p.exclude_ambient_memory, l.depth + 1
-          FROM threads p JOIN lineage l ON p.id = l.parent WHERE l.depth < 64)
+          SELECT t.id, t.parent_thread_id, t.exclude_ambient_memory OR ` + threadSourceGone + `, l.depth + 1
+          FROM threads t JOIN lineage l ON t.id = l.parent WHERE l.depth < 64)
       SELECT 1 FROM lineage WHERE excluded)
 )
 SELECT t.thread_id, t.chat_id, t.project_id, t.org_id, t.origin, t.user_messages, t.last_user_at, t.through_seq,

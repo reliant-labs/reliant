@@ -183,6 +183,34 @@ describe("workflow serializer: node base keys", () => {
     expect(written.nodes[1]).not.toHaveProperty("budget");
   });
 
+  it.each(["workflow", "loop"])("keeps a %s step's args, caps included, right or wrong", (type) => {
+    const args = { prompt: "Fix it", max_cost_usd: 5, max_minutes: "{{ inputs.minutes }}", max_tool_call: 40, max_tool_calls: null };
+    const written = roundTrip(yaml.dump({ name: "wrap", nodes: [{ id: "fix", type, ref: "builtin://agent", args }] }));
+    expect(written.nodes[0].args).toEqual(args);
+    expect(written.nodes[0]).not.toHaveProperty("inputs");
+  });
+
+  it("reads the inputs an older export wrote, and writes them as args", () => {
+    const written = roundTrip(
+      "name: wrap\nnodes:\n  - {id: old, type: workflow, ref: 'builtin://agent', inputs: {max_minutes: 7}}\n  - {id: plain, type: workflow, ref: 'builtin://agent'}\n",
+    );
+    expect(written.nodes[0].args).toEqual({ max_minutes: 7 });
+    expect(written.nodes[1]).not.toHaveProperty("args");
+  });
+
+  it.each([["a list", [{ max_minutes: 5 }]], ["null", null], ["a string", "max_minutes"]])("refuses args that are %s", (_, args) => {
+    const source = yaml.dump({ name: "wrap", nodes: [{ id: "fix", type: "workflow", ref: "builtin://agent", args }] });
+    expect(() => deserializeWorkflowFromYAML(source)).toThrow("Node fix: args must be a mapping");
+  });
+
+  // Dropped, or moved into args, a misspelled budget would get past the server's check.
+  it("keeps a key a loop does not have where it was written", () => {
+    const written = roundTrip(
+      "name: wrap\nnodes:\n  - id: each\n    type: loop\n    while: 'iter.iteration < 3'\n    budgets: {max_minutes: 5}\n    max_cost_usd: 2\n    args: {topic: bugs}\n    inline: {entry: [a], nodes: [{id: a, type: run, command: 'true'}]}\n",
+    );
+    expect(written.nodes[0]).toMatchObject({ budgets: { max_minutes: 5 }, max_cost_usd: 2, args: { topic: "bugs" } });
+  });
+
   it("keeps a run node's stall_watchdog, and writes it only when set", () => {
     const written = roundTrip(
       "name: leased\nnodes:\n  - id: heartbeat\n    type: run\n    stall_watchdog: ignore\n    command: beat\n  - id: work\n    type: run\n    command: 'true'\n",

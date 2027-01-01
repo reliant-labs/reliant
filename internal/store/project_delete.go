@@ -202,7 +202,8 @@ var chatPurgeSteps = []struct{ name, sql string }{
 
 	// The pull requests the chats produced: keyed by chat with no foreign
 	// key. A link writer selects its chat FOR KEY SHARE, so one in flight is
-	// waited for by this batch's FOR UPDATE and its row is deleted here.
+	// waited for by this batch's FOR UPDATE and its row is deleted here. The
+	// link's contributions and their frozen cost cascade from it.
 	{"chat_pr_links", `DELETE FROM chat_pr_links WHERE chat_id = ANY(?0)`},
 
 	// The commands the chats ran in the background, with their output. Their
@@ -219,11 +220,64 @@ var chatPurgeSteps = []struct{ name, sql string }{
 // them with no chat, and the project row's cascade sets their trigger to NULL
 // too, so nothing reaches them afterwards. Before chats.
 //
-// Only a project's delete runs this. A chat deleted on its own keeps them, as
-// their foreign key says: a firing stays in its activation's history, and may
-// still hold a capacity slot (ListTriggerCapacityExecutions).
+// Only a project's delete runs this. A chat deleted on its own runs
+// singleChatPurgeSteps instead: its activation outlives it.
 var projectChatPurgeSteps = []struct{ name, sql string }{
 	{"trigger_events", `DELETE FROM trigger_events WHERE chat_id = ANY(?0)`},
+}
+
+// singleChatPurgeSteps removes the text the launch events of a chat deleted on
+// its own (?0, RemoveChat) hold: the payload (the event as its source sent it,
+// and launch's start record with the first message), who sent it, which run
+// caused it, the workflow definition it ran, the error its run ended with, and
+// the output and errors of its GitHub check. Before chats, whose delete sets
+// their chat_id to NULL. deletedChatEventColumns (its test) names every column
+// of these tables, and why one that stays holds no text.
+//
+// An event stays, emptied, with its time and outcome: an activation's history
+// shows it, and its key is what recognizes a repeat of what started the chat.
+// One of an automation that has been deleted (trigger_id is ON DELETE SET
+// NULL) goes, because nothing can repeat it, unless something still reads it: a
+// run that holds a capacity slot (ListTriggerCapacityExecutions), or a GitHub
+// check not yet finished, which cascades from it and would stay open on GitHub.
+//
+// Keys stay as they were recorded.
+var singleChatPurgeSteps = []struct{ name, sql string }{
+	// IS TRUE keeps trigger_id and kind out of the index choice: an index on
+	// either would read every event of no activation, or of those kinds, when
+	// the statistics expect few.
+	{"trigger_events of a deleted automation", `
+		DELETE FROM trigger_events e
+		WHERE e.chat_id = ANY(?0) AND (e.trigger_id IS NULL) IS TRUE
+		  AND (e.kind IN ` + eventKindsSQL(automationEventKinds) + `) IS TRUE
+		  AND NOT (e.capacity_order IS NOT NULL AND e.outcome = 'launched' AND NOT e.capacity_released)
+		  AND NOT EXISTS (SELECT 1 FROM workflow_check_runs c WHERE c.trigger_event_id = e.id AND c.finished_at IS NULL)`},
+	// A check not yet finished keeps its output until the syncer has written it
+	// to GitHub (SaveWorkflowCheckRunSync). Every check is locked first, so one
+	// being finished right now is waited for, and the next step sees it.
+	{"workflow_check_runs lock", `
+		SELECT id FROM workflow_check_runs
+		WHERE trigger_event_id = ANY(ARRAY(SELECT id FROM trigger_events WHERE chat_id = ANY(?0)))
+		ORDER BY id FOR UPDATE`},
+	{"workflow_check_runs content", `
+		UPDATE workflow_check_runs SET ` + emptyCheckRunSQL + `
+		WHERE trigger_event_id = ANY(ARRAY(SELECT id FROM trigger_events WHERE chat_id = ANY(?0)))
+		  AND finished_at IS NOT NULL`},
+	// An agent's start_run keeps the calling chat's id, the one part of its
+	// payload that holds no text. A launched event's detail is its run's error,
+	// which the history then says is removed, or which newer firing superseded
+	// the run, which names an event and stays.
+	{"trigger_events content", `
+		UPDATE trigger_events SET sender = NULL, origin = NULL, definition = NULL,
+			payload = CASE
+				WHEN kind = '` + string(core.TriggerEventKindAgentStartRun) + `' AND payload->>'parent_chat_id' IS NOT NULL
+					THEN jsonb_build_object('parent_chat_id', payload->>'parent_chat_id')
+				ELSE '{}'::jsonb END,
+			outcome_detail = CASE
+				WHEN starts_with(outcome_detail, '` + TriggerCapacitySupersededPrefix + `') THEN outcome_detail
+				WHEN outcome_detail <> '' OR run_status = '` + core.TriggerRunFailed + `' OR run_outcome = '` + core.RunOutcomeFailureHandled + `' THEN '` + TriggerEventDetailRemoved + `'
+				ELSE '' END
+		WHERE chat_id = ANY(?0)`},
 }
 
 // purgeLockedChats deletes chats the caller's transaction has locked FOR
@@ -414,6 +468,19 @@ func purgeProjectContents(ctx context.Context, db orm.Context, id string, sizes 
 // projectThinSteps to select under.
 const projectChatIDs = `SELECT id FROM chats WHERE project_id = ?0`
 
+// projectFirings is the WHERE clause for the trigger_events a project's delete
+// removes on their own, ?0 being its id: the firings of the project's triggers
+// that name no chat. One that names a chat goes with that chat, in its batch
+// (projectChatPurgeSteps), so a chat that is still there keeps its launch
+// event, also after a delete that failed partway; a chat now in another project
+// keeps it for good, and the project row's delete leaves it with no trigger.
+//
+// The purge and the final recheck (deleteProjectRow) both use it: they must
+// agree, or a delete never finishes. IS TRUE keeps chat_id out of the index
+// choice: idx_trigger_events_chat would read every event that names no chat.
+const projectFirings = `trigger_id IN (SELECT id FROM triggers WHERE project_id = ?0)
+	AND (chat_id IS NULL) IS TRUE`
+
 // messageThinSteps removes a slice of messages, ?0 being their ids, with what
 // hangs off them. As in chatPurgeSteps, what restricts goes first: the fork
 // pointers at these messages, from any chat (a chat of another project
@@ -504,11 +571,11 @@ var projectThinSteps = []struct{ name, sql string }{
 		DELETE FROM video_generation_jobs WHERE tool_call_id IN (
 			SELECT tool_call_id FROM video_generation_jobs WHERE chat_id IN (` + projectChatIDs + `) LIMIT ?1)`},
 	// Firings with no chat still belong to the project's triggers. Delete
-	// them before the project cascade removes the trigger and nulls the FK.
+	// them before the project cascade removes the trigger and nulls the FK,
+	// and before the chats: a waiting one can still start a chat.
 	{"project trigger_events", `
 		DELETE FROM trigger_events WHERE id IN (
-			SELECT id FROM trigger_events WHERE trigger_id IN (
-				SELECT id FROM triggers WHERE project_id = ?0) LIMIT ?1)`},
+			SELECT id FROM trigger_events WHERE ` + projectFirings + ` LIMIT ?1)`},
 	// One row per line a background process printed: a dev server left
 	// running prints hundreds of thousands. Include manual/package commands
 	// that name the project but have no chat, before deleting their processes.
@@ -603,8 +670,7 @@ func deleteProjectRow(ctx context.Context, db orm.Context, id, userID string, ho
 		if err := db.Bun().NewRaw(`SELECT EXISTS (SELECT 1 FROM chats WHERE project_id = ?0)
 			OR EXISTS (SELECT 1 FROM worktrees WHERE project_id = ?0)
 			OR EXISTS (SELECT 1 FROM background_processes WHERE project_id = ?0)
-			OR EXISTS (SELECT 1 FROM trigger_events WHERE trigger_id IN (
-				SELECT id FROM triggers WHERE project_id = ?0))`, id).Scan(ctx, &arrived); err != nil {
+			OR EXISTS (SELECT 1 FROM trigger_events WHERE `+projectFirings+`)`, id).Scan(ctx, &arrived); err != nil {
 			return fmt.Errorf("recheck the project's contents: %w", err)
 		}
 		if arrived {

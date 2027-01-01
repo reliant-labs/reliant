@@ -78,8 +78,10 @@ var storeCallAllowlist = map[string][]string{
 	"internal/handlers/approval":    {"RetryTxAborted"},
 	"internal/handlers/chat":        {"RetryTxAborted", "RetryRacedInsert"},
 	"internal/handlers/secret_exec": {"RetryTxAborted"},
-	"internal/handlers/trigger":     {"RetryTxAborted"},
-	"internal/handlers/workflow":    {"RetryTxAborted"},
+	// TriggerEventKeys (the match preview) turns a key the handler built into
+	// the forms an event may hold it in; it performs no store reads or writes.
+	"internal/handlers/trigger":  {"RetryTxAborted", "TriggerEventKeys"},
+	"internal/handlers/workflow": {"RetryTxAborted"},
 	// ListInboxPending and ListDismissedInboxItemIDs (list_inbox) take the
 	// run owner's id, scope every row by it and refuse an empty one.
 	// CountUnreadRunMessages (get_run) takes the root thread of a run
@@ -91,7 +93,10 @@ var storeCallAllowlist = map[string][]string{
 	// chat that fails it. Nothing of the event reaches the caller.
 	// GetChatRow (start_run) reads the calling run's own chat, and finds
 	// nothing for an empty id.
-	"internal/llm/tools": {"RetryTxAborted", "ListInboxPending", "ListDismissedInboxItemIDs", "CountUnreadRunMessages", "GetChatRow", "GetTriggerEventByChat"},
+	// GetTriggerEventByChatID and PromptedFromOutside (the work tools) read
+	// the calling run's own chat, and refuse an empty id.
+	"internal/llm/tools": {"RetryTxAborted", "ListInboxPending", "ListDismissedInboxItemIDs", "CountUnreadRunMessages", "GetChatRow",
+		"GetTriggerEventByChat", "GetTriggerEventByChatID", "PromptedFromOutside"},
 }
 
 // storeIdents classifies the exported identifiers of internal/store.

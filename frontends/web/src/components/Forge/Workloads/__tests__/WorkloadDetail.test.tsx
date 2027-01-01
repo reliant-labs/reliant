@@ -15,7 +15,8 @@ import { Code, ConnectError } from "@connectrpc/connect";
 
 import type { ServiceSignals } from "@/services/controlPlane/observability/types";
 
-import { createRepoMetaFixture, createWorkloadsFixtureApi } from "../__fixtures__/workloadFixtures";
+import { ORG_SUSPENDED_DETAIL } from "../../runStateVocabulary";
+import { createRepoMetaFixture, createWorkloadsFixtureApi, fixtureHostedObservation } from "../__fixtures__/workloadFixtures";
 import { eventsInOrder } from "../WorkloadDetail";
 import { renderWorkload } from "./workloadsTestUtils";
 
@@ -131,6 +132,19 @@ describe("a workload", () => {
     await userEvent.click(screen.getByTestId("workload-start"));
     await userEvent.click(within(screen.getByRole("dialog", { name: "Start docs in prod?" })).getByRole("button", { name: "Start in prod" }));
     expect(harness.actions.onSetRunState).toHaveBeenCalledWith("dep-docs", "running");
+  });
+
+  it("offers neither Start nor Stop while the organization is suspended, and says so", async () => {
+    const docs = fixtureHostedObservation("prod", "docs")!.workload!;
+    renderWorkload("docs", { hosted: { workload: { ...docs, declared_run_state: "running", observed_state: "suspended", suspend_reason: "org_suspended" }, loading: false } });
+    await ready();
+    expect(screen.getByTestId("workload-run-state")).toHaveTextContent("Suspended — organization");
+    expect(screen.queryByTestId("workload-start")).toBeNull();
+    expect(screen.queryByTestId("workload-stop")).toBeNull();
+    expect(screen.queryByTestId("workload-start-first")).toBeNull();
+    expect(screen.getByTestId("workload-restart")).toBeDisabled();
+    expect(screen.getByTestId("workload-restart")).toHaveAttribute("title", ORG_SUSPENDED_DETAIL);
+    expect(screen.getByTestId("workload-org-suspended")).toHaveTextContent(ORG_SUSPENDED_DETAIL);
   });
 
   it("shows where a hosted workload serves, and the platform's last error while it is not serving", async () => {

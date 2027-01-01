@@ -1,0 +1,12 @@
+# Quarantined by the Tests flake sweep. Delete this file in the pull request
+# that deletes the test or rewrites it as a deterministic test.
+lang: go
+package: github.com/reliant-labs/reliant/internal/workflow/runtime/activities
+test: TestAWriteOutOfTimeIsSentOnceUntilSomeoneContinues
+issue: https://github.com/reliant-labs/reliant/issues/5598
+reason: failed, then passed on the same tree
+signature: f02efdf4305a69f7
+quarantined_at: 2026-12-31T13:32:06Z
+expires_at: 2027-01-02T13:32:06Z
+commit: 226fd7c3213817e4eaaa1d3c8854f92d7340e6a0
+run: https://github.com/reliant-labs/reliant/actions/runs/52960401929/attempts/1

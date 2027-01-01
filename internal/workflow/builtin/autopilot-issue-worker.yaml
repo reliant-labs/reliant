@@ -512,7 +512,7 @@ nodes:
 
         Hard rules (the steps after you enforce the git side; do not try to work around them):
         - Do not commit, push, create branches, open PRs or change labels. Leave changes uncommitted; Autopilot runs the gate, publishes the branch and opens the PR.
-        - Your shell has no GitHub credentials, on purpose. Do not look for tokens or credential files, and do not use gh, the GitHub API, git remotes or deploy commands.
+        - Your shell has no GitHub credentials, on purpose. Do not look for tokens or credential files, and do not use gh, the GitHub API, git remotes or deploy commands.{{ inputs.shell_network == 'none' ? '\n- Your commands have no network, on purpose. If a Go module, an npm package or anything else that the fix or its check needs is not on this machine, do not replace or change a dependency to get around it: revert your edits and submit outcome blocked, with `missing` naming what is not there.' : '' }}
         - Work only inside this worktree.
         - The issue may come from a production error. Never copy personal data or a credential from it into code, a test, a comment, the commit message or the pull request: describe the value ("a customer's email address"), and give a test a made-up one (user@example.com).
 
@@ -596,6 +596,10 @@ nodes:
                  'missing': 'The run ended without a result; see the run transcript.'})) }}
       gate_passed: >-
         {{ has(nodes.gate_retry) ? nodes.gate_retry.exit_code == 0 : (has(nodes.gate) ? nodes.gate.exit_code == 0 : false) }}
+      # The default gate_command says this, and nothing else, when no Go file changed. It exits 0, but it checked
+      # nothing, and the pull request says so.
+      gate_empty: >-
+        {{ (has(nodes.gate_retry) ? nodes.gate_retry.stdout : (has(nodes.gate) ? nodes.gate.stdout : '')).trim() == 'no Go files changed; nothing to run' }}
       # Redacted whole, then cut to its last 3000 characters: a cut first can halve a secret, which then no
       # longer looks like one. Output the machine cut in the middle (`truncated`) is read from the first whole
       # line after its marker, for the same reason. What cannot be read so is left out.
@@ -650,7 +654,7 @@ nodes:
         Closes #{{ inputs.issue_number }}
 
         ---
-        🤖 Opened by **Autopilot issue-worker**. Fast gate: **passed** ({{ nodes.publish.files_changed }} files, +{{ nodes.publish.insertions }} -{{ nodes.publish.deletions }}). Never merged by Autopilot; a human reviews and merges.{{ has(nodes.pick.result.test_added) && nodes.pick.result.test_added == true ? '\nA failing test was written first: ' + nodes.pick.result.test_note : '' }}
+        🤖 Opened by **Autopilot issue-worker**. Fast gate: {{ nodes.pick.gate_empty ? '**no tests ran**, because no Go files changed' : '**passed**' }} ({{ nodes.publish.files_changed }} files, +{{ nodes.publish.insertions }} -{{ nodes.publish.deletions }}). Never merged by Autopilot; a human reviews and merges.{{ has(nodes.pick.result.test_added) && nodes.pick.result.test_added == true ? '\nA failing test was written first: ' + nodes.pick.result.test_note : '' }}
         <!-- autopilot -->
 
   - id: pr_labels

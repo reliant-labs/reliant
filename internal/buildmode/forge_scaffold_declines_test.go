@@ -26,7 +26,6 @@ import (
 // a merge that loses it, a `forge project rescaffold` — must fail here, not
 // surface as new files on the next `forge generate`.
 var declinedScaffolds = []string{
-	".gitattributes",
 	// CI is moving off GitHub Actions: the merge and release gates run e2e
 	// and buf breaking, and control-plane's workflows deploy and refresh the
 	// profile.
@@ -34,8 +33,7 @@ var declinedScaffolds = []string{
 	".github/workflows/e2e.yml",
 	".github/workflows/pgo-refresh.yml",
 	".github/workflows/proto-breaking.yml",
-	// Commands register through root.go, and the CLI has no metrics command.
-	"cmd/reliant/cmd/commands.go",
+	// The CLI has no metrics command.
 	"cmd/reliant/cmd/metrics.go",
 	"internal/metrics/metrics.go",
 	// Authentication is reliant's own (internal/auth, the NewUserAuth

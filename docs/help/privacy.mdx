@@ -79,7 +79,7 @@ You can point Reliant at a model server running on your own hardware (Ollama, LM
 
 - **Integrations** you connect (GitHub, Gmail, Slack, Twilio, custom HTTP): what the agent sends goes to that service under your account.
 - **MCP servers** you configure get the tool calls the agent makes to them.
-- **Web search and fetch:** a web search sends the agent's query to a search provider (Brave Search or DuckDuckGo), and fetching a page sends a request to that site. These requests may come from our servers or from your daemon.
+- **Web search and fetch:** a web search sends the agent's query to a search provider, and fetching a page sends a request to that site. These requests may come from our servers or from your daemon.
 
 ## Your model provider and training
 
@@ -130,11 +130,20 @@ Two kinds of request are not recorded: image and video generation (the generatio
 
 **Why we keep it:** to show you your own usage (tokens, models, error rates) and to run the service: spotting a runaway loop, diagnosing a provider outage, and planning capacity.
 
-**Who can see it:** only you, and only your own. Organization admins can't see usage on your own API keys or logins. Usage on Reliant AI is also part of your billing records.
+**Who can see it:** only you see the records themselves, and only your own. Organization admins can't see usage on your own API keys or logins. Usage on Reliant AI is also part of your billing records.
+
+A release page in your organization shows two things worked out from them. When one of your organization chats made a GitHub pull request in the release:
+
+- members of the organization whose own GitHub account can access the repository see that it was made with Reliant, with which workflow and which models
+- those of them who can also read the organization's billing see what the organization paid for it. What ran on your own API keys or logins is never shown or counted
+
+They don't see which chat or whose it was, and they can't open it. Chats outside the organization are never shown to anyone else.
 
 **What an organization keeps of calls it pays for:** for a call made on an organization's API key, a team seat it pays for, or its Reliant AI credits, a daily total per day, account, member, provider, model and purpose (token counts, calls and errors, and time taken), so its admins can see what their accounts are used for. It never includes calls on your own accounts. Deleting your account deletes your rows.
 
-**How long we keep it:** each call's record is deleted **90 days** after the call. We keep a daily total per model, provider, payment type and purpose, with no chat or run IDs, until you delete your account. Deleting your account deletes both.
+**How long we keep it:** each call's record is normally deleted **90 days** after the call. We keep a daily total per model, provider, payment type and purpose, with no chat or run IDs, until you delete your account. Deleting your account deletes both.
+
+**Pull requests:** when Reliant links one of your chats to a pull request, we also keep a summary of the work behind it, such as the models used, tokens and cost, until you delete the chat, its project or your account.
 
 ## Tool usage records
 
@@ -178,94 +187,71 @@ Each total holds counts (calls, retried attempts, tokens, cost when it is known)
 
 Both kinds of telemetry are **on by default**. To turn them off, go to **Settings → Privacy**.
 
-Telemetry goes to **our own telemetry store**: ClickStack (ClickHouse with OpenTelemetry), which we run ourselves in Google Cloud (us-central1). The apps and our servers send to it over the standard OpenTelemetry protocol (OTLP), and no third party sees it.
+Telemetry goes to our own telemetry store, which we run in Google Cloud (us-central1). No analytics or error-monitoring vendor receives it.
 
-| Toggle | Sent to | What's included |
-| --- | --- | --- |
-| **Analytics and Usage Data** | Our own telemetry store | Product-usage events such as message sent, model call completed (provider, model, token counts, latency, and whether it succeeded), project opened and page visited, tied to your account ID. Events from the app also carry its session ID. Events record what you did, not what you wrote: a "message sent" event records the message's length, not its text, and a "model call completed" event records counts, never the prompt or the reply. A "page visited" event records which screen you opened (for example, the settings page), not what is on it. |
-| **Crash and Error Reporting** | Our own telemetry store | Crash and error reports: the error type, stack trace, app version and identifiers such as chat and run IDs. You're identified by an internal user ID, not your email or name. Reports from the web and desktop apps also carry your approximate location (see [Approximate location](#approximate-location)) and which device, browser and app version you used (see [Device and app version](#device-and-app-version)). Error messages are cut to one short line with known credential formats redacted, and that short line can still contain a fragment of text. Request bodies and console output aren't sent. Stack traces from the desktop app's background process have your home folder and install location removed. In the web app and desktop window, this also covers page-load and request timings (without query strings). Masked session replay records the web app and the desktop app's window: all of a new user's first five sessions (or first 15 minutes), then a 10% sample. All text and everything you type is masked. The desktop background process does not record session replays. |
-
-Crash reports contain error details and stack traces; we don't create or upload memory dumps.
+| Toggle | What it covers |
+| --- | --- |
+| **Analytics and Usage Data** | How you use the apps, such as which features you use and whether an action worked, tied to identifiers such as your account. We use it to understand and improve the product. It never includes your prompts or the model's replies, but names you chose and error messages can appear. |
+| **Crash and Error Reporting** | Technical details about errors and performance, with identifiers. You're identified by an internal ID, not your email or name. Known credential formats are removed, but an error message can still contain a fragment of content. In the web app and desktop window it also covers session replay: some sessions can be recorded, with on-screen text and everything you type masked, and images and media blocked. |
 
 ### Approximate location
 
-When the web or desktop app sends telemetry, our ingest derives an **approximate location** (country, region and city) from the IP address the request came from, and stores that location with your session, its error reports and its request timings. The lookup uses a copy of the [DB-IP IP to City Lite](https://db-ip.com/db/download/ip-to-city-lite) database that runs inside our own servers (licensed CC BY 4.0), so your address is never sent to a third party for the lookup. **The IP address itself is then discarded: it isn't forwarded to our telemetry store and isn't stored with your telemetry.** The location is only as accurate as IP geolocation (a VPN or a mobile network can place you elsewhere), and we use it to diagnose problems, such as an error that only affects one region, never to decide what you can access.
+When our apps or the forge tool send telemetry, our servers add an **approximate location** (down to the city), worked out from your IP address. Telemetry from the apps also carries details of your browser, device and app version, including the browser's own description of itself, which on some phones names the model, and a [daily code](#the-daily-visitor-code) used to count visitors. **The IP address itself is then discarded: it isn't stored with your telemetry.** The lookup uses a copy of the [DB-IP IP to City Lite](https://db-ip.com/db/download/ip-to-city-lite) database on our own servers (licensed CC BY 4.0), so your address isn't sent to a third party for it.
 
-Telemetry also links each session to the requests it made: the app sends its session ID with its requests to our servers, which record it, and your internal user ID, on their side of the request. That is how a request's trace links back to the session that made it.
+We use these details to fix problems and to understand how Reliant is used. We don't use them to identify you, to track you across other companies' sites or to decide what you can access. These details don't include fingerprinting signals such as installed fonts or plugins. Telemetry is also linked to the requests the Reliant apps made to our servers. All of this is kept as long as the telemetry it belongs to (see [How long we keep things](#how-long-we-keep-things)).
 
-### Device and app version
+### What the switches cover
 
-Telemetry from the web and desktop apps also records **which device and app** it came from, so we can tie a problem to a browser, an operating system or a release:
+Turning off **Crash and Error Reporting** stops the telemetry the web and desktop apps send: crash and error reports, analytics events, session replay and the location and device details. Deployment administrators can also turn browser telemetry off with `OTEL_ENDPOINT` (empty or `off`), and session replay with `OTEL_REPLAY`.
 
-- **From the request's User-Agent header**, which every browser sends with every request: your browser and its version (or, in the desktop app, the Electron and Chromium versions it runs on), your operating system and its version, and whether the device is a desktop, phone or tablet. Our ingest reads these from the header itself (with the browser's standard client hints where it sends them), using the open-source [ua-parser](https://github.com/ua-parser) rules running inside our own servers; the raw User-Agent header is stored too, cut at 512 characters; in the desktop app it names the app's version, and on some phones it names the device model. This is the same information any website's server logs receive.
-- **From the app itself:** the app's version (the web app's build, and the desktop app's version), the size of the app window and of your screen in pixels, and the browser's low-entropy client hints (its brand names, platform and whether it is a mobile browser).
+Turning off **Analytics and Usage Data** also stops the analytics events recorded about you by the servers that run your chats and workflows. The switches don't cover:
 
-We don't read device identifiers, installed fonts or plugins, or any other fingerprinting signal, and we don't use any of this to identify you, to track you across sites or to decide what you can access. It is stored with the telemetry it belongs to and kept as long as that telemetry is.
-
-Location, device and app version, and these links are all part of crash and error reporting: turning **Crash and Error Reporting** off stops them with the rest of it. Location and device data is kept as long as the telemetry it belongs to: 14 days with a session, 30 days with crash and error data.
-
-**Crash and Error Reporting**, not the analytics switch, controls whether browser telemetry starts. Turning it off mid-session stops it: once the change is saved, the app reloads and starts again without telemetry.
-
-For deployment administrators, the renderer runtime configuration's `OTEL_ENDPOINT` decides whether browser telemetry is sent at all (empty or `off`: none), and `OTEL_REPLAY` controls the ClickStack replay recorder. These configuration changes take effect on the next app initialization.
-
-Turning off analytics also stops the analytics events our servers record about your account. The switches don't cover:
-
-- **Server logs.** They record identifiers (such as user, chat and run IDs, and sometimes your email address), counts, durations, status codes and IP addresses, not the content of your prompts, chats, tool inputs or outputs, or files. (Server logs are separate from browser telemetry, whose IP address is discarded as described in [Approximate location](#approximate-location).) File paths can appear in error logs for file operations. Server logs are kept for 3 days at TRACE and DEBUG and for 30 days at INFO and above, and metrics for 30 days.
-- **Server-side error reports**, which go to our own telemetry store with the same shortening and credential redaction.
-- **Daemon timings.** For each tool call and command our servers send a daemon, the daemon records how it went and sends that back over its existing connection to our gateway, which files it in our own telemetry store with the request that asked for it. Each record holds the tool or command name, request IDs, the outcome (for example `ok` or `tool_error`), a short error code and how long it took, and names the daemon's Reliant version. It never includes the tool's input or output, a command line, a file path, file contents, environment values or error messages. The daemon only records work our servers asked it to do, never anything else on the machine, and it holds no telemetry credential. To turn it off on a machine, start its daemon with `reliant daemon start --no-trace-relay` (or set `RELIANT_DAEMON_NO_TRACE_RELAY=true`); the standard `OTEL_SDK_DISABLED=true` or `OTEL_TRACES_EXPORTER=none` turn it off too.
-- **Billing usage records:** the model, token count and cost of each request, which we need to bill you. These cover Reliant AI. Usage on your own keys and logins is covered by [Model usage records](#model-usage-records).
-- **Model usage records:** the counts described under [Model usage records](#model-usage-records).
-- **Update checks:** the desktop app checks `downloads.reliantlabs.io` for updates, which sends your IP address and app version. Updates download only after you agree.
+- **Server logs** help us run, secure and debug Reliant. They're built to leave out the content of your prompts, chats and files, and your credentials. They contain account and technical information, such as identifiers, email and IP addresses, and names or paths you chose, and can sometimes include a fragment of content. If an agent reports a problem with Reliant, the report can quote from the chat, and we can keep it longer.
+- **Server-side error reports** go to our own telemetry store. They contain technical details about what went wrong, such as error messages, identifiers, settings and other values involved, and can sometimes include a fragment of content.
+- **Account events.** We also record events about your account, such as sign-up, billing and deployments.
+- **Daemon timings.** Your daemon reports how the work our servers ask of it went, such as the tool's name and how long it took. These timings cover only that work, and never include the tool's input or output, a command line, a file path, file contents, environment values or error messages. To turn them off on a machine, start its daemon with `reliant daemon start --no-trace-relay` (or set `RELIANT_DAEMON_NO_TRACE_RELAY=true`); the standard `OTEL_SDK_DISABLED=true` or `OTEL_TRACES_EXPORTER=none` turn them off too.
+- **Usage records**, which we need to bill you and to run the service: see [Model usage records](#model-usage-records) and [Tool usage records](#tool-usage-records).
+- **Update checks and app settings:** the desktop app contacts our servers to check for updates and load app settings, which sends your IP address and app version. Updates download only after you agree.
 
 This docs site is hosted by Mintlify, which may collect usage analytics about it under [its privacy policy](https://www.mintlify.com/legal/privacy). Our marketing site, reliantlabs.io, has its own cookie choices under **Your privacy choices** in its footer; they don't apply to this docs site.
 
 ### The forge command-line tool
 
-The forge CLI (the standalone `forge` program, which you may run on its own or through an agent) has its own usage telemetry, separate from the switches in Settings → Privacy. It is **on by default**, tells you so once on stderr, and sends only two events, each tied to a random install ID that forge makes on first run and that carries no account, email or name:
-
-- **First run of an install:** forge's version, your operating system and processor architecture, and which coding agent is running it.
-- **A refused no-account deploy** (`forge_claimable_refused`): when `forge env deploy --claimable` refuses before our servers record an attempt, forge sends the reason from a fixed list (for example `claimable_signed_in`, `unmerged_migrations`, `lint`, `build` or `unavailable`), forge's version, your operating system and architecture, the agent harness, the app's template kind and its auth mode (both described below). It never sends a path, code, an error message or a name.
+The standalone `forge` command-line tool has its own usage telemetry, separate from the switches in Settings → Privacy. It is **on by default** and tells you so once on stderr. It sends a few usage events, about new installs and no-account deploys it refuses, with a random install ID that carries no account, email or name, and details such as forge's version, your operating system, the kind of app and which coding agent is running it. Our servers add an approximate location, as for other telemetry. It never sends code, paths, error messages or names.
 
 Telemetry is off when `DO_NOT_TRACK=1` or `FORGE_TELEMETRY=off` is set, after you run `forge telemetry off`, and always on a CI runner. Development builds never send anything, and neither does the `forge` that ships inside the Reliant CLI (`reliant forge`). `forge telemetry status` says whether events are being sent and why.
 
 #### No-account (`--claimable`) deploys
 
-A [deploy without an account](/forge/deploy-without-an-account) tells our servers a little more about the app than a signed-in deploy does, so that we can see where such deploys fail and which kinds of app people publish:
-
-- **The app's template kind**, one of `vite`, `nextjs-static`, `dockerfile-app`, `forge-native` or `other`.
-- **Its auth mode**, `managed` when the app declares Reliant's managed sign-in and `none` otherwise.
-- **The forge install ID**, only while forge telemetry is on. It is the same random ID the CLI events above carry, which lets us connect a deploy to the install that made it.
-
-We record these with that deploy's funnel events (started, live, claim page viewed, claimed, suspended, expired) in our own product-events store, for up to 90 days. These are fixed values, never the app's name, files or code. Turning forge telemetry off leaves the install ID out; the template kind and auth mode are still part of a no-account deploy.
+A [deploy without an account](/forge/deploy-without-an-account) also tells our servers a little about the app and the tool that sent it, such as what kind of app it is and how it signs people in, and, while forge telemetry is on, the install ID. We use this to see where such deploys fail and which kinds of app people publish. It is never the app's name, files or code. Turning forge telemetry off leaves the install ID out; the rest is still sent.
 
 ### Visitors to apps you host with us
 
 This section is for people who deploy an app with Reliant (Forge), and for anyone who wants to know what a hosted app collects about its visitors. It is about the visitors to *your* app, not about your own use of Reliant, and the switches in Settings → Privacy don't control it.
 
-Apps you host with us send usage data about their visitors to our telemetry store, so that your app's dashboards can show how many people visit, which pages they view, where they came from and who signs up. We handle this data on your behalf: **you are the controller of your app's visitor data, and we are your processor.** That means you decide why it is collected, you give your visitors any notice the law requires, and you answer their requests. We help on request, and a data processing agreement is available from support@reliantlabs.io. This page lists what is collected so that you can describe it in your own privacy notice.
+Apps you host with us send usage data about their visitors to our telemetry store, so that your app's dashboards can show how many people visit, which pages they view, where they came from and who signs up. We handle this data on your behalf: **you are the controller of your app's visitor data, and we are your processor.** That means you decide why it is collected, you give your visitors any notice the law requires, and you answer their requests. We help on request, and a data processing agreement is available from support@reliantlabs.io. This page describes what is collected so that you can write your own privacy notice.
 
 **Cookieless by default.** By default an app counts its visitors without cookies, without anything stored on the visitor's device and without a fingerprinting script. For visitors who aren't signed in there is no persistent identifier, because the daily code described below changes every day.
 
+By default the usage data includes:
+
+- the daily visitor code;
+- the pages viewed, and where the visit came from, such as the linking site and campaign tags;
+- approximate location (country and region, no city), browser, operating system and device type;
+- sign-ups, sign-ins and sign-outs, and how the person signed in; and
+- events that Forge records, or that your own code adds.
+
+For a signed-in visitor, events carry an opaque ID from your sign-in system, never their email address or name. Errors and performance data that your app's browser code sends us also carry the [location and device details](#approximate-location) above, city included.
+
 #### The daily visitor code
 
-Our servers, not the visitor's browser, work out the code, at the same place where they look up approximate location (see [Approximate location](#approximate-location)). They combine a random value that is different for every app and every day, the visitor's IP address (for IPv6, only its first 64 bits) and the browser's User-Agent, run them through a one-way hash (SHA-256) and keep a shortened result. In practice:
+Our servers work out a one-way code from the visitor's IP address, their browser's User-Agent and a random value that changes every day. Bots get none.
 
-- **The IP address is dropped.** It is used for this calculation and isn't stored with the visitor's usage data. (Server logs are separate; see [above](#device-and-app-version).)
-- **The random value is deleted every day.** We make a new one each day for each app and keep it only in memory, never in a database, on a disk or in a backup. It is deleted shortly after its day ends (about ten minutes past midnight UTC, and never held for more than 48 hours). After that, nobody, including us, can recompute that day's codes.
-- **A new code every day, and a different code for every app.** We can't tell that Monday's visitor is Tuesday's, or that one person visited two apps.
-- **Bots get no code.** We don't compute one for traffic recognised as a bot, or when the address or User-Agent is missing.
+- **The IP address isn't stored with the usage data.** Server logs are separate.
+- **The random value is deleted every day.** It is held only in memory, never on disk or in a backup. Once it is gone, nobody, including us, can work out that day's codes again.
+- **The code changes every day**, so it can't tell us that Monday's visitor is Tuesday's. Your organization's apps share it: one visitor to two of them on the same day can get the same code. Apps of different organizations never share it.
 
-The count is approximate. One person on two devices or browsers counts as two visitors, and so does a person whose network changes during the day. Several people on the same network with the same browser can count as one.
-
-#### What an app's usage data includes by default
-
-| What | What it includes |
-| --- | --- |
-| Daily visitor code | The code above. It changes every day, and bots get none |
-| Pages and sources | The page (route) viewed, the website that linked to it, the campaign (UTM) parameters in the link, and which advertising network a link came from (not an advertising click's own identifier) |
-| Approximate location, browser and device | Country and region, the browser and operating system names, and desktop, phone or tablet. No city, and no versions, in usage data |
-| Sign-up, sign-in and sign-out | That the event happened, how (for example password, social sign-in, magic link or passkey), and your app's opaque user ID: the identifier your sign-in system uses for the person, never their email address or name |
-| Events your app records | Events Forge records for some actions automatically, such as a record being created, plus any your own code adds. Tied to the user ID when the person is signed in |
+The count is approximate.
 
 #### Analytics modes
 
@@ -274,25 +260,23 @@ Each app has an analytics mode. The visitor's browser runs at the lowest of the 
 | Mode | What it does |
 | --- | --- |
 | `off` | No product events from the browser |
-| `aggregate` | Strictly anonymous: the daily visitor code and the location, browser and device details only. No user ID, and no linking of a visit to a person |
-| `identified` (the default) | Nothing is stored on the visitor's device. Signed-in users' events carry their opaque user ID, and a visit can be linked to a sign-up on the same day (below) |
+| `aggregate` | Anonymous: no user ID, and no linking of a visit to a person |
+| `identified` (the default) | Nothing is stored on the visitor's device. Signed-in users' events carry their opaque ID, and a visit can be linked to a sign-up on the same day |
 | `full` | Only after your app records the visitor's consent: a persistent visitor ID and a session cookie are stored in the browser, a visitor can be recognised across days, and session replay can be switched on |
 
-#### Linking a sign-up to its visit
-
-Our servers also add the daily code to the requests they forward to your app's backend. When someone signs up, the sign-up event can carry that day's code, so you can see which source produced it without any code of your own. The link is made only within the same UTC day, and only when the code matches exactly one user that day: if several users share a code, as on a shared office network, none is linked. It is never made across days unless the visitor has consented to `full` mode. Once a visit is linked to a user, that day's visit data is personal data about that user.
+Our servers also pass the daily code to your app's backend, so a sign-up can be linked to its visit on the same day and you can see which source led to it. The link is never made across days unless the visitor has consented to `full` mode. Once a visit is linked to a user, that day's visit data is personal data about that user.
 
 #### Global Privacy Control and Do Not Track
 
-If a visitor's browser sends Global Privacy Control or Do Not Track, the visitor is still counted, as part of the totals, but is never identified or linked. Browser events carry no user ID, and the browser sends no sign-up, sign-in or sign-out events. Our servers stamp no daily code on requests to your backend, so server-side events aren't linked to that visitor's browsing. Nothing is stored on the device. Events your app's server records for a signed-in user's own action, such as a sign-in, are still recorded, but without a daily code.
+If a visitor's browser sends Global Privacy Control or Do Not Track, the visitor is still counted, as part of the totals, but is never identified or linked, and nothing is stored on the device. Events your app's server records for a signed-in user's own action, such as a sign-in, are still recorded, without a daily code.
 
-#### Who can see it, and how long it is kept
+#### Who can see it
 
-Usage data is visible to you and, like the rest of our telemetry, to the Reliant staff who operate the service. We use it to show it to you and to run the service, not to advertise to your visitors, and we don't combine it across customers' apps. It is kept for up to 90 days by default, or for the shorter period your app is set to.
+Usage data is visible to you and to the Reliant staff who operate the service. We use it to show it to you and to run the service, not to advertise to your visitors, and we don't combine it across customers' apps. [How long we keep things](#how-long-we-keep-things) says when it is deleted.
 
 #### Our own sites
 
-reliantlabs.io and demo.reliantlabs.io are apps hosted on our own platform, so the same counting applies to them, and for these two sites we are the controller. Their cookie choices are described in the [Privacy Policy](https://reliantlabs.io/privacy#website-cookies).
+reliantlabs.io and demo.reliantlabs.io are apps hosted on our own platform, so the same counting applies to them, and for these two sites we are the controller. The [Privacy Policy](https://reliantlabs.io/privacy#website-cookies) describes the cookie choices on reliantlabs.io. The public demo has no sign-in. It may record usage and masked session replays, and may keep a visitor ID in your browser, unless your browser sends Global Privacy Control or Do Not Track.
 
 #### Other tools in your app
 
@@ -302,7 +286,7 @@ This section covers what Reliant Cloud collects. Anything else your app adds, su
 
 ### Chats
 
-Deleting a chat **archives** it. Deleting the archived chat **permanently deletes** it, along with its messages, tool outputs and attachments.
+Deleting a chat **archives** it. Deleting the archived chat **permanently deletes** the conversation. Some files and records connected to it can stay until you delete your account, and a few after that.
 
 Commands the chat left running in the background are stopped on your machine, usually within two minutes if the machine is connected. Commands an agent started with `keep_alive` go on: stop them in the Commands panel.
 
@@ -312,7 +296,7 @@ Go to **Settings → Machines** and delete the machine. This deletes its disk an
 
 ### Credentials and integrations
 
-You can remove API keys and provider logins, and disconnect integrations, in the app's settings at any time. For Gmail, we also revoke the token with Google. Data an integration already pulled into a chat stays there until you delete the chat.
+You can remove API keys and provider logins, and disconnect integrations, in the app's settings at any time. For Gmail, we also revoke the token with Google. Data an integration already pulled into a chat stays there until you delete the chat. Details of emails and other events that reached an automation can stay until you delete your account.
 
 ### Your account
 
@@ -320,17 +304,17 @@ Go to **Settings → Account → Delete account**, or email support@reliantlabs.
 
 - **Before you can delete:** deletion is blocked while a paid subscription is active, so cancel it in the billing settings first. A wallet balance doesn't block deletion.
 - **Your wallet balance:** Wallet top-ups include a 5% service fee; coupon credits carry none. Reliant AI usage is billed at the provider's price. When you delete your account, we refund the face value of your unused paid credit to the card you paid with (the service fee isn't refunded), and promotional credit, such as credit from coupons, is forfeited. Promotional credit counts as spent before paid credit, so a coupon can't be turned into cash. The confirmation screen shows both amounts before you confirm. Card refunds usually take 5–10 business days to appear. If a refund can't go back to your card automatically, our support team refunds it for you.
-- **What's deleted:** your sign-in identity, chats and everything in them, projects, workflows, automations and their history, settings, credentials, model usage records, the record of what your agents did in connected integrations, and cloud machines. If you host apps with us, delete them first, or ask support to remove them.
-- **What we keep:** invoices, usage records, subscription and wallet history, records of any refund made at deletion, and records at Stripe, as the law requires. We remove or replace your account identifiers in them where we can.
+- **What's deleted:** your sign-in identity, chats, projects, workflows, automations and their history, model usage records, the record of what your agents did in connected integrations, cloud machines, and most settings and credentials. If you host apps with us, delete them first, or ask support to remove them.
+- **What we keep:** invoices, usage records, subscription and wallet history, records of any refund made at deletion, and records at our payment processor, as the law requires. We remove or replace your account identifiers in them where we can. Some other records stay too, for example for security and running the service. They can include contact details, your organization's name, some content, settings and credentials, and copies in the systems we use for sales and marketing.
 
 ### How long we keep things
 
 | Data | Retention |
 | --- | --- |
-| Chats, messages, tool outputs, attachments | Until you delete them |
-| Workflow run history (each step's inputs and outputs) | 30 days after the run ends, for runs that completed or were cancelled. Until you delete the chat: the history of failed and paused runs, and the inputs and outputs of steps that run a shell command or an action, in every run |
-| Large stored workflow payloads | 30 days |
-| Credentials | Until you remove or disconnect them |
+| Chats, messages, tool outputs, attachments | Until you delete them, with the exceptions [above](#chats) |
+| Workflow run history (each step's inputs and outputs) | Until you delete the chat, or earlier |
+| Large stored workflow payloads | 30 days after they were last written |
+| Credentials | Until you remove or disconnect them, with the exceptions [above](#your-account) |
 | Record of what an agent did in a connected integration (what it wrote, and where) | 30 days |
 | Cloud machine disks | Until you delete the machine, except as described in [Local daemon vs. cloud machine](#local-daemon-vs-cloud-machine) |
 | Hosted app databases | Until you delete them. Databases in an account's environments are backed up continuously, with point-in-time restore over the last 7 days, and a deleted database's backups are purged about 14 days after it is deleted. The database of a [no-account deploy](/forge/deploy-without-an-account) is **not** backed up |
@@ -339,18 +323,21 @@ Go to **Settings → Account → Delete account**, or email support@reliantlabs.
 | Server logs | 3 days at TRACE and DEBUG, 30 days at INFO and above |
 | Server metrics | 30 days |
 | Request traces in our telemetry store | 30 days |
-| Model usage records, per call | 90 days |
+| Model usage records, per call | 90 days, or up to 97 if the cost of a pull request still has to be added up |
 | Model usage daily totals | Until you delete your account |
+| Model usage totals of a pull request linked to one of your chats | Until you delete the chat, its project or your account |
 | Insights daily totals per member | Until you delete your account, or the project they belong to |
 | Insights daily totals per organization (no account IDs) | As long as the organization uses Reliant |
 | Analytics events | Up to 90 days |
 | Funnel events of no-account (`--claimable`) deploys, with the template kind, auth mode and forge install ID | Up to 90 days |
 | forge CLI usage events (first run, refused no-account deploy), with the random install ID | Up to 90 days |
-| Usage data about the visitors to a hosted app, including the daily visitor code | Up to 90 days by default, or the shorter period the app is set to |
-| A day's random value for the daily visitor code | Held in memory only and deleted shortly after its day ends (never more than 48 hours). Never written to disk or to a backup |
+| Usage data about the visitors to a hosted app, including the daily visitor code | Up to 90 days by default, or the period the app is set to |
+| A day's random value for the daily visitor code | Held in memory only and deleted shortly after its day ends. Never written to disk or to a backup |
 | Crash and error data in our telemetry store | 30 days |
 | Session replays (web app and desktop window) in our telemetry store | 14 days |
-| Crash and error data and session replays sent to Sentry (web app and desktop window) before we moved error reporting off it | According to Sentry's retention settings for our account |
+| Approximate location, browser and device details in our telemetry store | As long as the telemetry they belong to: 30 days with request traces, 14 days with session records, 30 days with crash and error data, up to 90 days with analytics events |
+| Backups of our telemetry store | Deleted data can remain in a backup until that backup is deleted |
+| Crash and error data and session replays sent to a provider we no longer use | According to that provider's retention settings for our account |
 | Billing records, including refunds made at deletion | As long as tax and accounting law requires, typically 7 years |
 
 The [Privacy Policy](https://reliantlabs.io/privacy#retention) has the complete list.
@@ -391,6 +378,6 @@ Remove-Item -Recurse -Force "$env:APPDATA\reliant"
 ## More detail
 
 - [Privacy Policy](https://reliantlabs.io/privacy): the full legal version, including your rights under GDPR and CCPA
-- [Subprocessors](https://reliantlabs.io/subprocessors): every company that processes data for us, and what each one processes
+- [Subprocessors](https://reliantlabs.io/subprocessors): the companies that process your data to provide the service, and what each one processes
 - **Need a data processing agreement?** Email support@reliantlabs.io.
 - **Security issues:** email [security@reliantlabs.io](mailto:security@reliantlabs.io).

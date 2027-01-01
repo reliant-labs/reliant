@@ -17,6 +17,7 @@ import (
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/auth"
@@ -64,7 +65,7 @@ func quietCommand() *cobra.Command {
 func TestPastedTokenTheGatewayRefusesIsReportedAsATokenProblem(t *testing.T) {
 	isolateInstanceEnv(t)
 	gateway := serveDaemonGateway(t, &whoAmIGateway{owners: map[string]string{}})
-	conn := &connection{ServerURL: testServerURL, GatewayURL: gateway.url}
+	conn := &cliconn.Connection{ServerURL: testServerURL, GatewayURL: gateway.url}
 
 	_, _, err := accountForPastedToken(context.Background(), quietCommand(), conn, gateway, "rlat_revoked", false)
 	require.Error(t, err)
@@ -82,7 +83,7 @@ func TestPastedTokenTheGatewayRefusesIsReportedAsATokenProblem(t *testing.T) {
 func TestPastedTokenUnidentifiedFallsBackToDefaultIdentity(t *testing.T) {
 	isolateInstanceEnv(t)
 	gateway := serveDaemonGateway(t, &reliantv1connect.UnimplementedToolsDaemonServiceHandler{})
-	conn := &connection{ServerURL: testServerURL, GatewayURL: gateway.url}
+	conn := &cliconn.Connection{ServerURL: testServerURL, GatewayURL: gateway.url}
 
 	account, verified, err := accountForPastedToken(context.Background(), quietCommand(), conn, gateway, "rlat_token-a", false)
 	require.NoError(t, err)
@@ -120,7 +121,7 @@ func TestDaemonCommandsFollowTheStoredCredentialsAccount(t *testing.T) {
 // sent a user to re-mint a PAT that was fine; and without --token the old
 // mapping deleted the good credential and opened a browser login.
 func TestDaemonStartFailure_ForeignDaemonIDIsNotATokenProblem(t *testing.T) {
-	conn := &connection{ServerURL: "https://api.reliantapi.com", GatewayURL: "https://gateway.reliantapi.com"}
+	conn := &cliconn.Connection{ServerURL: "https://api.reliantapi.com", GatewayURL: "https://gateway.reliantapi.com"}
 	foreign := fmt.Errorf("daemon connection failed (not retrying): %w", bootstrap.NewForeignDaemonIDError())
 
 	for _, useToken := range []bool{true, false} {
@@ -153,7 +154,7 @@ func TestDaemonStartFailure_ForeignDaemonIDIsNotATokenProblem(t *testing.T) {
 // would delete the good login credential and open a browser login, which
 // would mint another login token refused for the same id.
 func TestDaemonStartFailure_ReservedDaemonIDIsNotATokenProblem(t *testing.T) {
-	conn := &connection{ServerURL: "https://api.reliantapi.com", GatewayURL: "https://gateway.reliantapi.com"}
+	conn := &cliconn.Connection{ServerURL: "https://api.reliantapi.com", GatewayURL: "https://gateway.reliantapi.com"}
 	reserved := fmt.Errorf("daemon connection failed (not retrying): %w", bootstrap.NewReservedDaemonIDError())
 
 	require.False(t, daemonCredentialRefused(reserved))

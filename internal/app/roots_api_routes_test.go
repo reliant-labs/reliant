@@ -31,6 +31,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/automation_takeover"
 	"github.com/reliant-labs/reliant/internal/handlers/background"
 	"github.com/reliant-labs/reliant/internal/handlers/catalog"
+	"github.com/reliant-labs/reliant/internal/handlers/change_attribution"
 	"github.com/reliant-labs/reliant/internal/handlers/chat"
 	"github.com/reliant-labs/reliant/internal/handlers/chat_trace"
 	"github.com/reliant-labs/reliant/internal/handlers/connection"
@@ -80,6 +81,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/trigger"
 	"github.com/reliant-labs/reliant/internal/handlers/usage"
 	"github.com/reliant-labs/reliant/internal/handlers/wait"
+	svcWork "github.com/reliant-labs/reliant/internal/handlers/work"
 	workflowhandler "github.com/reliant-labs/reliant/internal/handlers/workflow"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim"
@@ -110,6 +112,7 @@ var userServices = []string{
 	reliantv1connect.OrgProviderAccountServiceName, reliantv1connect.OrgUsageServiceName, reliantv1connect.OrgPolicyImpactServiceName,
 	reliantv1connect.CoverageSourceServiceName, reliantv1connect.PullRequestRecordServiceName,
 	reliantv1connect.ChatTraceServiceName, reliantv1connect.PipelineServiceName,
+	reliantv1connect.ChangeAttributionServiceName,
 	reliantv1connect.GtmServiceName, reliantv1connect.ProjectGroupServiceName,
 	enginev1connect.EngineRunServiceName, enginev1connect.EngineEndUserServiceName, enginev1connect.EngineApprovalServiceName,
 	reliantv1connect.SecretExecServiceName,
@@ -120,6 +123,7 @@ var userServices = []string{
 	reliantv1connect.NotificationServiceName,
 	reliantv1connect.LightToolServiceName,
 	reliantv1connect.PushServiceName,
+	reliantv1connect.WorkServiceName,
 }
 
 // testUserRoutes is the api's route set over services that are never called
@@ -143,6 +147,7 @@ func testUserRoutes(t *testing.T, opts MountOptions) *UserRoutes {
 		OrgUsage: &org_usage.Service{}, OrgPolicyImpact: &org_policy_impact.Service{}, CoverageSource: &coverage_source.Service{},
 		PullRequestRecord:     &pull_request_record.Service{},
 		ChatTrace:             &chat_trace.Service{},
+		ChangeAttribution:     &change_attribution.Service{},
 		Pipeline:              &pipeline.Service{},
 		SvcGtm:                &gtm.Service{},
 		ProjectGroup:          &project_group.Service{},
@@ -160,6 +165,7 @@ func testUserRoutes(t *testing.T, opts MountOptions) *UserRoutes {
 		Notification:          &notification.Service{},
 		LightTool:             &light_tool.Service{},
 		Push:                  &push.Service{},
+		SvcWork:               &svcWork.Service{},
 	})
 	require.NoError(t, err)
 	return routes

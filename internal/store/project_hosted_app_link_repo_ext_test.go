@@ -452,3 +452,66 @@ func TestAppsHeldByOtherLiveProjects_ReadsLinks(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, held, "an owner in its delete window holds nothing")
 }
+
+// A deleted project holds an app as its delete cascade reads it: its owning
+// link, a forge.yaml in its own repository, or its legacy root name; never a
+// nested repository's, and never past a live project of the org or into
+// another org.
+func TestAppsOnlyDeletedProjectsHold(t *testing.T) {
+	w := newLinkWorld(t)
+	// The deleted projects.
+	w.project("p-linked", linkOwner, linkOrg)
+	w.exec(`INSERT INTO project_hosted_apps (org_id, app_name, project_id, linked_by) VALUES ($1, 'linked', 'p-linked', 'created')`, linkOrg)
+	w.project("p-own", linkOwner, linkOrg)
+	w.repo("r-own", "p-own", "", "")
+	w.forgeApp("r-own", "", "own-root")
+	w.forgeApp("r-own", "web", "own-sub")
+	w.forgeApp("r-own", "api", "held-live")
+	w.repo("r-vendor", "p-own", "vendor/lib", "")
+	w.forgeApp("r-vendor", "", "nested")
+	w.project("p-folder", linkOwner, linkOrg)
+	w.repo("r-a", "p-folder", "a", "")
+	w.forgeApp("r-a", "", "folder-a")
+	w.repo("r-b", "p-folder", "b", "")
+	w.project("p-legacy", linkOwner, linkOrg)
+	w.exec(`UPDATE projects SET forge_project_name = 'legacy' WHERE id = 'p-legacy'`)
+	// Its root repo records an app, so its legacy name names nothing.
+	w.project("p-scanned", linkOwner, linkOrg)
+	w.repo("r-scanned", "p-scanned", "", "")
+	w.forgeApp("r-scanned", "", "scanned")
+	w.exec(`UPDATE projects SET forge_project_name = 'stale' WHERE id = 'p-scanned'`)
+	w.project("p-abroad", linkOwner, "org-b")
+	w.repo("r-abroad", "p-abroad", "", "")
+	w.forgeApp("r-abroad", "", "abroad")
+	for _, id := range []string{"p-linked", "p-own", "p-folder", "p-legacy", "p-scanned", "p-abroad"} {
+		w.deleteProject(id)
+	}
+	// A live project of the org holds one of them.
+	w.project("p-live", "u-other", linkOrg)
+	w.repo("r-live", "p-live", "", "")
+	w.forgeApp("r-live", "", "held-live")
+	w.project("p-live-only", "u-other", linkOrg)
+	w.repo("r-live-only", "p-live-only", "", "")
+	w.forgeApp("r-live-only", "", "live-only")
+
+	names := []string{"abroad", "folder-a", "held-live", "legacy", "linked", "live-only", "nested", "own-root", "own-sub", "scanned", "stale", "unheld"}
+	held, err := store.AppsOnlyDeletedProjectsHold(context.Background(), w.env.ORM, linkOrg, names)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"legacy", "linked", "own-root", "own-sub", "scanned"}, held)
+
+	held, err = store.AppsOnlyDeletedProjectsHold(context.Background(), w.env.ORM, "org-b", names)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"abroad"}, held)
+
+	held, err = store.AppsOnlyDeletedProjectsHold(context.Background(), w.env.ORM, linkOrg, []string{"linked"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"linked"}, held, "only the names asked about")
+
+	// A link of a project that left the org counts for neither org.
+	w.exec(`UPDATE projects SET org_id = 'org-b' WHERE id = 'p-linked'`)
+	for _, org := range []string{linkOrg, "org-b"} {
+		held, err = store.AppsOnlyDeletedProjectsHold(context.Background(), w.env.ORM, org, []string{"linked"})
+		require.NoError(t, err)
+		assert.Empty(t, held, org)
+	}
+}

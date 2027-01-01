@@ -4647,9 +4647,13 @@ func prepareSpawnInline(
 // already ended — failed, with the agent — and a call ends once
 // (db.UpsertToolCallStatus pins the first outcome); the agent's card reads the
 // child row, which is what moves.
-func notifySpawnTerminal(ctx workflow.Context, chatID string, config *spawnChildWorkflowConfig, prep *spawnPrepResult, parentWorkflowID, status string) {
+//
+// outcome is the verdict stored beside the status (refusedOutcome), "" for
+// none.
+func notifySpawnTerminal(ctx workflow.Context, chatID string, config *spawnChildWorkflowConfig, prep *spawnPrepResult, parentWorkflowID, status, outcome string) {
 	_ = notifyWorkflowStatus(ctx, chatID, config.childWorkflowID, prep.targetWorkflow, status, parentWorkflowID, config.childThread, &workflowStatusOpts{
 		SpawnedByToolCallID: config.toolCallID,
+		Outcome:             outcome,
 	})
 	if config.reportID != "" {
 		return
@@ -4734,7 +4738,7 @@ func runSpawnInlineChild(
 				"error", err,
 			)
 			if !deferTerminalStatus {
-				notifySpawnTerminal(ctx, chatID, config, prep, parentWorkflowID, "failed")
+				notifySpawnTerminal(ctx, chatID, config, prep, parentWorkflowID, "failed", "")
 			}
 			return &spawnInlineResult{
 				ToolCallID:     config.toolCallID,
@@ -4798,7 +4802,7 @@ func runSpawnInlineChild(
 				"childWorkflowID", config.childWorkflowID,
 			)
 			if !deferTerminalStatus {
-				notifySpawnTerminal(ctx, chatID, config, prep, parentWorkflowID, "cancelled")
+				notifySpawnTerminal(ctx, chatID, config, prep, parentWorkflowID, "cancelled", "")
 			}
 			return &spawnInlineResult{
 				ToolCallID:     config.toolCallID,
@@ -4857,7 +4861,7 @@ func runSpawnInlineChild(
 			"error", execErr,
 		)
 		if !deferTerminalStatus {
-			notifySpawnTerminal(ctx, chatID, config, prep, parentWorkflowID, "failed")
+			notifySpawnTerminal(ctx, chatID, config, prep, parentWorkflowID, "failed", "")
 		}
 		return &spawnInlineResult{
 			ToolCallID:     config.toolCallID,
@@ -4869,7 +4873,7 @@ func runSpawnInlineChild(
 	}
 
 	if !deferTerminalStatus {
-		notifySpawnTerminal(ctx, chatID, config, prep, parentWorkflowID, "completed")
+		notifySpawnTerminal(ctx, chatID, config, prep, parentWorkflowID, "completed", refusedOutcome(end.refused))
 		// Fetch the last message from the child's thread as the spawn result
 		result = fetchSpawnResult(ctx, chatID, config.childThread, config.toolCallID, end)
 	} else {
@@ -5136,7 +5140,7 @@ func runDetachedSpawnChild(
 	}
 
 	if result.terminalStatus != "" {
-		notifySpawnTerminal(gCtx, chatID, config, prep, parentWorkflowID, result.terminalStatus)
+		notifySpawnTerminal(gCtx, chatID, config, prep, parentWorkflowID, result.terminalStatus, refusedOutcome(result.refused))
 	}
 
 	// An agent that stopped on a failure is not finished: remember it, so a

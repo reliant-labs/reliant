@@ -266,8 +266,11 @@ func TestRemoveChatTakesItsBackgroundProcesses(t *testing.T) {
 		execOrFatal(t, env, `INSERT INTO background_process_output (process_id, seq, stream, line, created_at)
 			SELECT $1, seq, 'stdout', 'line', $2 FROM generate_series(1, 3) seq`, p.id, projectDeleteWriterNow)
 	}
-	execOrFatal(t, env, `INSERT INTO trigger_events (id, user_id, kind, dedupe_key, occurred_at, outcome, chat_id)
-		VALUES ('firing', 'owner', 'webhook', 'firing', $1, 'launched', $2)`, projectDeleteWriterNow, chat)
+	if err := store.InsertTrigger(ctx, env.ORM, newStoreTrigger("trg", "hook", projectDeleteWriterNow)); err != nil {
+		t.Fatalf("InsertTrigger: %v", err)
+	}
+	execOrFatal(t, env, `INSERT INTO trigger_events (id, user_id, trigger_id, kind, dedupe_key, occurred_at, outcome, chat_id)
+		VALUES ('firing', 'owner', 'trg', 'webhook', 'firing', $1, 'launched', $2)`, projectDeleteWriterNow, chat)
 
 	if err := store.RemoveChat(ctx, env.ORM, chat); err != nil {
 		t.Fatalf("RemoveChat: %v", err)

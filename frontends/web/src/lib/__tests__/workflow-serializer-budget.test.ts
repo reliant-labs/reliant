@@ -24,7 +24,7 @@ describe('workflow budget round trips', () => {
   )
 
   describe.each(['max_cost_usd', 'max_minutes', 'max_tool_calls'])('%s', (key) => {
-    it.each(['true', 'false', 'null', '[]', '[5]', '{}', '{value: 5}', '.nan', '.inf'])(
+    it.each(['true', 'false', 'null', '[]', '[5]', '{}', '{value: 5}', '.nan', '.inf', '', '""', '" "'])(
       'rejects unsupported cap value %s',
       (value) => {
         expect(() => roundTrip(`{${key}: ${value}}`)).toThrow(`budget.${key} must be`)
@@ -53,6 +53,10 @@ describe('workflow budget round trips', () => {
     expect(roundTrip('{max_cost_usd: 0.5, max_minutes: 10, max_tool_calls: 20}')).toMatchObject({
       nodes: [{ budget: { max_cost_usd: 0.5, max_minutes: 10, max_tool_calls: 20 } }],
     })
+  })
+
+  it('says how to write no cap', () => {
+    expect(() => roundTrip('{max_cost_usd: }')).toThrow('0 is no cap')
   })
 
   it('preserves an empty budget mapping', () => {

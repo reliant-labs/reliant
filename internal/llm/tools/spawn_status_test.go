@@ -591,3 +591,43 @@ func TestSpawnStatus_Wait_ClampsTimeoutAboveCeiling(t *testing.T) {
 	require.False(t, resp.IsError, "response: %+v", resp)
 	require.True(t, meta.HasExited, "an already-terminal agent must be reported immediately regardless of the requested timeout")
 }
+
+// An agent the model provider declined is completed, with the verdict failure:
+// its parent is told so in the listing and for the agent alone, and not to
+// resume it. One that ended normally, or runs again, says nothing of it.
+func TestSpawnStatus_SaysTheProviderDeclinedTheLastTurn(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		status   db.ThreadStatus
+		outcome  string
+		declined bool
+	}{
+		"declined":       {db.ThreadStatusCompleted, "failure", true},
+		"ended normally": {db.ThreadStatusCompleted, "", false},
+		"running again":  {db.ThreadStatusRunning, "failure", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			repo, cleanup := setupTestDB(t)
+			defer cleanup()
+			ctx := context.Background()
+			chatID := uuid.New().String()
+			createTestChat(t, repo, chatID)
+			callerID, childID, _ := seedSpawnRelationship(t, repo, ctx, chatID, tc.status)
+			require.NoError(t, store.SetWorkflowOutcome(ctx, repo.ORM(), childID, tc.outcome))
+
+			tool := NewSpawnStatusTool(SpawnStatusDeps{Store: WithChats(repo), Backoff: providerbackofftest.New(t, repo), Questions: &MockSpawnQuestions{PendingQuestionsByThreadFunc: func(context.Context, string) (map[string]*db.Question, error) { return nil, nil }}, Tree: store.NewToolCallExtStore(repo.ORM())})
+			rc := rctx.NewToolContext(ctx, chatID, callerID, nil, nil)
+			for mode, params := range map[string]SpawnStatusParams{"listing": {}, "single agent": {AgentID: childID}} {
+				resp, _ := runSpawnStatus(t, tool, rc, params)
+				require.False(t, resp.IsError, "%s: %+v", mode, resp)
+				if tc.declined {
+					require.Contains(t, resp.Content, "completed", mode)
+					require.Contains(t, resp.Content, declinedAgentNote, mode)
+				} else {
+					require.NotContains(t, resp.Content, declinedAgentNote, mode)
+				}
+			}
+		})
+	}
+}

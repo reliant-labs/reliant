@@ -66,7 +66,7 @@ const (
 	// settings that mark a person decided about it; the second also dedupes
 	// the one notice that says it was turned on.
 	defaultOffPrefix = "default_trigger.off:"
-	defaultOnPrefix  = "default_trigger.on:"
+	defaultOnPrefix  = core.DefaultTriggerOnPrefix
 
 	// defaultProjectCandidates bounds how many of the person's projects are
 	// tried for one they may still work in.
@@ -281,7 +281,7 @@ func (s *Service) noticeDefaultOn(ctx context.Context, userID, projectID string,
 
 // automationLink is the app's page of one automation (the web app's
 // automationPath).
-func automationLink(triggerID string) string { return "/workflows/automations/" + triggerID }
+func automationLink(triggerID string) string { return core.AutomationPathPrefix + triggerID }
 
 // unmarkedDefaults is the defaults neither setting marks the person decided
 // about.

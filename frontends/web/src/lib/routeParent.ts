@@ -49,7 +49,7 @@ import {
   isWorkflowsDetailPath,
   workflowsTabForPath,
 } from "./workflowsArea";
-import { encodedSegment, homePath, projectsPath, workflowDetailPath, workflowLibraryPath } from "@/lib/paths";
+import { encodedSegment, goalsPath, homePath, projectsPath, tasksPath, workflowDetailPath, workflowLibraryPath } from "@/lib/paths";
 import { orgFreePath } from "@/lib/paths/org";
 
 export type RouteParentNavigateOptions = {
@@ -72,6 +72,10 @@ export function getParentRouteNavigateOptions(
   if (pathname === "/forge" || pathname.startsWith("/forge/")) {
     return { to: homePath(), search: {} };
   }
+  // A goal steps back to the goals, a task to Tasks.
+  if (pathname.startsWith("/tasks/goals/")) return { to: goalsPath() };
+  // Board and List are views of the area, not details of the Now page.
+  if (pathname.startsWith("/tasks/") && pathname !== "/tasks/goals" && pathname !== "/tasks/board" && pathname !== "/tasks/list") return { to: tasksPath() };
   // A project's page (and its Settings and Workspaces tabs) steps back to Projects.
   if (pathname.startsWith("/projects/")) return { to: projectsPath() };
   if (isWorkflowsDetailPath(pathname)) {

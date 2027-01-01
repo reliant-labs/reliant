@@ -80,6 +80,11 @@ type OwnerTurnReader interface {
 	// send path, prompted it and nobody else has since
 	// (store.OwnerPromptedLast).
 	OwnerPromptedLast(ctx context.Context, chatID string) (bool, error)
+	// LatestHumanTurnAuthor is who took the chat's latest human turn: a
+	// chat member's id (their stamped message, or their answer to one of the
+	// chat's questions), or "" for the owner's own message; stamped is false
+	// when the chat has no human turn (store.LatestHumanTurnAuthor).
+	LatestHumanTurnAuthor(ctx context.Context, chatID string) (author string, stamped bool, err error)
 }
 
 // ownerPrompted reports whether chat's owner prompted its current turn: the

@@ -53,10 +53,12 @@ import (
 // not yet written to — so it must stay cheap and non-erroring. Hence the
 // narrow classification: no rows means empty, everything else propagates.
 func isEmptyThread(err error) bool {
-	if err == nil {
-		return true
-	}
+	return err == nil || isMissingRow(err)
+}
 
+// isMissingRow reports whether err says the row read is not there, as opposed
+// to the read having failed.
+func isMissingRow(err error) bool {
 	// Cancellation is never emptiness. Checked explicitly and first: this is
 	// the case that caused the incident, and a wrapped cancellation must not
 	// reach the not-found test below by some future accident of wrapping.

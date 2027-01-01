@@ -30,8 +30,8 @@ func (*catalogMembership) IsMember(_ context.Context, _, orgID string) (bool, bo
 }
 
 // A feature-gated tool is listed only to a member of some org entitled to its
-// feature: the shipped gated tools (GTM's and the waits'), and websearch, gated for the
-// test (tools.GateToolForTest swaps process-wide state: not parallel).
+// feature: the shipped gated tools (GTM's, the waits' and work's), and websearch, gated
+// for the test (tools.GateToolForTest swaps process-wide state: not parallel).
 func TestListTools_FeatureGatedToolsAreListedOnlyToEntitledCallers(t *testing.T) {
 	tools.GateToolForTest(t, tools.ToolWebSearch, featuregate.GTM)
 
@@ -51,9 +51,13 @@ func TestListTools_FeatureGatedToolsAreListedOnlyToEntitledCallers(t *testing.T)
 		assert.Equal(t, len(names), int(resp.Msg.GetTotal()))
 		return names
 	}
+	gatedFeatures := map[featuregate.Feature]bool{}
+	for _, f := range tools.FeatureGatedTools() {
+		gatedFeatures[f] = true
+	}
 	allowFor := func(answer bool, err error) *featuregate.MockGate {
 		return &featuregate.MockGate{AllowedForUserFunc: func(_ context.Context, f featuregate.Feature, userID string) (bool, error) {
-			assert.Contains(t, []featuregate.Feature{featuregate.GTM, featuregate.Wait}, f)
+			assert.True(t, gatedFeatures[f], "asked about %q, which gates no tool", f)
 			assert.NotEmpty(t, userID)
 			return answer, err
 		}}
@@ -77,11 +81,7 @@ func TestListTools_FeatureGatedToolsAreListedOnlyToEntitledCallers(t *testing.T)
 		names := listed(t, gate)
 		assert.True(t, names[tools.ToolWebSearch])
 		assert.Len(t, names, len(tools.GetToolRegistry()))
-		features := map[featuregate.Feature]bool{}
-		for _, f := range tools.FeatureGatedTools() {
-			features[f] = true
-		}
-		assert.Equal(t, len(features), gate.CallCount("AllowedForUser"), "asked once per feature")
+		assert.Equal(t, len(gatedFeatures), gate.CallCount("AllowedForUser"), "asked once per feature")
 	})
 	for name, gate := range map[string]featuregate.Gate{
 		"not entitled": allowFor(false, nil),
