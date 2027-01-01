@@ -99,7 +99,7 @@ func (s *Service) UpdateTrigger(
 		// paused. A failed provision keeps the edit (updateNotConnected).
 		if s.managed(updated) {
 			if updated.Enabled {
-				if err := s.provisionAlerting(ctx, updated, s.updateNotConnected); err != nil {
+				if err := s.provisionAlerting(ctx, updated, existing.Enabled && s.managed(existing), s.updateNotConnected); err != nil {
 					return nil, err
 				}
 			} else {

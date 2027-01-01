@@ -582,6 +582,11 @@ func TestHumanizeRetryError(t *testing.T) {
 			err:          errors.New("something completely unexpected"),
 			expectedHint: "something completely unexpected",
 		},
+		{
+			name:         "a worker identity that holds a status code",
+			err:          errors.New("activity error (type: Action, scheduledEventID: 401, startedEventID: 20, identity: 3140396@dns1@): every worker was lost while running Action (type: WorkerShutdown, retryable: false)"),
+			expectedHint: "every worker was lost while running Action",
+		},
 	}
 
 	for _, tt := range tests {
