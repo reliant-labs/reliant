@@ -44,6 +44,8 @@ const mockClear = jest.fn();
 const mockLoadOlder = jest.fn(async () => {});
 const mockPause = jest.fn(async (_args: { chatId: string }) => ({ success: true }));
 let mockAttachmentIds = ["attachment"];
+let mockLargeText = false;
+jest.mock("../src/lib/large-text", () => ({ useLargeText: () => mockLargeText }));
 const mockState = {
   chatId: "chat",
   pagination: { hasMore: false },
@@ -515,6 +517,27 @@ it("sends the selected model with attachments and hides options for viewers", as
   expect(tree.root.findAllByType(ComposerOptions)).toHaveLength(0);
   act(() => tree.unmount());
   mockMeta = mockChat;
+});
+
+it("stacks the message field at large text without remounting it", async () => {
+  mockMeta = mockChat;
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<Conversation chat={mockChat} />);
+  });
+  const field = () => tree.root.findByType(TextInput);
+  const basis = () => StyleSheet.flatten(field().props.style).flexBasis;
+  const mounted = field().instance;
+  expect(basis()).toBeUndefined();
+  await act(async () => field().props.onChangeText("unsent draft"));
+  for (const large of [true, false]) {
+    mockLargeText = large;
+    await act(async () => tree.update(<Conversation chat={mockChat} />));
+    expect(basis()).toBe(large ? "100%" : undefined);
+    expect(field().props.value).toBe("unsent draft");
+    expect(field().instance).toBe(mounted);
+  }
+  act(() => tree.unmount());
 });
 
 it("keeps Queue disabled beside Pause until the draft has content", async () => {

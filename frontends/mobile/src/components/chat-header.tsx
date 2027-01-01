@@ -21,6 +21,7 @@ import { activityLabel } from "../lib/agent-history";
 import { chatWebUrl } from "../lib/chat-action-link";
 import { webBaseUrl } from "../lib/chat-web-origin";
 import { chats, type openConversation } from "../lib/chats";
+import { useLargeText } from "../lib/large-text";
 import { usePalette } from "../lib/theme";
 import { AgentRuns } from "./agent-runs";
 import { ChatSheet } from "./chat-sheet";
@@ -76,6 +77,7 @@ export function ChatHeader({
   trailingClearance?: number;
 }) {
   const c = usePalette();
+  const largeText = useLargeText();
   const [panel, setPanel] = useState<"details" | "rename" | "agents">();
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
@@ -170,7 +172,7 @@ export function ChatHeader({
           <View style={styles.heading}>
             <View style={styles.titleLine}>
               <Text
-                numberOfLines={1}
+                numberOfLines={largeText ? 2 : 1}
                 accessibilityRole="header"
                 style={[styles.title, { color: c.ink }]}
               >
