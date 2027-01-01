@@ -50,14 +50,15 @@ func TestListSharedChatsListsFollowingChats(t *testing.T) {
 		_, err := repo.ORM().Bun().NewRaw(q, args...).Exec(ctx)
 		require.NoError(t, err, q)
 	}
-	list := func() []string {
+	// Every listed row carries its project's sharing, as it is.
+	list := func(project core.Visibility) []string {
 		t.Helper()
 		chats, err := store.ListSharedChats(ctx, repo.ORM(), core.SharedChatFilters{OrgID: viewertest.OrgID, ViewerUserID: f.ViewerID})
 		require.NoError(t, err)
 		ids := []string{}
 		for _, c := range chats {
 			ids = append(ids, c.ID)
-			assert.Equal(t, core.VisibilityOrg == c.ProjectVisibility, c.ProjectVisibility != "", "%s carries its project's sharing", c.ID)
+			assert.Equal(t, project, c.ProjectVisibility, "%s carries its project's sharing", c.ID)
 		}
 		sort.Strings(ids)
 		return ids
@@ -65,16 +66,16 @@ func TestListSharedChatsListsFollowingChats(t *testing.T) {
 	both := []string{f.PrivateChatID, f.ChatID}
 	sort.Strings(both)
 	exec(`UPDATE chats SET visibility = 'project' WHERE id = ?`, f.PrivateChatID)
-	assert.Equal(t, both, list(), "the follower of a shared project is listed")
+	assert.Equal(t, both, list(core.VisibilityOrg), "the follower of a shared project is listed")
 
 	exec(`UPDATE projects SET visibility = NULL, shared_at = NULL WHERE id = ?`, f.ProjectID)
-	assert.Equal(t, []string{f.ChatID}, list(), "not once the project is private")
+	assert.Equal(t, []string{f.ChatID}, list(core.VisibilityPrivate), "not once the project is private")
 
 	exec(`UPDATE projects SET org_id = ?, visibility = 'org', shared_at = NOW() WHERE id = ?`, viewertest.OtherOrgID, f.ProjectID)
-	assert.Equal(t, []string{f.ChatID}, list(), "nor when it is another org's")
+	assert.Equal(t, []string{f.ChatID}, list(core.VisibilityOrg), "nor when it is another org's")
 
 	exec(`UPDATE projects SET org_id = ?, delete_after = NOW() + INTERVAL '7 days', deleted_by = user_id WHERE id = ?`, viewertest.OrgID, f.ProjectID)
-	assert.Empty(t, list(), "a deleted project lists nothing")
+	assert.Empty(t, list(core.VisibilityOrg), "a deleted project lists nothing")
 }
 
 // A by-id read carries the project's sharing, and so does a list of the

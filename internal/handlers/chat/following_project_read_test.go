@@ -57,6 +57,7 @@ func TestColleagueReadsAFollowingChatOnlyWhileItsProjectIsShared(t *testing.T) {
 	got, err := readChat(svc, f.Viewer, f.ChatID)
 	require.NoError(t, err, "the project is shared, so the chat is")
 	assert.True(t, got.GetViewerAccess())
+	assert.True(t, got.GetFollowsProject())
 	assert.Equal(t, reliantv1.ResourceVisibility_RESOURCE_VISIBILITY_ORG, got.GetVisibility(), "an old client shows the truth")
 	assert.Equal(t, f.ProjectID, got.GetProjectId())
 	_, err = svc.ListMessages(f.Viewer, connect.NewRequest(&reliantv1.ListMessagesRequest{ChatId: f.ChatID}))
