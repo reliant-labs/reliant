@@ -67,6 +67,16 @@ func ProjectDeleteBatchSQL() map[string]string {
 	return out
 }
 
+// ProjectDeleteMessageSliceSQL is each statement of a message slice by what it
+// removes: ?0 the slice's messages.
+func ProjectDeleteMessageSliceSQL() map[string]string {
+	out := map[string]string{}
+	for _, step := range messageThinSteps {
+		out[step.name] = step.sql
+	}
+	return out
+}
+
 // SingleChatPurgeSQL is each statement only a chat deleted on its own runs, by
 // what it removes: ?0 the chat.
 func SingleChatPurgeSQL() map[string]string {

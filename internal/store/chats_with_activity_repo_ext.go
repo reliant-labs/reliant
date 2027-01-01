@@ -68,7 +68,7 @@ func GetChat(ctx context.Context, db orm.Context, id string) (*core.Chat, error)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get chat: %w", err)
 	}
-	return withProjectDeleted(ctx, db, chatFromView(row))
+	return withChatProject(ctx, db, chatFromView(row))
 }
 
 // GetChatWithUserCheck returns the chat only when userID owns it; any other
@@ -84,7 +84,7 @@ func GetChatWithUserCheck(ctx context.Context, db orm.Context, id, userID string
 	if err != nil {
 		return nil, fmt.Errorf("failed to get chat: %w", err)
 	}
-	return withProjectDeleted(ctx, db, chatFromView(row))
+	return withChatProject(ctx, db, chatFromView(row))
 }
 
 // ListChats lists a user's chats, most recently active first (last_active,
@@ -143,7 +143,7 @@ func ListChats(ctx context.Context, db orm.Context, f core.ChatFilters) ([]*core
 	if err != nil {
 		return nil, fmt.Errorf("failed to list chats: %w", err)
 	}
-	return chatsFromView(rows), nil
+	return withChatProjects(ctx, db, chatsFromView(rows), followsProject)
 }
 
 // listChatOrgsSQL steps through idx_chats_user_org from one org to the next, so
@@ -301,7 +301,7 @@ func SearchChats(ctx context.Context, db orm.Context, f core.ChatSearchFilters) 
 	if err := db.Bun().NewRaw(searchChatsSQL, f.UserID, pgdialect.Array(projects), state, orgID, unassigned, pattern, limit, max(f.Offset, 0), f.ProjectGroupID, int32(f.Kind)).Scan(ctx, &rows); err != nil {
 		return nil, fmt.Errorf("failed to search chats: %w", err)
 	}
-	return chatsFromView(rows), nil
+	return withChatProjects(ctx, db, chatsFromView(rows), followsProject)
 }
 
 // listArchivedChatsSQL lists a user's archived chats with their worktree
@@ -402,6 +402,13 @@ func ListArchivedChats(ctx context.Context, db orm.Context, userID string, org *
 			WorktreeName:      &name,
 			WorktreeDeletedAt: rows[i].WorktreeDeletedAt,
 		}
+	}
+	chats := make([]*core.Chat, len(items))
+	for i := range items {
+		chats[i] = &items[i].Chat
+	}
+	if _, err := withChatProjects(ctx, db, chats, followsProject); err != nil {
+		return nil, false, err
 	}
 	return items, more, nil
 }
