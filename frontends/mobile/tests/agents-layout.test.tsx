@@ -34,6 +34,8 @@ const mockInvalidate = jest.fn();
 const mockRegisterToolbar = jest.fn();
 let mockProjects: { id: string; name: string; systemGeneralChat?: boolean }[] = [];
 let mockFilterAll = false;
+let mockRecentChats: object[] | undefined;
+let mockSearch: { data?: { chats: object[] }; isPending: boolean; isError: boolean } | undefined;
 
 jest.mock("../src/lib/recent-machine-filter", () => ({
   useRecentMachineFilter: ({ chats }: { chats: unknown[] }) => ({
@@ -114,6 +116,9 @@ jest.mock("@tanstack/react-query", () => ({
   QueryClientProvider: ({ children }: { children: React.ReactNode }) => children,
   useQuery: (options: { queryKey: string[]; enabled?: boolean }) => {
     mockQueries(options.queryKey, options.enabled);
+    if (options.queryKey[0] === "search-chats" && mockSearch) return mockSearch;
+    if (options.queryKey[0] === "recent-chats" && mockRecentChats)
+      return { data: { chats: mockRecentChats, projects: mockProjects } };
     return {
       isSuccess: options.queryKey[0] === "my-organizations" && !!mockMemberships,
       data:
@@ -192,6 +197,8 @@ beforeEach(() => {
   mockLoad.mockClear();
   mockQueries.mockClear();
   mockReadOnly = false;
+  mockRecentChats = undefined;
+  mockSearch = undefined;
   mockPersonMode = false;
   mockMemberships = undefined;
   mockTop = 0;
@@ -499,6 +506,56 @@ it("isolates read-only organizations and hides new chat", async () => {
       .every(([, enabled]) => !enabled),
   ).toBe(true);
   act(() => tree.unmount());
+});
+
+it("orders search by the shared rule through loading, errors, empty queries and org changes", async () => {
+  jest.useFakeTimers();
+  const recent = [
+    { id: "untitled", title: "", lastActive: "2027-01-01T00:00:01Z" },
+    { id: "launch", title: "Launch checks", lastActive: "2027-01-01T00:00:02Z" },
+  ];
+  const hits = [
+    { id: "older", title: "launch", lastActive: "2027-01-01T00:00:03Z" },
+    { id: "newer", title: "launch", lastActive: "2027-01-01T00:00:04Z" },
+  ];
+  mockRecentChats = recent;
+  mockSearch = { isPending: true, isError: false };
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<HomeScreen />);
+  });
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Search chats" }).props.onPress(),
+  );
+  const search = () => tree.root.findByType(ChatSearch).props;
+  const ids = () => search().chats.map((chat: { id: string }) => chat.id);
+  // Nothing typed: the recent chats, in the order the server listed them.
+  expect(ids()).toEqual(["untitled", "launch"]);
+  // Typed, not yet asked: no stale rows, and it says it is searching.
+  await act(async () => search().onChange("launch"));
+  expect([ids(), search().loading, search().failed]).toEqual([[], true, false]);
+  mockSearch = { data: { chats: hits }, isPending: false, isError: false };
+  await act(async () => jest.advanceTimersByTime(200));
+  expect([ids(), search().loading, search().failed]).toEqual([["newer", "older"], false, false]);
+  // A failed search offers a retry, not title matches.
+  mockSearch = { isPending: false, isError: true };
+  await act(async () => tree.update(<HomeScreen />));
+  expect([ids(), search().failed]).toEqual([[], true]);
+  await act(async () => search().onChange("  "));
+  expect([ids(), search().failed]).toEqual([["untitled", "launch"], false]);
+  // Switching to a read-only organization matches titles among its recents.
+  mockReadOnly = true;
+  mockOrgId = "org-b";
+  await act(async () => tree.update(<HomeScreen />));
+  if (!tree.root.findAllByType(ChatSearch).length) {
+    await act(async () =>
+      tree.root.findByProps({ accessibilityLabel: "Search chats" }).props.onPress(),
+    );
+  }
+  await act(async () => search().onChange("UNTITLED"));
+  expect([ids(), search().failed]).toEqual([["untitled"], false]);
+  act(() => tree.unmount());
+  jest.useRealTimers();
 });
 
 it("keeps search recents independent of the sidebar machine filter", async () => {
