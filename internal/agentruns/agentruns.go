@@ -25,7 +25,9 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/structpb"
 
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/daemonchoice"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -184,6 +186,13 @@ func (r *Runs) StartRun(ctx context.Context, req tools.StartRunRequest) (tools.S
 		var already *launch.AlreadyLaunchedError
 		if errors.As(err, &already) && already.ChatID != "" {
 			return tools.StartedRun{ChatID: already.ChatID, AlreadyStarted: true}, nil
+		}
+		var internal *launch.InternalError
+		if errors.As(err, &internal) {
+			// start_run quotes this error to the model, and the cause can
+			// quote the database.
+			logging.WarnContext(ctx, "agent-started run could not be launched", "parent_chat_id", req.ParentChatID, "error", err)
+			return tools.StartedRun{}, svcerr.WithCause(errors.New(internal.Reason), err)
 		}
 		return tools.StartedRun{}, err
 	}

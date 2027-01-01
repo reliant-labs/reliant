@@ -567,3 +567,15 @@ func TestStartRun_CarriesTheCallersOrgIntoTheLaunch(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "acme", launcher.spec.OrgID)
 }
+
+// A launch that failed for a reason of the server's is reported by what was not
+// done, never by what the database said: start_run quotes it to the model.
+func TestStartRun_AFailedLaunchDoesNotQuoteTheDatabase(t *testing.T) {
+	down := errors.New("dial tcp db-host:5432: connection refused")
+	launcher := &fakeLauncher{err: &launch.InternalError{Reason: "failed to look up workflow", Err: down}}
+	_, err := New(launcher, nil).StartRun(context.Background(), tools.StartRunRequest{
+		OwnerUserID: "owner", ProjectID: "proj", Workflow: "builtin://agent", Message: "do it", ParentChatID: "p", DedupeKey: "p:1"})
+	require.EqualError(t, err, "failed to look up workflow")
+	require.ErrorIs(t, err, down)
+	require.ErrorIs(t, err, launch.ErrInternal)
+}
