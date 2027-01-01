@@ -1,0 +1,65 @@
+### failures: none of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/7737b1b9269e.20270101T110659Z/lint.log /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-7737b1b9269e.20270101T112836Z.lint.rd88n3/lint.log names a failing test (its last bytes follow)
+### /home/workspace/.cache/main-gate/reliant/rl-gate/logs/7737b1b9269e.20270101T110659Z/lint.log: its last bytes
+release-gate: 7737b1b92 test(workflow): cover which budgets a stopped sub-agent is held to as its run ends (#5746)
+release-gate: private checkout /home/workspace/.cache/main-gate/reliant/rl-gate/lint/snap, logs /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-7737b1b9269e.20270101T112836Z.lint.rd88n3 (queued 0s for a heavy slot)
+release-gate: quarantined (go test -skip): ^(TestAWriteOutOfTimeIsSentOnceUntilSomeoneContinues|TestBackgroundHandOffTakesRegisteredStartsAndStopsTheOthers|TestSandbox_ACommandCrossesASwap|TestSandbox_InitDiesWithTheProcessThatStartedIt|TestSandbox_NoDescriptorLeaksAcrossASwap)$
+release-gate: steps record into /home/workspace/.cache/main-gate/reliant/rl-gate/lint/snap/.forge/tests/runs/01MB8G4J7JZS6XSSDX82KH7BT7
+release-gate: [11:28:38Z] npm ...
+release-gate: npm PASS in 0s
+release-gate: [11:28:38Z] lint ...
+release-gate: lint FAIL (rc 1; /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-7737b1b9269e.20270101T112836Z.lint.rd88n3/lint.log) in 1397s
+release-gate: lint: lint took 23m9s: golangci-lint 18m16s, contract linter 1m21s, forge convention lint 55s, db-grants lint 20s, graph lint 17s, runbooks lint 10s, tracing lint 7s, scaffold ownership lint 7s, test-waits lint 6s, pdb-blocks-drain lint 6s, time-bucketing lint 5s, flux-safe lint 5s
+
+### release-gate: 7737b1b92 FAILED
+
+| step | result | seconds |
+|---|---|---|
+| npm | PASS | 0 |
+| lint | FAIL | 1397 |
+
+quarantined (go test -skip): ^(TestAWriteOutOfTimeIsSentOnceUntilSomeoneContinues|TestBackgroundHandOffTakesRegisteredStartsAndStopsTheOthers|TestSandbox_ACommandCrossesASwap|TestSandbox_InitDiesWithTheProcessThatStartedIt|TestSandbox_NoDescriptorLeaksAcrossASwap)$
+
+wall: 1400s after 0s queued for a heavy slot; forge v1.70.0
+release-gate: part record /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/7737b1b9269e398f38a20b5aafdb1822b65ca5a8.part-lint.json (not a release record: `scripts/release-gate.sh assemble` composes the parts)
+
+### /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-7737b1b9269e.20270101T112836Z.lint.rd88n3/lint.log: its last bytes
+⏳ lint: golangci-lint — still running (15s elapsed)
+⏳ lint: golangci-lint — still running (1m0s elapsed)
+⏳ lint: golangci-lint — still running (1m45s elapsed)
+⏳ lint: golangci-lint — still running (2m30s elapsed)
+⏳ lint: golangci-lint — still running (3m15s elapsed)
+⏳ lint: golangci-lint — still running (4m0s elapsed)
+⏳ lint: golangci-lint — still running (4m45s elapsed)
+⏳ lint: golangci-lint — still running (5m31s elapsed)
+⏳ lint: golangci-lint — still running (6m16s elapsed)
+⏳ lint: golangci-lint — still running (7m1s elapsed)
+⏳ lint: golangci-lint — still running (7m46s elapsed)
+⏳ lint: golangci-lint — still running (8m31s elapsed)
+⏳ lint: golangci-lint — still running (9m16s elapsed)
+⏳ lint: golangci-lint — still running (10m1s elapsed)
+⏳ lint: golangci-lint — still running (10m46s elapsed)
+⏳ lint: golangci-lint — still running (11m31s elapsed)
+⏳ lint: golangci-lint — still running (12m16s elapsed)
+⏳ lint: golangci-lint — still running (13m1s elapsed)
+⏳ lint: golangci-lint — still running (13m46s elapsed)
+⏳ lint: golangci-lint — still running (14m31s elapsed)
+⏳ lint: golangci-lint — still running (15m16s elapsed)
+⏳ lint: golangci-lint — still running (16m1s elapsed)
+⏳ lint: golangci-lint — still running (16m47s elapsed)
+⏳ lint: golangci-lint — still running (17m32s elapsed)
+❌ golangci-lint — 2 errors
+   ✗ e2e/stories/doc.go:1 [golangci-lint] : # github.com/reliant-labs/reliant/e2e/stories [github.com/reliant-labs/reliant/e2e/stories.test]
+   ✗ e2e/stories/secret_exec_rig_test.go:143:95 [typecheck] cannot use rigInternalKey (untyped string constant "e2e-internal-service-secret-0123456789abcdef") as *"github.com/reliant-labs/reliant/internal/auth".InternalServiceKeys value in argument to controlplaneroutes.NewSecretExecRedeemHandler (typecheck)
+   // Package stories contains build-tagged end-to-end story tests.
+   1 issues:
+   * typecheck: 1
+⏳ lint: contract linter — still running (15s elapsed)
+⏳ lint: contract linter — still running (1m0s elapsed)
+⏳ lint: forge convention lint — still running (15s elapsed)
+⏳ lint: graph lint — still running (15s elapsed)
+⏳ lint: db-grants lint — still running (15s elapsed)
+⏱  lint took 23m9s: golangci-lint 18m16s, contract linter 1m21s, forge convention lint 55s, db-grants lint 20s, graph lint 17s, runbooks lint 10s, tracing lint 7s, scaffold ownership lint 7s, test-waits lint 6s, pdb-blocks-drain lint 6s, time-bucketing lint 5s, flux-safe lint 5s
+Error: forge lint: 1 gating linter(s) failed: golangci-lint; 257 advisory findings not shown (--quiet: blocking-index-build ×124, blocking-primary-key-build ×64, forgeconv-frontend-hook-tests ×62, and 3 more; run without --quiet to see them). Fix: address the findings above under each ❌ lane; re-run 'forge lint' to confirm.
+✅ All 2 gating linters passed; 5 advisory findings not shown (--quiet: seo-og-tag-missing ×3, seo-canonical-missing, seo-description-missing; run without --quiet to see them).
+forge test capture: lane lint: bash exited with status 1 (recorded in /home/workspace/.cache/main-gate/reliant/rl-gate/lint/snap/.forge/tests/runs/01MB8G4J7JZS6XSSDX82KH7BT7/lint)
+

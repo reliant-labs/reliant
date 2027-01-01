@@ -1,0 +1,49 @@
+### failures: each one's own output, from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/7737b1b9269e.20270101T110659Z/web.log /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-7737b1b9269e.20270101T112836Z.web.fKM21X/e2e.log
+=== FAIL go package github.com/reliant-labs/reliant/e2e/stories (e2e.log)
+task: [test:e2e] ./scripts/test-capture.sh go e2e  -tags e2e -count=1 -timeout=10m -v ./e2e/stories/
+# github.com/reliant-labs/reliant/e2e/stories [github.com/reliant-labs/reliant/e2e/stories.test]
+e2e/stories/secret_exec_rig_test.go:143:95: cannot use rigInternalKey (untyped string constant "e2e-internal-service-secret-0123456789abcdef") as *"github.com/reliant-labs/reliant/internal/auth".InternalServiceKeys value in argument to controlplaneroutes.NewSecretExecRedeemHandler
+FAIL	github.com/reliant-labs/reliant/e2e/stories [build failed]
+### /home/workspace/.cache/main-gate/reliant/rl-gate/logs/7737b1b9269e.20270101T110659Z/web.log: its last bytes
+release-gate: 7737b1b92 test(workflow): cover which budgets a stopped sub-agent is held to as its run ends (#5746)
+release-gate: private checkout /home/workspace/.cache/main-gate/reliant/rl-gate/web/snap, logs /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-7737b1b9269e.20270101T112836Z.web.fKM21X (queued 0s for a heavy slot)
+release-gate: quarantined (go test -skip): ^(TestAWriteOutOfTimeIsSentOnceUntilSomeoneContinues|TestBackgroundHandOffTakesRegisteredStartsAndStopsTheOthers|TestSandbox_ACommandCrossesASwap|TestSandbox_InitDiesWithTheProcessThatStartedIt|TestSandbox_NoDescriptorLeaksAcrossASwap)$
+release-gate: steps record into /home/workspace/.cache/main-gate/reliant/rl-gate/web/snap/.forge/tests/runs/01MB8G4J73CW22XG3H26SD22FH
+release-gate: [11:28:38Z] npm ...
+release-gate: npm PASS in 0s
+release-gate: [11:28:38Z] test-web ...
+release-gate: test-web PASS in 767s
+release-gate: [11:41:25Z] test-electron ...
+release-gate: test-electron PASS in 8s
+release-gate: [11:41:33Z] integration ...
+release-gate: integration PASS in 202s
+release-gate: [11:44:55Z] e2e ...
+release-gate: e2e FAIL (rc 1; /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-7737b1b9269e.20270101T112836Z.web.fKM21X/e2e.log) in 33s
+  FAIL	github.com/reliant-labs/reliant/e2e/stories [build failed]
+
+### release-gate: 7737b1b92 FAILED
+
+| step | result | seconds |
+|---|---|---|
+| npm | PASS | 0 |
+| test-web | PASS | 767 |
+| test-electron | PASS | 8 |
+| integration | PASS | 202 |
+| e2e | FAIL | 33 |
+
+quarantined (go test -skip): ^(TestAWriteOutOfTimeIsSentOnceUntilSomeoneContinues|TestBackgroundHandOffTakesRegisteredStartsAndStopsTheOthers|TestSandbox_ACommandCrossesASwap|TestSandbox_InitDiesWithTheProcessThatStartedIt|TestSandbox_NoDescriptorLeaksAcrossASwap)$
+
+wall: 1013s after 0s queued for a heavy slot; forge v1.70.0
+release-gate: part record /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/7737b1b9269e398f38a20b5aafdb1822b65ca5a8.part-web.json (not a release record: `scripts/release-gate.sh assemble` composes the parts)
+release-gate: Go cover profile /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/7737b1b9269e398f38a20b5aafdb1822b65ca5a8.part-web.cover.out (2 lane(s))
+rl-gate: reaped 1 leftover process(es) of rlg-1434287-1798801620-web
+
+### /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-7737b1b9269e.20270101T112836Z.web.fKM21X/e2e.log: its last bytes
+[32mtask: [test:e2e] ./scripts/test-capture.sh go e2e  -tags e2e -count=1 -timeout=10m -v ./e2e/stories/
+[0m# github.com/reliant-labs/reliant/e2e/stories [github.com/reliant-labs/reliant/e2e/stories.test]
+e2e/stories/secret_exec_rig_test.go:143:95: cannot use rigInternalKey (untyped string constant "e2e-internal-service-secret-0123456789abcdef") as *"github.com/reliant-labs/reliant/internal/auth".InternalServiceKeys value in argument to controlplaneroutes.NewSecretExecRedeemHandler
+FAIL	github.com/reliant-labs/reliant/e2e/stories [build failed]
+forge test capture: lane e2e: /home/workspace/.cache/main-gate/reliant/rl-gate/web/snap/scripts/go-test.sh exited with status 1 (recorded in /home/workspace/.cache/main-gate/reliant/rl-gate/web/snap/.forge/tests/runs/01MB8G4J73CW22XG3H26SD22FH/e2e)
+[31mtask: Failed to run task "test:e2e": exit status 1
+[0m
+

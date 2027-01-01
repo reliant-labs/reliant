@@ -1,0 +1,6 @@
+### failures: every one's own output (each up to 5000 lines), from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/7737b1b9269e.20270101T110659Z/web.log /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-7737b1b9269e.20270101T112836Z.web.fKM21X/e2e.log
+=== FAIL go package github.com/reliant-labs/reliant/e2e/stories (e2e.log)
+task: [test:e2e] ./scripts/test-capture.sh go e2e  -tags e2e -count=1 -timeout=10m -v ./e2e/stories/
+# github.com/reliant-labs/reliant/e2e/stories [github.com/reliant-labs/reliant/e2e/stories.test]
+e2e/stories/secret_exec_rig_test.go:143:95: cannot use rigInternalKey (untyped string constant "e2e-internal-service-secret-0123456789abcdef") as *"github.com/reliant-labs/reliant/internal/auth".InternalServiceKeys value in argument to controlplaneroutes.NewSecretExecRedeemHandler
+FAIL	github.com/reliant-labs/reliant/e2e/stories [build failed]
