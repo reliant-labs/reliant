@@ -257,10 +257,24 @@ it("pushes only user-selected route changes, not Settings", async () => {
   await act(async () =>
     tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress(),
   );
+  await act(async () => tree.root.findByType(WorkspaceSidebar).props.onRuns());
+  expect(navigate).toHaveBeenCalledTimes(2);
+  expect(navigate).toHaveBeenLastCalledWith("/workflows/runs");
+  await act(async () =>
+    tree.update(<HomeScreen pathname="/workflows/runs" navigate={navigate} />),
+  );
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress(),
+  );
+  await act(async () => tree.root.findByType(WorkspaceSidebar).props.onRuns());
+  expect(navigate).toHaveBeenCalledTimes(2);
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress(),
+  );
   await act(async () => tree.root.findByType(WorkspaceSidebar).props.onSettings());
-  expect(navigate).toHaveBeenCalledTimes(1);
+  expect(navigate).toHaveBeenCalledTimes(2);
   await act(async () => tree.update(<HomeScreen pathname="/" navigate={navigate} />));
-  expect(navigate).toHaveBeenCalledTimes(1);
+  expect(navigate).toHaveBeenCalledTimes(2);
   expect(tree.root.findByProps({ accessibilityLabel: "Agent draft" })).toBeTruthy();
   act(() => tree.unmount());
 });
