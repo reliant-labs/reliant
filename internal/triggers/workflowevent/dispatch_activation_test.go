@@ -222,14 +222,16 @@ func TestDispatch_ActivationTakesEndUserRunsFromItsDeclaration(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t)
 			f.dispatcher.WithWorkflows(pinnedWorkflows(t, f.repo))
-			definition := reactorYAML
+			// A run for an end user has no machine: its workflow needs none.
+			definition := strings.Replace(reactorYAML, "type: run\n    command: \"echo hi\"",
+				"type: save_message\n    args: {role: assistant, content: noted}", 1)
 			if declared {
 				definition = strings.Replace(definition, "outcomes: [failed]}", "outcomes: [failed], end_user_runs: true}", 1)
 			}
 			f.saveDeclaringWorkflow("reactor", definition)
 			tr := f.addActivation("reactor", "on-review-failure",
 				Source{Workflows: []string{"code-review"}, Outcomes: []string{"failed"}, EndUserRuns: !declared})
-			// A run for an end user fires only a trigger with no machine.
+			// It also fires only a trigger with no machine.
 			tr.DaemonID, tr.NoMachine = "", true
 			require.NoError(t, triggertest.Update(context.Background(), f.repo, tr))
 			ev := f.finish(f.humanRun("code-review"), core.RunEventFailed)
