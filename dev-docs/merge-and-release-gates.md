@@ -170,9 +170,9 @@ The phases:
    - **testbuild** is `scripts/test-build.sh`: `go list -test -export` over
      every test package the change reaches that the test phase does not run
      (the plan's `go.deferred`, `--only`), compiled (never linked, never run),
-     and each package whose tests sit behind one custom build tag
-     (`e2e/stories`' `e2e`, `replaytest`'s `replayfixtures`, ...) under that
-     tag. A test package the change does not reach compiles exactly as it
+     and each package whose tests sit behind a custom build tag
+     (`e2e/stories`' `e2e`, `replaytest`'s `replayfixtures`, `worktreereclaim`'s
+     `linux && cleanup_acceptance`, ...) under its tags. A test package the change does not reach compiles exactly as it
      does on main, so it is not compiled again: all 410 took 999s of a cold
      gate (2026-12-15). It runs on every diff in every tier, after build
      (whose compiles it reuses), and skips the packages the test phase runs
