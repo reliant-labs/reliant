@@ -136,6 +136,7 @@ func (d *recorded) RunAuthenticated(ctx context.Context, m *reliantv1.Integratio
 		// executor derives the same one from the same key.
 		planned := params
 		if chosenID(w) {
+			w.ID = attemptID(w, writeStart{execution: site.ExecutionKey, object: object}, site.Attempt)
 			site.ExecutionKey = object
 			planned = maps.Clone(params)
 			if planned == nil {

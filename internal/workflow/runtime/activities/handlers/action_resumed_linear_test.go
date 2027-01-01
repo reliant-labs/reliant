@@ -144,3 +144,51 @@ func TestActionNodeFindsTheLinearIssueOfAWorkerOfTheOtherRelease(t *testing.T) {
 		})
 	}
 }
+
+// The same for a later start: a new worker found the issue the first start made
+// and died. Whoever takes the next attempt makes no second one. A worker of the
+// release before cannot find the issue, so it says that it does not know.
+func TestActionNodeMakesNoSecondLinearIssueWhenALaterStartIsTakenOver(t *testing.T) {
+	t.Parallel()
+	for name, named := range map[string]bool{"by this release": true, "by the release before": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			a, node, creates := linearStep(t)
+			var suite temporaltest.WorkflowTestSuite
+			env := suite.NewTestWorkflowEnvironment()
+			env.RegisterActivityWithOptions(func(ctx context.Context, in types.ActivityInput) (*reliantv1.ActionOutput, error) {
+				if in.Runtime.WriteDispatch == 1 {
+					return a.Execute(ctx, in)
+				}
+				if activity.GetInfo(ctx).Attempt == 1 {
+					_, _ = a.Execute(ctx, in)
+					return nil, errors.New("the worker died")
+				}
+				if !named {
+					in.Runtime.WriteID, in.Runtime.WriteDispatch = "", 0
+				}
+				return a.Execute(ctx, in)
+			}, activity.RegisterOptions{Name: "Action"})
+			var made, out reliantv1.ActionOutput
+			env.ExecuteWorkflow(func(ctx workflow.Context) error {
+				ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: time.Minute,
+					RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: types.StepActivityMaxAttempts}})
+				input := types.ActivityInput{Runtime: types.RuntimeContext{WorkflowID: "run-1", StepID: "file", WriteID: "write-1", WriteDispatch: 1, WriteStartedAt: workflow.Now(ctx)}, Node: node}
+				if err := workflow.ExecuteActivity(ctx, "Action", input).Get(ctx, &made); err != nil {
+					return err
+				}
+				input.Runtime.WriteDispatch = 2
+				return workflow.ExecuteActivity(ctx, "Action", input).Get(ctx, &out)
+			})
+			require.NoError(t, env.GetWorkflowError())
+
+			assert.EqualValues(t, 1, creates.Load(), "issues made")
+			if named {
+				assert.False(t, out.GetIsError(), out.GetContent())
+				assert.Equal(t, made.GetData().GetFields()["id"].GetStringValue(), out.GetData().GetFields()["id"].GetStringValue())
+			} else {
+				assert.Equal(t, ErrorCodeOutcomeUnknown, out.GetErrorCode())
+			}
+		})
+	}
+}

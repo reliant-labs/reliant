@@ -4,6 +4,8 @@ package writeledger_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -213,4 +215,114 @@ func TestOnlyAWriteThatIsHeldBackRecordsItsStarts(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, want, 10-counted.rows, method)
 	}
+}
+
+// linearStart makes attempt of a start of a step that creates a Linear issue,
+// as a worker that names writes does or as one that does not.
+func (a *attempts) linearStart(store writeledger.Store, named bool, start, attempt int32) (*httpaction.Result, error) {
+	a.t.Helper()
+	a.uses, a.params = "linear/issue.create@1", map[string]any{"team_id": "9cfb482a-81e3-4154-b5b9-2c805e70a02d", "title": "Checkout times out"}
+	if named {
+		a.dispatch = start
+		return a.call(a.t.Context(), store, "write", attempt)
+	}
+	a.dispatch = 0
+	return a.call(a.t.Context(), store, execution("write", start), attempt)
+}
+
+// A later start goes on with the issue of the first one, which a worker that
+// does not name writes cannot find: it would make another under the start's own
+// key. Wherever the later start's worker is lost, the other one sends only when
+// that start has neither asked for the issue nor taken the other's id, and no
+// attempt after it makes one more.
+func TestTheReleaseBeforeMakesNoSecondIssueForALaterStart(t *testing.T) {
+	t.Parallel()
+	first, second := execution("write", 1), execution("write", 2)
+	// The first start's row and its five ids, then the ids of this start's own
+	// attempts 1 and 2; after all five its row and that of the attempt.
+	const secondIDTaken, all = 1 + 5 + 2, 1 + 5 + 5 + 2
+	for rows := range all + 1 {
+		t.Run(fmt.Sprintf("lost after %d rows", rows), func(t *testing.T) {
+			t.Parallel()
+			a := newAttempts(t, post, posting())
+			_, err := a.linearStart(nil, true, 1, 1)
+			require.NoError(t, err)
+			want := []string{first}
+			_, _ = a.linearStart(&dyingAfter{Ledger: a.ledger, rows: rows}, true, 2, 1)
+			if rows == all {
+				want = append(want, first)
+			}
+			require.Equal(t, want, a.runner.keys)
+
+			_, err = a.linearStart(nil, false, 2, 2)
+
+			next := first
+			if rows < secondIDTaken {
+				require.NoError(t, err)
+				next = second
+				want = append(want, second)
+			} else {
+				var cut *writeledger.CutOffError
+				require.ErrorAs(t, err, &cut)
+			}
+			require.Equal(t, want, a.runner.keys)
+			_, err = a.linearStart(nil, true, 2, 3)
+			require.NoError(t, err)
+			_, err = a.linearStart(nil, true, 3, 1)
+			require.NoError(t, err)
+			assert.Equal(t, append(want, next, first), a.runner.keys)
+		})
+	}
+}
+
+// overtaken is a ledger where something happens just before the first row is
+// recorded.
+type overtaken struct {
+	*writeledger.Ledger
+	once   sync.Once
+	before func()
+}
+
+func (o *overtaken) CreateIntegrationWrite(ctx context.Context, w *core.IntegrationWrite) error {
+	o.once.Do(o.before)
+	return o.Ledger.CreateIntegrationWrite(ctx, w)
+}
+
+// An attempt of the release before that is still running may send after the
+// next one has looked. That one then sees it when it takes the ids, and does
+// not ask for the first start's issue as if nothing had been made since.
+func TestALaterStartOvertakenByTheReleaseBeforeSendsNothing(t *testing.T) {
+	t.Parallel()
+	a := newAttempts(t, post, posting())
+	_, err := a.linearStart(nil, true, 1, 1)
+	require.NoError(t, err)
+	store := &overtaken{Ledger: a.ledger, before: func() {
+		older := *a
+		_, err := older.linearStart(unsettled{a.ledger}, false, 2, 1)
+		assert.NoError(t, err)
+	}}
+
+	_, err = a.linearStart(store, true, 2, 2)
+
+	var cut *writeledger.CutOffError
+	require.ErrorAs(t, err, &cut)
+	assert.Equal(t, &writeledger.CutOffError{}, cut)
+	assert.Equal(t, []string{execution("write", 1), execution("write", 2)}, a.runner.keys)
+}
+
+// A later start that finds no issue to go on with keeps the ids that a worker
+// of the release before looks for.
+func TestALaterStartWithAnIssueOfItsOwnIsSharedWithTheReleaseBefore(t *testing.T) {
+	t.Parallel()
+	a := newAttempts(t, post, posting())
+	a.runner.result = &httpaction.Result{IsError: true, StatusCode: 422}
+	_, err := a.linearStart(nil, true, 1, 1)
+	require.NoError(t, err)
+	_, err = a.linearStart(unsettled{a.ledger}, true, 2, 1)
+	require.NoError(t, err)
+
+	_, err = a.linearStart(nil, false, 2, 2)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{execution("write", 1), execution("write", 2), execution("write", 2)}, a.runner.keys)
 }

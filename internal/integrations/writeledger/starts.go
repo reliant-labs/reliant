@@ -26,6 +26,11 @@ import (
 // has it. A start without a row can then no longer get one, and one with a row
 // can no longer record an attempt, so neither can send.
 //
+// A start that makes its object under the key of one before it does the same to
+// itself: a worker that does not name writes would make a second object under
+// this execution's own key. So the start takes the ids such a worker would use
+// before it has a row, and its attempts are recorded under others (attemptID).
+//
 // All these rows are closed as having written nothing, which no reader counts.
 
 // writeStart is what a start's row says. The zero one is a start that a later
@@ -48,6 +53,7 @@ const (
 const (
 	startedHere       = "names an execution of the step: nothing was sent under this id"
 	replacedByRestart = "replaced when the step was started again: nothing was sent under this id"
+	goesOnWithEarlier = "goes on with the object of an earlier start of the step: nothing was sent under this id"
 )
 
 // remembered is how long after the first start of a step the ledger is asked
@@ -121,7 +127,7 @@ func (r *Recorder) earlierStarts(ctx context.Context, w *core.IntegrationWrite, 
 		if before.execution == "" {
 			continue
 		}
-		rows, err := r.takeAttempts(ctx, w, before.execution, site.DispatchAttempts)
+		rows, err := r.takeAttempts(ctx, w, before, site.DispatchAttempts, replacedByRestart)
 		if err != nil {
 			return "", unread(err)
 		}
@@ -131,6 +137,17 @@ func (r *Recorder) earlierStarts(ctx context.Context, w *core.IntegrationWrite, 
 		sent = append(sent, rows...)
 	}
 	if chosenID(w) {
+		if object == site.ExecutionKey {
+			return object, nil
+		}
+		rows, err := r.takeAttempts(ctx, w, writeStart{execution: site.ExecutionKey, object: site.ExecutionKey}, site.DispatchAttempts, goesOnWithEarlier)
+		if err != nil {
+			return "", unread(err)
+		}
+		// An attempt before this one was still running and came first.
+		if cut := possiblySent(rows); cut != nil {
+			return "", cut
+		}
 		return object, nil
 	}
 	// A key makes a second request safe only when it is the one already sent:
@@ -156,13 +173,22 @@ func unread(err error) error {
 	return &UnreadError{Err: err}
 }
 
-// takeAttempts takes the ids execution's attempts have not used, and returns
-// the rows under all of them.
-func (r *Recorder) takeAttempts(ctx context.Context, w *core.IntegrationWrite, execution string, attempts int32) ([]*core.IntegrationWrite, error) {
+// attemptID is the id of the row for one attempt of start s: the one a worker
+// that does not name writes looks for, unless s has taken those.
+func attemptID(w *core.IntegrationWrite, s writeStart, attempt int32) string {
+	if s.object == s.execution {
+		return writeID(s.execution, w.Integration, w.Action, attempt)
+	}
+	return rowID("object", s.execution, w.Integration, w.Action, strconv.Itoa(int(attempt)))
+}
+
+// takeAttempts takes the ids the attempts of s have not used, and returns the
+// rows under all of them.
+func (r *Recorder) takeAttempts(ctx context.Context, w *core.IntegrationWrite, s writeStart, attempts int32, reason string) ([]*core.IntegrationWrite, error) {
 	ids := make([]string, 0, attempts)
 	for attempt := int32(1); attempt <= attempts; attempt++ {
-		id := writeID(execution, w.Integration, w.Action, attempt)
-		if _, err := r.createClosed(ctx, w, id, replacedByRestart, nil); err != nil {
+		id := attemptID(w, s, attempt)
+		if _, err := r.createClosed(ctx, w, id, reason, nil); err != nil {
 			return nil, err
 		}
 		ids = append(ids, id)
