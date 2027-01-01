@@ -98,6 +98,7 @@ func Chat(c *core.Chat) *reliantv1.Chat {
 	proto.SourceGeneralChatId = c.SourceGeneralChatID
 	proto.GeneralChat = c.GeneralChat
 	proto.PhoneChat = c.PhoneChat
+	proto.HistoryUnattended = c.HistoryUnattended
 	return proto
 }
 
