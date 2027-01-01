@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -26,6 +27,7 @@ func TestTestBuild(t *testing.T) {
 		broken  string
 		exclude string
 		only    *string // nil means no filter; an empty file selects no untagged packages.
+		goos    string  // GOOS to build for; empty: the host's.
 		wantErr bool
 	}{
 		{name: "valid untagged external and tagged tests"},
@@ -46,6 +48,10 @@ func TestTestBuild(t *testing.T) {
 		{name: "only composes with full exclusion", broken: "plain", only: only("./plain\n"), exclude: "./...\n"},
 		{name: "only retains tagged checks", broken: "tagged", only: only("./plain\n"), wantErr: true},
 		{name: "empty only and full exclusion retain tagged checks", broken: "tagged", only: only(""), exclude: "./...\n", wantErr: true},
+		{name: "compound constraint compile error", broken: "compound", only: only(""), wantErr: runtime.GOOS == "linux"},
+		{name: "two custom tags compile error", broken: "twotags", only: only(""), wantErr: true},
+		{name: "a constraint this OS never satisfies is left alone", broken: "otheros", only: only("")},
+		{name: "a linux && tag file is left alone off Linux", broken: "compound", goos: "darwin", only: only("")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -61,14 +67,21 @@ func TestTestBuild(t *testing.T) {
 			}
 			write("go.mod", "module example.com/testbuild\n\ngo 1.23\n")
 			write("test-build.sh", string(script))
-			for _, pkg := range []string{"plain", "external", "tagged"} {
+			constraints := map[string]string{
+				"tagged":   "fixturetag",
+				"compound": "linux && compoundtag",
+				"twotags":  "onetag && othertag && !race",
+				"otheros":  "!linux && fixturetag",
+			}
+			pkgs := []string{"plain", "external", "tagged", "compound", "twotags", "otheros"}
+			for _, pkg := range pkgs {
 				header := "package " + pkg
 				if pkg == "external" {
 					write(pkg+"/source.go", header+"\n")
 					header += "_test"
 				}
-				if pkg == "tagged" {
-					header = "//go:build fixturetag\n\n" + header
+				if c, ok := constraints[pkg]; ok {
+					header = "//go:build " + c + "\n\n" + header
 				}
 				body := "\nimport \"testing\"\n\nfunc TestFixture(t *testing.T) { panic(\"must compile, never run\") }\nfunc TestMain(m *testing.M) { panic(\"must not run TestMain\") }\n"
 				if tc.broken == pkg {
@@ -78,7 +91,7 @@ func TestTestBuild(t *testing.T) {
 			}
 			// Tagged discovery uses git ls-files, so stage every fixture, including
 			// the package whose only source file is behind a custom build tag.
-			for _, args := range [][]string{{"init", "-q"}, {"add", "go.mod", "plain", "external", "tagged"}} {
+			for _, args := range [][]string{{"init", "-q"}, append([]string{"add", "go.mod"}, pkgs...)} {
 				cmd := exec.CommandContext(t.Context(), "git", args...)
 				cmd.Dir = dir
 				if out, err := cmd.CombinedOutput(); err != nil {
@@ -99,6 +112,9 @@ func TestTestBuild(t *testing.T) {
 			cmd := exec.CommandContext(ctx, "bash", args...)
 			cmd.Dir = dir
 			cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=", "GOPROXY=off", "GOTOOLCHAIN=local")
+			if tc.goos != "" {
+				cmd.Env = append(cmd.Env, "GOOS="+tc.goos, "CGO_ENABLED=0")
+			}
 			out, err := cmd.CombinedOutput()
 			if ctx.Err() != nil {
 				t.Fatalf("test-build timed out: %v\n%s", ctx.Err(), out)

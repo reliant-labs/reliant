@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # test-build.sh [-p N] [--exclude FILE] [--only FILE] — compile, never link and never run,
 # every test package of the module: `go list -test -export` over each package
-# with test files, and the packages whose tests sit behind a single custom
-# build tag (e2e/stories' `e2e`, replaytest's `replayfixtures`, ...), each
-# under its tag. A test file that no longer compiles fails it, naming the file
-# and line.
+# with test files, and the packages whose tests sit behind a custom build tag
+# (e2e/stories' `e2e`, replaytest's `replayfixtures`, worktreereclaim's
+# `linux && cleanup_acceptance`, ...), each under its tags. A test file that no
+# longer compiles fails it, naming the file and line.
 #
 # Why: the merge gate tests only the packages a change reaches within its
 # budget (dev-docs/merge-and-release-gates.md), and its build phase compiles
@@ -71,14 +71,26 @@ if [ -n "$exclude" ]; then
     all=$(comm -23 <(printf '%s\n' "$all") <(sort -u "$exclude")); fi
 fi
 
-# Test files whose build constraint is one bare tag (`//go:build e2e`): their
-# packages compile under that tag. OS and architecture tags are the default
-# build's already; a compound constraint (`linux && cleanup_acceptance`) is
-# left to the release gate.
-skip='^(linux|darwin|windows|unix|freebsd|openbsd|netbsd|android|ios|js|wasip1|amd64|arm64|386|arm|wasm|ignore|tools|cgo|race)$'
-tagged=$(git ls-files -z -- '*_test.go' | xargs -0 -r grep -H -m1 -E '^//go:build [A-Za-z0-9_]+$' 2>/dev/null |
-  sed -E 's|^(.*)/[^/]*_test\.go://go:build ([A-Za-z0-9_]+)$|\2 ./\1|' | grep -Ev "^\S+ \./\S*(testdata|/_|/\.)" |
-  awk -v skip="$skip" '$1 !~ skip' | sort -u || true)
+# Test files behind a build constraint of tags joined by && (`e2e`,
+# `linux && cleanup_acceptance`): their packages compile under its custom
+# tags. linux (on a Linux host), unix and a negated tag hold in the default
+# build already. Left to the release gate: a constraint with || or
+# parentheses, and one naming another OS, an architecture, cgo or race.
+skip='^(!linux|!unix|darwin|windows|freebsd|openbsd|netbsd|android|ios|js|wasip1|amd64|arm64|386|arm|wasm|ignore|tools|cgo|race)$'
+tagged=$(git ls-files -z -- '*_test.go' | xargs -0 -r grep -H -m1 -E '^//go:build ' 2>/dev/null |
+  awk -v skip="$skip" -v goos="$(go env GOOS)" '
+    { i = index($0, "://go:build "); if (!i) next
+      dir = substr($0, 1, i - 1); if (!sub(/\/[^\/]*$/, "", dir)) dir = "."
+      expr = substr($0, i + 12)
+      if (expr !~ /^!?[A-Za-z0-9_.]+( && !?[A-Za-z0-9_.]+)*$/) next
+      n = split(expr, term, / && /); tags = ""
+      for (k = 1; k <= n; k++) {
+        if (term[k] ~ skip || (term[k] == "linux" && goos != "linux")) next
+        if (term[k] ~ /^!/ || term[k] == "linux" || term[k] == "unix") continue
+        tags = tags (tags == "" ? "" : ",") term[k]
+      }
+      if (tags != "") print tags, "./" dir
+    }' | grep -Ev "^\S+ \./\S*(testdata|/_|/\.)" | sort -u || true)
 # Each tag is its own go list (a tag also selects files in its packages'
 # dependencies), all at the same time as the untagged one: each loads only
 # its few packages, and one after another they were most of a warm run.
