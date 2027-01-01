@@ -83,13 +83,15 @@ func (e *InlineLoopExecutor) ExecuteParallel() (*reliantv1.LoopOutput, error) {
 
 	// Launch all iterations in parallel using workflow.Go() + channel
 	resultCh := workflow.NewChannel(e.ctx)
+	iterationsCtx, loop := withParallelLoop(e.ctx)
+	defer func() { loop.over = true }()
 
 	for i, item := range items {
 		idx := i
 		iterItem := item
 		iterKey := iterationKeys[idx]
 
-		workflow.Go(e.ctx, func(gCtx workflow.Context) {
+		workflow.Go(iterationsCtx, func(gCtx workflow.Context) {
 			// A panic in one iteration is that iteration's failure, judged
 			// by the loop's on_failure like any other — not the whole
 			// workflow task's. Temporal's own panics pass through

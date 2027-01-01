@@ -543,7 +543,8 @@ edges:
 - **A write that was cut off is sent once.** An `action` that creates, posts or sends something (`github/issue.comment`, `slack/message.post`, an `http/request` POST) is not repeated when its worker is lost:
   it ends with `is_error` and `error_code: outcome_unknown`; branch on that to ask a person before repeating it. A step that is
   started again after a pause, an interrupt or retries that all failed does not send it again either, if it may be out: the run pauses and continuing sends it, and an unattended run gets
-  `outcome_unknown` and goes on. When the step's own
+  `outcome_unknown` and goes on. In a parallel loop nobody is asked, attended or not: the step ends with `outcome_unknown`, also inside a loop or
+  sub-workflow of the iteration, and the iteration goes on without counting as failed, so branch on `nodes.<id>.error_code == 'outcome_unknown'` in the loop body. A background agent an iteration started is not part of the loop: it can go on after the loop has ended, for as long as the run does, and a pause resumes it. When the step's own
   `timeout` passes, the step fails: the run pauses and continuing sends it again; an unattended run ends. Do not use a short `timeout` as a retry:
   allow more time, or make the write safe to repeat (PUT, or an `Idempotency-Key` header on `http/request`
   whose value stays the same when the run is continued, so not from `now()`), which is retried as before.

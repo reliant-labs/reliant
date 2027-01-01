@@ -5014,7 +5014,7 @@ func startDetachedSpawn(
 	prep *spawnPrepResult,
 ) {
 	logger := workflow.GetLogger(ctx)
-	workflow.Go(ctx, func(gCtx workflow.Context) {
+	workflow.Go(outsideParallelLoops(ctx), func(gCtx workflow.Context) {
 		// A panic inside this coroutine cannot be caught by DynamicWorkflow's
 		// deferred recover() — recover only works within the goroutine that
 		// panicked. Left unguarded, the Temporal dispatcher surfaces it

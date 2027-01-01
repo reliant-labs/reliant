@@ -85,7 +85,7 @@ func (a *ActionActivity) executeHosted(ctx context.Context, action *catalog.Acti
 	// The ticket refuses a second attempt of one activity. Only the ledger
 	// knows a step that was started again, which is a new activity.
 	refused, err := runner.RunAuthenticated(ctx, action.Manifest, action.Spec, params, nil, a.callSite(ctx, rtx))
-	if cutOut, failure, cut := writeCutOff(ctx, uses, rtx.Unattended, err); cut {
+	if cutOut, failure, cut := writeCutOff(ctx, uses, rtx, err); cut {
 		activity.GetLogger(ctx).Warn("[Action] Not sending a hosted write an earlier attempt may have sent", "stepID", rtx.StepID, "reason", err)
 		return cutOut, failure
 	}

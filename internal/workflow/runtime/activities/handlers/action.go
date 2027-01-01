@@ -251,7 +251,7 @@ func (a *ActionActivity) Execute(ctx context.Context, input ActivityInput) (*rel
 	result, runErr := a.runner.RunAuthenticated(ctx, resolved.Manifest, resolved.Spec, params, a.credentials, site)
 	// A write an earlier attempt of this step may have sent was not sent
 	// again (action_write_cut_off.go).
-	if out, failure, cut := writeCutOff(ctx, uses, rtx.Unattended, runErr); cut {
+	if out, failure, cut := writeCutOff(ctx, uses, rtx, runErr); cut {
 		activity.GetLogger(ctx).Warn("[Action] Not sending a write an earlier attempt may have sent", "stepID", rtx.StepID, "uses", uses,
 			"attempt", site.Attempt, "reason", runErr)
 		return out, failure

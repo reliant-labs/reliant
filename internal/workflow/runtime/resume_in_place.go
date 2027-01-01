@@ -23,8 +23,10 @@ const resumeInPlaceChangeID = "resume-router-and-parallel-in-place"
 
 // resumedInPlace is asked when err ended something of this thread's. For a
 // pause it blocks until the resume and returns true: run it again. end is what
-// to end with instead when the run or the thread was cancelled. Both are zero
-// for an error that is no cancellation, and for a run recorded before this.
+// to end with instead when the run or the thread was cancelled, or when the
+// parallel loop around this has returned without waiting for it: nobody would
+// see what it does, but its writes would go out. Both are zero for an error
+// that is no cancellation, and for a run recorded before this.
 //
 // The version is asked only once something was cancelled, the one path where
 // the histories differ. ctx MUST be the calling goroutine's own.
@@ -41,6 +43,10 @@ func resumedInPlace(ctx workflow.Context, pauseCtrl *PauseController, err error)
 	}
 	if stoppedMidStep(ctx, pauseCtrl) {
 		return false, ErrThreadCancelled
+	}
+	// Asked after the pause: the loop can end during it.
+	if parallelLoopFrom(ctx).isOver() {
+		return false, err
 	}
 	// Yield so replay does not trip deadlock detection.
 	_ = workflow.Sleep(ctx, 0)
