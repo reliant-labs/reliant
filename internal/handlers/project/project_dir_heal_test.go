@@ -194,6 +194,10 @@ func (madeForApps) ListProjectHostedAppLinks(context.Context, []string) ([]core.
 	return nil, nil
 }
 
+func (madeForApps) AppsOnlyDeletedProjectsHold(context.Context, string, []string) ([]string, error) {
+	return nil, nil
+}
+
 func (m madeForApps) ListProjectsCreatedForApps(_ context.Context, ids []string) ([]string, error) {
 	var out []string
 	for _, id := range ids {
