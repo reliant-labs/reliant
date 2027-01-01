@@ -139,8 +139,10 @@ func newFakeCP(t *testing.T, ticketStore secretexec.Store, envID string) *fakeCP
 	t.Helper()
 	cp := &fakeCP{t: t, store: ticketStore, value: rigSecretValue, envID: envID}
 	// reliant's real redeem route, behind its real internal-service auth.
+	keys, err := auth.NewInternalServiceKeys(rigInternalKey, "")
+	require.NoError(t, err)
 	mux := http.NewServeMux()
-	mux.Handle(secretexec.RedeemPath, controlplaneroutes.NewSecretExecRedeemHandler(ticketStore, rigInternalKey))
+	mux.Handle(secretexec.RedeemPath, controlplaneroutes.NewSecretExecRedeemHandler(ticketStore, keys))
 	cp.redeemSrv = httptest.NewServer(mux)
 	t.Cleanup(cp.redeemSrv.Close)
 	cp.srv = httptest.NewServer(http.HandlerFunc(cp.resolve))
