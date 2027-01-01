@@ -170,25 +170,26 @@ The phases:
    - **testbuild** is `scripts/test-build.sh`: `go list -test -export` over
      every test package the change reaches that the test phase does not run
      (the plan's `go.deferred`, `--only`), compiled (never linked, never run),
-     and each package whose tests sit behind one custom build tag
-     (`e2e/stories`' `e2e`, `replaytest`'s `replayfixtures`, ...) under that
-     tag. A test package the change does not reach compiles exactly as it
-     does on main, so it is not compiled again: all 410 took 999s of a cold
-     gate (2026-12-15). It runs on every diff in every tier, after build
-     (whose compiles it reuses), and skips the packages the test phase runs
+     and each package whose tests sit behind a custom build tag
+     (`e2e/stories`' `e2e`, `replaytest`'s `replayfixtures`,
+     `worktreereclaim`'s `linux && cleanup_acceptance`, ...) under its tags. A
+     test package the change does not reach compiles exactly as it does on
+     main, so it is not compiled again: all 410 took 999s of a cold gate
+     (2026-12-15). It runs on every diff in every tier, after build (whose
+     compiles it reuses), and skips the packages the test phase runs
      (`--exclude`): `go test` compiles those, and side by side the two
-     compiled the same packages twice. A required field or signature change that breaks a fixture
-     in a test package no lane selected fails here, naming the file and line:
-     #3489 kept main red for 30 hours with exactly that, refactor after
-     refactor breaking fixtures more than one import away. Measured on 48 CPUs
-     at load 30-45, after build: 11s with nothing to recompile (~80
-     CPU-seconds, mostly loading the package graph), 11s after an
-     `internal/db` change (the test phase runs every package it reaches), 42s
-     (~620 CPU-seconds) after a change to `internal/workflowdrafts`, whose 152
-     deferred test packages it compiles. main's `go-cache` job compiles the
-     test packages too (`task build:packages`), so the queue's restored cache
-     holds them. A fixture that compiles and fails at run time is the release
-     gate's, with one exception the test phase catches from source: a
+     compiled the same packages twice. A required field or signature change
+     that breaks a fixture in a test package no lane selected fails here,
+     naming the file and line: #3489 kept main red for 30 hours with exactly
+     that, refactor after refactor breaking fixtures more than one import
+     away. Measured on 48 CPUs at load 30-45, after build: 11s with nothing to
+     recompile (~80 CPU-seconds, mostly loading the package graph), 11s after
+     an `internal/db` change (the test phase runs every package it reaches),
+     42s (~620 CPU-seconds) after a change to `internal/workflowdrafts`, whose
+     152 deferred test packages it compiles. main's `go-cache` job compiles
+     the test packages too (`task build:packages`), so the queue's restored
+     cache holds them. A fixture that compiles and fails at run time is the
+     release gate's, with one exception the test phase catches from source: a
      construction that leaves a Deps field unset (below, "Deps fields").
    - **test** is `tools/test-affected run -plan <plan.json> -lanes go,web,electron
      -test-budget auto`. It runs the plan the plan phase wrote (re-planning
