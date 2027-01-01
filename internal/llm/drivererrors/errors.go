@@ -141,11 +141,28 @@ func SummarizeTrialRefusal(message string) string {
 	return ""
 }
 
+// ManagedKeyBudgetType is the error type the gateway refuses a call with when
+// the Reliant AI key it goes out with has spent its budget. LiteLLM sends it,
+// with a status that is configurable (422 today), so the type decides.
+const ManagedKeyBudgetType = "budget_exceeded"
+
+// ManagedKeyBudgetSummary is what the person reads then. Nobody can raise a
+// key's budget in the app, and adding credit does not either.
+const ManagedKeyBudgetSummary = "Your Reliant AI key has reached its spending limit. Contact support@reliantlabs.io to raise it, or pick a model from another connected AI account"
+
+// ErrManagedKeyBudgetSpent replaces that refusal, whose own text names the
+// key's spend and budget. Terminal: SummarizeProviderCreditExhaustion knows it
+// by its text, which survives Temporal.
+var ErrManagedKeyBudgetSpent = svcerr.WithClass(errors.New(ManagedKeyBudgetSummary), svcerr.ClassUser) //nolint:staticcheck // ST1005: shown to the person verbatim, as a sentence.
+
 // SummarizeProviderCreditExhaustion recognizes provider-side credit, quota, and
 // billing exhaustion messages that are terminal within a Temporal retry ladder.
 // It intentionally avoids broad strings such as "remaining credit": stream-stall
 // retry guidance uses that wording while describing a retryable transport stall.
 func SummarizeProviderCreditExhaustion(message string) string {
+	if strings.Contains(message, ManagedKeyBudgetSummary) {
+		return ManagedKeyBudgetSummary
+	}
 	lower := strings.ToLower(message)
 	if strings.Contains(lower, "usage credits are required for long context requests") {
 		return ProviderLongContextCreditsRequiredSummary

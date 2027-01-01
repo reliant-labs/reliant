@@ -10,6 +10,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/reliant-labs/reliant/internal/llm/drivererrors"
 )
 
 const testVideoID = "dmlkZW86dmVydGV4X2FpOnByb2plY3RzL3AvbG9jYXRpb25zL3VzLWNlbnRyYWwxL3B1Ymxpc2hlcnMvZ29vZ2xlL21vZGVscy92ZW8tMy4xLWxpdGUtZ2VuZXJhdGUtMDAxL29wZXJhdGlvbnMvYWJj"
@@ -144,5 +146,18 @@ func TestManagedSubmit_OutOfCredit(t *testing.T) {
 	}
 	if attempts != 1 {
 		t.Errorf("an empty wallet was retried %d times", attempts)
+	}
+}
+
+func TestManagedSubmit_SpentKeyBudget(t *testing.T) {
+	attempts := 0
+	client := newManagedForTest(t, func(w http.ResponseWriter, r *http.Request) {
+		attempts++
+		w.WriteHeader(http.StatusTooManyRequests)
+		w.Write([]byte(`{"error":{"message":"Budget has been exceeded! Current cost: 50.1, Max budget: 50.0","type":"budget_exceeded","code":"429"}}`))
+	})
+	_, err := client.Submit(context.Background(), Request{Prompt: "x"})
+	if err == nil || !strings.Contains(err.Error(), drivererrors.ManagedKeyBudgetSummary) || strings.Contains(err.Error(), "50") || attempts != 1 {
+		t.Fatalf("%d attempts, err = %v", attempts, err)
 	}
 }

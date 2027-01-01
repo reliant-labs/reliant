@@ -17,6 +17,8 @@ import (
 	"time"
 
 	openaisdk "github.com/openai/openai-go/v3"
+
+	"github.com/reliant-labs/reliant/internal/llm/drivererrors"
 )
 
 // newTestClient builds a client the way production does — through the same
@@ -343,5 +345,25 @@ func TestGenerateImage_BaseURLTrailingSlashIsNormalized(t *testing.T) {
 	}
 	if gotPath != "/v1/images/generations" {
 		t.Errorf("path = %q, want /v1/images/generations", gotPath)
+	}
+}
+
+func TestGenerateImage_SpentKeyBudgetIsTerminalAndInWords(t *testing.T) {
+	for driver, managed := range map[string]bool{"reliant": true, "openai": false} {
+		attempts := 0
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			attempts++
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"error":{"message":"Budget has been exceeded! Current cost: 50.1, Max budget: 50.0","type":"budget_exceeded","code":"429"}}`))
+		}))
+		client := newTestClient(t, Config{BaseURL: server.URL + "/v1", APIModel: "gpt-image-2.5-flare", Driver: driver, RetryBaseDelay: time.Millisecond})
+		_, err := client.GenerateImage(context.Background(), Request{Prompt: "x"})
+		server.Close()
+		if got := errors.Is(err, drivererrors.ErrManagedKeyBudgetSpent); got != managed {
+			t.Errorf("%s: %v", driver, err)
+		}
+		if managed && attempts != 1 {
+			t.Errorf("a spent key budget was sent %d times", attempts)
+		}
 	}
 }
