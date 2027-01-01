@@ -1,5 +1,5 @@
 import { SymbolView, type AndroidSymbol, type SFSymbol } from "expo-symbols";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { usePalette } from "../lib/theme";
 import { TAB_SHELL } from "../shell/flag";
 
@@ -123,6 +123,7 @@ export function NativeIcon({
   size?: number;
 }) {
   const palette = usePalette();
+  const { fontScale } = useWindowDimensions();
   const tint = color ?? palette.ink;
   const symbol = TAB_SHELL && Platform.OS === "android" ? material[name] : undefined;
   const glyph = (
@@ -157,7 +158,9 @@ export function NativeIcon({
       ) : symbol ? (
         <SymbolView
           name={{ android: symbol }}
-          size={size}
+          // The glyph is text, which grows with the font setting inside a box
+          // that does not; an icon keeps its size, as the system's do.
+          size={size / Math.max(1, fontScale)}
           tintColor={tint}
           style={{ width: size, height: size }}
           fallback={glyph}
