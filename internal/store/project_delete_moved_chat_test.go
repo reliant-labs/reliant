@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"testing"
 
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -74,6 +75,51 @@ func TestDeleteUserProjectKeepsTheLaunchEventOfAMovedChat(t *testing.T) {
 	}
 	if n := countRows(t, env, `SELECT count(*) FROM trigger_events WHERE id = $1`, "moved-launch"); n != 0 {
 		t.Errorf("the launch event outlived its chat")
+	}
+}
+
+// A moved chat deleted on its own takes its launch event with it, unless a
+// capacity slot or an unfinished GitHub check still reads the event, which then
+// stays, emptied.
+func TestRemoveChatOfAMovedChatWhoseProjectWasDeleted(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	seedProjectWithChat(t, env, "new", "other")
+	seedProjectWithChat(t, env, "old", "plain")
+	seedStoreTrigger(t, env, "old-trigger", "old")
+	for _, chat := range []string{"held", "checked"} {
+		execOrFatal(t, env, `INSERT INTO chats (id, title, project_id, user_id, created_at, updated_at, last_active)
+			VALUES ($1, $1, 'old', 'owner', $2, $2, $2)`, chat, projectDeleteWriterNow)
+	}
+	seeds := []launchEventSeed{
+		{id: "plain-launch", chat: "plain"},
+		{id: "held-launch", chat: "held", slot: true},
+		{id: "checked-launch", chat: "checked", check: "open"},
+	}
+	for _, seed := range seeds {
+		seed.kind, seed.trigger = core.TriggerEventKindWebhook, "old-trigger"
+		seedLaunchEvent(t, env, seed)
+	}
+	execOrFatal(t, env, `UPDATE chats SET project_id = 'new' WHERE project_id = 'old'`)
+	if err := store.DeleteUserProject(ctx, env.ORM, "old", "owner"); err != nil {
+		t.Fatalf("DeleteUserProject: %v", err)
+	}
+
+	for _, seed := range seeds {
+		removeChat(t, env, seed.chat)
+	}
+
+	if n := countRows(t, env, `SELECT count(*) FROM trigger_events WHERE id = $1`, "plain-launch"); n != 0 {
+		t.Errorf("the launch event outlived its chat")
+	}
+	for _, id := range []string{"held-launch", "checked-launch"} {
+		if n := countRows(t, env, `SELECT count(*) FROM trigger_events WHERE id = $1 AND payload = '{}' AND sender IS NULL`, id); n != 1 {
+			t.Errorf("%s: emptied events = %d, want 1", id, n)
+		}
+	}
+	if n := countRows(t, env, `SELECT count(*) FROM workflow_check_runs WHERE trigger_event_id = $1`, "checked-launch"); n != 1 {
+		t.Errorf("unfinished checks = %d, want 1", n)
 	}
 }
 
