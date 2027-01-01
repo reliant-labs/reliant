@@ -250,10 +250,10 @@ func TestMoveProjectToOrg_DropsTheGoneLinkAndNamesTheLiveOne(t *testing.T) {
 	f := newAppsMove(t)
 	f.apps = []string{"shop"}
 	f.link("shop", "app-1")
-	f.link("purged", "app-2")
+	f.link("old-blog", "app-2")
 	err := f.move()
 	f.requireOwnsApp(err, "the app shop")
-	assert.NotContains(t, err.Error(), "purged")
+	assert.NotContains(t, err.Error(), "old-blog")
 	assert.Equal(t, []string{"shop:app-1"}, f.links())
 }
 
