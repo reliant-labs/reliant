@@ -1,8 +1,8 @@
 -- forge:backward-compatible — validates existing rows against the widened project_hosted_apps linked_by CHECK; every row already satisfied the narrower CHECK it replaced, and nothing is written.
 -- Migration: project_hosted_apps_linked_by_person_validate
--- Created: 2027-01-01T11:46:32Z
+-- Created: 2027-01-01T22:47:48Z
 --
--- The schema is the 476 migration(s) in this directory, applied in order (newest: 20270101114626_project_hosted_apps_linked_by_person.up.sql). To read it:
+-- The schema is the 484 migration(s) in this directory, applied in order (newest: 20270101224747_project_hosted_apps_linked_by_person.up.sql). To read it:
 --   forge project shapes --kind table          every table, with the file:line declaring it
 --   forge db introspect --dsn "$DATABASE_URL"  the schema a database actually has
 --   forge db migration new <name> --context    a new file with the schema written into it

@@ -1,8 +1,8 @@
 -- forge:backward-compatible — widens the project_hosted_apps linked_by CHECK by one value, 'person'; every row the previous release wrote still satisfies it, and that release, which compares linked_by with no value it does not know, treats a 'person' row as any other link.
 -- Migration: project_hosted_apps_linked_by_person
--- Created: 2027-01-01T11:46:26Z
+-- Created: 2027-01-01T22:47:47Z
 --
--- The schema is the 475 migration(s) in this directory, applied in order (newest: 20270101013500_chats_history_unattended.up.sql). To read it:
+-- The schema is the 484 migration(s) in this directory, applied in order (newest: 20270101201000_trigger_webhook_previous_token.up.sql). To read it:
 --   forge project shapes --kind table          every table, with the file:line declaring it
 --   forge db introspect --dsn "$DATABASE_URL"  the schema a database actually has
 --   forge db migration new <name> --context    a new file with the schema written into it
