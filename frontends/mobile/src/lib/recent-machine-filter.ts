@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { activityNeedsAttention } from "@reliantlabs/app-core/chat-visibility";
 import {
   NO_MACHINE,
   chatMatchesMachineFilter,
@@ -10,7 +11,7 @@ import {
   machinesInOrg,
   type MachineFilter,
 } from "@reliantlabs/app-core/machine-filter";
-import { ChatActivity, type Chat } from "../gen/reliant/v1/chat_pb";
+import type { Chat } from "../gen/reliant/v1/chat_pb";
 import { DaemonRegistryService, DaemonStatus } from "../gen/reliant/v1/daemon_registry_pb";
 import type { ListWorktreesResponse } from "../gen/reliant/v1/worktree_pb";
 import { PERSON_MODE } from "./auth/person";
@@ -22,6 +23,7 @@ import {
   recentMachinePreferenceKey,
   saveRecentMachinePreference,
 } from "./recent-machine-filter-preference";
+import { usePollInterval } from "../shell/context";
 
 /** Sidebar uses only worktrees already fetched by the new-chat composer. */
 export function useRecentMachineFilter({
@@ -60,6 +62,8 @@ export function useRecentMachineFilter({
       }),
     [client],
   );
+  const registryPoll = usePollInterval(30_000);
+  const orgPoll = usePollInterval(60_000);
   const registryQuery = useQuery({
     queryKey: ["recent-machine-registry", epoch],
     enabled,
@@ -67,7 +71,7 @@ export function useRecentMachineFilter({
       connectClient(DaemonRegistryService, transportForIdentity(epoch)).listDaemons({}, { signal }),
     staleTime: 15_000,
     refetchOnWindowFocus: true,
-    refetchInterval: 30_000,
+    refetchInterval: registryPoll,
     refetchIntervalInBackground: false,
   });
   const orgQuery = useQuery({
@@ -76,7 +80,7 @@ export function useRecentMachineFilter({
     queryFn: ({ signal }) => listMachineOrganizations(signal),
     staleTime: 60_000,
     refetchOnWindowFocus: true,
-    refetchInterval: 60_000,
+    refetchInterval: orgPoll,
     refetchIntervalInBackground: false,
   });
   const preferenceKey =
@@ -139,13 +143,8 @@ export function useRecentMachineFilter({
     );
   const context = machineResolver(defaultMachine?.daemonId, workspaces);
   const includeNoMachine = chats.some((chat) => chat.noMachine) || !!filter?.includes(NO_MACHINE);
-  const counts = countByMachine(
-    chats,
-    context,
-    (chat) =>
-      chat.activity === ChatActivity.AWAITING_INPUT ||
-      chat.activity === ChatActivity.ERROR ||
-      chat.unread,
+  const counts = countByMachine(chats, context, (chat) =>
+    activityNeedsAttention(chat.activity, chat.unread),
   );
   return {
     chats: filter

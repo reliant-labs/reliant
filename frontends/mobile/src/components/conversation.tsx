@@ -41,6 +41,7 @@ import { questionProjection } from "../lib/surfaced-question";
 import { transcriptRows } from "../lib/transcript-rows";
 import { activeSpawns, spawnProjection } from "../lib/spawn-activity";
 import { useAttachments } from "../lib/use-attachments";
+import { useDismissUnread } from "../lib/use-dismiss-unread";
 import { webBaseUrl } from "../lib/chat-web-origin";
 import { Action } from "./action";
 import { AgentMarkdown } from "./agent-markdown";
@@ -381,6 +382,11 @@ function Transcript({
 
   const canInspectToolBodies =
     !readOnly && !current.viewerAccess && !meta.isError && !meta.isPlaceholderData;
+  // Only the owner can clear unread, and placeholder metadata does not say who that is.
+  useDismissUnread(
+    chat.id,
+    active && canInspectToolBodies && !!current.unread && !state.syncPending,
+  );
   // Fold keys outlive each rebuild, so an older page does not remount a fold.
   const [foldKeys] = useState(createFoldKeys);
   const viewer = !!current.viewerAccess;

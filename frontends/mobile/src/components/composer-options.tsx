@@ -140,7 +140,7 @@ export function ComposerOptions({
   const chosenId =
     chosen && typeof chosen === "object" && !Array.isArray(chosen) ? chosen.id : chosen;
   const modelValue =
-    choices.find((c) => JSON.stringify(chosen) === c.key)?.label ||
+    choices.find((c) => JSON.stringify(chosen) === c.key)?.name ||
     modelLabelForId(chosenId, [
       ...(models.data?.models ?? []),
       ...(models.data?.unavailableModels ?? []),

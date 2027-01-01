@@ -70,6 +70,10 @@ export function ChatRow({
           <Text style={[styles.caption, { color: c.quiet }]}>{projectName}</Text>
         ) : null}
         {status ? <Text style={[styles.caption, { color: tone }]}>{status}</Text> : null}
+        {/* Unread sorts a chat to the top, so the row says why it is there. */}
+        {chat.unread && !status ? (
+          <Text style={[styles.caption, styles.unread, { color: c.ink }]}>Unread</Text>
+        ) : null}
       </View>
       {time ? <Text style={[styles.time, { color: c.quiet }]}>{time}</Text> : null}
     </Pressable>
@@ -226,12 +230,14 @@ export function WorkspaceSidebar({
             </Text>
             {project.workspaces.map((workspace) => (
               <View key={workspace.worktreeId}>
-                <Text
-                  accessibilityRole="header"
-                  style={[styles.caption, styles.workspaceLabel, { color: c.quiet }]}
-                >
-                  {workspace.worktreeName}
-                </Text>
+                {workspace.labelled ? (
+                  <Text
+                    accessibilityRole="header"
+                    style={[styles.caption, styles.workspaceLabel, { color: c.quiet }]}
+                  >
+                    {workspace.worktreeName}
+                  </Text>
+                ) : null}
                 {workspace.chats.length === 0 ? (
                   <Text style={[styles.message, { color: c.quiet }]}>
                     {machineMenu?.filter ? "No chats shown" : "No chats yet"}
@@ -294,6 +300,7 @@ const styles = StyleSheet.create({
   chatBody: { flex: 1, minWidth: 0, gap: 3 },
   chatTitle: { fontSize: 15, lineHeight: 21, fontWeight: "500" },
   caption: { fontSize: 13 },
+  unread: { fontWeight: "600" },
   workspaceLabel: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 4 },
   time: { fontSize: 11, paddingTop: 3, fontVariant: ["tabular-nums"] },
   badge: {
