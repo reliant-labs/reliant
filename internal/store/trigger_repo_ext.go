@@ -674,6 +674,20 @@ func ListAccessRoutedTriggers(ctx context.Context, db orm.Context, integration, 
 	return triggersToCore(rows)
 }
 
+// TriggerMovedSince reports whether userID's trigger moved to another org with
+// its project at or after since, from its change history. The move turning it on
+// again counts too: its own row is stamped before the move commits, so what
+// arrived in between would look later than the move.
+func TriggerMovedSince(ctx context.Context, db orm.Context, userID, id string, since time.Time) (bool, error) {
+	var moved bool
+	if err := db.Bun().NewRaw(`SELECT EXISTS (SELECT 1 FROM trigger_changes
+WHERE user_id = ? AND trigger_id = ? AND created_at >= ? AND operation IN (?, ?))`,
+		userID, id, since.UTC(), core.TriggerChangeOrgMoved, core.TriggerChangeOrgMoveResumed).Scan(ctx, &moved); err != nil {
+		return false, fmt.Errorf("read whether a trigger moved: %w", err)
+	}
+	return moved, nil
+}
+
 func triggerFromCore(t *core.Trigger) (*Trigger, error) {
 	presets, err := triggerJSONObject(t.Presets)
 	if err != nil {
