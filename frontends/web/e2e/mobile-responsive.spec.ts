@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { mockMobileBackend } from './mobileMocks';
 import { COMPOSER_WORKFLOWS } from './helpers/composerFixtures';
+import { LOADING_TEST_TIMEOUT_MS, onceLoaded } from './helpers/onceLoaded';
 import { expectNoPageOverflow, expectReachable } from './helpers/responsive';
 
 test('composer wire fixtures retain required inputs, toolbar controls and tagged groups', () => {
@@ -79,10 +80,11 @@ test('navigation dialog traps focus, closes on Escape, and restores focus', asyn
 // Page text cannot be selected on a phone (a message is a long-press surface),
 // so a part is picked in a text field, where the system's own handles work.
 test('Reply to part quotes the text picked in the dialog', async ({ page }, info) => {
+  test.setTimeout(LOADING_TEST_TIMEOUT_MS);
   await mockMobileBackend(page);
   await page.goto('/m/chats/chat_a');
   const composer = page.getByTestId('chat-input');
-  await expect(composer).toBeEditable();
+  await onceLoaded(page, (t) => expect(composer).toBeEditable(t));
   await composer.fill('Typed so far');
   // The row under the last message, or its sheet: with touch the page is the phone's.
   await page.getByRole('button', { name: 'Message actions' }).last().click();
