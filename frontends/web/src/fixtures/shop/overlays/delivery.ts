@@ -21,7 +21,9 @@ import {
   WorkloadSchema,
 } from "@/gen/controlplane/services/observability/v1/observability_pb";
 
-import { emptying, failing, refining, stalling } from "../../overlay";
+import { ChangeAttributionService, ListChangeContributionsResponseSchema, TeamContributions } from "@/gen/reliant/v1/change_attribution_pb";
+
+import { answering, emptying, failing, refining, stalling } from "../../overlay";
 import type { FixturePack } from "../../transport";
 import { consoleScenarioHandlers } from "../handlers/console";
 import { observabilityHandlers } from "../handlers/observability";
@@ -48,6 +50,37 @@ function prodAs(name: string, turn: (environment: { hostedSlot: boolean; secretP
   });
 }
 
+/** The pull request each of shop's commits was merged by, which the story leaves out. */
+const MERGED_BY: Record<string, number> = { e7d93a2b5c18: 214, a40f6c2d9e77: 212, "3b81d5f0e2c4": 211, c51f08e3a96b: 208 };
+
+/** The comparison's subjects as a squash merge writes them. */
+const squashMerged = refining("releases.squash-merged", deploy.compareReleases, story, (comparison) => {
+  for (const commit of comparison.commits?.commits ?? []) {
+    if (MERGED_BY[commit.sha]) commit.subject += ` (#${MERGED_BY[commit.sha]})`;
+  }
+});
+
+/**
+ * Who made them, as an organization's billing reader who made #214 sees it:
+ * their own chat, a teammate's with what the organization paid, their own that
+ * nothing confirms, and one nobody recorded.
+ */
+const madeBy = answering("releases.made-by", ChangeAttributionService.method.listChangeContributions, () =>
+  create(ListChangeContributionsResponseSchema, {
+    team: TeamContributions.INCLUDED,
+    contributions: [
+      { pullRequestNumber: 214, workflow: "fix-bug", models: ["claude-opus-5-5", "claude-haiku-4-5"], chatId: "chat-retry", cost: { usdNanos: 4_100_000_000n } },
+      { pullRequestNumber: 212, workflow: "agent", models: ["claude-sonnet-5"], cost: { usdNanos: 12_380_000_000n, orgPaidOnly: true, shared: true } },
+      { pullRequestNumber: 208, workflow: "agent", models: ["claude-opus-5-5"], chatId: "chat-status", cost: { callsWithoutPrice: 31n }, unconfirmed: true },
+    ],
+  }),
+);
+
+/** The same page for someone whose GitHub account cannot access the repository. */
+const madeByNoAccess = answering("releases.made-by-no-access", ChangeAttributionService.method.listChangeContributions, () =>
+  create(ListChangeContributionsResponseSchema, { team: TeamContributions.NO_REPOSITORY_ACCESS }),
+);
+
 export const deliveryOverlays = {
   releases: {
     empty: emptying("releases.empty", [deploy.listReleases, deploy.getRelease, deploy.listPromotions, deploy.listDeployAttempts]),
@@ -55,6 +88,9 @@ export const deliveryOverlays = {
     error: failing("releases.error", LEDGER, Code.Unavailable, "control plane unavailable"),
     "ledger-failed": failing("releases.ledger-failed", deploy.listPromotions, Code.Unavailable, "ledger unavailable"),
     "compare-fails": failing("releases.compare-fails", deploy.compareReleases, Code.DeadlineExceeded, "compare timed out"),
+    "made-by": [squashMerged, madeBy],
+    "made-by-no-access": [squashMerged, madeByNoAccess],
+    "made-by-loading": [squashMerged, stalling("releases.made-by-loading", ChangeAttributionService.method.listChangeContributions)],
   },
   workloads: {
     /** The worker crash-looping in every environment: the Overview's red row, and a workload worth restarting. */

@@ -25,7 +25,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
-	"github.com/reliant-labs/reliant/internal/nomachine"
 	"github.com/reliant-labs/reliant/internal/observability"
 	"github.com/reliant-labs/reliant/pkg/daemonwire"
 )
@@ -88,6 +87,10 @@ type NATSDaemonRouter struct {
 	// from the drop (rideOutDisconnect).
 	drops *streamDrops
 
+	// endUserChats answers which chats have an end user, and so no machine
+	// (refuseNoMachine).
+	endUserChats endUserChatCache
+
 	// jsOnce lazily initializes the JetStream context the first time
 	// EnqueueDaemonCommand is called. JetStream is only used for the
 	// pending-commands stream — the rest of the router is core NATS only,
@@ -114,6 +117,7 @@ type NATSRouterOption func(*NATSDaemonRouter)
 func WithDatabase(repo DaemonRecords) NATSRouterOption {
 	return func(r *NATSDaemonRouter) {
 		r.db = repo
+		r.endUserChats.source, _ = repo.(EndUserChats)
 	}
 }
 
@@ -274,10 +278,11 @@ func (r *NATSDaemonRouter) PlacementDaemonID(ctx context.Context, userID, daemon
 // Resolution never wakes anything: a suspended daemon yields ErrDaemonPending.
 // Waking is EnsureAwake's job alone.
 func (r *NATSDaemonRouter) resolveDaemonID(ctx context.Context, userID string, selector *DaemonSelector) (string, error) {
-	// A run with no machine never resolves one. Every send path resolves
-	// through here, so this one check closes them all.
-	if nomachine.Is(ctx) {
-		return "", nomachine.ErrNoMachine
+	// A run with no machine never resolves one. Every send that resolves its
+	// machine passes here; one that names its machine asks refuseNoMachine
+	// itself.
+	if err := r.refuseNoMachine(ctx); err != nil {
+		return "", err
 	}
 	selector, err := r.routingSelector(ctx, userID, selector)
 	if err != nil {
@@ -872,8 +877,8 @@ func (r *NATSDaemonRouter) EnsureAwake(ctx context.Context, userID string, selec
 // The token is the user's session or, for a ctx marked by automationcred.Allow,
 // the delegated token bound to the selector's PINNED daemon.
 func (r *NATSDaemonRouter) Wake(ctx context.Context, userID string, selector *DaemonSelector) (WakeResult, error) {
-	if nomachine.Is(ctx) {
-		return WakeResult{}, nomachine.ErrNoMachine
+	if err := r.refuseNoMachine(ctx); err != nil {
+		return WakeResult{}, err
 	}
 	selector, err := r.routingSelector(ctx, userID, selector)
 	if err != nil {
@@ -1263,6 +1268,9 @@ func (r *NATSDaemonRouter) SendDaemonCommand(ctx context.Context, userID string,
 // (e.g. every worktree.create for one worktree must hit the same daemon that
 // will own it on disk) so the operation and any recorded owner id agree.
 func (r *NATSDaemonRouter) SendDaemonCommandToDaemon(ctx context.Context, userID string, daemonID string, commandType string, payload []byte, timeoutMs int32) ([]byte, error) {
+	if err := r.refuseNoMachine(ctx); err != nil {
+		return nil, err
+	}
 	data, reqID, err := r.buildDaemonCommand(ctx, commandType, payload, timeoutMs)
 	if err != nil {
 		return nil, err
@@ -1821,6 +1829,9 @@ func (r *NATSDaemonRouter) SendLoadProjectConfigs(ctx context.Context, userID st
 // SendLoadProjectConfigsToDaemon is SendLoadProjectConfigs on one named
 // machine: for a checkout path that is true only on that machine's disk.
 func (r *NATSDaemonRouter) SendLoadProjectConfigsToDaemon(ctx context.Context, userID, daemonID string, projectPath string, requestID string) error {
+	if err := r.refuseNoMachine(ctx); err != nil {
+		return err
+	}
 	payload, err := json.Marshal(map[string]string{
 		"project_path": projectPath,
 		"request_id":   requestID,
@@ -1849,6 +1860,9 @@ func (r *NATSDaemonRouter) SendWatchProjectConfigs(ctx context.Context, userID s
 // SendWatchProjectConfigsToDaemon is SendWatchProjectConfigs on one named
 // machine.
 func (r *NATSDaemonRouter) SendWatchProjectConfigsToDaemon(ctx context.Context, userID, daemonID string, projectPath string, includeInitial bool) error {
+	if err := r.refuseNoMachine(ctx); err != nil {
+		return err
+	}
 	payload, err := json.Marshal(map[string]interface{}{
 		"project_path":    projectPath,
 		"include_initial": includeInitial,
@@ -2090,6 +2104,9 @@ const (
 // the daemon's next connect and dispatches it via SendDaemonCommand,
 // healing creation-time races where the daemon wasn't yet online.
 func (r *NATSDaemonRouter) EnqueueDaemonCommand(ctx context.Context, userID, commandType string, payload []byte, timeoutMs int32) (int, error) {
+	if err := r.refuseNoMachine(ctx); err != nil {
+		return 0, err
+	}
 	if userID == "" {
 		return 0, fmt.Errorf("userID required")
 	}

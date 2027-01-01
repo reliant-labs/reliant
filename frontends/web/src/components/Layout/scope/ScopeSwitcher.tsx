@@ -12,46 +12,72 @@
  *               rule and count), "Just you" on a private one, a pencil on
  *               the ones the viewer may edit; + New group
  *   Projects    the projects in some group, pinned, or in view, each with the
- *               groups it is in; the rest folded under "N ungrouped" (Show),
- *               or listed when the person asked (Settings → Navigation & scope).
- *               A row the person hid (`sidebar.projects`, Projects → Hide) is
- *               left out unless it is in view; a search still finds it, as in
- *               the project selector
+ *               groups it is in and "Shared" when the org sees it; the rest
+ *               folded under "N ungrouped" (Show), or listed when the person
+ *               asked (Settings → Navigation & scope)
+ *   Apps        the org's hosted apps no listed project contains. Not
+ *               projects, and project sharing doesn't limit who sees them (the
+ *               org's deploy:read does): listed apart, saying so (owner,
+ *               2026-12-31: under Projects they read as private and deleted
+ *               projects shown to a colleague). Apps with no environment are
+ *               folded away, unless pinned or in view
  *   Tags        every tag with its count: the projects carrying it
+ *
+ * A project or app the person hid (`sidebar.projects`, Projects → Hide) is
+ * left out unless it is in view; a search still finds it, and a folded one, as
+ * in the project selector.
+ *
+ * A group the viewer may edit offers Share while sharing would change
+ * something: a private group (an org owner's or admin's to share), or an org
+ * group holding projects of theirs the org can't see, which the row counts.
  *
  * A group or project with chats waiting on the person carries the sidebar's
  * needs-you dot; a group chat counts toward its group, never its primary
  * project (hooks/useNeedsYouCounts).
  *
- * Keys (the Switch Project shortcut opens it): type to search (every project, folded or not); ↑ ↓ move; ↵ opens;
- * ⇧↵ on a project adds it to the projects in view; ⌫ in an empty search zooms
- * out a level; Escape closes.
+ * Keys (the Switch Project shortcut opens it): type to search (folded rows too); ↑ ↓ move; ↵ opens;
+ * ⇧↵ on a project adds it to the projects in view, on a group shares it (its
+ * Share button is also in the Tab order); ⌫ in an empty search zooms out a
+ * level; Escape closes.
  *
  * Two presentations of one panel: anchored to the sidebar's scope row
  * (ProjectSwitcher.tsx), and over the page for ⌘K (ScopeSwitcherDialog).
  */
 
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
-import { AppWindow, Check, Lock, Pencil, Pin, Plus, Search } from "lucide-react";
+import { AppWindow, Check, Lock, Pencil, Pin, Plus, Search, Users } from "lucide-react";
 import { createPortal } from "react-dom";
 
 import { useObsReadOnly } from "@/components/Forge/Observability/obsReadOnly";
 import { useModalDialog } from "@/components/forge-ui/modal";
 import { ADD_PROJECT_LABEL } from "@/components/Projects/projectCopy";
-import { useProjectTagCounts } from "@/hooks/project-group-queries";
+import { useIsOrgAdmin, useProjectTagCounts } from "@/hooks/project-group-queries";
 import { useNeedsYouCounts } from "@/hooks/useNeedsYouCounts";
+import { useActiveOrg } from "@/hooks/useOrgs";
 import { useSidebarProjectPrefs } from "@/hooks/sidebar-project-queries";
 import { openAddProject } from "@/store/addProjectDialogStore";
 import { useShortcutLabel } from "@/store/shortcutsStore";
 import { foldUngrouped, groupNamesOf, groupNotSharedWithViewer, NOT_SHARED_WITH_YOU, tagCountsOf, tagRuleLabel, type ScopeGroup } from "@/lib/projectGroups";
 import { lensKey } from "@/lib/urlState/shellScope";
 import { cn } from "@/lib/utils";
-import { compareByActivity, matchesQuery, type CatalogRow, type ProjectCatalogRow } from "@/services/projects/catalog";
+import {
+  appRowKey,
+  compareByActivity,
+  isUndeployedAppRow,
+  matchesQuery,
+  type AppOnlyCatalogRow,
+  type CatalogRow,
+  type ProjectCatalogRow,
+} from "@/services/projects/catalog";
 
+import { consolePageOf } from "../../Forge/Console/paths";
 import { useSelectorCatalog } from "../../Projects/ProjectSelector";
+import { privateGroupProjects, useOwnOrgProjects } from "../../Sharing/ownProjects";
+import { sharingAvailable } from "../../Sharing/shareTargets";
 import { ProjectMark } from "../ProjectMark";
-import { scopeProjectsOf } from "../sidebar/shellProject";
+import { scopeProjectsOf, useShellLastPick } from "../sidebar/shellProject";
 import { openGroupEditor } from "./groupEditorStore";
+import { projectCount } from "./GroupSharePrompt";
 import { AllMark, GroupMark, MarkStack, TagText } from "./ScopeMarks";
 import { useScopeActions, useScopeGroups, useScopeNow } from "./scopeActions";
 
@@ -60,12 +86,16 @@ import { useScopeActions, useScopeGroups, useScopeNow } from "./scopeActions";
 export type ScopeItem =
   | { type: "all"; key: "all"; count: number }
   | { type: "group"; key: string; group: ScopeGroup; memberNames: string[] }
-  /** A project, or an app with no code here (its console). */
-  | { type: "project"; key: string; row: CatalogRow; groupNames: string[]; pinned: boolean }
-  | { type: "fold"; key: "fold"; folded: CatalogRow[]; expanded: boolean }
+  | { type: "project"; key: string; row: ProjectCatalogRow; groupNames: string[]; pinned: boolean }
+  /** The projects in no group. */
+  | { type: "fold"; key: "fold"; folded: ProjectCatalogRow[]; expanded: boolean }
+  /** An app no listed project contains (its console). */
+  | { type: "app"; key: string; row: AppOnlyCatalogRow; pinned: boolean }
+  /** The apps with nothing deployed; when expanded, they follow it. */
+  | { type: "app-fold"; key: "app-fold"; count: number; expanded: boolean }
   | { type: "tag"; key: string; tag: string; count: number };
 
-/** Projects listed while searching, at most. */
+/** Projects, and apps, listed while searching, at most (each). */
 const SEARCH_MAX = 50;
 
 export function buildScopeItems({
@@ -77,9 +107,10 @@ export function buildScopeItems({
   query,
   showUngrouped,
   expanded,
+  appsExpanded = false,
   keep,
 }: {
-  /** The catalog's rows: projects, and apps with no code here. */
+  /** The catalog's rows: projects, and apps no listed project contains. */
   rows: readonly CatalogRow[];
   groups: readonly ScopeGroup[];
   tags: readonly { tag: string; count: number }[];
@@ -91,11 +122,14 @@ export function buildScopeItems({
   showUngrouped: boolean;
   /** "Show" pressed on the fold, this time the panel is open. */
   expanded: boolean;
-  /** Projects listed even in no group (the one in view). */
+  /** The same for the apps with nothing deployed. */
+  appsExpanded?: boolean;
+  /** Rows listed even when they would be folded or hidden (those in view). */
   keep: readonly string[];
 }): ScopeItem[] {
   const q = query.trim().toLowerCase();
   const projects = rows.filter((row): row is ProjectCatalogRow => row.kind === "project");
+  const apps = rows.filter((row): row is AppOnlyCatalogRow => row.kind === "app");
   const names = new Map(projects.map((row) => [row.project.id, row.name]));
   const items: ScopeItem[] = [];
   if (!q || "all projects".includes(q)) items.push({ type: "all", key: "all", count: projects.length });
@@ -103,31 +137,34 @@ export function buildScopeItems({
     if (q && !group.name.toLowerCase().includes(q) && !group.tagRule.some((tag) => tag.includes(q))) continue;
     items.push({ type: "group", key: lensKey({ kind: "group", groupId: group.id }), group, memberNames: group.memberIds.flatMap((id) => names.get(id) ?? []) });
   }
-  const projectItem = (row: CatalogRow): ScopeItem => ({
+  const projectItem = (row: ProjectCatalogRow): ScopeItem => ({
     type: "project",
     key: row.key,
     row,
-    groupNames: row.kind === "project" ? groupNamesOf(row.project.id, groups) : [],
+    groupNames: groupNamesOf(row.project.id, groups),
     pinned: pinned.has(row.key),
   });
+  const appItem = (row: AppOnlyCatalogRow): ScopeItem => ({ type: "app", key: row.key, row, pinned: pinned.has(row.key) });
   if (q) {
-    for (const row of rows.filter((candidate) => matchesQuery(candidate, q)).slice(0, SEARCH_MAX)) items.push(projectItem(row));
+    for (const row of projects.filter((candidate) => matchesQuery(candidate, q)).slice(0, SEARCH_MAX)) items.push(projectItem(row));
+    for (const row of apps.filter((candidate) => matchesQuery(candidate, q)).slice(0, SEARCH_MAX)) items.push(appItem(row));
   } else {
-    // Group order first (each project once), then the pinned, then the rest by activity.
-    const byId = new Map(rows.map((row) => [row.key, row]));
-    const ordered: CatalogRow[] = [];
-    const seen = new Set<string>();
     const kept = new Set(keep);
-    const add = (row: CatalogRow | undefined) => {
-      if (!row || seen.has(row.key) || (hidden.has(row.key) && !kept.has(row.key))) return;
+    const browsable = (row: CatalogRow) => !hidden.has(row.key) || kept.has(row.key);
+    // Group order first (each project once), then the pinned, then the rest by activity.
+    const byId = new Map(projects.map((row) => [row.key, row]));
+    const ordered: ProjectCatalogRow[] = [];
+    const seen = new Set<string>();
+    const add = (row: ProjectCatalogRow | undefined) => {
+      if (!row || seen.has(row.key) || !browsable(row)) return;
       seen.add(row.key);
       ordered.push(row);
     };
     for (const group of groups) for (const id of group.memberIds) add(byId.get(id));
-    for (const row of rows) if (pinned.has(row.key)) add(row);
-    for (const row of [...rows].sort(compareByActivity)) add(row);
+    for (const row of projects) if (pinned.has(row.key)) add(row);
+    for (const row of [...projects].sort(compareByActivity)) add(row);
     const { listed, folded } = foldUngrouped(ordered, groups, {
-      keep: [...keep, ...rows.filter((row) => pinned.has(row.key)).map((row) => row.key)],
+      keep: [...keep, ...projects.filter((row) => pinned.has(row.key)).map((row) => row.key)],
       showUngrouped,
       idOf: (row) => row.key,
     });
@@ -135,6 +172,15 @@ export function buildScopeItems({
     if (folded.length > 0) {
       if (expanded) for (const row of folded) items.push(projectItem(row));
       items.push({ type: "fold", key: "fold", folded, expanded });
+    }
+    // Apps: the pinned first, then by activity.
+    const shown = apps.filter(browsable).sort((a, b) => Number(pinned.has(b.key)) - Number(pinned.has(a.key)) || compareByActivity(a, b));
+    const idle = (row: AppOnlyCatalogRow) => isUndeployedAppRow(row) && !pinned.has(row.key) && !kept.has(row.key);
+    for (const row of shown.filter((candidate) => !idle(candidate))) items.push(appItem(row));
+    const rest = shown.filter(idle);
+    if (rest.length > 0) {
+      items.push({ type: "app-fold", key: "app-fold", count: rest.length, expanded: appsExpanded });
+      if (appsExpanded) for (const row of rest) items.push(appItem(row));
     }
   }
   for (const { tag, count } of tags) {
@@ -195,6 +241,12 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
   const shortcut = useShortcutLabel("switchProject");
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(false);
+  const [appsExpanded, setAppsExpanded] = useState(false);
+  const { active: org } = useActiveOrg();
+  const orgName = org?.name ?? "your organization";
+  const isAdmin = useIsOrgAdmin();
+  const own = useOwnOrgProjects(org?.id);
+  const lastPick = useShellLastPick((state) => state.key);
   const ownInputRef = useRef<HTMLInputElement | null>(null);
   const inputRef = givenInputRef ?? ownInputRef;
   const listId = useId();
@@ -202,6 +254,9 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
   const rows = useMemo(() => catalog?.rows ?? [], [catalog]);
   const tags = useMemo(() => serverTags ?? tagCountsOf(scopeProjectsOf(catalog) ?? []), [serverTags, catalog]);
   const zoomed = now.scope?.mode === "one" ? now.scope.projectId : null;
+  // An app with no project publishes no scope: the route names it, else the tab's last pick.
+  const consoleApp = consolePageOf(pathname)?.project;
+  const appInView = consoleApp ? appRowKey(consoleApp) : !now.scope && !now.lens && lastPick?.startsWith(appRowKey("")) ? lastPick : null;
   const items = useMemo(
     () =>
       buildScopeItems({
@@ -213,13 +268,14 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
         query,
         showUngrouped: prefs.showUngrouped,
         expanded,
-        keep: zoomed ? [zoomed] : [],
+        appsExpanded,
+        keep: [zoomed, appInView].filter((key): key is string => !!key),
       }),
-    [rows, groups, tags, prefs.pinned, prefs.hidden, prefs.showUngrouped, query, expanded, zoomed],
+    [rows, groups, tags, prefs.pinned, prefs.hidden, prefs.showUngrouped, query, expanded, appsExpanded, zoomed, appInView],
   );
 
-  // What is checked: the lens in view, else All, else the one project.
-  const currentKey = now.lens ? lensKey(now.lens) : now.scope?.mode === "all" ? "all" : zoomed;
+  // What is checked: the lens in view, else All, else the one project or app.
+  const currentKey = now.lens ? lensKey(now.lens) : now.scope?.mode === "all" ? "all" : now.scope?.mode === "many" ? null : (zoomed ?? appInView);
 
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const active = useMemo(() => {
@@ -234,17 +290,41 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
     el?.scrollIntoView?.({ block: "nearest" });
   }, [active]);
 
-  const pick = (item: ScopeItem, combine = false) => {
+  /**
+   * What sharing `group` would offer the viewer's own private projects, or
+   * null where Share would change nothing or isn't theirs to do. Sharing a
+   * private group with the org is an owner's or admin's.
+   */
+  const shareOf = (group: ScopeGroup) => {
+    if (!sharingAvailable() || !group.canEdit || own.isLoading) return null;
+    const candidates = privateGroupProjects(group, own.projects);
+    if (group.visibility === "org") return candidates.length > 0 ? candidates : null;
+    return isAdmin ? candidates : null;
+  };
+  const share = (group: ScopeGroup, candidates: ProjectCatalogRow["project"][]) => {
+    onClose();
+    openGroupEditor({ mode: "share", group, candidates: candidates.map(({ id, name }) => ({ id, name })) });
+  };
+
+  const pick = (item: ScopeItem, shift = false) => {
     if (item.type === "fold") {
       setExpanded(!item.expanded);
       return;
+    }
+    if (item.type === "app-fold") {
+      setAppsExpanded(!item.expanded);
+      return;
+    }
+    if (item.type === "group" && shift) {
+      const candidates = shareOf(item.group);
+      if (candidates) return share(item.group, candidates);
     }
     onClose();
     if (item.type === "all") actions.goAll();
     else if (item.type === "group") actions.goLens({ kind: "group", groupId: item.group.id });
     else if (item.type === "tag") actions.goLens({ kind: "tag", tags: [item.tag] });
-    else if (item.row.kind === "app") actions.goApp(item.row);
-    else if (combine) actions.combine(item.row);
+    else if (item.type === "app") actions.goApp(item.row);
+    else if (shift) actions.combine(item.row);
     else actions.goProject(item.row);
   };
 
@@ -311,12 +391,20 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
     groupsHeaderShown = true;
   };
   let lastType: ScopeItem["type"] | null = null;
+  const sectionOf = (type: ScopeItem["type"] | null) => (type === "fold" ? "project" : type === "app-fold" ? "app" : type);
   items.forEach((item, index) => {
-    const section = item.type === "fold" ? "project" : item.type;
-    const lastSection = lastType === "fold" ? "project" : lastType;
+    const section = sectionOf(item.type);
     if (section !== "all") showGroupsHeader();
-    if (section !== lastSection) {
+    if (section !== sectionOf(lastType)) {
       if (section === "project") rendered.push(<SectionHeader key="h:projects" label="Projects" action={<span className="font-normal">⇧↵ to combine</span>} />);
+      if (section === "app") {
+        rendered.push(
+          <SectionHeader key="h:apps" label="Apps" />,
+          <p key="apps-note" role="presentation" className="px-2 pb-1 text-meta text-muted-foreground" data-testid="scope-apps-note">
+            Hosted in {orgName}. Project sharing doesn’t limit who sees them.
+          </p>,
+        );
+      }
       if (section === "tag") rendered.push(<SectionHeader key="h:tags" label="Tags" />);
     }
     lastType = item.type;
@@ -343,6 +431,8 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
       );
     } else if (item.type === "group") {
       const { group } = item;
+      const candidates = shareOf(group);
+      const stillPrivate = group.visibility === "org" ? privateGroupProjects(group, own.projects).length : 0;
       rendered.push(
         <div key={item.key} {...common} data-testid={`scope-group-${group.id}`} className={cn(ROW, "group/row h-11", (isActive || selected) && "bg-foreground/5")}>
           <GroupMark className="size-7" />
@@ -361,11 +451,34 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
               ) : (
                 <>
                   <MarkStack names={item.memberNames} />
-                  <span className="truncate">{item.memberNames.join(", ") || "No projects"}</span>
+                  {stillPrivate > 0 ? (
+                    // What the org can't see matters more than the names, and the row has room for one.
+                    <span className="truncate font-medium text-foreground" data-testid={`scope-group-private-${group.id}`}>
+                      {projectCount(stillPrivate)} private
+                    </span>
+                  ) : (
+                    <span className="truncate">{item.memberNames.join(", ") || "No projects"}</span>
+                  )}
                 </>
               )}
             </span>
           </span>
+          {candidates ? (
+            <button
+              type="button"
+              aria-label={`Share ${group.name} with ${orgName}`}
+              title={`Share ${group.name} with ${orgName} (⇧↵)`}
+              data-testid={`scope-group-share-${group.id}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                share(group, candidates);
+              }}
+              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border px-2 text-meta font-medium text-primary-ink hover:bg-foreground/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Users className="size-3.5" aria-hidden="true" />
+              Share
+            </button>
+          ) : null}
           {group.canEdit ? (
             <button
               type="button"
@@ -388,30 +501,49 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
           {selected ? (
             <Check className="size-4 shrink-0 text-primary-ink" aria-hidden="true" />
           ) : group.visibility === "private" ? (
-            <span className="flex shrink-0 items-center gap-1 text-meta text-muted-foreground">
+            <span className="flex shrink-0 items-center gap-1 text-meta text-muted-foreground" title="Just you">
               <Lock className="size-3.5" aria-hidden="true" />
-              Just you
+              {/* Beside Share, the lock says it: the words would take the members' room. */}
+              <span className={cn(candidates && "sr-only")}>Just you</span>
             </span>
           ) : null}
         </div>,
       );
     } else if (item.type === "project") {
+      const { project } = item.row;
       rendered.push(
         <div key={item.key} {...common} data-testid={`project-selector-row-${item.row.key}`} className={cn(ROW, "h-8", (isActive || selected) && "bg-foreground/5")}>
-          {item.row.kind === "app" ? (
-            <AppWindow className="mx-0.5 size-4 shrink-0 text-muted-foreground" aria-label="App without code here" />
-          ) : (
-            <ProjectMark name={item.row.name} id={item.row.key} className="size-5 text-meta" />
-          )}
+          <ProjectMark name={item.row.name} id={item.row.key} className="size-5 text-meta" />
           <span className="min-w-0 flex-1 truncate text-foreground">{item.row.name}</span>
           <span className="flex shrink-0 items-center gap-1.5 text-meta text-muted-foreground">
+            {project.visibility === "org" ? (
+              <span className="rounded-full border border-border px-1.5" title={`Shared with ${orgName}`} data-testid={`scope-project-shared-${project.id}`}>
+                Shared
+              </span>
+            ) : null}
             {item.groupNames.join(", ")}
             {item.pinned ? <Pin className="size-3.5" aria-label="Pinned" /> : null}
-            {item.row.kind === "project" ? (
-              <NeedsYouDot count={needsYou.byProject.get(item.row.project.id) ?? 0} testId={`scope-project-needs-you-${item.row.project.id}`} />
-            ) : null}
+            <NeedsYouDot count={needsYou.byProject.get(project.id) ?? 0} testId={`scope-project-needs-you-${project.id}`} />
           </span>
           {selected ? <Check className="size-4 shrink-0 text-primary-ink" aria-hidden="true" /> : null}
+        </div>,
+      );
+    } else if (item.type === "app") {
+      rendered.push(
+        <div key={item.key} {...common} data-testid={`project-selector-row-${item.row.key}`} className={cn(ROW, "h-8", (isActive || selected) && "bg-foreground/5")}>
+          <AppWindow className="mx-0.5 size-4 shrink-0 text-muted-foreground" aria-label="App" />
+          <span className="min-w-0 flex-1 truncate text-foreground">{item.row.name}</span>
+          {item.pinned ? <Pin className="size-3.5 shrink-0 text-muted-foreground" aria-label="Pinned" /> : null}
+          {selected ? <Check className="size-4 shrink-0 text-primary-ink" aria-hidden="true" /> : null}
+        </div>,
+      );
+    } else if (item.type === "app-fold") {
+      rendered.push(
+        <div key={item.key} {...common} aria-selected={false} data-testid="scope-apps-fold" className={cn(ROW, "h-8", isActive && "bg-foreground/5")}>
+          <span className="size-5 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate text-meta font-medium text-muted-foreground">
+            {item.expanded ? "Hide" : "Show"} {item.count} with nothing deployed
+          </span>
         </div>,
       );
     } else {

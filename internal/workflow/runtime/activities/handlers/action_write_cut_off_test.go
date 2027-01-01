@@ -341,6 +341,35 @@ func TestActionNodeFindsWhatAWorkerWithoutWriteIDsSent(t *testing.T) {
 	assert.Equal(t, "outcome_unknown", out.GetErrorCode())
 }
 
+// A rollback after the new worker sent must retain the old worker's ledger id.
+func TestOldWorkerFindsWhatAWorkerWithWriteIDsSent(t *testing.T) {
+	t.Parallel()
+	a, input, calls := scripted(t, true, ok200())
+	ledger := newMemoryLedger()
+	lost, alive := over(a, dying{ledger}), over(a, ledger)
+	input.Runtime.WriteID, input.Runtime.WriteDispatch = "write-1", 1
+	var suite temporaltest.WorkflowTestSuite
+	env := suite.NewTestWorkflowEnvironment()
+	env.RegisterActivityWithOptions(func(ctx context.Context, in types.ActivityInput) (*reliantv1.ActionOutput, error) {
+		if activity.GetInfo(ctx).Attempt > 1 {
+			// Previous-release workers ignore the added runtime fields.
+			in.Runtime.WriteID, in.Runtime.WriteDispatch = "", 0
+			return alive.Execute(ctx, in)
+		}
+		_, _ = lost.Execute(ctx, in)
+		return nil, errors.New("the worker died")
+	}, activity.RegisterOptions{Name: "Action"})
+	var out reliantv1.ActionOutput
+	env.ExecuteWorkflow(func(ctx workflow.Context) error {
+		ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: time.Minute,
+			RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: types.StepActivityMaxAttempts}})
+		return workflow.ExecuteActivity(ctx, "Action", input).Get(ctx, &out)
+	})
+	require.NoError(t, env.GetWorkflowError())
+	assert.Equal(t, 1, *calls)
+	assert.Equal(t, "outcome_unknown", out.GetErrorCode())
+}
+
 // down is a ledger that cannot be reached.
 type down struct{ *memoryLedger }
 

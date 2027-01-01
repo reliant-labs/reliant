@@ -85,12 +85,19 @@ func (s *service) DefaultConnection(ctx context.Context, userID, integrationID s
 	return store.DefaultUserConnection(ctx, s.deps.DB, userID, integrationID)
 }
 
+// FindByExternalAccount returns userID's oldest live connection to that
+// provider account. A provider may name an account by its email address or
+// phone number, so telemetry never records it.
+//
+// forge:no-capture externalAccountID
 func (s *service) FindByExternalAccount(ctx context.Context, userID, integrationID, externalAccountID string) (*core.Connection, error) {
 	return store.FindConnectionByExternalAccount(ctx, s.deps.DB, userID, integrationID, externalAccountID)
 }
 
 // FindOwnedByExternalAccount returns owner's oldest live connection to that
 // provider account.
+//
+// forge:no-capture externalAccountID
 func (s *service) FindOwnedByExternalAccount(ctx context.Context, owner core.ConnectionOwner, integrationID, externalAccountID string) (*core.Connection, error) {
 	return store.FindOwnedConnectionByExternalAccount(ctx, s.deps.DB, owner, integrationID, externalAccountID)
 }
@@ -117,6 +124,8 @@ func (s *service) SoftDeleteOwnedConnection(ctx context.Context, owner core.Conn
 }
 
 // RecordOwnedTestResult stores what a successful probe of owner's connection read.
+//
+// forge:no-capture senderID
 func (s *service) RecordOwnedTestResult(ctx context.Context, owner core.ConnectionOwner, id, accountLabel, senderID string) error {
 	return store.RecordOwnedConnectionTestResult(ctx, s.deps.DB, owner, id, accountLabel, senderID)
 }
@@ -136,6 +145,8 @@ func (s *service) DeleteConnection(ctx context.Context, userID, id string, ev co
 
 // RecordTestResult stores what a successful probe read; an empty value
 // keeps the stored one.
+//
+// forge:no-capture senderID
 func (s *service) RecordTestResult(ctx context.Context, userID, id, accountLabel, senderID string) error {
 	return store.RecordConnectionTestResult(ctx, s.deps.DB, userID, id, accountLabel, senderID)
 }

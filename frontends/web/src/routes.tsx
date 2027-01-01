@@ -250,6 +250,21 @@ const InboxPage = lazyRoute(
 const PhonePage = lazyRoute(
   () => import('./components/Phone/PhonePage'), 'PhonePage')
 // GTM (components/Gtm): org-gated, so its chunks load only on its pages.
+// Tasks and goals (components/Work): org-gated, so their chunks load only on their pages.
+const TasksNowPage = lazyRoute(
+  () => import('./components/Work/Now/NowPage'), 'NowPage')
+const BoardPage = lazyRoute(
+  () => import('./components/Work/Board/BoardPage'), 'BoardPage')
+const ListPage = lazyRoute(
+  () => import('./components/Work/List/ListPage'), 'ListPage')
+const WorkSettingsPage = lazyRoute(
+  () => import('./components/Work/Settings/SettingsPage'), 'SettingsPage')
+const TaskPage = lazyRoute(
+  () => import('./components/Work/Task/TaskPage'), 'TaskPage')
+const GoalsPage = lazyRoute(
+  () => import('./components/Work/Goals/GoalsPage'), 'GoalsPage')
+const GoalPage = lazyRoute(
+  () => import('./components/Work/Goals/GoalPage'), 'GoalPage')
 const GtmStrategyPage = lazyRoute(
   () => import('./components/Gtm/Strategy/StrategyPage'), 'StrategyPage')
 const GtmChannelsPage = lazyRoute(
@@ -262,8 +277,12 @@ const GtmEventsPage = lazyRoute(
   () => import('./components/Gtm/Events/EventsPage'), 'EventsPage')
 const GtmPositioningPage = lazyRoute(
   () => import('./components/Gtm/Positioning/PositioningPage'), 'PositioningPage')
+const GtmVoicePage = lazyRoute(
+  () => import('./components/Gtm/Voice/VoicePage'), 'VoicePage')
 const GtmCampaignDetailPage = lazyRoute(
   () => import('./components/Gtm/Campaigns/CampaignDetailPage'), 'CampaignDetailPage')
+const GtmWorkflowsPage = lazyRoute(
+  () => import('./components/Gtm/Workflows/WorkflowsPage'), 'WorkflowsPage')
 const GtmSignalsPage = lazyRoute(
   () => import('./components/Gtm/Signals/SignalsPage'), 'SignalsPage')
 const GtmOverviewPage = lazyRoute(
@@ -1153,6 +1172,17 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
     component: InboxPage,
   })
 
+  // Tasks and goals: the Now view (`/tasks`), one task, the goals and one
+  // goal. Each page asks the org gate itself (components/Work/shared/WorkShell.tsx).
+  const tasksRoute = createRoute({ getParentRoute: authParent, path: '/tasks', component: TasksNowPage })
+  const tasksBoardRoute = createRoute({ getParentRoute: authParent, path: '/tasks/board', component: BoardPage })
+  const tasksListRoute = createRoute({ getParentRoute: authParent, path: '/tasks/list', component: ListPage })
+  const tasksSettingsRoute = createRoute({ getParentRoute: authParent, path: '/tasks/settings', component: WorkSettingsPage })
+  const goalsRoute = createRoute({ getParentRoute: authParent, path: '/tasks/goals', component: GoalsPage })
+  const goalRoute = createRoute({ getParentRoute: authParent, path: '/tasks/goals/$goalId', component: GoalPage })
+  const taskRoute = createRoute({ getParentRoute: authParent, path: '/tasks/$taskRef', component: TaskPage })
+  const workRoutes = [tasksRoute, tasksBoardRoute, tasksListRoute, tasksSettingsRoute, goalsRoute, goalRoute, taskRoute] as const
+
   // Voice calls: start one, and every chat a call began.
   const phoneRoute = createRoute({ getParentRoute: authParent, path: '/phone', component: PhonePage })
 
@@ -1160,7 +1190,7 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
   // sent emails that need a response
   // (`/gtm/inbox`), strategies (with the strategy library,
   // `?view=library`), campaigns, the calendar, channels, positioning and
-  // facts, and settings (with approvals,
+  // facts, voice (style guides and messaging angles), and settings (with approvals,
   // `/gtm/settings/approvals`). Each page asks the org gate itself
   // (components/Gtm/shared/GtmShell.tsx). Ideas are folded into strategies:
   // the old Ideas URLs open Strategies.
@@ -1177,13 +1207,15 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
   const gtmIdeaRoute = createRoute({ getParentRoute: authParent, path: '/gtm/ideas/$ideaId', component: () => <Navigate to={gtmPath('strategy')} replace /> })
   const gtmCampaignsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/campaigns', component: GtmCampaignsPage })
   const gtmCampaignRoute = createRoute({ getParentRoute: authParent, path: '/gtm/campaigns/$campaignId', component: GtmCampaignDetailPage })
+  const gtmWorkflowsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/workflows', component: GtmWorkflowsPage })
   const gtmCalendarRoute = createRoute({ getParentRoute: authParent, path: '/gtm/calendar', component: GtmCalendarPage })
   const gtmEventsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/events', component: GtmEventsPage })
   const gtmPositioningRoute = createRoute({ getParentRoute: authParent, path: '/gtm/positioning', component: GtmPositioningPage })
+  const gtmVoiceRoute = createRoute({ getParentRoute: authParent, path: '/gtm/voice', component: GtmVoicePage })
   const gtmSignalsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/signals', component: GtmSignalsPage })
   const gtmApprovalsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/settings/approvals', component: GtmApprovalsPage })
   const gtmSettingsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/settings', component: GtmSettingsPage })
-  const gtmRoutes = [gtmIndexRoute, gtmReviewRoute, gtmInboxRoute, gtmStrategyRoute, gtmChannelsRoute, gtmIdeasRoute, gtmIdeaRoute, gtmCampaignsRoute, gtmCampaignRoute, gtmCalendarRoute, gtmEventsRoute, gtmPositioningRoute, gtmSignalsRoute, gtmSettingsRoute, gtmApprovalsRoute] as const
+  const gtmRoutes = [gtmIndexRoute, gtmReviewRoute, gtmInboxRoute, gtmStrategyRoute, gtmChannelsRoute, gtmIdeasRoute, gtmIdeaRoute, gtmCampaignsRoute, gtmCampaignRoute, gtmWorkflowsRoute, gtmCalendarRoute, gtmEventsRoute, gtmPositioningRoute, gtmVoiceRoute, gtmSignalsRoute, gtmSettingsRoute, gtmApprovalsRoute] as const
 
   // Usage & billing: the org's spend over time, per project, AI and sandbox
   // time, plan, credits and invoices (components/Usage/UsageBillingPage.tsx;
@@ -1249,7 +1281,7 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
 
   return {
     app: [indexRoute, projectRoute, chatRoute, threadRoute, newChatRoute] as const,
-    authenticated: [forgeConsoleRoutes, workflowNewRoute, workflowBuilderRoute, ...workflowsAreaRoutes, inboxRoute, phoneRoute, ...gtmRoutes, usageRoute, connectorsRoute, sandboxesAliasRoute, projectsRoute, projectHomeRoute, projectSettingsRoute, projectWorkspacesRoute, ...retiredPageRoutes] as const,
+    authenticated: [forgeConsoleRoutes, workflowNewRoute, workflowBuilderRoute, ...workflowsAreaRoutes, inboxRoute, ...workRoutes, phoneRoute, ...gtmRoutes, usageRoute, connectorsRoute, sandboxesAliasRoute, projectsRoute, projectHomeRoute, projectSettingsRoute, projectWorkspacesRoute, ...retiredPageRoutes] as const,
   }
 }
 

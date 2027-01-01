@@ -16,6 +16,7 @@ import {
 } from '../../hooks/account-service-hooks_gen'
 import { logger } from '../../lib/logger'
 import { formatCentsAsDollars } from './cloud/billingUtils'
+import { PRIVACY_POLICY_URL } from './privacyLinks'
 
 interface DeleteAccountDialogProps {
   isOpen: boolean
@@ -134,7 +135,10 @@ export function DeleteAccountDialog({ isOpen, onClose, onDeleted }: DeleteAccoun
     return (
       <Modal open={isOpen} onClose={onDeleted} title="Account deleted" size="md">
         <div className="space-y-5 p-1">
-          <p className="text-sm">Your account and its data have been deleted.</p>
+          <p className="text-sm">
+            Your account has been deleted. Some records are kept, as our{' '}
+            <PrivacyPolicyLink /> describes.
+          </p>
           <p className="text-sm text-muted-foreground">
             We couldn&apos;t refund {formatCentsAsDollars(pendingRefund.refundOwedCents)} to your
             card automatically. Our support team will refund it to your original payment method,
@@ -157,8 +161,7 @@ export function DeleteAccountDialog({ isOpen, onClose, onDeleted }: DeleteAccoun
             <AlertTriangle className="w-5 h-5 text-destructive-ink" />
           </div>
           <p className="text-sm text-muted-foreground">
-            This permanently deletes everything Reliant stores for your account.
-            It cannot be undone.
+            This permanently deletes your account and most of its data. It cannot be undone.
           </p>
         </div>
 
@@ -204,6 +207,9 @@ export function DeleteAccountDialog({ isOpen, onClose, onDeleted }: DeleteAccoun
                     </li>
                   ))}
                 </ul>
+                <p className="text-xs text-muted-foreground mt-2">
+                  Our <PrivacyPolicyLink /> has the details.
+                </p>
               </div>
             )}
 
@@ -251,6 +257,14 @@ export function DeleteAccountDialog({ isOpen, onClose, onDeleted }: DeleteAccoun
         </div>
       </div>
     </Modal>
+  )
+}
+
+function PrivacyPolicyLink() {
+  return (
+    <a href={PRIVACY_POLICY_URL} target="_blank" rel="noopener noreferrer" className="underline">
+      privacy policy
+    </a>
   )
 }
 

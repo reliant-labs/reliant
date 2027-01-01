@@ -93,6 +93,42 @@ func writeID(site httpaction.CallSite, integration, action string, attempt int32
 	return uuid.NewHash(sha256.New(), writeIDSpace, []byte(strings.Join(parts, "\n")), 4).String()
 }
 
+// issueKeyField associates the stable write with the provider identity chosen
+// by its first dispatch. It survives retries and later dispatches.
+const issueKeyField = "linear_execution_key"
+
+func (r *Recorder) issueKey(ctx context.Context, m *reliantv1.IntegrationManifest, a *reliantv1.ActionSpec, site httpaction.CallSite) (string, error) {
+	if m.GetId() != "linear" || a.GetId() != "issue.create" {
+		return "", nil
+	}
+	if site.Dispatch < 1 || site.PriorExecutionKey == "" {
+		return site.ExecutionKey, nil
+	}
+	if site.Dispatch == 1 {
+		return site.PriorExecutionKey, nil
+	}
+	if r.now().UTC().Sub(site.FirstDispatch) >= remembered {
+		return "", &CutOffError{Restarted: true, Forgotten: true}
+	}
+	var ids []string
+	earlier := site
+	for earlier.Dispatch = 1; earlier.Dispatch < site.Dispatch; earlier.Dispatch++ {
+		for attempt := int32(1); attempt <= site.DispatchAttempts; attempt++ {
+			ids = append(ids, writeID(earlier, m.GetId(), a.GetId(), attempt))
+		}
+	}
+	rows, err := r.store.ListIntegrationWritesByID(ctx, ids)
+	if err != nil {
+		return "", &UnreadError{Err: err}
+	}
+	for _, row := range rows {
+		if key, _ := row.Correlation[issueKeyField].(string); key != "" {
+			return key, nil
+		}
+	}
+	return site.ExecutionKey, nil
+}
+
 // earlierAttempt is a *CutOffError when an attempt of the step before this one
 // may have sent the write and sending it twice could make it twice, an
 // *UnreadError when the ledger cannot say, and nil when the write may go out.

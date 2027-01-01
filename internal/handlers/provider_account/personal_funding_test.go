@@ -79,6 +79,15 @@ func TestPersonalFundingQuestion_ReadAndAnswer(t *testing.T) {
 		return resp.Msg, nil
 	}
 
+	// A chat member who may reply in the chat still cannot read or answer it:
+	// whose account pays is the owner's to decide (chat-collaboration.md §5.3).
+	_, err = e.repo.ORM().Exec(as(user), `INSERT INTO chat_members (chat_id, user_id, role, granted_by) VALUES ($1, 'u-guest', 'reply', $2)`, chat, user)
+	require.NoError(t, err)
+	_, err = e.svc.GetPersonalFundingQuestion(asPerson("u-guest"), connect.NewRequest(&pb.GetPersonalFundingQuestionRequest{ChatId: chat}))
+	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
+	_, err = answer(asPerson("u-guest"), pb.ResolvePersonalFundingChoiceRequest_CHOICE_USE_PERSONAL, false)
+	assert.Equal(t, connect.CodeNotFound, connect.CodeOf(err))
+
 	// Person-only: a CLI login or access token cannot spend the person's money.
 	_, err = answer(as(user), pb.ResolvePersonalFundingChoiceRequest_CHOICE_USE_PERSONAL, false)
 	assert.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))

@@ -4,6 +4,8 @@ description: >-
   duplicate), the report stays in the run, and the run ends failed saying why.
 inputs: {"event": "issue.new", "event_project": "shop", "env": "prod", "issue_id": "ISS-7f3a01"}
 events:
+  - node: repo_info
+    output: {"is_error": false, "data": {"private": true, "visibility": "private"}}
   - node: gather
     black_box: true
     output: {"status": "read", "dir": "/w/ws/shop", "brief": "Reliant Cloud telemetry ... <platform_telemetry>\n{}\n</platform_telemetry>", "unread": [], "release": "v1.4.0", "previous_release": "v1.3.9", "trace_id": "0af7651916cd43dd8448eb211c80319c", "issue_status": "unresolved", "suspect_commits": []}

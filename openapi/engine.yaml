@@ -1633,11 +1633,13 @@ components:
           minLength: 1
           description: |-
             DaemonId runs on one of the app's own machines (bring your own
-             compute): a daemon owned by the calling service account.
+             compute): a daemon owned by the calling service account. Refused with
+             end_user.
       title: Compute
       additionalProperties: false
       description: |-
-        Compute says where a run's tools execute (D7).
+        Compute says where a run's tools execute (D7). A run with end_user has no
+         machine: leave compute unset or set no_machine.
 
         At most one of `noMachine`, `daemonId` may be set.
     reliant.engine.v1.CreateSessionTokenRequest:
@@ -2842,6 +2844,9 @@ components:
             EndUser is the app's own id for the person this run is for: opaque to
              Reliant, unique within the app (D3). It attributes the run (and its cost)
              to that end user, and scopes who may read it. Optional.
+
+             A run for an end user has no machine: compute is unset or no_machine, and
+             a workflow that needs a machine is refused.
         metadata:
           type: object
           title: metadata
@@ -2881,7 +2886,7 @@ components:
           description: |-
             Compute says where the run's tools execute. Unset leaves it to the
              workflow and the app's defaults: a published version that needs no
-             machine runs with none.
+             machine runs with none. A run with end_user never has one.
           $ref: '#/components/schemas/reliant.engine.v1.Compute'
         projectId:
           type:

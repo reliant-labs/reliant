@@ -169,6 +169,12 @@ type ToolsOptions struct {
 	// owner's card (internal/gtm/email's Approver). Optional: nil refuses
 	// every send.
 	GTMEmail GTMEmailSender
+	// Work is the tasks-and-goals domain (work.Service) behind the work
+	// tools, which act on it as an agent for the calling chat's user, org and
+	// root run. Optional: nil means they report tasks are unavailable here.
+	// The tools are feature-gated whether or not it is set
+	// (feature_gated.go).
+	Work WorkService
 	// Memory is the memory store (memory.Service) behind recall, remember
 	// and revise_memory, which act on it as an agent for the calling chat's
 	// owner. Optional: nil means they report memory is unavailable here (the
@@ -337,6 +343,7 @@ type toolStore interface {
 	viewScenarioStore
 	withdrawQuestionStore
 	workflowWriteStore
+	workStore
 	worktreeStore
 	writeScenarioStore
 }

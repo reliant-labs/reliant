@@ -107,6 +107,12 @@ func (d *recorded) RunAuthenticated(ctx context.Context, m *reliantv1.Integratio
 			params = resolved
 		}
 	}
+	// Keep Linear's provider identity compatible with workers that only know
+	// the scheduled execution, and remember it under the stable write identity.
+	issueKey, err := d.rec.issueKey(ctx, m, a, site)
+	if err != nil {
+		return nil, err
+	}
 	// A Linear issue's id is chosen before it is created, so the intent row
 	// names the issue its echo will be about. The id is the plan's only: the
 	// executor derives the same one from the same key.
@@ -119,7 +125,10 @@ func (d *recorded) RunAuthenticated(ctx context.Context, m *reliantv1.Integratio
 		for k, v := range params {
 			planned[k] = v
 		}
-		planned["id"] = linearissue.ID(site.ExecutionKey)
+		if issueKey == "" {
+			issueKey = site.ExecutionKey
+		}
+		planned["id"] = linearissue.ID(issueKey)
 	}
 	r := d.rec
 	p := planFor(m.GetId(), a.GetId(), planned)
@@ -148,7 +157,22 @@ func (d *recorded) RunAuthenticated(ctx context.Context, m *reliantv1.Integratio
 	if err := r.earlierDispatch(ctx, w, a, params, site); err != nil {
 		return nil, err
 	}
-	if err := r.createIntent(ctx, w); err != nil {
+	// Reserve the stable id before the legacy id. Redispatches can fence the
+	// former while an older worker's retry can still discover the latter.
+	var stable *core.IntegrationWrite
+	if issueKey != "" {
+		w.Correlation[issueKeyField] = issueKey
+	}
+	if site.Dispatch == 1 && site.PriorExecutionKey != "" {
+		copy := *w
+		stable = &copy
+		err = r.createIntent(ctx, stable)
+		w.ID = writeID(httpaction.CallSite{ExecutionKey: site.PriorExecutionKey}, m.GetId(), a.GetId(), site.Attempt)
+	}
+	if err == nil {
+		err = r.createIntent(ctx, w)
+	}
+	if err != nil {
 		var cut *CutOffError
 		if errors.As(err, &cut) {
 			return nil, err
@@ -162,7 +186,14 @@ func (d *recorded) RunAuthenticated(ctx context.Context, m *reliantv1.Integratio
 		}, nil
 	}
 
-	res, err := d.inner.RunAuthenticated(ctx, m, a, params, src, site)
+	executionSite := site
+	if issueKey != "" {
+		executionSite.ExecutionKey = issueKey
+	}
+	res, err := d.inner.RunAuthenticated(ctx, m, a, params, src, executionSite)
+	if stable != nil {
+		r.settle(ctx, stable, p, res, err)
+	}
 	if out := r.settle(ctx, w, p, res, err); out.Status == core.IntegrationWriteDone {
 		r.linkPR(ctx, w, runID, out.ObjectID)
 	}

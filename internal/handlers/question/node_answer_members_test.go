@@ -16,7 +16,6 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
-	"github.com/reliant-labs/reliant/internal/db"
 )
 
 // A chat's reply member answers a node's question as the owner does
@@ -103,21 +102,4 @@ func TestNodeAnswer_AMembersOwedAnswerIsSentAsThem(t *testing.T) {
 	// The owner's same choice afterwards is not dana's answer sent again.
 	err = f.answerAs("test-user", "q-member", fixAnswer)
 	assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err), "%v", err)
-}
-
-// A member the funding rule refuses leaves the question pending, for the
-// owner to answer.
-func TestNodeAnswer_AMemberRefusedByFundingLeavesItPending(t *testing.T) {
-	f := newAsyncAnswerFixture(t)
-	f.share(t, qGate{refuse: svcerr.FailedPrecondition("this chat runs on the owner's own AI account")})
-	f.askNodeContinue(t, "q-funding", "k-funding")
-
-	err := f.answerAs("dana", "q-funding", fixAnswer)
-	assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err), "%v", err)
-	assert.Equal(t, db.QuestionStatusPending, f.status(t, "q-funding").Status)
-	assert.False(t, f.owed(t, "q-funding"))
-	assert.Empty(t, f.messages.mainSends)
-
-	require.NoError(t, f.answerAs("test-user", "q-funding", approveAnswer))
-	assert.Equal(t, db.QuestionStatusResolved, f.status(t, "q-funding").Status)
 }
