@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { activityNeedsAttention } from "@reliantlabs/app-core/chat-visibility";
 import {
   NO_MACHINE,
   chatMatchesMachineFilter,
@@ -10,7 +11,7 @@ import {
   machinesInOrg,
   type MachineFilter,
 } from "@reliantlabs/app-core/machine-filter";
-import { ChatActivity, type Chat } from "../gen/reliant/v1/chat_pb";
+import type { Chat } from "../gen/reliant/v1/chat_pb";
 import { DaemonRegistryService, DaemonStatus } from "../gen/reliant/v1/daemon_registry_pb";
 import type { ListWorktreesResponse } from "../gen/reliant/v1/worktree_pb";
 import { PERSON_MODE } from "./auth/person";
@@ -139,13 +140,8 @@ export function useRecentMachineFilter({
     );
   const context = machineResolver(defaultMachine?.daemonId, workspaces);
   const includeNoMachine = chats.some((chat) => chat.noMachine) || !!filter?.includes(NO_MACHINE);
-  const counts = countByMachine(
-    chats,
-    context,
-    (chat) =>
-      chat.activity === ChatActivity.AWAITING_INPUT ||
-      chat.activity === ChatActivity.ERROR ||
-      chat.unread,
+  const counts = countByMachine(chats, context, (chat) =>
+    activityNeedsAttention(chat.activity, chat.unread),
   );
   return {
     chats: filter

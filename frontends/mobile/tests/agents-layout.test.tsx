@@ -35,6 +35,7 @@ const mockRegisterToolbar = jest.fn();
 let mockProjects: { id: string; name: string; systemGeneralChat?: boolean }[] = [];
 let mockFilterAll = false;
 let mockRecentChats: object[] | undefined;
+let mockSidebarProjects: string | undefined;
 let mockSearch: { data?: { chats: object[] }; isPending: boolean; isError: boolean } | undefined;
 
 jest.mock("../src/lib/recent-machine-filter", () => ({
@@ -117,6 +118,8 @@ jest.mock("@tanstack/react-query", () => ({
   useQuery: (options: { queryKey: string[]; enabled?: boolean }) => {
     mockQueries(options.queryKey, options.enabled);
     if (options.queryKey[0] === "search-chats" && mockSearch) return mockSearch;
+    if (options.queryKey[0] === "sidebar-projects")
+      return { data: { setting: { value: mockSidebarProjects } } };
     if (options.queryKey[0] === "recent-chats" && mockRecentChats)
       return { data: { chats: mockRecentChats, projects: mockProjects } };
     return {
@@ -198,6 +201,7 @@ beforeEach(() => {
   mockQueries.mockClear();
   mockReadOnly = false;
   mockRecentChats = undefined;
+  mockSidebarProjects = undefined;
   mockSearch = undefined;
   mockPersonMode = false;
   mockMemberships = undefined;
@@ -739,4 +743,24 @@ it("keeps the composer above the keyboard on Android", async () => {
   expect(tree.root.findByType(KeyboardAvoidingView).props.behavior).toBe("padding");
   act(() => tree.unmount());
   os.restore();
+});
+
+it("keeps closed workspaces and hidden projects out of the sidebar's list, not out of search", async () => {
+  mockWidth = 950;
+  mockRecentChats = [
+    { id: "open", title: "Open", projectId: "app" },
+    { id: "done", title: "Done", projectId: "app", worktree: { id: "w", status: 2 } },
+    { id: "hidden", title: "Hidden", projectId: "hid" },
+  ];
+  mockSidebarProjects = JSON.stringify({ "": { hidden: ["hid"] } });
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<HomeScreen />);
+  });
+  const listed = tree.root.findByType(WorkspaceSidebar).props.chats as { id: string }[];
+  expect(listed.map((chat) => chat.id)).toEqual(["open"]);
+  act(() => tree.root.findByProps({ accessibilityLabel: "Search chats" }).props.onPress());
+  const found = tree.root.findByType(ChatSearch).props.chats as { id: string }[];
+  expect(found.map((chat) => chat.id)).toEqual(["open", "done", "hidden"]);
+  act(() => tree.unmount());
 });
