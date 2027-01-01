@@ -10,6 +10,10 @@
  */
 
 import { groupWorkspaceChats } from "@reliantlabs/app-core/chat-grouping";
+import {
+  isProjectHiddenFromSidebar,
+  type HiddenProjectListing,
+} from "@reliantlabs/app-core/chat-visibility";
 import type { WorktreeSummary } from "../gen/reliant/v1/worktree_pb";
 import { compareChatGroups, sortChats, type ChatOrderFields, type NeedsAttention } from "./chatListOrder";
 import { isWorkspaceClosed, mainWorkspaceOf, workspaceOfChat } from "./chatWorkspace";
@@ -51,17 +55,9 @@ interface GroupOptions<T> {
   needsAttention: NeedsAttention<T>;
 }
 
-/**
- * The chats that are listed as active: a chat on a closed (completed or
- * abandoned) workspace is not. A workspace the server could not find says
- * nothing about the chat, so it stays.
- */
-export function activeWorkspaceChats<T extends GroupableChat>(
-  chats: readonly T[],
-  mainWorktrees: readonly WorktreeSummary[] | undefined,
-): T[] {
-  return chats.filter((chat) => !isWorkspaceClosed(workspaceOfChat(chat, mainWorktrees)));
-}
+// Which chats are listed at all is shared with native (app-core).
+export { activeWorkspaceChats } from "@reliantlabs/app-core/chat-visibility";
+export { isProjectHiddenFromSidebar };
 
 /**
  * Group one project's chats by workspace. The project's main workspace is
@@ -265,13 +261,8 @@ export const ACTIVE_PROJECT_WINDOW_DAYS = 14;
 const ACTIVE_PROJECT_WINDOW_MS = ACTIVE_PROJECT_WINDOW_DAYS * 24 * 60 * 60 * 1000;
 
 /** What decides which project sections the sidebar lists (lib/sidebarProjectPrefs). */
-export interface ProjectListing {
+export interface ProjectListing extends HiddenProjectListing {
   pinned: ReadonlySet<string>;
-  hidden: ReadonlySet<string>;
-  /** List every project, hidden ones included, and fold none. */
-  showAll: boolean;
-  /** The project the main pane works in: always listed, never hidden. */
-  currentProjectId?: string;
   /** Now, in epoch ms. */
   now: number;
 }
@@ -290,14 +281,6 @@ export function isRecentlyActive(lastActive: string | undefined, now: number): b
   if (!lastActive) return false;
   const at = Date.parse(lastActive);
   return Number.isFinite(at) && now - at <= ACTIVE_PROJECT_WINDOW_MS;
-}
-
-/**
- * Whether the sidebar leaves `projectId` out, chats and all. The current
- * project never is, and show-all lists every project.
- */
-export function isProjectHiddenFromSidebar(projectId: string, listing: Omit<ProjectListing, "now">): boolean {
-  return !listing.showAll && listing.hidden.has(projectId) && projectId !== listing.currentProjectId;
 }
 
 /**

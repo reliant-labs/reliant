@@ -100,7 +100,7 @@ const drawn = (tree: ReactTestRenderer) =>
 
 /** What the sidebar draws for a fixture list: general chats, then each header and its rows. */
 const outline = (projects: FixtureSection[], filtered = false) => [
-  ...fixtureOrders.newest_first.general,
+  ...fixtureOrders.needs_attention_first.general,
   ...projects.flatMap(([projectId, sections]) => [
     fixtureProjects.find((project) => project.id === projectId)!.name,
     // A main workspace with nothing to show still heads its project.
@@ -131,12 +131,12 @@ describe("shared chat list fixtures", () => {
       );
     });
     try {
-      // Neither the unread chat nor the blocked one moves: native has no such sort.
-      expect(drawn(tree)).toEqual(outline(fixtureOrders.newest_first.projects));
+      // The unread chat and the blocked one lead their lists.
+      expect(drawn(tree)).toEqual(outline(fixtureOrders.needs_attention_first.projects));
 
-      for (const { filter, projects } of fixtureMachineFilters) {
+      for (const { filter, projects, attentionFirst } of fixtureMachineFilters) {
         await act(async () => menu!.setFilter(filter));
-        expect(drawn(tree)).toEqual(outline(projects, true));
+        expect(drawn(tree)).toEqual(outline(attentionFirst ?? projects, true));
       }
     } finally {
       await act(async () => tree.unmount());

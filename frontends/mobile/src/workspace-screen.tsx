@@ -71,6 +71,7 @@ import {
   type NotificationTarget,
 } from "../src/lib/notification-routing";
 import { useSidebarEdgeSwipe } from "../src/lib/sidebar-edge-swipe";
+import { useListedChats } from "../src/lib/chat-list";
 import { usePollInterval, usePublishShellSession, useShell } from "../src/shell/context";
 import { usePalette } from "../src/lib/theme";
 import { formatDestination, parseDestination } from "../src/lib/destinations";
@@ -495,7 +496,8 @@ function Agents({
   const recentPoll = usePollInterval(15_000);
   const recent = useQuery({
     queryKey: ["recent-chats", projectId ?? ""],
-    queryFn: ({ signal }) => chats.listChats({ orgId, projectId, limit: 40 }, { signal }),
+    // The server's own default: the list rules leave chats out of this page.
+    queryFn: ({ signal }) => chats.listChats({ orgId, projectId, limit: 100 }, { signal }),
     refetchInterval: recentPoll,
     refetchOnWindowFocus: true,
   });
@@ -520,6 +522,14 @@ function Agents({
     defaultOrgId,
     multiOrg: organizations.length > 1,
     chats: recentChats,
+  });
+  const listedChats = useListedChats({
+    chats: recentMachineFilter.chats,
+    mainWorktrees: recent.data?.mainWorktrees,
+    enabled: !readOnly,
+    orgId,
+    projectId,
+    currentProjectId: selected?.projectId,
   });
   const searchResults = chatSearchResults({
     term,
@@ -836,7 +846,7 @@ function Agents({
           />
         ) : null}
         <WorkspaceSidebar
-          chats={recentMachineFilter.chats}
+          chats={listedChats}
           machineMenu={recentMachineFilter.menu}
           mainWorktrees={recent.data?.mainWorktrees}
           selected={screen === "conversation" ? selected?.id : undefined}
