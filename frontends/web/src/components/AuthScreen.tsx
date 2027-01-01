@@ -385,6 +385,12 @@ function SupabaseAuthScreen() {
               loading={pendingProvider === 'google'}
               disabled={loading}
             />
+            <OAuthButton
+              provider="apple"
+              onClick={() => handleOAuthSignIn('apple')}
+              loading={pendingProvider === 'apple'}
+              disabled={loading}
+            />
           </div>
 
           {/* Skip for now — the anonymous path onboarding starts from. */}

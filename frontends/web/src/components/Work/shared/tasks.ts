@@ -30,9 +30,32 @@ export function useTasks(
   const scope = useWorkScope();
   const { filter } = useTaskFilter();
   const filtered = unfiltered ? {} : filterRequest(filter);
-  const q = useListWorkTasksInfinite(
-    { orgId, projectIds: scope.projectIds, ...filtered, ...where, pageSize },
-    { ...LIVE, enabled: enabled && !!orgId && scope.ready },
+  const projectIds = filtered.projectIds
+    ? filtered.projectIds.filter((id) => !scope.narrowed || scope.projectIds.includes(id))
+    : scope.projectIds;
+  // An empty RPC projectIds means all projects, not an empty intersection.
+  const noMatches = !!filtered.projectIds && !projectIds.length;
+  const read = useListWorkTasksInfinite(
+    { orgId, ...filtered, ...where, projectIds, pageSize },
+    { ...LIVE, enabled: enabled && !!orgId && scope.ready && !noMatches },
   );
+  const q = noMatches
+    ? {
+        ...read,
+        status: "success" as const,
+        isSuccess: true as const,
+        isPending: false as const,
+        isError: false as const,
+        isLoading: false as const,
+        isLoadingError: false as const,
+        isRefetchError: false as const,
+        isFetchNextPageError: false as const,
+        isFetchPreviousPageError: false as const,
+        isPlaceholderData: false as const,
+        error: null,
+        data: { pages: [], pageParams: [] },
+        hasNextPage: false,
+      }
+    : read;
   return { q, tasks: q.data?.pages.flatMap((page) => page.tasks) ?? [], total: q.data?.pages[0]?.totalCount ?? 0 };
 }

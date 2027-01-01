@@ -41,9 +41,11 @@ export function WaitActions({
   layout: "row" | "stack";
   children: ReactNode;
 }) {
-  const { run, error, clearError, busy } = useWorkWrite();
   const [answering, setAnswering] = useState(false);
   const [answer, setAnswer] = useState("");
+  const { run, error, clearError, busy } = useWorkWrite({
+    draft: { gone: `The wait on ${subject} is no longer shown. Your answer was not sent.`, unsent: answer },
+  });
   const fieldId = useId();
   const answerButton = useFocusOnClose<HTMLButtonElement>(answering);
 
