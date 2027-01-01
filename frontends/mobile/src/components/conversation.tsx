@@ -37,6 +37,7 @@ import { connectClient } from "../lib/connect";
 import { modeInput, modelInputPath, modelOverride } from "../lib/composer-options";
 import { runControl } from "../lib/run-controls";
 import { usePalette } from "../lib/theme";
+import { useLargeText } from "../lib/large-text";
 import { questionProjection } from "../lib/surfaced-question";
 import { transcriptRows } from "../lib/transcript-rows";
 import { activeSpawns, spawnProjection } from "../lib/spawn-activity";
@@ -151,6 +152,7 @@ function Transcript({
   transcriptJumpControls?: ReactNode;
 }) {
   const colors = usePalette();
+  const largeText = useLargeText();
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const status = useSyncExternalStore(session.subscribe, session.getConnectionStatus);
   const error = useSyncExternalStore(session.subscribe, session.getError);
@@ -961,7 +963,7 @@ function Transcript({
                     if (next !== text) pendingSend.current = null;
                     setText(next);
                   }}
-                  style={[styles.input, { color: colors.ink }]}
+                  style={[styles.input, largeText && styles.inputStacked, { color: colors.ink }]}
                 />
                 {control ? (
                   <NativeIconButton
@@ -1049,4 +1051,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 22,
   },
+  // A whole line of the composer row, with the buttons wrapped under it.
+  inputStacked: { flexBasis: "100%" },
 });

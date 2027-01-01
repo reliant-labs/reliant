@@ -45,7 +45,7 @@ import { NewChat, type NewChatHandle } from "../src/components/new-chat";
 import { ReadOnlyLanding } from "../src/components/read-only-landing";
 import { RunDetailPanel } from "../src/components/run-detail-panel";
 import { TranscriptJumpControls } from "../src/components/transcript-jump-controls";
-import { ProjectPicker, RunsPanel, WorkspaceSettings } from "../src/components/workspace-panels";
+import { ProjectPicker, RunsPanel } from "../src/components/workspace-panels";
 import { WorkspaceSidebar } from "../src/components/workspace-sidebar";
 import { useRecentMachineFilter } from "../src/lib/recent-machine-filter";
 import { useHeaderHeight } from "expo-router/react-navigation";
@@ -100,7 +100,7 @@ function routeScreen(pathname: string): Route | null {
     : null;
 }
 
-type Screen = "conversation" | "new" | "inbox" | "runs" | "run-detail" | "settings";
+type Screen = "conversation" | "new" | "inbox" | "runs" | "run-detail";
 
 // Centered in the side rail's gutter, above its four tabs.
 const JUMP_IN_RAIL = { right: 24, width: 48, bottom: 252 };
@@ -326,9 +326,7 @@ function Organizations({
     <ScopedAgents
       key={JSON.stringify([subject, orgId])}
       subject={subject}
-      email={email}
       readOnly={readOnly}
-      logout={logout}
       orgId={orgId}
       verifiedOrgId={verifiedOrgId}
       verifiedRunOrgId={detailScope?.retired ? undefined : detailScope?.orgId}
@@ -377,10 +375,8 @@ function ScopedAgents(props: Parameters<typeof Agents>[0]) {
 }
 
 function Agents({
-  logout,
   subject,
   readOnly,
-  email,
   orgId,
   verifiedOrgId,
   verifiedRunOrgId,
@@ -394,10 +390,8 @@ function Agents({
   replace,
   restore,
 }: {
-  logout: () => void;
   subject: string;
   readOnly: boolean;
-  email?: string;
   orgId?: string;
   verifiedOrgId?: string;
   verifiedRunOrgId?: string;
@@ -916,8 +910,6 @@ function Agents({
           onInbox={readOnly ? undefined : () => showScreen("inbox")}
           unreadCount={attentionCount}
           onRuns={readOnly ? undefined : () => showScreen("runs")}
-          // The More tab holds the account, settings and sign out.
-          onSettings={shell ? undefined : () => showScreen("settings")}
           onRetry={() => void recent.refetch()}
         />
       </View>
@@ -949,9 +941,7 @@ function Agents({
           ? destinations.inbox.label
           : screen === "runs"
             ? destinations.runs.label
-            : screen === "run-detail"
-              ? "Run"
-              : destinations.settings.label;
+            : "Run";
   const subtitle =
     screen === "conversation" && selected?.projectId
       ? projectNames.get(selected.projectId)
@@ -1105,15 +1095,7 @@ function Agents({
     <SafeAreaView
       // An Android tab sits above the bar and beside the rail, which already
       // cover those insets; the window insets would be added a second time.
-      edges={
-        nativeHeader
-          ? []
-          : shell
-            ? shell.leadingInset
-              ? ["top", "right"]
-              : ["top", "left", "right"]
-            : undefined
-      }
+      edges={nativeHeader ? [] : shell?.leadingInset ? ["top", "right"] : ["top", "left", "right"]}
       style={[styles.root, { backgroundColor: c.background }]}
       {...edgeSwipe}
     >
@@ -1131,7 +1113,7 @@ function Agents({
         behavior={nativeHeader || Platform.OS === "android" ? "padding" : undefined}
         // Inside a tab the bottom safe area includes the tab bar, which the
         // keyboard covers: without this the composer would float that far up.
-        keyboardVerticalOffset={shell && nativeHeader ? -bottom : 0}
+        keyboardVerticalOffset={nativeHeader ? -bottom : 0}
       >
         <View style={styles.content}>
           {split ? (
@@ -1337,17 +1319,6 @@ function Agents({
             ) : null}
             {screen === "run-detail" && !readOnly && route?.startsWith("run:") ? (
               <RunDetailPanel key={route} runId={route.slice(4)} orgId={verifiedRunOrgId} />
-            ) : null}
-            {screen === "settings" ? (
-              <WorkspaceSettings
-                email={email}
-                logout={logout}
-                organization={
-                  PERSON_MODE && !readOnly
-                    ? organizations.find((org) => org.id === orgId)
-                    : undefined
-                }
-              />
             ) : null}
           </View>
           {duo && !useSystemGutter && !covered && transcriptJumps ? (

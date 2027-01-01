@@ -40,7 +40,6 @@ export type WorkspaceSidebarProps = {
   onInbox?: () => void;
   unreadCount?: number;
   onRuns?: () => void;
-  onSettings?: () => void;
   onRetry?: () => void;
   projectNames?: ReadonlyMap<string, string>;
   machineMenu?: RecentMachineMenu;
@@ -229,7 +228,6 @@ export function WorkspaceSidebar({
   onInbox,
   unreadCount,
   onRuns,
-  onSettings,
   onRetry,
   projectNames,
   machineMenu,
@@ -416,15 +414,6 @@ export function WorkspaceSidebar({
           </>
         )}
       </ScrollView>
-      {onSettings ? (
-        <View style={[styles.footer, { borderColor: c.border }]}>
-          <NavRow
-            icon={navigationIcons[navigation.settings.icon]}
-            label={navigation.settings.label}
-            onPress={onSettings}
-          />
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -493,7 +482,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "700",
   },
-  footer: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 10, paddingVertical: 6 },
   message: { paddingHorizontal: 12, paddingVertical: 10 },
   retry: { minHeight: 44, justifyContent: "center" },
 });
