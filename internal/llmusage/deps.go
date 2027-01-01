@@ -42,7 +42,7 @@ import (
 // Ledger is the usage ledger's writes. store.LlmCallUsageExtStore satisfies it.
 type Ledger interface {
 	RecordLLMCallUsage(ctx context.Context, rec store.LLMCallUsageRecord) (bool, error)
-	PruneLLMCallUsage(ctx context.Context, cutoff time.Time, batch int) (int64, error)
+	PruneLLMCallUsage(ctx context.Context, cutoff time.Time, batch int) (store.LLMUsagePruned, error)
 	PruneLLMUsagePurgeFences(ctx context.Context, now time.Time) (int64, error)
 	FoldLLMCallUsageIntoInsights(ctx context.Context, batch int) (int64, error)
 }
@@ -54,6 +54,15 @@ type ToolLedger interface {
 	RecordToolCallUsage(ctx context.Context, rec store.ToolCallUsageRecord) (bool, error)
 	PruneToolCallUsage(ctx context.Context, cutoff time.Time, batch int) (int64, error)
 	FoldToolCallUsageIntoInsights(ctx context.Context, batch int) (int64, error)
+}
+
+// Contributions is which run worked on which pull request, and its cost.
+// store.ChangeContributionExtStore satisfies it.
+type Contributions interface {
+	ListPRLinksToRecord(ctx context.Context, settled time.Time, afterID string, limit int) ([]string, error)
+	RecordChangeContribution(ctx context.Context, linkID string) error
+	ListContributionsToFreeze(ctx context.Context, through time.Time, afterID string, limit int) ([]string, error)
+	FreezeContributionCost(ctx context.Context, id string, through time.Time) error
 }
 
 // TxRunner opens the transaction a ledger write runs in. *orm.Client
