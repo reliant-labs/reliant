@@ -109,7 +109,9 @@ func checkTriggerSourceConfig(t *testing.T, value string, invalid bool) {
 	inbound := webhook.NewInbound(store, intake, nil, nil, "")
 	d := HTTPRoutesDeps{Inbound: inbound, TriggerSources: cfg.GetControlPlaneTriggerSources()}
 	const secret = "trigger-source-test-secret"
-	handler, err := triggerDeliverHandler(d, secret)
+	keys, err := auth.NewInternalServiceKeys(secret, "")
+	require.NoError(t, err)
+	handler, err := triggerDeliverHandler(d, keys)
 	if invalid {
 		require.Error(t, err)
 		require.Nil(t, handler)
