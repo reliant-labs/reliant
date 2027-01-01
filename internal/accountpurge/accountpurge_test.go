@@ -937,8 +937,8 @@ func TestPurge_RemovesPrivateProjectGroupsOnly(t *testing.T) {
 		('someone-elses', 'acme', 'other-user', 'Theirs', 'private')`, userID)
 	mustExec(t, rawDB, `INSERT INTO project_groups (id, org_id, created_by, name, visibility, is_folder) VALUES
 		('folder', 'acme', $1, 'Shop', 'private', true)`, userID)
-	mustExec(t, rawDB, `INSERT INTO projects (id, user_id, name, path, org_id) VALUES
-		('others-project', 'other-user', 'web', '/home/other/web', 'acme')`)
+	mustExec(t, rawDB, `INSERT INTO projects (id, user_id, name, path, org_id, created_at, updated_at, last_active) VALUES
+		('others-project', 'other-user', 'web', '/home/other/web', 'acme', now(), now(), now())`)
 	mustExec(t, rawDB, `INSERT INTO project_group_members (group_id, project_id, position) VALUES
 		('folder', 'others-project', 0)`)
 	if _, err := purger.Purge(context.Background(), userID); err != nil {

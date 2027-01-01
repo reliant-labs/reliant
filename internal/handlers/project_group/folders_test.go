@@ -370,11 +370,19 @@ func TestFolderOfTheOrgIsChangedByAPerson(t *testing.T) {
 	assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err))
 	_, err = e.update(owner, &pb.UpdateProjectGroupRequest{GroupId: g.GetId(), Name: ptr.Of("Renamed")})
 	assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err))
+	// An agent reads no project shared with its user, so another person's
+	// folder is not there for it at all.
 	_, err = e.update(member, &pb.UpdateProjectGroupRequest{GroupId: g.GetId(), Members: members(f.ProjectID, viewers)})
+	assert.Equal(t, connect.CodeNotFound, svcerr.Code(err))
+	// With the member's own project in it, it is there, and still not
+	// theirs to change.
+	_, err = e.update(f.Viewer, &pb.UpdateProjectGroupRequest{GroupId: g.GetId(), Members: members(f.ProjectID, viewers)})
+	require.NoError(t, err)
+	_, err = e.update(member, &pb.UpdateProjectGroupRequest{GroupId: g.GetId(), Members: members(f.ProjectID)})
 	assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err))
 	_, err = e.svc.DeleteProjectGroup(owner, connect.NewRequest(&pb.DeleteProjectGroupRequest{GroupId: g.GetId()}))
 	assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err))
-	assert.Equal(t, []string{f.ProjectID}, e.storedMembers(t, g.GetId()))
+	assert.Equal(t, []string{f.ProjectID, viewers}, e.storedMembers(t, g.GetId()))
 
 	// Their own private group is theirs with any credential, as before.
 	mine, err := e.create(owner, explicit("Mine", private))

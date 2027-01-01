@@ -564,9 +564,11 @@ export const ProjectGroupMembershipSchema: GenEnum<ProjectGroupMembership> = /*@
  * one project in it. Anyone else gets NOT_FOUND.
  *
  * Who may do what, among those who see it: rename or delete it, or change who
- * sees it, its creator or an owner or admin of the organization (acting as a
- * person). Add a project, only the project's owner. Take a project out, its
- * owner or someone who may rename the group. A refusal is PERMISSION_DENIED.
+ * sees it, its creator or an owner or admin of the organization. Add a
+ * project, only the project's owner. Take a project out, its owner or someone
+ * who may rename the group. A refusal is PERMISSION_DENIED. Making an ORG
+ * group, and every change to one, is a person's act: an agent's CLI login is
+ * refused.
  *
  * A project is in at most one EXPLICIT group. Adding one that is in another
  * group the caller can see is FAILED_PRECONDITION, unless move_members moves
