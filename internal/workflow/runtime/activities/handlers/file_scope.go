@@ -73,7 +73,7 @@ func (a *ExecuteToolsActivity) fileScope(ctx context.Context, caps *tools.Capabi
 	// `files: own` limits the file tools even where the shell keeps its
 	// credentials, and so refuses every command.
 	own := hasFiles && bindsLimit(files.Value, daemonpolicy.ParseFiles)
-	if !own && !(hasCredentials && bindsLimit(credentials.Value, daemonpolicy.ParseCredentials)) {
+	if !own && (!hasCredentials || !bindsLimit(credentials.Value, daemonpolicy.ParseCredentials)) {
 		return nil
 	}
 	scope := &daemonpolicy.FileScope{
