@@ -24,3 +24,6 @@ expect:
   outcome: completed
   completed: [file.dir, file.no_checkout, file.release]
   not_reached: [file.agent, file.publish]
+  messages:
+    summary:
+      content_contains: ["1 alert(s); 1 new (0 investigated)"]
