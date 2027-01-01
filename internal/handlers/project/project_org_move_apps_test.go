@@ -3,6 +3,7 @@ package project_test
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/controlplane"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -167,12 +169,17 @@ func (f *appsMove) StartProjectOrgMove(ctx context.Context, moveID string) error
 func (f *appsMove) service() *project.Service {
 	repo := rowreads.Of(f.repo)
 	return project.NewTestProject(f.t, withDeps(project.Deps{
-		Merges: &project.MockProjectMerges{}, Repo: repo, Projects: projectaccesstest.For(repo),
-		ProjectRows: store.NewProjectExtStore(f.repo.ORM()),
-		Ledger:      appsLedger{ProjectOrgMoveExtStore: store.NewProjectOrgMoveExtStore(f.repo.ORM()), f: f},
-		Apps:        appsList{f: f},
-		Moves:       f,
-		OrgRollout:  &configv1.OrgsConfig{ProjectMovesEnabled: true},
+		Logger: slog.Default(), Config: &config.Config{},
+		Repo: repo, Projects: projectaccesstest.For(repo), ProjectRows: store.NewProjectExtStore(f.repo.ORM()),
+		Machines: &project.MockDaemonReader{}, Repos: &project.MockRepoLister{},
+		Lookups: &project.MockProjectLookups{}, Installs: &project.MockDaemonInstalls{},
+		Detachments: &project.MockDetachments{}, Purges: &project.MockProjectPurges{},
+		ProjectConfigs: &project.MockProjectConfigs{}, Shared: &project.MockSharedProjects{},
+		Merges:     &project.MockProjectMerges{},
+		Ledger:     appsLedger{ProjectOrgMoveExtStore: store.NewProjectOrgMoveExtStore(f.repo.ORM()), f: f},
+		Apps:       appsList{f: f},
+		Moves:      f,
+		OrgRollout: &configv1.OrgsConfig{ProjectMovesEnabled: true},
 	}))
 }
 
