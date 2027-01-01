@@ -22,6 +22,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/errreason"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 	"github.com/reliant-labs/reliant/internal/workflow/threadwake"
@@ -89,7 +90,9 @@ func TestHeldChat_NothingStartsOrIsWritten(t *testing.T) {
 
 	assert.Equal(t, before, f.written(), "a refused message is written nowhere")
 	assert.Empty(t, f.temporal.starts())
-	assert.Nil(t, f.row(f.id), "no compaction is recorded")
+	var compactions int
+	require.NoError(t, f.repo.ORM().QueryRow(f.ctx, `SELECT count(*) FROM workflows WHERE id = $1`, f.id).Scan(&compactions))
+	assert.Zero(t, compactions, "no compaction is recorded")
 	var waiting bool
 	require.NoError(t, f.repo.ORM().QueryRow(f.ctx, `SELECT queued_for_machine_at IS NOT NULL FROM chats WHERE id = $1`, f.chatID).Scan(&waiting))
 	assert.True(t, waiting, "a message that waits for the machine still does")
@@ -247,6 +250,37 @@ func TestHeldChat_HeldAfterTheFirstCheck(t *testing.T) {
 	assert.Empty(t, f.temporal.starts())
 }
 
+// A run is not started to resume a stopped sub-agent of a held chat. The sender
+// reads why, and the message queued for it is withdrawn.
+func TestHeldChat_StoppedSubAgentIsNotResumed(t *testing.T) {
+	t.Parallel()
+	repo, cleanup := db.SetupTestDB(t)
+	t.Cleanup(cleanup)
+	ctx, fx := setupSendAgentMessageFixture(t, repo, "test-user")
+	stopSubAgent(t, repo, ctx, fx, db.ThreadStatusFailed, db.Failed())
+	stoppedSpawnRun(t, repo, ctx, fx, "tc-stopped")
+	require.NoError(t, rowreads.StatusesOf(repo).UpdateWorkflowStatus(ctx, fx.rootThreadID, db.Completed()))
+	chat, err := store.GetChat(ctx, repo.ORM(), fx.chatID)
+	require.NoError(t, err)
+	chat.WorkflowName = ptr.Of("builtin://agent")
+	require.NoError(t, rowreads.Of(repo).UpdateChat(ctx, chat))
+	seedSelection(t, ctx, repo, fx.chatID, "test-user", "builtin://agent", map[string]any{"model": map[string]any{"id": "mock"}})
+	temporal := &closingRunTemporalClient{closed: true}
+	svc := lateMessageService(repo, temporal)
+	_, _, err = svc.enqueueHumanMessage(ctx, &db.AgentMessage{ID: "queued", ChatID: fx.chatID, FromThreadID: fx.rootThreadID, ToThreadID: fx.childThreadID,
+		Kind: core.AgentMessageKindHumanMessage, Status: core.AgentMessageStatusQueued, Body: "carry on"}, true)
+	require.NoError(t, err)
+	holdChat(t, repo, fx.chatID, core.ChatHoldOrgSuspended, false)
+
+	_, err = svc.startRunResumingStoppedAgent(ctx, "test-user", chat, fx.childThreadID, "queued")
+
+	requireHeld(t, err, "its organization is suspended")
+	assert.Empty(t, temporal.runsStarted())
+	queued, err := store.ListQueuedAgentMessagesForThread(ctx, repo.ORM(), fx.childThreadID)
+	require.NoError(t, err)
+	assert.Empty(t, queued)
+}
+
 // The conversation of a held chat goes on in no other chat, whatever the
 // reason, ended or not. Nothing is written to the source.
 func TestHeldChat_IsNotCopied(t *testing.T) {
@@ -264,8 +298,8 @@ func TestHeldChat_IsNotCopied(t *testing.T) {
 	for _, reason := range []string{core.ChatHoldProjectDeleted, core.ChatHoldOrgSuspended, "some_later_reason"} {
 		for _, ended := range []bool{false, true} {
 			holdChat(t, e.repo, e.sourceID, reason, ended)
-			requireHeld(t, branch(false), "on hold")
-			requireHeld(t, branch(true), "on hold")
+			requireHeld(t, branch(false), "can't be branched")
+			requireHeld(t, branch(true), "can't be branched")
 		}
 		_, err := e.repo.ORM().Exec(e.ctx, `DELETE FROM chat_holds`)
 		require.NoError(t, err)
@@ -277,7 +311,7 @@ func TestHeldChat_IsNotCopied(t *testing.T) {
 	holdChat(t, c.repo, c.sourceID, core.ChatHoldOrgSuspended, false)
 	id := uuid.NewString()
 	_, err := c.svc.ContinueChatInProject(c.ctx, connect.NewRequest(&reliantv1.ContinueChatInProjectRequest{ChatId: c.sourceID, ProjectId: c.destination, ContinuationId: &id}))
-	requireHeld(t, err, "suspended")
+	requireHeld(t, err, "can't be continued in another project")
 }
 
 // A held branch that has not started yet is not started by its first message,
