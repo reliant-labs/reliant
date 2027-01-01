@@ -1136,7 +1136,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     gap: 18,
   },
-  destination: { alignItems: "center", paddingHorizontal: 24, paddingTop: 6, gap: 8 },
+  // Gives up its height before the message box does, as the empty canvas does:
+  // with rows above it and a short screen, the box must stay over the keyboard.
+  destination: {
+    flexShrink: 1,
+    minHeight: 0,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 24,
+    paddingTop: 6,
+    gap: 8,
+  },
   context: {
     flexDirection: "row",
     alignItems: "center",

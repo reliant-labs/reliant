@@ -1522,6 +1522,8 @@ it("puts the rows above the destination and the message box, keeping the draft",
   expect(shown.indexOf("Change chat context")).toBeLessThan(shown.indexOf("First message"));
   // No longer centred: the destination sits on the message box it names.
   expect(holder().flex).toBeUndefined();
+  // A short screen with the keyboard up takes height from it, not the box.
+  expect(holder()).toMatchObject({ flexShrink: 1, minHeight: 0 });
   expect(draft().instance).toBe(input);
   expect(draft().props.value).toBe("Half a thought");
   await act(async () => tree.unmount());
