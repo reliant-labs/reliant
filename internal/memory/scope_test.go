@@ -293,6 +293,25 @@ func TestLeakAndIsolationMatrix(t *testing.T) {
 		// Personal facts stay their owner's.
 		require.Equal(t, []string{"Ada18 own preference", "Eighteen org rule", "Eighteen proposal"}, w.list(person, "ada18", ""))
 	})
+
+	// A chat whose access is "the same as its project" (visibility 'project')
+	// may be read by others, whether its project is shared now or not, so its
+	// owner's personal facts stay out of it. Team facts follow who reads it.
+	t.Run("19 personal fact in a chat that follows its project: invisible", func(t *testing.T) {
+		w.orgs.set("o19", "ada19", "member")
+		w.orgs.set("o19", "bob19", "member")
+		w.project("p19-shared", "ada19", "o19", true, "")
+		w.project("p19-own", "ada19", "o19", false, "")
+		w.fact(fact{scope: "user", owner: "ada19", kind: "preference", subject: "Nineteen timezone is UTC+1"})
+		w.fact(fact{scope: "project", owner: "ada19", project: "p19-shared", author: "user", subject: "Nineteen timezone of releases is UTC"})
+		for chat, project := range map[string]string{"c19-shared": "p19-shared", "c19-own": "p19-own"} {
+			w.chat(chat, "ada19", project, "o19", false)
+			require.Contains(t, w.recall(person, "ada19", chat, "nineteen timezone"), "Nineteen timezone is UTC+1", "a private chat reads personal facts")
+			w.exec(`UPDATE chats SET visibility = 'project' WHERE id = $1`, chat)
+			require.NotContains(t, w.recall(person, "ada19", chat, "nineteen timezone"), "Nineteen timezone is UTC+1", "%s: others may read it", chat)
+		}
+		require.Equal(t, []string{"Nineteen timezone of releases is UTC"}, w.recall(person, "bob19", "c19-shared", "nineteen timezone"))
+	})
 }
 
 // A chat the actor may not read is refused, never answered empty: the caller

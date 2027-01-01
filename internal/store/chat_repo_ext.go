@@ -975,9 +975,11 @@ func GetChatRow(ctx context.Context, db orm.Context, id string) (*core.ChatRow, 
 	if hasEndUser(out.EndUserID) {
 		out.NoMachine, out.ActiveDaemonID = true, nil
 	}
-	if out.ProjectDeleted, err = projectScheduledForDeletion(ctx, db, out.ProjectID); err != nil {
+	project, err := readChatProject(ctx, db, out.ProjectID)
+	if err != nil {
 		return nil, err
 	}
+	out.ProjectDeleted, out.ProjectVisibility, out.ProjectOrgID = project.deleted, project.visibility, project.orgID
 	return out, nil
 }
 

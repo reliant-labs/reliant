@@ -11,11 +11,13 @@ export function OrganizationAlerts({ org }: { org: Organization }) {
   const c = usePalette();
   const [open, setOpen] = useState(false);
   const title = `Organization ${navigation.alerts.label.toLowerCase()}`;
+  const scope = `All environments · ${org.name || org.id}`;
   return (
     <View style={styles.section}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={title}
+        accessibilityValue={{ text: scope }}
         accessibilityState={{ expanded: open }}
         style={styles.trigger}
         onPress={() => setOpen(!open)}
@@ -23,7 +25,7 @@ export function OrganizationAlerts({ org }: { org: Organization }) {
         <Text style={[styles.heading, { color: c.ink }]}>
           {title} {open ? "−" : "+"}
         </Text>
-        <Text style={{ color: c.quiet }}>All environments · {org.name || org.id}</Text>
+        <Text style={{ color: c.quiet }}>{scope}</Text>
       </Pressable>
       {open ? <AlertList key={org.id} org={org} /> : null}
     </View>

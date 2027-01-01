@@ -703,21 +703,46 @@ func ReadProjectAccess(ctx context.Context, userID string, project *core.Project
 
 // chatResource is the chat as every decision but CanStopOwnChat reads it. A
 // chat of a project scheduled for deletion is absent, as the project is
-// (project_delete.go).
+// (project_delete.go). Its visibility is who reads it now (chatVisibility).
 func chatResource[C chatRecord](chat C) resource {
 	switch c := any(chat).(type) {
 	case *core.Chat:
 		if c != nil && !c.ProjectDeleted {
-			return resource{present: true, ownerUserID: c.UserID, orgID: orgOf(c.OrgID), chatID: c.ID, visibility: c.Visibility,
-				endUserID: orgOf(c.EndUserID)}
+			return resource{present: true, ownerUserID: c.UserID, orgID: orgOf(c.OrgID), chatID: c.ID,
+				visibility: chatVisibility(c.Visibility, c.OrgID, c.ProjectVisibility, c.ProjectOrgID),
+				endUserID:  orgOf(c.EndUserID)}
 		}
 	case *core.ChatRow:
 		if c != nil && !c.ProjectDeleted {
-			return resource{present: true, ownerUserID: c.UserID, orgID: orgOf(c.OrgID), chatID: c.ID, visibility: c.Visibility,
-				endUserID: orgOf(c.EndUserID)}
+			return resource{present: true, ownerUserID: c.UserID, orgID: orgOf(c.OrgID), chatID: c.ID,
+				visibility: chatVisibility(c.Visibility, c.OrgID, c.ProjectVisibility, c.ProjectOrgID),
+				endUserID:  orgOf(c.EndUserID)}
 		}
 	}
 	return resource{}
+}
+
+// chatVisibility is who a chat stored with visibility stored is read by: its
+// org (VisibilityOrg) or no one but its owner. A chat that follows its project
+// (VisibilityProject) is its org's only while that project is shared with the
+// org and is in it. Everything else, a project whose facts were not read
+// included, is private.
+func chatVisibility(stored core.Visibility, org *string, project core.Visibility, projectOrg *string) core.Visibility {
+	switch stored {
+	case core.VisibilityOrg:
+		return core.VisibilityOrg
+	case core.VisibilityProject:
+		if sharedInOrg(project, org, projectOrg) {
+			return core.VisibilityOrg
+		}
+	}
+	return core.VisibilityPrivate
+}
+
+// sharedInOrg reports whether a project is shared with the org a chat of it is
+// in: shared, and the two orgs one.
+func sharedInOrg(project core.Visibility, chatOrg, projectOrg *string) bool {
+	return project == core.VisibilityOrg && orgOf(chatOrg) != "" && orgOf(chatOrg) == orgOf(projectOrg)
 }
 
 // CanReadChat reports whether userID may see chat and what hangs off it:
@@ -738,9 +763,38 @@ func SharedChatsFor[C chatRecord](ctx context.Context, userID string, chats []C)
 }
 
 // ChatVisibility is who besides its owner may read chat, for display (the
-// owner's share toggle). Deciding from it is this package's alone.
+// owner's share toggle): VisibilityOrg or VisibilityPrivate, never how it came
+// to be. Deciding from it is this package's alone.
 func ChatVisibility[C chatRecord](chat C) core.Visibility {
 	return chatResource(chat).visibility
+}
+
+// ChatFollowsProject reports whether chat's access is "the same as its
+// project" (VisibilityProject), whether or not the project is shared now. For
+// display. nil is false.
+func ChatFollowsProject[C chatRecord](chat C) bool {
+	switch c := any(chat).(type) {
+	case *core.Chat:
+		return c != nil && c.Visibility == core.VisibilityProject
+	case *core.ChatRow:
+		return c != nil && c.Visibility == core.VisibilityProject
+	}
+	return false
+}
+
+// ChatProjectShared reports whether someone who reads chat and is not its
+// owner (a viewer, a member) reads its project too: the project is shared with
+// the chat's org. It is false while the project's facts were not read, so an
+// answer that names the project only when it is true fails closed. nil is
+// false.
+func ChatProjectShared[C chatRecord](chat C) bool {
+	switch c := any(chat).(type) {
+	case *core.Chat:
+		return c != nil && !c.ProjectDeleted && sharedInOrg(c.ProjectVisibility, c.OrgID, c.ProjectOrgID)
+	case *core.ChatRow:
+		return c != nil && !c.ProjectDeleted && sharedInOrg(c.ProjectVisibility, c.OrgID, c.ProjectOrgID)
+	}
+	return false
 }
 
 // CanOwnChat reports whether userID is chat's owner, and may still act as

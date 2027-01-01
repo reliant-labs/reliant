@@ -867,13 +867,16 @@ func dataHold(ctx context.Context, checkout string, nested []string) verdict {
 		}
 	}
 	if len(walk.out) == 0 {
+		if walk.unchecked != "" {
+			return verdict{ReasonUnverified, "its ignored files could not all be checked: " + walk.unchecked}
+		}
 		return verdict{}
 	}
-	shown := walk.out
+	shown, more := walk.out, ""
 	if len(shown) > 3 {
-		shown = shown[:3]
+		shown, more = shown[:3], " and more"
 	}
-	detail := "ignored files that are not rebuildable: " + strings.Join(shown, ", ")
+	detail := "ignored files that are not rebuildable: " + strings.Join(shown, ", ") + more
 	if source := walk.source(); source != "" {
 		// Say how to free it: these exist only here, and a copy identical to
 		// the source checkout's would not hold it.
