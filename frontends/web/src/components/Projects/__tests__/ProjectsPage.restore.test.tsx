@@ -267,6 +267,7 @@ describe("Recently deleted projects", () => {
     expect(notice).toHaveTextContent("promo-2025 can’t come back: its purge has already started.");
     expect(notice).toHaveTextContent("The deletion of storefront that came with the project is cancelled.");
     expect(notice).toHaveTextContent("Restoring doesn’t restart environments the delete stopped");
+    expect(notice).toHaveTextContent("An app that was already purged is gone for good, and isn’t named here.");
   });
 
   it("keeps the row and shows the server's message when the restore is refused", async () => {
