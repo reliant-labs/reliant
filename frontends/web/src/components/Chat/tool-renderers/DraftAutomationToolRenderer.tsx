@@ -11,6 +11,7 @@
  * a decision for the person, not a record of work.
  */
 
+import { isDraftAutomationTool } from "@reliantlabs/app-core/surfaced-tools";
 import { memo, useMemo } from "react";
 import { CalendarClock } from "lucide-react";
 
@@ -91,10 +92,7 @@ export function draftFromToolCall(input: unknown): AutomationDraft | undefined {
   });
 }
 
-/** Reliant's own tool, by its exact name: another MCP server's is mcp__<server>__draft_automation. */
-export function isDraftAutomationTool(name: string): boolean {
-  return name === "draft_automation";
-}
+export { isDraftAutomationTool };
 
 interface DraftAutomationCardProps {
   chatId?: string;

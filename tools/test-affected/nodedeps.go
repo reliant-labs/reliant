@@ -25,6 +25,9 @@ func (r *runner) installSteps(pl *Plan, enabled map[lane]bool) []step {
 	if web {
 		out = append(out, r.installStep(filepath.Join("frontends", "web"))...)
 	}
+	if enabled[laneMobile] && pl.Mobile.Selected {
+		out = append(out, r.installStep(filepath.Join("frontends", "mobile"))...)
+	}
 	if enabled[laneElectron] && pl.Electron.Full {
 		out = append(out, r.installStep("electron")...)
 	}

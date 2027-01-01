@@ -122,13 +122,14 @@ export interface WorkflowResponse {
   permissions?: string[];
   /**
    * A saved workflow's (source "user") organization; absent for builtin and
-   * project workflows, and for a saved workflow with no org (not shareable).
+   * project workflows, and for a saved workflow with no org.
    */
   orgId?: string;
   /**
-   * Whether a saved workflow is shared with its org's members, to read and
-   * fork (SharingService.SetWorkflowDraftSharing). Absent for builtin and
-   * project workflows, and from a server older than the field.
+   * Whether a saved workflow is shared with its org's members
+   * (SharingService.SetWorkflowDraftSharing, which the app now only uses to
+   * stop sharing). Absent for builtin and project workflows, and from a server
+   * older than the field.
    */
   shared?: boolean;
 }

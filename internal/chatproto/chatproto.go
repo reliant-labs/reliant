@@ -86,6 +86,7 @@ func Chat(c *core.Chat) *reliantv1.Chat {
 		proto.AdoptedAt = &adopted
 	}
 	proto.Visibility = Visibility(authz.ChatVisibility(c))
+	proto.FollowsProject = authz.ChatFollowsProject(c)
 	if c.SharedAt != nil {
 		shared := c.SharedAt.UTC().Format(time.RFC3339)
 		proto.SharedAt = &shared
@@ -177,10 +178,19 @@ func UsageLimitWaitReason(provider string) *reliantv1.UsageLimitWaitReason {
 // role is the grant the caller read the chat through (authz.Access.Role),
 // "" for an org-wide viewer, which is VIEW. viewer_access stays true at every
 // level, so a client that predates collaboration shows the chat read-only.
-func ForMember(out *reliantv1.Chat, role core.ChatMemberRole) *reliantv1.Chat {
+//
+// readsProject is whether the caller reads the chat's project too
+// (authz.ChatProjectShared). One who does not is told nothing of it: not its
+// id, nor the app or project group the chat was started on.
+func ForMember(out *reliantv1.Chat, role core.ChatMemberRole, readsProject bool) *reliantv1.Chat {
 	out = ForViewer(out)
 	if out == nil {
 		return nil
+	}
+	if !readsProject {
+		out.ProjectId = ""
+		out.AppName = nil
+		out.ProjectGroupId = nil
 	}
 	level := reliantv1.ChatAccessLevel_CHAT_ACCESS_LEVEL_VIEW
 	switch role {

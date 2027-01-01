@@ -63,7 +63,7 @@ Check the result with `forge env shape prod --json`. The resolved page is record
 
 ## Declaring a page does not make it public
 
-The declaration holds what the page says. It does not hold whether the page is public. Going public is a separate, audited step taken by a person in the control plane, like binding a domain, so rolling back a release can neither make a page public nor make it private. Incidents, maintenance windows and their updates are live control-plane state too, written by people, which an agent may draft but not publish.
+The declaration holds what the page says. It does not hold whether the page is public. Going public is a separate, audited step taken by a person in the control plane, like binding a domain, so rolling back a release can neither make a page public nor make it private. Incidents, maintenance windows and their updates are live control-plane state too, written by people. An agent may draft them, and it can publish them only with a [personal API token](https://app.reliantlabs.io/settings/tokens) that a person created with `status:publish`.
 
 ## Publish the page
 

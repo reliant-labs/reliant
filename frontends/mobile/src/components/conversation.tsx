@@ -2,6 +2,8 @@ import type { JsonValue } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FAILED_SEND_PREFIX } from "@reliantlabs/sdk/client";
+import { isPersonMessage } from "@reliantlabs/app-core/transcript-message";
+import { createFoldKeys, liveFoldIndex } from "@reliantlabs/app-core/transcript-timeline";
 import {
   useCallback,
   useEffect,
@@ -18,7 +20,6 @@ import { WaitService, WaitState, type Wait } from "../gen/reliant/v1/wait_pb";
 import {
   ChatAccessLevel,
   ChatActivity,
-  ContentBlockType,
   DisplayStyle,
   MessageRole,
   type Chat,
@@ -36,10 +37,8 @@ import { connectClient } from "../lib/connect";
 import { modeInput, modelInputPath, modelOverride } from "../lib/composer-options";
 import { runControl } from "../lib/run-controls";
 import { usePalette } from "../lib/theme";
-import { groupTurnWork } from "../lib/turn-work";
 import { questionProjection } from "../lib/surfaced-question";
-import { transcriptKind } from "../lib/transcript-visibility";
-import { transcriptMessages } from "../lib/transcript-rows";
+import { transcriptRows } from "../lib/transcript-rows";
 import { activeSpawns, spawnProjection } from "../lib/spawn-activity";
 import { useAttachments } from "../lib/use-attachments";
 import { webBaseUrl } from "../lib/chat-web-origin";
@@ -384,9 +383,12 @@ function Transcript({
 
   const canInspectToolBodies =
     !readOnly && !current.viewerAccess && !meta.isError && !meta.isPlaceholderData;
+  // Fold keys outlive each rebuild, so an older page does not remount a fold.
+  const [foldKeys] = useState(createFoldKeys);
+  const viewer = !!current.viewerAccess;
   const timeline = useMemo(
-    () => transcriptMessages(state, canInspectToolBodies),
-    [state, canInspectToolBodies],
+    () => transcriptRows(state, { ownerDetails: canInspectToolBodies, viewer, foldKeys }),
+    [state, canInspectToolBodies, viewer, foldKeys],
   );
   const projectQuestion = useMemo(
     () => (canInspectToolBodies ? questionProjection(state) : undefined),
@@ -419,13 +421,6 @@ function Transcript({
     (ids: string[], options?: { signal?: AbortSignal }) =>
       session.fetchContentBlockBodies(ids, options),
     [session],
-  );
-  const { byMessage, foldedReports } = useMemo(
-    () =>
-      current.viewerAccess
-        ? { byMessage: undefined, foldedReports: undefined }
-        : groupTurnWork(state, timeline, canInspectToolBodies),
-    [current.viewerAccess, state, timeline, canInspectToolBodies],
   );
   const {
     chatId: stateChatId,
@@ -464,8 +459,15 @@ function Transcript({
   );
   const messages = useMemo(() => {
     return timeline.flatMap((message) => {
-      const kind = transcriptKind(message);
-      const work = byMessage?.get(message.id);
+      const { work } = message;
+      const prompt =
+        message.surfaced === "machine"
+          ? current.noMachine
+            ? "The agent needs a machine. Connect one in the web app."
+            : "The agent asked for a machine."
+          : message.surfaced === "automation"
+            ? "Automation drafted. Review and create it in the web app."
+            : undefined;
       const spawn = projectSpawn?.(message);
       const question = projectQuestion?.(message);
       const waitCall = message.surfacedWait ? message.contentBlocks[0]?.toolCallId : undefined;
@@ -486,14 +488,7 @@ function Transcript({
               : "Status unknown",
           }
         : undefined;
-      const folded = foldedReports?.has(message.id);
-      if ((kind === "hidden" || folded) && !work) return [];
-      const body = folded
-        ? ""
-        : message.contentBlocks
-            .filter(({ type }) => type === ContentBlockType.TEXT)
-            .map(({ content }) => content ?? "")
-            .join("\n\n");
+      const { body } = message;
       const unconfirmed = message.id.startsWith(FAILED_SEND_PREFIX);
       if (
         !body &&
@@ -502,23 +497,22 @@ function Transcript({
         !work &&
         !spawn &&
         !question &&
-        !wait
+        !wait &&
+        !prompt
       )
         return [];
       return [
         {
           ...message,
-          body,
           unconfirmed,
-          work,
           spawn,
           question,
           wait,
-          kind: folded ? ("message" as const) : kind,
+          prompt,
         },
       ];
     });
-  }, [byMessage, foldedReports, timeline, projectSpawn, projectQuestion, waitsByCall]);
+  }, [timeline, projectSpawn, projectQuestion, waitsByCall, current.noMachine]);
 
   const messagesRef = useRef(messages);
   useEffect(() => {
@@ -559,10 +553,8 @@ function Transcript({
   };
   const lastUserId = messages.findLast(
     (message) =>
-      message.role === MessageRole.USER &&
+      isPersonMessage(message) &&
       message.kind === "message" &&
-      transcriptKind(message) === "message" &&
-      !message.sender &&
       (!!message.body.trim() || message.attachments.length > 0),
   )?.id;
   const jumpToBottom = useCallback(() => {
@@ -680,9 +672,8 @@ function Transcript({
     }
   }
 
-  const latest = messages.at(-1);
-  // A fold may be anchored by agent mail rather than an assistant message.
-  const liveWorkId = running ? latest?.work?.id : undefined;
+  const liveIndex = liveFoldIndex(messages, running, (message) => !!message.work);
+  const liveWorkId = messages[liveIndex]?.work?.id;
   const showRunLabel = activity !== ChatActivity.ERROR && !liveWorkId;
   if (accessLost) {
     return (
@@ -799,8 +790,7 @@ function Transcript({
         }
         renderItem={({ item }) => {
           const isYou =
-            item.role === MessageRole.USER &&
-            !item.sender &&
+            isPersonMessage(item) &&
             (!item.authorUserId || (!current.viewerAccess && item.authorUserId === current.userId));
           const label =
             item.sender?.title ||
@@ -880,6 +870,7 @@ function Transcript({
                   <Text style={{ color: colors.quiet }}>{item.wait.status}</Text>
                 </View>
               ) : null}
+              {item.prompt ? <Text style={{ color: colors.ink }}>{item.prompt}</Text> : null}
               {item.spawn ? <SpawnActivityRow spawn={item.spawn} active={active} /> : null}
             </View>
           );

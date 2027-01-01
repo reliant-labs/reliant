@@ -1,3 +1,5 @@
+import { MOBILE_CHAT_SEARCH_POLICY, titleMatches } from "@reliantlabs/app-core/chat-search";
+
 import { ChatActivity, type Chat } from "../gen/reliant/v1/chat_pb";
 
 export const activityLabel: Partial<Record<ChatActivity, string>> = {
@@ -30,14 +32,13 @@ export function chatRecency(value: string, now = new Date()) {
 }
 
 export function groupHistory<T extends HistoryChat>(chats: T[], search: string) {
-  const term = search.trim().toLocaleLowerCase();
+  const term = search.trim();
   const sections: { key: string; title: string; data: T[] }[] = [
     { key: "attention", title: "Needs attention", data: [] },
     { key: "live", title: "In progress", data: [] },
     { key: "recent", title: "Recent", data: [] },
   ];
-  for (const chat of chats) {
-    if (term && !(chat.title || "Untitled chat").toLocaleLowerCase().includes(term)) continue;
+  for (const chat of term ? titleMatches(chats, term, MOBILE_CHAT_SEARCH_POLICY) : chats) {
     const bucket =
       chat.activity === ChatActivity.AWAITING_INPUT || chat.activity === ChatActivity.ERROR
         ? 0

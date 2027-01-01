@@ -86,6 +86,18 @@ type WebPlan struct {
 	Edges int `json:"edges,omitempty"`
 }
 
+// MobilePlan is the native app's lane: tsc over frontends/mobile/ (and what
+// it imports) and `jest <Tests...>`. Selected says the lane runs at all;
+// Full that it runs the whole Jest suite. Otherwise Tests are the Jest files
+// that reach a changed file, which can be none (only the type-check runs).
+type MobilePlan struct {
+	LaneFull
+	Selected bool `json:"selected"`
+	// Tests are the test files to run, relative to frontends/mobile/.
+	Tests []string          `json:"tests"`
+	Why   map[string]string `json:"why,omitempty"`
+}
+
 // ElectronPlan is the `node --test` lane (all or nothing: it is small).
 type ElectronPlan struct {
 	LaneFull
@@ -140,6 +152,7 @@ type Plan struct {
 	Files       []FileReport `json:"files"`
 	Go          GoPlan       `json:"go"`
 	Web         WebPlan      `json:"web"`
+	Mobile      MobilePlan   `json:"mobile"`
 	Electron    ElectronPlan `json:"electron"`
 	ForgeGen    ForgeGenPlan `json:"forge_generate"`
 	DocGen      DocGenPlan   `json:"docs_generate"`
@@ -181,7 +194,7 @@ const (
 var npmProjects = map[string]npmProject{
 	".":                   {pnpmLock, []lane{laneWeb, laneElectron}},
 	"frontends/web":       {pnpmLock, []lane{laneWeb}},
-	"frontends/mobile":    {pnpmLock, []lane{laneForgeGen}},
+	"frontends/mobile":    {pnpmLock, []lane{laneMobile, laneForgeGen}},
 	"electron":            {pnpmLock, []lane{laneElectron}},
 	"tools/protoc-gen-es": {pnpmLock, []lane{laneForgeGen}},
 }
@@ -277,6 +290,8 @@ type classifier struct {
 	webDeferred map[string]bool // web tests ReachAll would add (ReachDirect only)
 	webTouch    bool            // a non-test web module changed
 	elecReads   []string        // why the electron lane runs, from tests naming a changed file
+	mobile      *reasons        // jest file (relative to frontends/mobile/) -> why
+	mobileTouch bool            // a file the native app compiles changed
 }
 
 // Classify is the whole decision, as a pure function of the diff and the graph,
@@ -304,6 +319,7 @@ func ClassifyReachCap(changes []Change, g *Graph, reachMode string, goCap int) *
 		full:      map[lane][]string{},
 		code:      newReasons(), embed: newReasons(), testOnly: newReasons(), walk: newReasons(), dbSel: newReasons(),
 		web: newReasons(), webNear: newReasons(), webDirect: newReasons(), webDeferred: map[string]bool{},
+		mobile:      newReasons(),
 		docGenDeps:  generatorDeps(g, func(dir string) bool { return strings.HasPrefix(dir+"/", docGenDir) }),
 		hookGenDeps: generatorDeps(g, func(dir string) bool { return slices.Contains(forgeHookGenerators, dir) }),
 		hookGens:    generatorSets(g, func(dir string) bool { return slices.Contains(forgeHookGenerators, dir) }),
@@ -316,6 +332,7 @@ func ClassifyReachCap(changes []Change, g *Graph, reachMode string, goCap int) *
 	}
 	c.selectGo()
 	c.selectWeb()
+	c.selectMobile()
 	c.selectElectron()
 	c.pl.ForgeGen.LaneFull = laneFull(c.full[laneForgeGen])
 	if c.pl.ForgeGen.Full {
@@ -382,6 +399,7 @@ func (c *classifier) attribute(ch Change) {
 	}
 	c.attributeToReaders(ch)
 	c.attributeToWebBuild(ch)
+	c.attributeToMobile(ch)
 	if isGoModFile(ch.Path) {
 		c.attributeGoMod(ch, &rep)
 	}
@@ -619,6 +637,7 @@ func (c *classifier) applyRule(ch Change, r *rule, rep *FileReport) bool {
 			c.addWebReach(gen, ch.Path+" regenerates "+path.Base(gen))
 			c.webTouch = true
 		}
+		c.attributeProtoToMobile(ch)
 	}
 	if r.replacedModule && strings.HasSuffix(ch.Path, ".go") && !strings.HasSuffix(ch.Path, "_test.go") {
 		// go.mod's replace makes the nested module's packages part of the
@@ -651,7 +670,7 @@ func (c *classifier) attributeToWeb(ch Change) {
 		return
 	}
 	if strings.HasPrefix(ch.Path, "packages/app-core/") && (c.g.Web.AppCoreUnknown || !isWebCode("frontends/web/"+ch.Path)) {
-		c.full[laneWeb] = append(c.full[laneWeb], ch.Path+": shared package exports or source type cannot be resolved safely; native Jest must run separately")
+		c.full[laneWeb] = append(c.full[laneWeb], ch.Path+": shared package exports or source type cannot be resolved safely")
 		return
 	}
 	// A deleted module needs no full run. Every module that imported it had

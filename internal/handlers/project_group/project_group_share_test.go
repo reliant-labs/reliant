@@ -45,10 +45,10 @@ func (e *groupEnv) update(ctx context.Context, req *pb.UpdateProjectGroupRequest
 	return resp.Msg, nil
 }
 
-// The owner's case: an org group whose projects are all private looks empty
-// to a teammate (and says it lists projects they cannot read); its editor,
-// who owns them, shares them through the group in one call, recorded as
-// SetProjectVisibility records a share, and the teammate then sees them.
+// The owner's case: an org group whose projects are all private is nobody
+// else's to see; its editor, who owns them, shares them through the group in
+// one call, recorded as SetProjectVisibility records a share, and the teammate
+// then sees the group and them.
 func TestProjectGroupSharesItsOwnersProjects(t *testing.T) {
 	e := newGroupEnv(t)
 	f := e.f
@@ -59,12 +59,7 @@ func TestProjectGroupSharesItsOwnersProjects(t *testing.T) {
 	g, err := e.create(f.Admin, explicit("Reliant Labs", orgWide, a, b, c))
 	require.NoError(t, err)
 	assert.False(t, g.GetShareAddedProjects(), "off unless asked for")
-	assert.False(t, g.GetHasUnreadableMembers(), "its editor reads every member")
-
-	before := e.list(t, f.Viewer)[g.GetId()]
-	require.NotNil(t, before)
-	assert.Empty(t, before.GetMemberProjectIds())
-	assert.True(t, before.GetHasUnreadableMembers(), "a teammate is told the group lists projects not shared with them")
+	assert.NotContains(t, e.list(t, f.Viewer), g.GetId(), "a teammate who reads nothing in it does not see it")
 
 	// The already-shared group: share two of the three, unticked c stays private.
 	resp, err := e.update(f.Admin, &pb.UpdateProjectGroupRequest{GroupId: g.GetId(), ShareProjectIds: []string{a, b}})
@@ -97,7 +92,7 @@ func TestProjectGroupSharesItsOwnersProjects(t *testing.T) {
 	after := e.list(t, f.Viewer)[g.GetId()]
 	require.NotNil(t, after)
 	assert.Equal(t, []string{a, b}, after.GetMemberProjectIds(), "the teammate's list shows the shared members, in group order")
-	assert.True(t, after.GetHasUnreadableMembers(), "c is still private")
+	assert.False(t, after.GetHasUnreadableMembers(), "a group never says what it lists that the caller cannot read")
 	got, err := e.get(f.Viewer, g.GetId())
 	require.NoError(t, err)
 	require.Len(t, got.Members, 2)
@@ -173,11 +168,11 @@ func TestProjectGroupNeverSharesAnotherPersonsProject(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{ownerPrivate, adminOwn}, row.MemberIDs)
 
-	// The editor's view says the group lists a project only its owner can share.
+	// The editor's view neither names nor mentions what they cannot read.
 	got, err := e.get(f.Admin, stored.ID)
 	require.NoError(t, err)
 	assert.Equal(t, []string{adminOwn}, got.Group.GetMemberProjectIds())
-	assert.True(t, got.Group.GetHasUnreadableMembers())
+	assert.False(t, got.Group.GetHasUnreadableMembers())
 
 	// With share_added_projects on, the admin's own added project is shared,
 	// the owner's project the group keeps is not.
@@ -274,22 +269,19 @@ func TestProjectGroupShareAddedProjects(t *testing.T) {
 	assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err))
 }
 
-// pauseAfterGroupReplace lets another transaction move a validated member
-// before the automatic-share read, without replacing any of the real stores.
-type pauseAfterGroupReplace struct {
+// pauseBeforeProjectLock lets another transaction move a listed project
+// before the edit locks it, without replacing any of the real stores.
+type pauseBeforeProjectLock struct {
 	Groups
 	entered chan struct{}
 	resume  chan struct{}
 }
 
-func (p pauseAfterGroupReplace) ReplaceProjectGroup(ctx context.Context, g *core.ProjectGroup) error {
-	if err := p.Groups.ReplaceProjectGroup(ctx, g); err != nil {
-		return err
-	}
+func (p pauseBeforeProjectLock) LockListedProjects(ctx context.Context, ids []string) error {
 	close(p.entered)
 	select {
 	case <-p.resume:
-		return nil
+		return p.Groups.LockListedProjects(ctx, ids)
 	case <-ctx.Done():
 		return ctx.Err()
 	}
@@ -301,7 +293,7 @@ func (twoOrgGroupAdmin) IsMember(context.Context, string, string) (bool, bool, e
 	return true, true, nil
 }
 
-func TestProjectGroupNeverAutoSharesAProjectMovedAfterValidation(t *testing.T) {
+func TestProjectGroupNeverSharesAProjectMovedWhileItIsAdded(t *testing.T) {
 	e := newGroupEnv(t)
 	f := e.f
 	moved := e.project(t, f.AdminID, "moving")
@@ -309,7 +301,7 @@ func TestProjectGroupNeverAutoSharesAProjectMovedAfterValidation(t *testing.T) {
 	g, err := e.create(f.Admin, explicit("Team", orgWide))
 	require.NoError(t, err)
 
-	paused := pauseAfterGroupReplace{
+	paused := pauseBeforeProjectLock{
 		Groups: e.svc.deps.Groups, entered: make(chan struct{}), resume: make(chan struct{}),
 	}
 	updating := *e.svc
@@ -318,21 +310,19 @@ func TestProjectGroupNeverAutoSharesAProjectMovedAfterValidation(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		resp, err := updating.UpdateProjectGroup(ctx, connect.NewRequest(&pb.UpdateProjectGroupRequest{
+		_, err := updating.UpdateProjectGroup(ctx, connect.NewRequest(&pb.UpdateProjectGroupRequest{
 			GroupId: g.GetId(), ShareAddedProjects: ptr.Of(true),
 			Members: &pb.ProjectGroupMembers{ProjectIds: []string{moved, stays}},
 		}))
-		if err == nil {
-			assert.Equal(t, []string{stays}, resp.Msg.GetSharedProjectIds())
-		}
 		done <- err
 	}()
-	testkit.Receive(t, "members validated before automatic sharing", paused.entered)
+	testkit.Receive(t, "the edit is about to lock the listed projects", paused.entered)
 	_, err = f.Repo.ORM().Bun().NewRaw(`UPDATE projects SET org_id = ? WHERE id = ?`, viewertest.OtherOrgID, moved).
 		Exec(context.Background())
 	require.NoError(t, err)
 	close(paused.resume)
-	require.NoError(t, testkit.Receive(t, "group update completes", done))
+	err = testkit.Receive(t, "group update completes", done)
+	assert.Equal(t, connect.CodeNotFound, svcerr.Code(err), "it is not a project of the group's org any more")
 
 	// Membership in both orgs leaves the owner able to share the moved row;
 	// it is the group's original org boundary that must prevent that share.
@@ -345,8 +335,7 @@ func TestProjectGroupNeverAutoSharesAProjectMovedAfterValidation(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, e.visibility(t, moved))
 	assert.Empty(t, e.shareEvents(t, moved), "no share event in the destination org")
-	assert.Equal(t, "org", e.visibility(t, stays), "same-org additions still share")
-	assert.Len(t, e.shareEvents(t, stays), 1)
+	assert.Empty(t, e.visibility(t, stays), "nothing of a refused edit lands")
 }
 
 // A project the person chose to keep private is never shared by the edit that

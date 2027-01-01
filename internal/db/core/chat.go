@@ -394,6 +394,15 @@ type Chat struct {
 	// the store's by-id reads (store.GetChat, GetChatWithUserCheck); a list
 	// leaves such chats out instead. Read by internal/authz only.
 	ProjectDeleted bool `json:"-"`
+
+	// ProjectVisibility and ProjectOrgID are the chat's project's: who it is
+	// shared with, and its org. A chat that follows its project is read by
+	// them, and so is whether a reader of the chat who is not its owner may
+	// see the project. Set by the store's by-id
+	// reads, by the shared list, and by a list on the rows that follow; empty
+	// means private. Read by internal/authz only.
+	ProjectVisibility Visibility `json:"-"`
+	ProjectOrgID      *string    `json:"-"`
 }
 
 // CarriesUnattendedHistory reports whether what this chat holds comes from a
@@ -467,6 +476,9 @@ type ChatRow struct {
 	EngineAppID *string
 	// ProjectDeleted is Chat.ProjectDeleted, set by store.GetChatRow.
 	ProjectDeleted bool
+	// ProjectVisibility and ProjectOrgID are Chat's, set by store.GetChatRow.
+	ProjectVisibility Visibility
+	ProjectOrgID      *string
 }
 
 // MainThreadID is Chat.MainThreadID for the row's root workflow.

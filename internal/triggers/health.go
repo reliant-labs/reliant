@@ -170,9 +170,10 @@ const GapWindow = 24 * time.Hour
 //   - a gap within GapWindow: at least DEGRADED, detail naming what was lost.
 //
 // A worse status from the firings stands, and so does its detail. reg nil
-// (not polled, or never polled) leaves health unchanged.
+// (not polled, or never polled) leaves health unchanged, and so does an alert
+// connection, which is not polled (WithAlertConnection).
 func WithSource(health *reliantv1.TriggerHealth, reg *core.TriggerRegistration, now time.Time) *reliantv1.TriggerHealth {
-	if health == nil || reg == nil {
+	if health == nil || reg == nil || reg.Provider == core.TriggerProviderAlerts {
 		return health
 	}
 	degrade := func(detail string) {
