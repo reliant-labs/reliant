@@ -238,7 +238,8 @@ describe("the list", () => {
     show(<ListPage />);
     const review = await lane("Review");
     const fixing = (await within(review).findByRole("link", { name: /T-214/ })).textContent;
-    expect(fixing).toContain("Fixing 12 min");
+    // Not the exact time: it counts from the wall clock.
+    expect(fixing).toMatch(/Fixing \d+ /);
     expect(fixing).not.toContain("T-210");
     expect((await screen.findByRole("link", { name: /T-187/ })).textContent).toContain("Waiting on You");
   });
