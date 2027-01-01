@@ -264,6 +264,7 @@ var followingVisibility = map[string]string{
 	"internal/authz/follow.go":               "decides a new chat is stored with it (NewChatVisibility), for the launcher",
 	"internal/store/share_event_repo_ext.go": "the resets that store a following chat private",
 	"internal/store/chat_repo_ext.go":        "a moved chat stops following (moveChatToProjectSQL)",
+	"internal/store/project_org_move_repo_ext.go": "reads it: the move preview counts the following chats that attach the project",
 }
 
 // TestOnlyReadsNameTheFollowingVisibility fails on a new use of
