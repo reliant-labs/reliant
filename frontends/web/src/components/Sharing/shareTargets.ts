@@ -2,7 +2,8 @@
 
 /**
  * Who may be offered a share toggle, decided once for every menu that offers
- * one (the chat header, a chat row in the sidebar, the Workflows library).
+ * one (the chat header, a chat row in the sidebar, the project lists), and who
+ * may stop sharing a saved workflow (the Workflows library).
  * The server is the authority (SharingService refuses anyone else); these
  * keep a menu from offering what it would refuse.
  */
@@ -34,28 +35,16 @@ export function canShareProject(project: { org_id?: string; viewer_access?: bool
   return sharingAvailable() && !!project && !project.viewer_access && !!project.org_id;
 }
 
-/** A saved workflow its owner can share: what the share dialog needs. */
-export interface ShareableWorkflow {
-  /** The saved workflow's id (SetWorkflowDraftSharing's workflow_id). */
-  draftId: string;
-  /** Its display name. */
-  name: string;
-  orgId: string;
-  shared: boolean;
-}
-
 /**
- * The saved workflow behind a list or get answer, when its owner can share
- * it: one of the caller's own (source "user"; ListWorkflows and GetWorkflow
- * answer only the owner's saved workflows), in an org, from a server that
- * says whether it is shared. Builtin and project workflows are nobody's to
- * share.
+ * The id of the caller's saved workflow that is shared with its org, to make
+ * private (SetWorkflowDraftSharing), else null. The app no longer offers to
+ * share one, so only one shared earlier, or by an older client, has anything
+ * to stop. ListWorkflows answers only the owner's saved workflows (source
+ * "user").
  */
-export function shareableWorkflow(
-  workflow: { source?: string; draftId?: string; orgId?: string; shared?: boolean } | null | undefined,
-  name: string,
-): ShareableWorkflow | null {
-  if (!sharingAvailable() || !workflow || workflow.source !== "user") return null;
-  if (!workflow.draftId || !workflow.orgId || workflow.shared === undefined) return null;
-  return { draftId: workflow.draftId, name, orgId: workflow.orgId, shared: workflow.shared };
+export function sharedWorkflowDraftId(
+  workflow: { source?: string; draftId?: string; shared?: boolean } | null | undefined,
+): string | null {
+  if (!sharingAvailable() || workflow?.source !== "user" || !workflow.shared) return null;
+  return workflow.draftId || null;
 }

@@ -27,7 +27,9 @@ describe("the shop pack (the public demo's)", () => {
   it("answers every read with a message that survives the wire", async () => {
     // Every generated service, not a hand-kept list: the pack gains services as handlers land.
     expect(await checkFixturePack(pack, { services: allServices(), now: () => FIXED_NOW })).toEqual([]);
-  });
+    // CPU-bound over every service: 1.5-4 s alone, 11.6 s inside a full run on a loaded host, where
+    // the load-scaled default was 10 s.
+  }, 60_000);
 
   it("(the check still names a key whose service is not generated at all)", async () => {
     const stray = defineFixturePack({ name: "stray", scenario: { "acme.v1.NoSuchService/GetThing": () => ({}) } });

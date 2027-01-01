@@ -20,7 +20,8 @@
  * by its own probe (useFanOut), only for the shown apps. UNKNOWN IS NEVER
  * CLEAN, as on the one-app page: "No known vulnerabilities" is said only when
  * every shown app's environments are fully scanned against a current
- * database and nothing was found.
+ * database and nothing was found, with what a published site's SBOM leaves
+ * out beside it (useSiteScripts).
  */
 
 import { createContext, useCallback, useContext, useMemo } from "react";
@@ -42,8 +43,24 @@ import { ObsLoadingRows, StateFrame } from "../Observability/ObsStates";
 import { FindingsTable, VulnFilters, type FindingRow } from "./VulnerabilitiesPage";
 import { environmentIdOf } from "./securityBlend";
 import { byServerOrder } from "./vulnDataset";
+import { useSiteScripts } from "./useSiteScripts";
 import { ScanStateNote, VulnError, VulnNoneKnown, VulnNotScannedYet } from "./VulnStates";
-import { activeFilterCount, deployedEnvs, envVouchedClean, filtersOf, pickVulnSearch, scopeTrust, SEVERITY_LABEL, totalFindings, untrustedEnvs, VULN_SEARCH_KEYS, type ScopeTrust, type VulnSearch } from "./vulnModel";
+import {
+  activeFilterCount,
+  allSiteScripts,
+  deployedEnvs,
+  filtersOf,
+  noFindingsWords,
+  pickVulnSearch,
+  scopeTrust,
+  SEVERITY_LABEL,
+  totalFindings,
+  untrustedEnvs,
+  VULN_SEARCH_KEYS,
+  type ScopeTrust,
+  type SiteScripts,
+  type VulnSearch,
+} from "./vulnModel";
 import { countsTotal, scanWords } from "./vulnPortfolioModel";
 
 /** What every app's probe reads by: the page's filters and environment. */
@@ -54,6 +71,8 @@ export interface AppFindings {
   summary: VulnSummary | undefined;
   summaryError: unknown;
   trust: ScopeTrust | null;
+  /** By release: what the SBOMs of one without findings leave out. */
+  scripts: ReadonlyMap<string, SiteScripts>;
   rows: readonly Finding[];
   /** The list has not answered for this view yet. */
   listPending: boolean;
@@ -72,6 +91,7 @@ function useAppFindings(app: SeveralApp): AppFindings {
   const environmentId = environmentIdOf(app, env);
   const summary = useVulnerabilitySummary(app.app, environmentId);
   const trust = summary.data ? scopeTrust(summary.data.environments, summary.data.database?.stale ?? false) : null;
+  const scripts = useSiteScripts(app.app, summary.data?.environments, summary.data?.database?.stale ?? false);
   const nothingScanned = trust === "not-scanned-yet" && activeFilterCount(search) === 0;
   const list = useVulnerabilities(app.app, summary.data && !nothingScanned ? filtersOf(environmentId, search) : null);
   const rows = useMemo(() => list.data?.pages.flatMap((page) => page.findings) ?? NO_FINDINGS, [list.data]);
@@ -85,6 +105,7 @@ function useAppFindings(app: SeveralApp): AppFindings {
       summary: summary.data,
       summaryError: summary.error && !summary.data ? summary.error : null,
       trust,
+      scripts,
       rows,
       listPending,
       listError,
@@ -93,7 +114,7 @@ function useAppFindings(app: SeveralApp): AppFindings {
       fetchMore: fetchNextPage,
       retry,
     }),
-    [summary.data, summary.error, trust, rows, listPending, listError, list.hasNextPage, list.isFetchingNextPage, fetchNextPage, retry]
+    [summary.data, summary.error, trust, scripts, rows, listPending, listError, list.hasNextPage, list.isFetchingNextPage, fetchNextPage, retry]
   );
 }
 
@@ -146,11 +167,11 @@ function countsWords(counts: EnvVulnSummary["counts"]): string {
 }
 
 /** One environment of one app in words, as the one-app page's ScopeCounts says it. */
-function envWords(env: EnvVulnSummary, databaseStale: boolean): string {
+function envWords(env: EnvVulnSummary, databaseStale: boolean, scripts: SiteScripts | undefined): string {
   const total = totalFindings(env.counts);
   if (env.coverage.scanned === 0) return "no findings yet";
   if (total > 0) return countsWords(env.counts) || `${total} findings`;
-  return envVouchedClean(env, databaseStale) ? "no known vulnerabilities" : "nothing found in what was scanned";
+  return noFindingsWords(env, databaseStale, scripts);
 }
 
 interface PortfolioRead {
@@ -229,7 +250,7 @@ function GroupSummary({ scope, portfolio, results, page }: { scope: BlendScope; 
                 <ul className="flex flex-wrap gap-x-4 gap-y-0.5 pl-1 text-meta text-ink-muted">
                   {envs.map((env) => (
                     <li key={env.environmentId} data-testid={`vuln-group-env-${app.app}-${env.environmentName}`}>
-                      <span className="text-ink">{env.environmentName}</span> <span className="font-mono">{env.releaseVersion}</span> · {envWords(env, stale)}
+                      <span className="text-ink">{env.environmentName}</span> <span className="font-mono">{env.releaseVersion}</span> · {envWords(env, stale, result?.scripts.get(env.releaseVersion))}
                     </li>
                   ))}
                 </ul>
@@ -288,6 +309,7 @@ function Body({
   );
   // Clean only when every app answered, each fully scanned against a current database.
   const allTrusted = entries.length === scope.shown.length && entries.every(({ result }) => result.trust === "trusted" && !result.listError);
+  const scripts = allSiteScripts(entries.flatMap(({ result }) => [...result.scripts.values()]));
   const hasMore = entries.some(({ result }) => result.hasMore);
 
   return (
@@ -306,7 +328,7 @@ function Body({
       {notes}
       <VulnFilters search={search} onSearch={onSearch} releases={releases} />
       {rows.length === 0 ? (
-        loading ? (
+        loading || (!filtered && allTrusted && scripts === "reading") ? (
           <Card padding="none">
             <ObsLoadingRows testId="vuln-list-loading" />
           </Card>
@@ -324,7 +346,7 @@ function Body({
             <p>Other findings may exist in these apps. Exempt findings are hidden unless you show them.</p>
           </StateFrame>
         ) : allTrusted ? (
-          <VulnNoneKnown database={entries[0]?.result.summary?.database ?? null} envs={[]} subject={`the releases ${scope.shown.map((app) => app.name).join(", ")} run`} />
+          <VulnNoneKnown database={entries[0]?.result.summary?.database ?? null} envs={[]} subject={`the releases ${scope.shown.map((app) => app.name).join(", ")} run`} scripts={scripts} />
         ) : (
           <StateFrame testId="vuln-none-in-scanned" icon={null} title="Nothing found in what was scanned">
             <p>Some of what these apps run is not fully scanned, so this is not a clean bill: their vulnerabilities are unknown.</p>

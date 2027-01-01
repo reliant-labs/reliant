@@ -97,6 +97,11 @@ service SharingService {
     };
   }
 
+  // Deprecated: new clients don't offer sharing a saved workflow. To share
+  // one, export it (WorkflowService.ExportWorkflow) and commit the file to
+  // .reliant/workflows/ in a repository. It keeps working for clients that
+  // call it, until a future major version removes it.
+  //
   // SetWorkflowDraftSharing shares a saved workflow (a workflow draft, in
   // the caller's workflow library) with its organization (ORG) or makes it
   // private again (PRIVATE), so a live member can publish one for the team to
@@ -111,6 +116,7 @@ service SharingService {
   // Not WorkflowService.SetWorkflowVisibility, which hides a workflow from
   // its owner's own pickers and shares nothing.
   rpc SetWorkflowDraftSharing(SetWorkflowDraftSharingRequest) returns (SetWorkflowDraftSharingResponse) {
+    option deprecated = true;
     option (forge.v1.method) = {
       activity: {
         verb: "set_visibility"
@@ -127,6 +133,11 @@ service SharingService {
     };
   }
 
+  // Deprecated: new clients don't offer sharing a saved workflow. To share
+  // one, export it and commit the file to .reliant/workflows/, where
+  // WorkflowService.ListWorkflows lists it. It keeps working until a future
+  // major version removes it.
+  //
   // ListSharedWorkflowDrafts lists the saved workflows other members shared
   // with an organization the caller is a live member of, most recently
   // shared first: the team's shared workflow library. Never the caller's own
@@ -134,6 +145,7 @@ service SharingService {
   // hid. Each carries its definition, to read and fork.
   // forge:custom — SharedWorkflowDraft is a read of workflow_drafts shaped for viewers, not a table
   rpc ListSharedWorkflowDrafts(ListSharedWorkflowDraftsRequest) returns (ListSharedWorkflowDraftsResponse) {
+    option deprecated = true;
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {
       activity: {none: "reads only: lists what others shared"}
