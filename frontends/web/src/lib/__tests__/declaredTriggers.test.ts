@@ -18,6 +18,7 @@ import {
   workflowEventOf,
   type DeclaredTrigger,
 } from '../declaredTriggers'
+import { toWorkflowMessage } from '../workflowProto'
 
 const issue = newDeclaredTrigger({
   name: 'new-issue',
@@ -45,6 +46,13 @@ describe('declared triggers', () => {
   ])('keeps a %s source field the editor does not show', (kind, edit) => {
     const t = newDeclaredTrigger({ name: 'kept', source: { case: kind, value: { notShown: true } } as unknown as NonNullable<DeclaredTrigger['source']> })
     expect(edit(t).source?.value).toMatchObject({ notShown: true })
+  })
+
+  it('saves end_user_runs with a workflow_event source it did not edit', () => {
+    const t = newDeclaredTrigger({ name: 'after', source: { case: 'workflowEvent', value: { outcomes: ['failed'], endUserRuns: true } } as NonNullable<DeclaredTrigger['source']> })
+    const edited = withWorkflowEvent(t, { ...workflowEventOf(t)!, outcomes: ['finished'] })
+    const saved = toWorkflowMessage({ name: 'w', nodes: [], edges: [], triggers: [edited] } as unknown as Parameters<typeof toWorkflowMessage>[0])
+    expect(saved.triggers[0]?.source.value).toMatchObject({ outcomes: ['finished'], endUserRuns: true })
   })
 
   it('round-trips a schedule and drops blank cron lines', () => {

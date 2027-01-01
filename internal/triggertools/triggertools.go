@@ -211,7 +211,11 @@ func describeSource(tr *reliantv1.Trigger) (string, string) {
 		if o := src.WorkflowEvent.GetOutcomes(); len(o) > 0 {
 			outcomes = strings.Join(o, " or ")
 		}
-		return "workflow_event", fmt.Sprintf("a run of %s that %s", workflows, outcomes)
+		desc := fmt.Sprintf("a run of %s that %s", workflows, outcomes)
+		if src.WorkflowEvent.GetEndUserRuns() {
+			desc += " (runs of your end users too)"
+		}
+		return "workflow_event", desc
 	case *reliantv1.Trigger_RecordDue:
 		return "record_due", "a " + src.RecordDue.GetTable() + " record falling due"
 	default:

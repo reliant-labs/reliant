@@ -334,6 +334,7 @@ func WorkflowEventConfigFromProto(src *reliantv1.WorkflowEventSource) (core.Work
 	if src == nil {
 		return cfg, nil
 	}
+	cfg.EndUserRuns = src.EndUserRuns
 	if len(src.Workflows) > maxSourceRefs {
 		return cfg, &ConfigError{Field: "workflow_event.workflows", Reason: fmt.Sprintf("at most %d workflows", maxSourceRefs)}
 	}

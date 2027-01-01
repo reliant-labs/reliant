@@ -79,8 +79,9 @@ func sourceToProto(t *core.Trigger, out *reliantv1.Trigger) error {
 			return err
 		}
 		out.Source = &reliantv1.Trigger_WorkflowEvent{WorkflowEvent: &reliantv1.WorkflowEventSource{
-			Workflows: cfg.Workflows,
-			Outcomes:  cfg.Outcomes,
+			Workflows:   cfg.Workflows,
+			Outcomes:    cfg.Outcomes,
+			EndUserRuns: cfg.EndUserRuns,
 		}}
 	case core.TriggerKindRecordDue:
 		var cfg core.RecordDueConfig

@@ -9,6 +9,7 @@ triggers:
       workflow_event:
         workflows: [deploy, 'builtin://agent']
         outcomes: [failed, blocked]
+        end_user_runs: true
       filter: trigger.payload.outcome == 'failed' || trigger.payload.workflow == 'deploy'
       inputs:
         failed_chat: '{{ trigger.payload.chat_id }}'

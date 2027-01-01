@@ -4,6 +4,7 @@ package workflowevent
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
+	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 )
 
 // reactorYAML declares a workflow_event trigger on code-review failures and
@@ -212,4 +214,32 @@ func TestDispatch_ActivationFilterAndInputsReadItsParams(t *testing.T) {
 	params, _ := start["params"].(map[string]any)
 	assert.Equal(t, reviews.ID, params["label"], "an inputs mapping reads trigger.activation.id")
 	assert.Equal(t, source, params["failed_chat"])
+}
+
+// The setting is the declaration's, not the copy the activation's row holds.
+func TestDispatch_ActivationTakesEndUserRunsFromItsDeclaration(t *testing.T) {
+	for name, declared := range map[string]bool{"declared on": true, "declared off": false} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			f.dispatcher.WithWorkflows(pinnedWorkflows(t, f.repo))
+			definition := reactorYAML
+			if declared {
+				definition = strings.Replace(definition, "outcomes: [failed]}", "outcomes: [failed], end_user_runs: true}", 1)
+			}
+			f.saveDeclaringWorkflow("reactor", definition)
+			tr := f.addActivation("reactor", "on-review-failure",
+				Source{Workflows: []string{"code-review"}, Outcomes: []string{"failed"}, EndUserRuns: !declared})
+			ev := f.finish(f.humanRun("code-review"), core.RunEventFailed)
+			runevents.MarkEndUserRun(ev.Payload, true)
+
+			res := dispatchOne(t, f.dispatcher, ev, tr)
+
+			if declared {
+				assert.Equal(t, core.TriggerEventLaunched, res.Outcome, res.Detail)
+				return
+			}
+			assert.Equal(t, core.TriggerEventSkipped, res.Outcome)
+			assert.Equal(t, endUserRunSkipped, res.Detail)
+		})
+	}
 }
