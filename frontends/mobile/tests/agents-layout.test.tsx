@@ -2,7 +2,7 @@ import { beforeEach, expect, it, jest } from "@jest/globals";
 import { Stack } from "expo-router";
 import { act, create } from "react-test-renderer";
 import HomeScreen from "../src/workspace-screen";
-import { KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput } from "react-native";
+import { KeyboardAvoidingView, Platform, StyleSheet, TextInput } from "react-native";
 import { ChatSearch } from "../src/components/chat-search";
 import { ChatInbox } from "../src/components/inbox";
 import { NewChat, type NewChatHandle } from "../src/components/new-chat";
@@ -36,7 +36,6 @@ let mockProjects: { id: string; name: string; systemGeneralChat?: boolean }[] = 
 let mockFilterAll = false;
 let mockRecentChats: object[] | undefined;
 let mockSidebarProjects: string | undefined;
-let mockInboxQuery: { data?: { items: object[] } } = {};
 let mockSearch: { data?: { chats: object[] }; isPending: boolean; isError: boolean } | undefined;
 
 jest.mock("../src/lib/recent-machine-filter", () => ({
@@ -138,16 +137,15 @@ jest.mock("@tanstack/react-query", () => ({
 jest.mock("../src/components/inbox", () => ({
   useChatInbox: (enabled: boolean) => {
     mockInbox(enabled);
-    return mockInboxQuery;
+    return {};
   },
   ChatInbox: () => null,
-  InboxRow: () => null,
 }));
 jest.mock("../src/components/new-chat", () => ({
-  NewChat: ({ ref, overview }: { ref: React.Ref<NewChatHandle>; overview?: React.ReactNode }) => {
+  NewChat: ({ ref }: { ref: React.Ref<NewChatHandle> }) => {
     const { useImperativeHandle } = jest.requireActual<typeof import("react")>("react");
     useImperativeHandle(ref, () => ({ changeProject: (_id, accept) => accept?.() }), []);
-    return overview ?? null;
+    return null;
   },
 }));
 jest.mock("../src/components/read-only-landing", () => ({ ReadOnlyLanding: () => null }));
@@ -204,7 +202,6 @@ beforeEach(() => {
   mockReadOnly = false;
   mockRecentChats = undefined;
   mockSidebarProjects = undefined;
-  mockInboxQuery = {};
   mockSearch = undefined;
   mockPersonMode = false;
   mockMemberships = undefined;
@@ -757,34 +754,5 @@ it("keeps closed workspaces and hidden projects out of the sidebar's list, not o
   act(() => tree.root.findByProps({ accessibilityLabel: "Search chats" }).props.onPress());
   const found = tree.root.findByType(ChatSearch).props.chats as { id: string }[];
   expect(found.map((chat) => chat.id)).toEqual(["open", "done", "hidden"]);
-  act(() => tree.unmount());
-});
-
-it("offers recent chats on the start screen only while the sidebar is not beside it", async () => {
-  mockRecentChats = [{ id: "recent", title: "Recent one", projectId: "p" }];
-  mockLoad.mockResolvedValueOnce("");
-  let tree!: ReturnType<typeof create>;
-  await act(async () => {
-    tree = create(<HomeScreen />);
-  });
-  const overview = () => tree.root.findByType(NewChat).props.overview;
-  expect(overview()).toBeTruthy();
-  // See all chats is the sidebar: a drawer on a narrow screen.
-  const seeAll = tree.root
-    .findByType(NewChat)
-    .findAll(
-      (node) =>
-        typeof node.props.onPress === "function" &&
-        node.findAllByType(Text).some((child) => child.props.children === "See all chats"),
-    )[0];
-  act(() => seeAll.props.onPress());
-  expect(tree.root.findByProps({ testID: "workspace-drawer" })).toBeTruthy();
-
-  mockWidth = 950;
-  await act(async () => tree.update(<HomeScreen />));
-  expect(overview()).toBeUndefined();
-  mockInboxQuery = { data: { items: [{ itemId: "i", chatId: "c", payload: {} }] } };
-  await act(async () => tree.update(<HomeScreen />));
-  expect(overview()).toBeTruthy();
   act(() => tree.unmount());
 });

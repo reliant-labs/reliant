@@ -37,14 +37,11 @@ export function ChatRow({
   selected,
   open,
   projectName,
-  titleLines,
 }: {
   chat: Chat;
   selected?: boolean;
   open: (chat: Chat) => void;
   projectName?: string;
-  /** Cuts a long title off after this many lines. Unset shows it whole. */
-  titleLines?: number;
 }) {
   const c = usePalette();
   const status = activityLabel[chat.activity];
@@ -68,9 +65,7 @@ export function ChatRow({
       ]}
     >
       <View style={styles.chatBody}>
-        <Text numberOfLines={titleLines} style={[styles.chatTitle, { color: c.ink }]}>
-          {chat.title || "Untitled chat"}
-        </Text>
+        <Text style={[styles.chatTitle, { color: c.ink }]}>{chat.title || "Untitled chat"}</Text>
         {projectName ? (
           <Text style={[styles.caption, { color: c.quiet }]}>{projectName}</Text>
         ) : null}

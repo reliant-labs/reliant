@@ -9,7 +9,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type ReactNode,
   type Ref,
 } from "react";
 import { Alert, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
@@ -61,15 +60,12 @@ export function NewChat({
   initialProjectId = "",
   orgId,
   canCreateWorkspace = false,
-  overview,
   ref,
 }: {
   onStart: (chat: Chat) => void;
   initialProjectId?: string;
   orgId?: string;
   canCreateWorkspace?: boolean;
-  /** What to show above the message box; undefined leaves it centred and empty. */
-  overview?: ReactNode;
   ref?: Ref<NewChatHandle>;
 }) {
   const colors = usePalette();
@@ -598,9 +594,7 @@ export function NewChat({
 
   return (
     <View style={styles.root}>
-      {overview}
-      {/* With rows above it, the destination sits on the message box it names. */}
-      <View style={overview ? styles.destination : styles.canvas}>
+      <View style={styles.canvas}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={
@@ -1135,17 +1129,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 24,
     gap: 18,
-  },
-  // Gives up its height before the message box does, as the empty canvas does:
-  // with rows above it and a short screen, the box must stay over the keyboard.
-  destination: {
-    flexShrink: 1,
-    minHeight: 0,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 24,
-    paddingTop: 6,
-    gap: 8,
   },
   context: {
     flexDirection: "row",
