@@ -518,6 +518,14 @@ func MoveProjectOrg(ctx context.Context, db orm.Context, c core.ProjectOrgMoveCo
 	counts := move.Counts
 	counts.Chats = chats
 
+	// Chats that follow it, its own and those it is attached to, before the
+	// project's share goes and while they still name the source org.
+	following, err := makeFollowingChatsPrivate(ctx, db, move.ProjectID, move.ActorUserID, core.ShareActionMoved, at)
+	if err != nil {
+		return nil, err
+	}
+	counts.SharesCleared += int(following)
+
 	// The project.
 	var old []struct {
 		OrgID      *string `bun:"org_id"`

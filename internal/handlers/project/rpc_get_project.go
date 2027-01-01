@@ -26,7 +26,7 @@ func (s *Service) GetProject(
 			// Not the owner here, so a readable answer is a viewer's: it is
 			// shaped for one whatever the decision says.
 			if _, denied := authz.ReadProjectAccess(viewing, userID, shared); denied == nil {
-				return connect.NewResponse(&reliantv1.GetProjectResponse{Project: projectproto.ForViewer(projectToProto(shared))}), nil
+				return connect.NewResponse(&reliantv1.GetProjectResponse{Project: projectproto.ForViewer(s.projectToProto(shared))}), nil
 			}
 		}
 		return nil, err
@@ -44,6 +44,6 @@ func (s *Service) GetProject(
 	// reconcileSnapshotGitRepo), and "project opened" is the web app's event
 	// (projectStore.selectProject), not a read's.
 	return connect.NewResponse(&reliantv1.GetProjectResponse{
-		Project: projectToProto(project),
+		Project: s.projectToProto(project),
 	}), nil
 }

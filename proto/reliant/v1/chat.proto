@@ -824,6 +824,10 @@ message AttachProjectToChatRequest {
 // ListChatProjects lists them.
 message AttachProjectToChatResponse {
   repeated ChatProject projects = 1;
+  // True when attaching made the chat private: it followed its project
+  // (Chat.follows_project) and the attached project is not shared with the
+  // chat's organization.
+  bool became_private = 2;
 }
 
 message DetachProjectFromChatRequest {
@@ -1352,6 +1356,28 @@ message StartChatRequest {
   // INVALID_ARGUMENT with daemon_id, no_machine or chat_id. A worktree_id that
   // lives on one machine still decides.
   bool least_busy_machine = 29;
+
+  // Who reads the new chat besides its owner. Unset means PRIVATE, for every
+  // client. FOLLOW_PROJECT makes it "the same as its project", and only when
+  // all of these hold, otherwise the chat is private and the response says so
+  // (Chat.follows_project): the deployment allows it
+  // (Project.new_chats_can_follow), a person started an ordinary chat (not a
+  // manual run, builder test, command-line run or API start), it is not a
+  // general chat or an end user's, and the project and every attached project
+  // are shared with the chat's organization. Ignored with chat_id: a branch
+  // starts private.
+  ChatStartAccess start_access = 30;
+}
+
+// ChatStartAccess is who reads a new chat besides its owner.
+enum ChatStartAccess {
+  // PRIVATE.
+  CHAT_START_ACCESS_UNSPECIFIED = 0;
+  // Only its owner.
+  CHAT_START_ACCESS_PRIVATE = 1;
+  // The same as its project: the organization reads it while the project is
+  // shared with it.
+  CHAT_START_ACCESS_FOLLOW_PROJECT = 2;
 }
 
 // StartChatResponse returns the started chat and the ids of its root run.

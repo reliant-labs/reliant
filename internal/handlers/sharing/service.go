@@ -39,6 +39,9 @@ type WorkflowDrafts interface {
 // a transaction (Deps.Tx), so the visibility and its event land together.
 type Shares interface {
 	ApplyShareChange(ctx context.Context, c core.ShareChange) (bool, error)
+	// LockChatsForFollow locks chats and their shared projects, and returns
+	// each chat's project ids beside the shared ones.
+	LockChatsForFollow(ctx context.Context, chatIDs []string) (map[string][]string, []*core.Project, error)
 	ListSharedChats(ctx context.Context, f core.SharedChatFilters) ([]*core.Chat, error)
 	ListSharedProjects(ctx context.Context, f core.SharedProjectFilters) ([]*core.Project, error)
 	ListSharedWorkflowDrafts(ctx context.Context, f core.SharedWorkflowDraftFilters) ([]*core.WorkflowDraft, error)
@@ -97,6 +100,12 @@ type Deps struct {
 	//
 	// forge:optional-dep
 	Collaboration *configv1.ChatCollaborationConfig
+	// ChatFollow gates setting a chat to follow its project
+	// (chat_follow.enabled). nil is off. Making a chat private is never
+	// gated.
+	//
+	// forge:optional-dep
+	ChatFollow *configv1.ChatFollowConfig
 }
 
 // validateDeps returns an error if any required Deps field is nil. The

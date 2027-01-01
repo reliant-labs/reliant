@@ -1630,6 +1630,9 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		Collaboration: g.ApiServerConfig.GetChatCollaboration(),
 		Members:       g.OrgResolver(),
 		PRLinks:       g.Chatprlinks(),
+		// A start may follow its project only with chat_follow.enabled.
+		ChatFollow: g.ApiServerConfig.GetChatFollow(),
+		Follow:     store.NewShareEventExtStore(g.ORM()),
 	})
 }
 
@@ -1982,6 +1985,8 @@ func (g *Graph) newProject() (*project.Service, error) {
 		// resumes them, and a purge removes them.
 		Schedules: g.ScheduleSyncer(),
 		Now:       nil, // optional — no provider
+		// Project.new_chats_can_follow.
+		ChatFollow: g.ApiServerConfig.GetChatFollow(),
 	})
 }
 
@@ -2284,6 +2289,8 @@ func (g *Graph) newSharing() (*sharing.Service, error) {
 		Orgs:           g.OrgResolver(),
 		// SetChatMember grants only with chat_collaboration.enabled.
 		Collaboration: g.ApiServerConfig.GetChatCollaboration(),
+		// SetChatAccess sets a chat to follow only with chat_follow.enabled.
+		ChatFollow: g.ApiServerConfig.GetChatFollow(),
 	})
 }
 

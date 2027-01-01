@@ -67,6 +67,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
 
@@ -127,12 +128,23 @@ func AttachChatProject(ctx context.Context, db orm.Context, cp *core.ChatProject
 	// attachment in its transaction, so neither ordering can leave a primary
 	// project attached. Take this before the attachment cap's advisory lock.
 	return db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		// The project row before the chat row, as an unshare takes them: the
+		// project cannot stop being shared between this read and the commit.
+		shared, err := LockSharedProjects(ctx, db, []string{cp.ProjectID})
+		if err != nil {
+			return err
+		}
 		var primary string
 		if err := db.QueryRow(ctx, `SELECT project_id FROM chats WHERE id = $1 FOR UPDATE`, cp.ChatID).Scan(&primary); err != nil {
 			return fmt.Errorf("lock the chat before attaching a project: %w", err)
 		}
 		if primary == cp.ProjectID {
 			return nil
+		}
+		// A chat that follows its project stays so only while every project of
+		// it is shared with its org.
+		if err := privateUnlessShared(ctx, db, cp.ChatID, shared); err != nil {
+			return err
 		}
 		if err := LockChatProjects(ctx, db, cp.ChatID); err != nil {
 			return err
@@ -151,6 +163,21 @@ func AttachChatProject(ctx context.Context, db orm.Context, cp *core.ChatProject
 		}
 		return InsertChatProject(ctx, db, cp)
 	})
+}
+
+// privateUnlessShared stores the chat private, if it follows its project,
+// unless the project being attached is shared with the chat's org. shared is
+// that project when it is shared (LockSharedProjects), else empty.
+func privateUnlessShared(ctx context.Context, db orm.Context, chatID string, shared []*core.Project) error {
+	var chatOrg *string
+	if err := db.QueryRow(ctx, `SELECT org_id FROM chats WHERE id = $1`, chatID).Scan(&chatOrg); err != nil {
+		return fmt.Errorf("read the chat's organization: %w", err)
+	}
+	if len(shared) == 1 && shared[0].DeleteAfter == nil && chatOrg != nil && shared[0].OrgID != nil && *chatOrg == *shared[0].OrgID {
+		return nil
+	}
+	_, err := makeChatsPrivate(ctx, db, []string{chatID}, "", core.ShareActionUnshare, time.Now())
+	return err
 }
 
 // DeleteChatProject removes an attachment; none is not an error.

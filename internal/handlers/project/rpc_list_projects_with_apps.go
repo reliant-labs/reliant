@@ -157,7 +157,7 @@ func (s *Service) ListProjectsWithApps(
 		if l.viewer {
 			entry.Project = projectproto.ForViewer(projectproto.Project(l.project))
 		} else {
-			entry.Project = projectToProto(l.project)
+			entry.Project = s.projectToProto(l.project)
 		}
 		for _, r := range reposByProject[l.project.ID] {
 			summary := &pb.ProjectRepoSummary{Id: r.ID, Name: r.Name, RelativePath: r.RelativePath}
