@@ -35,12 +35,19 @@ const settingsLoad = (analyticsEnabled: boolean, crashReportingEnabled: boolean)
   for (const listener of consent.listeners) listener({ analyticsEnabled, crashReportingEnabled });
 };
 vi.mock("../../lib/constants", () => ({ isDev: false }));
+// With a control plane a tab has an org (lib/orgScope.ts).
+vi.mock("../../services/controlPlane/config", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../services/controlPlane/config")>()),
+  hasControlPlane: true,
+}));
 vi.mock("@reliantlabs/forge-web-runtime", () => ({ track: vi.fn() }));
 
 import { track } from "@reliantlabs/forge-web-runtime";
 import { PageVisitTracker } from "../PageVisitTracker";
 import { routeTemplate } from "../../lib/pageVisit";
 import { resetShellForTests } from "../../lib/shell";
+import { currentRouteOrgEpoch, routeOrgScopeHooks } from "../../lib/routeOrg";
+import { bindActiveOrgUser, chooseActiveOrg, setEffectiveOrg } from "../../store/activeOrgStore";
 
 function makeRouter(initial: string, firstVisitProps?: Record<string, string>) {
   const root = createRootRoute({
@@ -235,5 +242,61 @@ describe("PageVisitTracker at startup, before the saved privacy settings load", 
     act(() => settingsLoad(true, true));
     await waitFor(() => expect(pageEvents()).toHaveLength(1));
     expect(pageEvents()[0]![1]).toMatchObject({ page_name: "/settings" });
+  });
+
+  it("sends a held visit under the org it was made in, not the one switched to since", async () => {
+    consent.known = false;
+    bindActiveOrgUser("u_a");
+    setEffectiveOrg("org_1");
+    const router = makeRouter("/settings");
+    render(<RouterProvider router={router} />);
+    await waitFor(() => expect(router.state.status).toBe("idle"));
+
+    chooseActiveOrg("org_2");
+    act(() => settingsLoad(true, true));
+
+    await waitFor(() => expect(pageEvents()).toHaveLength(1));
+    expect(pageEvents()[0]).toEqual(["product.page_visited", expect.anything(), { org: "org_1" }]);
+    bindActiveOrgUser(null);
+  });
+
+  it("names the org of the page just committed, never the one navigated from", async () => {
+    consent.known = true;
+    bindActiveOrgUser("u_a");
+    const root = createRootRoute({
+      ...routeOrgScopeHooks,
+      component: () => (
+        <>
+          <PageVisitTracker />
+          <Outlet />
+        </>
+      ),
+    });
+    const orgLayout = createRoute({
+      getParentRoute: () => root,
+      path: "/o/$org",
+      beforeLoad: ({ params }) => ({
+        orgRoute: { kind: "member" as const, org: { id: params.org, slug: params.org } },
+        orgRouteEpoch: currentRouteOrgEpoch(),
+      }),
+      component: () => <Outlet />,
+    });
+    const projects = createRoute({ getParentRoute: () => orgLayout, path: "projects", component: () => null });
+    const runs = createRoute({ getParentRoute: () => orgLayout, path: "runs", component: () => null });
+    const router = createRouter({
+      routeTree: root.addChildren([orgLayout.addChildren([projects, runs])]),
+      history: createMemoryHistory({ initialEntries: ["/o/org_1/projects"] }),
+    });
+    const host = globalThis as { __RELIANT_ROUTER?: unknown };
+    host.__RELIANT_ROUTER = router;
+
+    render(<RouterProvider router={router} />);
+    await waitFor(() => expect(pageEvents()).toHaveLength(1));
+    await act(() => router.navigate({ to: "/o/$org/runs", params: { org: "org_2" } }));
+    await waitFor(() => expect(pageEvents()).toHaveLength(2));
+
+    expect(pageEvents().map((call) => call[2])).toEqual([{ org: "org_1" }, { org: "org_2" }]);
+    delete host.__RELIANT_ROUTER;
+    bindActiveOrgUser(null);
   });
 });
