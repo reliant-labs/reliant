@@ -24,6 +24,7 @@
  * the same URL (`paths.test.ts` holds every builder to today's URL).
  */
 
+import { workNavigation } from "@reliantlabs/app-core/work-navigation";
 import type { SettingsSection } from "../../routeSchemas";
 import { orgRootPath, withOrg, type PathContext } from "./org";
 import { withSearch } from "./search";
@@ -144,7 +145,7 @@ export function consoleCheckoutSearch(projectId: string | undefined): { project:
 
 /** Everything waiting on the person, across every chat and project. */
 export function inboxPath(ctx?: PathContext): string {
-  return withOrg("/inbox", ctx);
+  return withOrg(workNavigation.inbox.path, ctx);
 }
 
 /** Voice calls: start one, and every chat a call began. */
@@ -257,7 +258,7 @@ export function workflowDetailPath(workflowRef: Segment, ctx?: PathContext): str
 
 /** The Runs tab: every execution. */
 export function runsPath(ctx?: PathContext): string {
-  return withOrg("/workflows/runs", ctx);
+  return withOrg(workNavigation.runs.path, ctx);
 }
 
 /** One run's page. A run is a chat: `runId` is its chat id. */
