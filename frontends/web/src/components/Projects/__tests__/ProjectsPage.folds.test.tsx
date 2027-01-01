@@ -514,6 +514,7 @@ describe("Recently deleted", () => {
 
 describe("a ?section=apps link (the scope switcher's apps row)", () => {
   const scrolledTo = () => vi.mocked(Element.prototype.scrollIntoView).mock.contexts;
+  const appsHeading = () => screen.getByRole("heading", { name: /^Apps without a project/ });
   beforeEach(() => vi.mocked(Element.prototype.scrollIntoView).mockClear());
 
   it("opens the fold, which plain ?browse=1 leaves closed, and scrolls to it", () => {
@@ -527,7 +528,7 @@ describe("a ?section=apps link (the scope switcher's apps row)", () => {
     render(<ProjectsBody />);
     expect(appsOpen()).toBe("true");
     expect(rowKeys()).toEqual(["shop", "notes", ...LIVE, ...UNDEPLOYED]);
-    expect(scrolledTo()).toEqual([section("apps")]);
+    expect(scrolledTo()).toEqual([appsHeading()]);
   });
 
   it("is followed while the page is open, though a click had closed the fold", () => {
@@ -538,7 +539,7 @@ describe("a ?section=apps link (the scope switcher's apps row)", () => {
     state.search = { browse: 1, section: "apps" };
     rerender(<ProjectsBody />);
     expect(appsOpen()).toBe("true");
-    expect(scrolledTo()).toEqual([section("apps")]);
+    expect(scrolledTo()).toEqual([appsHeading()]);
   });
 
   it("clears an earlier link's search when the next one has none", () => {
