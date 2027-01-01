@@ -1,4 +1,5 @@
 import { controlPlaneRead } from "./control-plane-read";
+import { formatDestination } from "./destinations";
 import type { Organization } from "./organizations";
 
 export type Alert = {
@@ -38,6 +39,6 @@ export async function listAlerts(orgId: string, signal: AbortSignal): Promise<Al
 /** Only membership-provided, single-segment org names can form a browser route. */
 export function alertsBrowserUrl(org: Organization): string | undefined {
   const segment = org.id;
-  if (!/^[a-zA-Z0-9_-]+$/.test(segment)) return undefined;
-  return `https://app.reliantlabs.io/o/${encodeURIComponent(segment)}/observability/alerts`;
+  if (!/^[a-zA-Z0-9_-]{1,192}$/.test(segment)) return undefined;
+  return `https://app.reliantlabs.io${formatDestination({ kind: "alerts", orgSegment: segment })}`;
 }

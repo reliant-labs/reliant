@@ -11,6 +11,8 @@
  *    items.tsx): "Observability › Errors", "Services › Releases".
  */
 
+import { navigation } from "@reliantlabs/app-core/navigation";
+
 import { shortVersion } from "../Releases/releaseModel";
 import { testIdParts } from "../Tests/flakyModel";
 import type { ProductAnalyticsHub } from "./consoleNavModel";
@@ -71,9 +73,9 @@ export function consoleCrumbs(project: string, page: ConsolePage, env: string, d
       // The workload's environment is pinned by its path: the trail leads back to the Overview scoped to it.
       return [{ label: "Overview", href: withSearch(consolePath(project, { kind: "overview" }), { env: page.env }) }, { label: page.name }];
     case "releases":
-      return [{ label: "Releases" }];
+      return [{ label: navigation.releases.label }];
     case "release":
-      return [{ label: "Releases", href: href({ kind: "releases" }) }, { label: shortVersion(page.version) }];
+      return [{ label: navigation.releases.label, href: href({ kind: "releases" }) }, { label: shortVersion(page.version) }];
     case "obs-overview":
       return [{ label: "Observability" }, { label: "Overview" }];
     case "obs-view":
@@ -107,7 +109,7 @@ export function consoleCrumbs(project: string, page: ConsolePage, env: string, d
     case "usage":
       return [{ label: "Usage" }];
     case "events":
-      return [{ label: "Product analytics" }, { label: "Events & metrics" }];
+      return [{ label: navigation.analytics.label }, { label: "Events & metrics" }];
     case "analytics":
       return [{ label: "Analytics", href: href({ kind: "analytics" }) }, { label: ANALYTICS_TAB_LABELS[page.tab ?? "overview"] }];
     case "speed-insights":
@@ -121,9 +123,9 @@ export function consoleCrumbs(project: string, page: ConsolePage, env: string, d
     case "tests-coverage":
       return [{ label: "Tests", href: href({ kind: "tests" }) }, { label: "Coverage" }];
     case "tests-runs":
-      return [{ label: "Tests", href: href({ kind: "tests" }) }, { label: "Runs" }];
+      return [{ label: "Tests", href: href({ kind: "tests" }) }, { label: navigation["test-runs"].label }];
     case "tests-run":
-      return [{ label: "Tests", href: href({ kind: "tests" }) }, { label: "Runs", href: href({ kind: "tests-runs" }) }, { label: page.run }];
+      return [{ label: "Tests", href: href({ kind: "tests" }) }, { label: navigation["test-runs"].label, href: href({ kind: "tests-runs" }) }, { label: page.run }];
     case "tests-flaky":
       return [{ label: "Tests", href: href({ kind: "tests" }) }, { label: "Flaky tests" }];
     case "tests-flaky-test":
@@ -137,9 +139,9 @@ export function consoleCrumbs(project: string, page: ConsolePage, env: string, d
     case "experiment":
       return [{ label: "Feature flags & experiments", href: href({ kind: "experiments" }) }, { label: "Flag" }];
     case "vulnerabilities":
-      return [{ label: "Security" }, { label: "Vulnerabilities" }];
+      return [{ label: "Security" }, { label: navigation.vulnerabilities.label }];
     case "vulnerability":
-      return [{ label: "Security" }, { label: "Vulnerabilities", href: href({ kind: "vulnerabilities" }) }, { label: page.advisory }];
+      return [{ label: "Security" }, { label: navigation.vulnerabilities.label, href: href({ kind: "vulnerabilities" }) }, { label: page.advisory }];
     case "sboms":
       return [{ label: "Security" }, { label: "SBOMs" }];
     case "admin-actions":
