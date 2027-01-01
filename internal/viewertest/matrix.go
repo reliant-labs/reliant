@@ -15,8 +15,9 @@ const (
 	Answered
 	// Stream: a server stream; StreamingService's own tests decide it.
 	Stream
-	// Dedicated: a service whose answer sharing alone does not decide
-	// (SharingService, WorkService); its own tests hold every rule of it.
+	// Dedicated: a service or rpc whose answer sharing alone does not decide
+	// (SharingService, WorkService, a folder's writes); its own tests hold
+	// every rule of it.
 	Dedicated
 )
 
@@ -60,6 +61,13 @@ var Matrix = map[string]Viewer{
 	"reliant.v1.WaitService/ListWaits": Answered,
 	// The project card, without its path.
 	"reliant.v1.ProjectService/GetProject": Answered,
+
+	// A folder holding a project shared with them: its name and the members
+	// they can read. Changing it turns on more than sharing (its creator, an
+	// admin, each project's owner): internal/handlers/project_group's tests.
+	"reliant.v1.ProjectGroupService/GetProjectGroup":    Answered,
+	"reliant.v1.ProjectGroupService/UpdateProjectGroup": Dedicated,
+	"reliant.v1.ProjectGroupService/DeleteProjectGroup": Dedicated,
 
 	// The bodies a STUB read left out, for a viewer only those their FULL
 	// read shows: a tool call's input, never a tool result.
@@ -312,4 +320,4 @@ var Matrix = map[string]Viewer{
 
 // matrixKeys are the request fields that make an rpc "take a chat or a
 // project" for TestMatrixCoversEveryChatOrProjectRPC.
-var matrixKeys = []string{"chat_id", "project_id", "plan_id", "message_id", "task_id"}
+var matrixKeys = []string{"chat_id", "project_id", "plan_id", "message_id", "task_id", "group_id"}

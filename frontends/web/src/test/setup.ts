@@ -1,7 +1,9 @@
+import { availableParallelism, loadavg } from 'node:os'
 import '@testing-library/jest-dom/vitest'
 import { cleanup, configure } from '@testing-library/react'
 import { afterAll, afterEach, beforeEach, vi } from 'vitest'
 import { configSchema, resetConfigForTests } from '@/lib/config_gen'
+import { raiseFileTimeout } from '../../vitest-load'
 
 // Runtime config: every test starts from an EMPTY config.js document, i.e.
 // config_gen.ts's defaults (the self-hosted app). An absent document is not
@@ -32,6 +34,27 @@ beforeEach(() => {
 // forge:lint-disable-next-line forgeconv-frontend-process-env: vitest setup, never bundled: the budget of the host running the suite
 const asyncUtilTimeout = Number(import.meta.env.RELIANT_ASYNC_UTIL_TIMEOUT_MS)
 if (asyncUtilTimeout > 0) configure({ asyncUtilTimeout })
+
+// Both are read when this file's tests and waits are declared and run, so they
+// follow the load at this file's start, not the run's (vitest-load.ts). It lags:
+// a load average takes up to a minute to show a spike.
+raiseFileTimeout(
+  {
+    // forge:lint-disable-next-line forgeconv-frontend-process-env: vitest setup, never bundled: the run's own test timeout
+    startMs: Number(import.meta.env.RELIANT_TEST_TIMEOUT_MS),
+    // forge:lint-disable-next-line forgeconv-frontend-process-env: vitest setup, never bundled: the suite's override
+    explicitTimeout: Number(import.meta.env.VITEST_TIMEOUT_MS) > 0,
+    // forge:lint-disable-next-line forgeconv-frontend-process-env: vitest setup, never bundled: the suite's override
+    explicitAsyncUtil: Number(import.meta.env.VITEST_ASYNC_UTIL_TIMEOUT_MS) > 0,
+  },
+  loadavg(),
+  availableParallelism(),
+  {
+    setConfig: (config) => vi.setConfig(config),
+    setAsyncUtilTimeout: (asyncUtilTimeout) => configure({ asyncUtilTimeout }),
+    log: (line) => console.log(line),
+  },
+)
 
 // Web Storage polyfill.
 //

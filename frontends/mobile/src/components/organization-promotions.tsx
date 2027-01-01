@@ -14,12 +14,14 @@ export function OrganizationPromotions({ org }: { org: Organization }) {
   const [initialEpoch] = useState(getIdentityEpoch);
   const epoch = useSyncExternalStore(onSessionTokenChange, getIdentityEpoch, getIdentityEpoch);
   if (epoch !== initialEpoch) return null;
+  const scope = `Last 30 days · ${org.name || org.id}`;
   const title = `Recent ${navigation.releases.records}`;
   return (
     <View style={styles.section}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={title}
+        accessibilityValue={{ text: scope }}
         accessibilityState={{ expanded: open }}
         style={styles.trigger}
         onPress={() => setOpen((value) => !value)}
@@ -27,7 +29,7 @@ export function OrganizationPromotions({ org }: { org: Organization }) {
         <Text style={[styles.heading, { color: c.ink }]}>
           {title} {open ? "−" : "+"}
         </Text>
-        <Text style={{ color: c.quiet }}>Last 30 days · {org.name || org.id}</Text>
+        <Text style={{ color: c.quiet }}>{scope}</Text>
       </Pressable>
       {open ? <PromotionList key={org.id} org={org} /> : null}
     </View>

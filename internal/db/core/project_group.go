@@ -10,14 +10,15 @@ import (
 	"unicode/utf8"
 )
 
-// ProjectGroupVisibility is who sees a project group (project_groups.visibility).
+// ProjectGroupVisibility is who sees a project group (project_groups
+// .visibility with folder_saved_at; internal/store says how they are read).
 type ProjectGroupVisibility string
 
 const (
 	// ProjectGroupPrivate is its creator's alone.
 	ProjectGroupPrivate ProjectGroupVisibility = "private"
-	// ProjectGroupOrg is seen by every live member of its org and edited by
-	// the org's owners and admins.
+	// ProjectGroupOrg is also seen by the live members of its org who can
+	// read a project in it.
 	ProjectGroupOrg ProjectGroupVisibility = "org"
 )
 

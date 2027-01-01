@@ -1,13 +1,12 @@
 import { expect, it } from "@jest/globals";
 import type { ChatState } from "@reliantlabs/sdk/client";
 import { ContentBlockType, MessageRole, ToolCallStatus } from "../src/gen/reliant/v1/chat_pb";
-import { transcriptMessages } from "../src/lib/transcript-rows";
-import { groupTurnWork } from "../src/lib/turn-work";
+import { transcriptRows } from "../src/lib/transcript-rows";
 import { questionProjection } from "../src/lib/surfaced-question";
 
 const surfacedQuestion = (
   state: ChatState,
-  row: ReturnType<typeof transcriptMessages>[number],
+  row: ReturnType<typeof transcriptRows>[number],
   owner: boolean,
 ) => (owner ? questionProjection(state)(row) : null);
 
@@ -49,24 +48,19 @@ const question = {
 };
 
 it("splits ordinary tools around the same ask event without moving them", () => {
-  const rows = transcriptMessages(state, true);
-  expect(transcriptMessages(state, false)).toHaveLength(1);
-  expect(
-    groupTurnWork(state, transcriptMessages(state, false))
-      .byMessage.get("m")
-      ?.tools.map((t) => t.id),
-  ).toEqual(["a", "q", "b"]);
+  const rows = transcriptRows(state, { ownerDetails: true });
+  expect(transcriptRows(state)).toHaveLength(1);
+  expect(transcriptRows(state)[0].work?.tools.map((t) => t.id)).toEqual(["a", "q", "b"]);
   expect(rows.map((r) => (r.surfacedQuestion ? "question" : "work"))).toEqual([
     "work",
     "question",
     "work",
   ]);
-  const work = groupTurnWork(state, rows).byMessage;
-  expect(rows.map((r) => work.get(r.id)?.tools.map((t) => t.id) ?? [])).toEqual([["a"], [], ["b"]]);
+  expect(rows.map((r) => r.work?.tools.map((t) => t.id) ?? [])).toEqual([["a"], [], ["b"]]);
 });
 
 it("uses only unambiguous same-chat question state and never infers an answer", () => {
-  const row = transcriptMessages(state, true)[1];
+  const row = transcriptRows(state, { ownerDetails: true })[1];
   expect(surfacedQuestion({ ...state, asyncQuestions: [question] }, row, true)).toMatchObject({
     status: "Question for you · not blocking",
     text: "Which?",

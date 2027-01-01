@@ -39,11 +39,11 @@ func TestAFailedAlertConnectionIsRecordedInOurWords(t *testing.T) {
 			a, rec, st := newAlertingFixture()
 			tr := alertingTrigger("t", true, time.Time{})
 			rec.upsertErr = c.err
-			require.Error(t, a.Provision(context.Background(), tr))
+			require.Error(t, a.Provision(context.Background(), tr, true))
 			assert.Equal(t, c.want, st.failures["t"])
 
 			rec.upsertErr = nil
-			require.NoError(t, a.Provision(context.Background(), tr))
+			require.NoError(t, a.Provision(context.Background(), tr, true))
 			assert.Empty(t, st.failures["t"], "a connection that works clears it")
 		})
 	}
@@ -56,7 +56,7 @@ func TestAnAlertConnectionIsRecordedAfterItsRequestEnded(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	st.beforeStage = cancel
 	rec.upsertErr = context.Canceled
-	require.Error(t, a.Provision(ctx, alertingTrigger("t", true, time.Time{})))
+	require.Error(t, a.Provision(ctx, alertingTrigger("t", true, time.Time{}), true))
 	assert.Equal(t, alertsNotConnected, st.failures["t"])
 }
 
@@ -65,7 +65,7 @@ func TestAnAlertConnectionIsRecordedAfterItsRequestEnded(t *testing.T) {
 func TestAlertsConnectWhenTheRecordCannotBeKept(t *testing.T) {
 	a, rec, st := newAlertingFixture()
 	st.connErr = errors.New("database is gone")
-	require.NoError(t, a.Provision(context.Background(), alertingTrigger("t1", true, time.Time{})))
+	require.NoError(t, a.Provision(context.Background(), alertingTrigger("t1", true, time.Time{}), true))
 	assert.True(t, WebhookTokenMatches(st.hashes["t1"], rec.held["t1"].Token))
 
 	st.activations = []*core.Trigger{alertingTrigger("t1", true, a.now().Add(-time.Hour)), alertingTrigger("t2", true, a.now().Add(-time.Hour))}
@@ -80,11 +80,11 @@ func TestAlertsConnectWhenTheRecordCannotBeKept(t *testing.T) {
 func TestAFailedRecordDoesNotChangeHowTheAlertConnectionWent(t *testing.T) {
 	a, rec, st := newAlertingFixture()
 	st.recordErr = errors.New("database is gone")
-	require.NoError(t, a.Provision(context.Background(), alertingTrigger("t1", true, time.Time{})))
+	require.NoError(t, a.Provision(context.Background(), alertingTrigger("t1", true, time.Time{}), true))
 	assert.True(t, WebhookTokenMatches(st.hashes["t1"], rec.held["t1"].Token))
 
 	rec.upsertErr = errors.New("down")
-	err := a.Provision(context.Background(), alertingTrigger("t2", true, time.Time{}))
+	err := a.Provision(context.Background(), alertingTrigger("t2", true, time.Time{}), true)
 	require.ErrorIs(t, err, rec.upsertErr)
 	assert.NotErrorIs(t, err, st.recordErr)
 }
@@ -98,7 +98,7 @@ func TestSweepRepeatsAFailedAlertConnectionUntilItWorks(t *testing.T) {
 	recent := a.now().Add(-time.Minute)
 	st.activations = []*core.Trigger{alertingTrigger("failed", true, recent), alertingTrigger("works", true, recent)}
 	for _, tr := range st.activations {
-		require.NoError(t, a.Provision(ctx, tr))
+		require.NoError(t, a.Provision(ctx, tr, true))
 	}
 	// It failed before a token was staged: nothing else says so.
 	st.failures["failed"] = alertsNotConnected

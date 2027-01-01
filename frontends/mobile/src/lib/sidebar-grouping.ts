@@ -31,7 +31,16 @@ export function sidebarGroups(chats: readonly Chat[], mainWorktrees?: readonly W
       sortOrder,
       needsAttention,
     );
-    return { id, workspaces, chats: workspaces.flatMap((group) => group.chats) };
+    return {
+      id,
+      // A chat with no workspace is listed under its project alone. One whose
+      // workspace cannot be found still says so.
+      workspaces: workspaces.map((group) => ({
+        ...group,
+        labelled: group.worktreeId !== `no-worktree:${id}`,
+      })),
+      chats: workspaces.flatMap((group) => group.chats),
+    };
   });
   projects.sort((a, b) => {
     if (!a.chats.length) return b.chats.length ? 1 : 0;

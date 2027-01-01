@@ -18,6 +18,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -126,6 +127,10 @@ type mockPauseRepo struct {
 	// pausedForMachine is the chat -> mark state SetChatPausedForMachine keeps.
 	pausedForMachine map[string]bool
 
+	// holds is what every chat is held for; holdsErr fails reading it.
+	holds    []core.ChatHold
+	holdsErr error
+
 	// initialStatus is what a row reads before anything writes it; zero
 	// reads as paused, the state a resume starts from.
 	initialStatus db.WorkflowStatus
@@ -170,6 +175,14 @@ func (m *mockPauseRepo) status(id string) db.WorkflowStatus {
 // newPauseServiceOver builds a PauseService that writes and reads repo.
 func newPauseServiceOver(tc client.Client, repo *mockPauseRepo) *PauseService {
 	return NewPauseService(PauseServiceDeps{Temporal: tc, Store: repo, Workflows: repo, Updates: repo})
+}
+
+func (m *mockPauseRepo) ListChatHolds(context.Context, string) ([]core.ChatHold, error) {
+	return m.holds, m.holdsErr
+}
+
+func (m *mockPauseRepo) ListRunHolds(context.Context, string) ([]core.ChatHold, error) {
+	return m.holds, m.holdsErr
 }
 
 func (m *mockPauseRepo) LoadWorkflow(_ context.Context, id string) (*db.Workflow, error) {

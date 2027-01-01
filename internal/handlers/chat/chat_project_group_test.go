@@ -174,3 +174,34 @@ func TestStartChatOnGroupNeverWorksInASharedProject(t *testing.T) {
 	assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(start(f.Viewer)))
 	assert.Equal(t, connect.CodeNotFound, svcerr.Code(start(f.Outsider)))
 }
+
+// Starting a chat on a group sees it as GetProjectGroup does: a folder whose
+// projects the caller cannot read is not there for them, even in their org.
+func TestStartChatOnGroupOfUnreadableProjectsIsNotFound(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	t.Cleanup(cleanup)
+	f := viewertest.New(t, repo)
+	o := repo.ORM()
+	svc := &Service{deps: Deps{
+		Repo: catalogpintest.Repo(t, repo), Writer: testMessageWriter(repo), Projects: projectaccesstest.For(repo),
+		ProjectGroups: store.NewProjectGroupExtStore(o),
+		GroupMembers:  projectgroups.Resolver{ByID: store.NewProjectExtStore(o), Tagged: store.NewShareEventExtStore(o)},
+	}}
+	org := viewertest.OrgID
+	// An ORG group listing only a project the viewer cannot read.
+	private := "private-" + uuid.NewString()[:8]
+	require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
+		ID: private, UserID: f.OwnerID, OrgID: &org, Name: "Private", Path: "/home/owner/private",
+	}))
+	group := &core.ProjectGroup{
+		ID: uuid.NewString(), OrgID: &org, CreatedBy: f.OwnerID, Name: "Hidden",
+		Visibility: core.ProjectGroupOrg, Membership: core.ProjectGroupExplicit,
+		MemberIDs: []string{private},
+	}
+	require.NoError(t, store.InsertProjectGroup(context.Background(), o, group))
+	_, err := svc.StartChat(f.Viewer, connect.NewRequest(&reliantv1.StartChatRequest{
+		ProjectGroupId: ptr.Of(group.ID),
+		Messages:       []*reliantv1.InputMessage{{Role: reliantv1.MessageRole_MESSAGE_ROLE_USER, Content: "hi"}},
+	}))
+	assert.Equal(t, connect.CodeNotFound, svcerr.Code(err))
+}

@@ -149,7 +149,7 @@ func TestProjectGroupMembersAreResolvedPerViewerAndNeverWiden(t *testing.T) {
 			assert.Equal(t, int32(len(tc.want)), got.Group.GetMemberCount())
 			require.Len(t, got.Members, len(tc.want))
 			listed := e.list(t, tc.ctx)[g.GetId()]
-			require.NotNil(t, listed, "an org group lists for every member of the org")
+			require.NotNil(t, listed, "an org group lists for a member who reads a project in it")
 			assert.Equal(t, tc.want, listed.GetMemberProjectIds())
 		})
 	}
@@ -286,9 +286,9 @@ func TestProjectGroupExplicitOrderAndUnseenMembers(t *testing.T) {
 	assert.Equal(t, []string{f.ProjectID, ownerPrivate}, got.Group.GetMemberProjectIds(), "the owner still sees their project in it")
 }
 
-// Who may change a group: its creator for a private one, an org admin for an
-// org one. Who cannot see it is NOT_FOUND; who sees it but cannot change it
-// is PERMISSION_DENIED.
+// Who may rename or delete a group: its creator, and for an org group an org
+// admin who sees it. Who cannot see it is NOT_FOUND; who sees it but cannot
+// change it is PERMISSION_DENIED.
 func TestProjectGroupEditPermissions(t *testing.T) {
 	e := newGroupEnv(t)
 	f := e.f
@@ -311,24 +311,20 @@ func TestProjectGroupEditPermissions(t *testing.T) {
 			assert.Equal(t, connect.CodeNotFound, svcerr.Code(del(ctx, g.GetId())))
 		}
 		require.NoError(t, rename(f.Owner, g.GetId()))
-		// Sharing it with the org is creating an org group: an admin's act.
+		// Making it ORG is any member's, for their own.
 		_, err = e.svc.UpdateProjectGroup(f.Owner, connect.NewRequest(&pb.UpdateProjectGroupRequest{GroupId: g.GetId(), Visibility: ptr.Of(orgWide)}))
-		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err))
+		require.NoError(t, err)
 		require.NoError(t, del(f.Owner, g.GetId()))
 		_, err = e.get(f.Owner, g.GetId())
 		assert.Equal(t, connect.CodeNotFound, svcerr.Code(err))
 	})
 
-	t.Run("org: seen by members, changed by admins", func(t *testing.T) {
-		_, err := e.create(f.Owner, explicit("Team", orgWide, f.ProjectID))
-		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a member cannot create an org group")
-
-		g, err := e.create(f.Admin, explicit("Team", orgWide, f.ProjectID))
+	t.Run("org: seen by members, changed by its creator and admins", func(t *testing.T) {
+		g, err := e.create(f.Owner, explicit("Team", orgWide, f.ProjectID))
 		require.NoError(t, err)
-		for _, ctx := range []context.Context{f.Owner, f.Viewer} {
-			assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(rename(ctx, g.GetId())))
-			assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(del(ctx, g.GetId())))
-		}
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(rename(f.Viewer, g.GetId())))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(del(f.Viewer, g.GetId())))
+		require.NoError(t, rename(f.Owner, g.GetId()))
 		assert.Equal(t, connect.CodeNotFound, svcerr.Code(rename(f.Outsider, g.GetId())))
 		require.NoError(t, rename(f.Admin, g.GetId()))
 

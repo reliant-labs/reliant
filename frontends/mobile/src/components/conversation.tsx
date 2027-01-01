@@ -2,6 +2,8 @@ import type { JsonValue } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FAILED_SEND_PREFIX } from "@reliantlabs/sdk/client";
+import { isPersonMessage } from "@reliantlabs/app-core/transcript-message";
+import { createFoldKeys, liveFoldIndex } from "@reliantlabs/app-core/transcript-timeline";
 import {
   useCallback,
   useEffect,
@@ -18,7 +20,6 @@ import { WaitService, WaitState, type Wait } from "../gen/reliant/v1/wait_pb";
 import {
   ChatAccessLevel,
   ChatActivity,
-  ContentBlockType,
   DisplayStyle,
   MessageRole,
   type Chat,
@@ -36,10 +37,8 @@ import { connectClient } from "../lib/connect";
 import { modeInput, modelInputPath, modelOverride } from "../lib/composer-options";
 import { runControl } from "../lib/run-controls";
 import { usePalette } from "../lib/theme";
-import { groupTurnWork } from "../lib/turn-work";
 import { questionProjection } from "../lib/surfaced-question";
-import { transcriptKind } from "../lib/transcript-visibility";
-import { transcriptMessages } from "../lib/transcript-rows";
+import { transcriptRows } from "../lib/transcript-rows";
 import { activeSpawns, spawnProjection } from "../lib/spawn-activity";
 import { useAttachments } from "../lib/use-attachments";
 import { webBaseUrl } from "../lib/chat-web-origin";
@@ -67,9 +66,7 @@ type ContextUsageListener = (chatId: string, usage: { used: number; limit: numbe
 
 export type TranscriptNavigation = {
   canJumpToBottom: boolean;
-  canJumpToLastUserMessage: boolean;
   jumpToBottom: () => void;
-  jumpToLastUserMessage: () => void;
 };
 type NavigationListener = (chatId: string, navigation: TranscriptNavigation | null) => void;
 
@@ -163,7 +160,7 @@ function Transcript({
   const userScrolling = useRef(false);
   const [canJumpToBottom, setCanJumpToBottom] = useState(false);
   const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingJump = useRef<{ id: string; attempts: number; restore?: boolean } | null>(null);
+  const pendingJump = useRef<{ id: string; attempts: number } | null>(null);
   const cancelJump = useCallback(() => {
     if (retry.current) clearTimeout(retry.current);
     retry.current = null;
@@ -384,9 +381,12 @@ function Transcript({
 
   const canInspectToolBodies =
     !readOnly && !current.viewerAccess && !meta.isError && !meta.isPlaceholderData;
+  // Fold keys outlive each rebuild, so an older page does not remount a fold.
+  const [foldKeys] = useState(createFoldKeys);
+  const viewer = !!current.viewerAccess;
   const timeline = useMemo(
-    () => transcriptMessages(state, canInspectToolBodies),
-    [state, canInspectToolBodies],
+    () => transcriptRows(state, { ownerDetails: canInspectToolBodies, viewer, foldKeys }),
+    [state, canInspectToolBodies, viewer, foldKeys],
   );
   const projectQuestion = useMemo(
     () => (canInspectToolBodies ? questionProjection(state) : undefined),
@@ -419,13 +419,6 @@ function Transcript({
     (ids: string[], options?: { signal?: AbortSignal }) =>
       session.fetchContentBlockBodies(ids, options),
     [session],
-  );
-  const { byMessage, foldedReports } = useMemo(
-    () =>
-      current.viewerAccess
-        ? { byMessage: undefined, foldedReports: undefined }
-        : groupTurnWork(state, timeline, canInspectToolBodies),
-    [current.viewerAccess, state, timeline, canInspectToolBodies],
   );
   const {
     chatId: stateChatId,
@@ -464,8 +457,15 @@ function Transcript({
   );
   const messages = useMemo(() => {
     return timeline.flatMap((message) => {
-      const kind = transcriptKind(message);
-      const work = byMessage?.get(message.id);
+      const { work } = message;
+      const prompt =
+        message.surfaced === "machine"
+          ? current.noMachine
+            ? "The agent needs a machine. Connect one in the web app."
+            : "The agent asked for a machine."
+          : message.surfaced === "automation"
+            ? "Automation drafted. Review and create it in the web app."
+            : undefined;
       const spawn = projectSpawn?.(message);
       const question = projectQuestion?.(message);
       const waitCall = message.surfacedWait ? message.contentBlocks[0]?.toolCallId : undefined;
@@ -486,14 +486,7 @@ function Transcript({
               : "Status unknown",
           }
         : undefined;
-      const folded = foldedReports?.has(message.id);
-      if ((kind === "hidden" || folded) && !work) return [];
-      const body = folded
-        ? ""
-        : message.contentBlocks
-            .filter(({ type }) => type === ContentBlockType.TEXT)
-            .map(({ content }) => content ?? "")
-            .join("\n\n");
+      const { body } = message;
       const unconfirmed = message.id.startsWith(FAILED_SEND_PREFIX);
       if (
         !body &&
@@ -502,23 +495,22 @@ function Transcript({
         !work &&
         !spawn &&
         !question &&
-        !wait
+        !wait &&
+        !prompt
       )
         return [];
       return [
         {
           ...message,
-          body,
           unconfirmed,
-          work,
           spawn,
           question,
           wait,
-          kind: folded ? ("message" as const) : kind,
+          prompt,
         },
       ];
     });
-  }, [byMessage, foldedReports, timeline, projectSpawn, projectQuestion, waitsByCall]);
+  }, [timeline, projectSpawn, projectQuestion, waitsByCall, current.noMachine]);
 
   const messagesRef = useRef(messages);
   useEffect(() => {
@@ -529,15 +521,14 @@ function Transcript({
       const index = messagesRef.current.findIndex((message) => message.id === id);
       if (index < 0) return;
       cancelJump();
-      pendingJump.current = { id, attempts: 0, restore: true };
+      pendingJump.current = { id, attempts: 0 };
       list.current?.scrollToIndex({ index, animated: false, viewPosition: 0 });
     },
     [cancelJump],
   );
   const cancelIndexRecovery = useCallback(
     (id: string) => {
-      const pending = pendingJump.current;
-      if (pending?.restore && pending.id === id) cancelJump();
+      if (pendingJump.current?.id === id) cancelJump();
     },
     [cancelJump],
   );
@@ -557,14 +548,7 @@ function Transcript({
     followLatest.current = atBottom;
     setCanJumpToBottom(!atBottom);
   };
-  const lastUserId = messages.findLast(
-    (message) =>
-      message.role === MessageRole.USER &&
-      message.kind === "message" &&
-      transcriptKind(message) === "message" &&
-      !message.sender &&
-      (!!message.body.trim() || message.attachments.length > 0),
-  )?.id;
+  const hasMessages = messages.length > 0;
   const jumpToBottom = useCallback(() => {
     cancelJump();
     cancelResize();
@@ -574,34 +558,9 @@ function Transcript({
     setCanJumpToBottom(false);
     list.current?.scrollToEnd({ animated: true });
   }, [cancelJump, cancelResize]);
-  const jumpToLastUserMessage = useCallback(() => {
-    if (!lastUserId) return;
-    const index = messagesRef.current.findIndex((message) => message.id === lastUserId);
-    if (index < 0) return;
-    cancelJump();
-    cancelResize();
-    userScrolling.current = false;
-    readingActivity.current = true;
-    followLatest.current = false;
-    setCanJumpToBottom(true);
-    pendingJump.current = { id: lastUserId, attempts: 0 };
-    list.current?.scrollToIndex({ index, animated: true, viewPosition: 0 });
-  }, [cancelJump, lastUserId, cancelResize]);
   useEffect(() => {
-    onTranscriptNavigationChange?.(chat.id, {
-      canJumpToBottom,
-      canJumpToLastUserMessage: !!lastUserId,
-      jumpToBottom,
-      jumpToLastUserMessage,
-    });
-  }, [
-    chat.id,
-    onTranscriptNavigationChange,
-    canJumpToBottom,
-    lastUserId,
-    jumpToBottom,
-    jumpToLastUserMessage,
-  ]);
+    onTranscriptNavigationChange?.(chat.id, hasMessages ? { canJumpToBottom, jumpToBottom } : null);
+  }, [chat.id, onTranscriptNavigationChange, canJumpToBottom, hasMessages, jumpToBottom]);
   useEffect(
     () => () => onTranscriptNavigationChange?.(chat.id, null),
     [chat.id, onTranscriptNavigationChange],
@@ -680,9 +639,8 @@ function Transcript({
     }
   }
 
-  const latest = messages.at(-1);
-  // A fold may be anchored by agent mail rather than an assistant message.
-  const liveWorkId = running ? latest?.work?.id : undefined;
+  const liveIndex = liveFoldIndex(messages, running, (message) => !!message.work);
+  const liveWorkId = messages[liveIndex]?.work?.id;
   const showRunLabel = activity !== ChatActivity.ERROR && !liveWorkId;
   if (accessLost) {
     return (
@@ -777,7 +735,7 @@ function Transcript({
             if (nextIndex < 0) return cancelJump();
             list.current?.scrollToIndex({
               index: nextIndex,
-              animated: !pending.restore,
+              animated: false,
               viewPosition: 0,
             });
           }, 100);
@@ -799,8 +757,7 @@ function Transcript({
         }
         renderItem={({ item }) => {
           const isYou =
-            item.role === MessageRole.USER &&
-            !item.sender &&
+            isPersonMessage(item) &&
             (!item.authorUserId || (!current.viewerAccess && item.authorUserId === current.userId));
           const label =
             item.sender?.title ||
@@ -880,6 +837,7 @@ function Transcript({
                   <Text style={{ color: colors.quiet }}>{item.wait.status}</Text>
                 </View>
               ) : null}
+              {item.prompt ? <Text style={{ color: colors.ink }}>{item.prompt}</Text> : null}
               {item.spawn ? <SpawnActivityRow spawn={item.spawn} active={active} /> : null}
             </View>
           );
@@ -1006,7 +964,8 @@ function Transcript({
                     hint={runBusy ? "Updating run" : undefined}
                     disabled={runBusy || sending || !canWrite}
                     onPress={() => void changeRun()}
-                    tone={canSend ? "quiet" : "primary"}
+                    // Always a filled circle; Send is the dark one once there is a draft.
+                    tone={canSend ? "default" : "primary"}
                     size={15}
                   />
                 ) : null}

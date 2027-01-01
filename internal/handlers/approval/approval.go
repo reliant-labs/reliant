@@ -289,6 +289,12 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 		ids = kept
 	}
 
+	// Nothing is decided in a held chat, a denial included: its run could not
+	// be told. The card stays open.
+	if err := s.deps.Signals.RefuseWhileHeld(ctx, chatID); err != nil {
+		return "", 0, 0, err
+	}
+
 	status := reliantv1.ApprovalStatus_APPROVAL_STATUS_APPROVED
 	statusName := "approved"
 	var denialReason *string

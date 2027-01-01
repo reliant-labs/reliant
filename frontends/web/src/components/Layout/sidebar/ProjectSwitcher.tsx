@@ -11,9 +11,9 @@
  * scope switcher (Layout/scope/ScopeSwitcher.tsx):
  * All projects, a group, a project or a tag (project groups, owner
  * 2026-11-29). A project switches the whole nav to it: on an app's page, to
- * the same section of its app; else to its chats, or (an app with no code
- * here) its Overview. ⇧↵ adds a project to the ones in view (a choice of
- * several, hooks/useChatProjectFilter).
+ * the same section of its app; else to its chats. Apps without a project are
+ * not listed: one row leads to them on the Projects page. ⇧↵ adds a project
+ * to the ones in view (a choice of several, hooks/useChatProjectFilter).
  *
  * This is the app's one project filter: the chat list follows it, and has
  * no project filter of its own.

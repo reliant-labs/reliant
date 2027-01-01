@@ -77,12 +77,26 @@ type AcceptOptions struct {
 	Batch *Batch
 	// Receipt links a targeted durable receipt to its first event atomically.
 	Receipt *IntakeReceipt
+	// Skip, when set, records the event as skipped with this detail, whatever
+	// the declaration says: the caller already knows that it must not run.
+	Skip string
 }
 
 // IntakeReceipt fences event creation when processing one durable webhook.
 type IntakeReceipt struct {
 	ID, LeaseToken, EventID string
 	ReceivedAt              time.Time
+}
+
+// listensThroughOrg reports whether a move of t's project to another org may
+// end where t listens: it names a connection, which may be its org's, or its
+// org's GitHub App installation.
+func listensThroughOrg(t *core.Trigger) bool {
+	if t.ConnectionID != nil {
+		return true
+	}
+	cfg, err := IntegrationConfigFor(t)
+	return err == nil && cfg.Installation != ""
 }
 
 // AcceptResult is what Accept recorded.
@@ -181,9 +195,12 @@ func (in *Intake) Accept(ctx context.Context, trigger *core.Trigger, ev InboundE
 		occurredAt = in.now().UTC()
 	}
 
-	d, err := in.decide(ctx, trigger, &ev, occurredAt, opts)
-	if err != nil {
-		return nil, err
+	d := &decision{trigger: trigger, outcome: core.TriggerEventSkipped, detail: opts.Skip}
+	var err error
+	if opts.Skip == "" {
+		if d, err = in.decide(ctx, trigger, &ev, occurredAt, opts); err != nil {
+			return nil, err
+		}
 	}
 	trigger, decl, def, origin, outcome, detail := d.trigger, d.decl, d.def, d.origin, d.outcome, d.detail
 
@@ -212,6 +229,17 @@ func (in *Intake) Accept(ctx context.Context, trigger *core.Trigger, ev InboundE
 	// is written, in its transaction: a repeat or an event over the limit is
 	// still recorded, skipped with the reason, never dropped.
 	adm := admissionFor(decl, ev, dedupeKey, opts.Manual)
+	if opts.Skip != "" {
+		// An earlier attempt may have recorded it under a declared key.
+		adm.DeliveryKey = ev.DedupeKey
+	}
+	if outcome == core.TriggerEventPending && listensThroughOrg(trigger) {
+		cfg, _ := IntegrationConfigFor(trigger)
+		adm.Source = &core.TriggerEventSource{
+			OrgID: trigger.OrgID, ConnectionID: trigger.ConnectionID,
+			InstallationBacked: cfg.Installation != "",
+		}
+	}
 	var created bool
 	if opts.Receipt != nil {
 		row, created, err = in.repo.RecordDeliveryTriggerEvent(ctx, opts.Receipt.ID, opts.Receipt.LeaseToken, row, adm)

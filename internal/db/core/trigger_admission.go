@@ -35,11 +35,25 @@ type TriggerEventAdmission struct {
 	// in the Window before this one's CreatedAt.
 	MaxRuns int
 	Window  time.Duration
+	// Source, when set, is where the trigger listened when the event was
+	// accepted: a project move that committed since skips the event
+	// (TriggerEventOrgMovedDetail).
+	Source *TriggerEventSource
+}
+
+// TriggerEventSource is the binding of a trigger as its event's accept read it.
+type TriggerEventSource struct {
+	OrgID, ConnectionID *string
+	// InstallationBacked stays true even if the installation is cleared before
+	// admission: the event still came through the source org's installation.
+	InstallationBacked bool
 }
 
 // Active reports whether the admission checks anything beyond the plain
 // insert-if-absent.
-func (a TriggerEventAdmission) Active() bool { return a.DeliveryKey != "" || a.MaxRuns > 0 }
+func (a TriggerEventAdmission) Active() bool {
+	return a.DeliveryKey != "" || a.MaxRuns > 0 || a.Source != nil
+}
 
 // DeduplicatedDetail is the detail of a firing whose declared dedupe_key was
 // already recorded by event firstID.
