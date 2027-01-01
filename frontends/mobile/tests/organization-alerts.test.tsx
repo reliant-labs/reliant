@@ -119,3 +119,16 @@ it("labels transient stale data and retires it immediately on an organization sw
     tree.unmount();
   });
 });
+
+it("tells a screen reader which organization the alerts belong to", async () => {
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<OrganizationAlerts org={org} />);
+  });
+  expect(button(tree, "Organization alerts").props.accessibilityValue).toEqual({
+    text: "All environments · Acme",
+  });
+  await act(async () => {
+    tree.unmount();
+  });
+});

@@ -45,7 +45,8 @@
 #              every transitive dependent when they number at most
 #              MG_REACH_CAP (default 20; 0 for direct only), the
 #              vitest files within two imports of a changed module, and the
-#              electron tests when electron/ changed; deeper dependents of a
+#              electron tests when electron/ changed; the
+#              native app's tsc and Jest files when it compiles a changed file; deeper dependents of a
 #              hub run in the release gate (MG_REACH=all for all). A change the rules cannot
 #              scope (go.mod, package.json, config) runs its whole Go and
 #              electron lane (a forge pin move alone selects by the forge
@@ -563,7 +564,7 @@ j() { jq -r "$1" "$run_plan"; }
 load_selection() {
   jq -e . "$run_plan" >/dev/null || return 1
   gofull=$(j .go.full) ngo=$(j '.go.packages|length') ndef=$(j '.go.deferred|length') webfull=$(j .web.full) nweb=$(j '.web.tests|length')
-  elec=$(j .electron.full) fgen=$(j .forge_generate.full) dgen=$(j .docs_generate.full)
+  mobile=$(j '.mobile.selected // false') elec=$(j .electron.full) fgen=$(j .forge_generate.full) dgen=$(j .docs_generate.full)
   # The renderer's release build (tools/test-affected's web-build lane): a
   # dependency, lockfile or vite config change (reliant#2850).
   webbuild=$(j '.web_build.full // false')
@@ -575,7 +576,7 @@ load_selection() {
   if [ "$webfull" = true ] || [ "$nweb" -gt 0 ] || echo "$files" | grep -q '^frontends/web/'; then typecheck=true; fi
 }
 load_selection || exit 1
-notes+=("plan: go $([ "$gofull" = true ] && echo FULL || echo "$ngo package(s), reach $(j .go.reach) (transitive budget $reach_cap), $ndef transitive dependent(s) left to the release gate"); web $([ "$webfull" = true ] && echo "FULL ($nweb reached file(s))" || echo "$nweb file(s)"); typecheck $typecheck; web-build $webbuild; electron $elec; forge-generate $fgen$([ "$hooks_only" = true ] && echo " (hooks only: $hooks)"); docs-generate $dgen")
+notes+=("plan: go $([ "$gofull" = true ] && echo FULL || echo "$ngo package(s), reach $(j .go.reach) (transitive budget $reach_cap), $ndef transitive dependent(s) left to the release gate"); web $([ "$webfull" = true ] && echo "FULL ($nweb reached file(s))" || echo "$nweb file(s)"); typecheck $typecheck; web-build $webbuild; mobile $mobile; electron $elec; forge-generate $fgen$([ "$hooks_only" = true ] && echo " (hooks only: $hooks)"); docs-generate $dgen")
 
 # ── pnpm installs a selected lane needs ───────────────────────────────────
 # npm_install <dir>: pnpm's frozen install in <dir> unless its install is
@@ -604,6 +605,7 @@ prepare_dependencies() {
   local d p
   local -a need=() npm_pids=()
   if [ "$webfull" = true ] || [ "$nweb" -gt 0 ] || [ "$typecheck" = true ] || [ "$webbuild" = true ]; then need+=(frontends/web); fi
+  if [ "$mobile" = true ]; then need+=(frontends/mobile); fi
   if [ "$elec" = true ]; then need+=(electron); fi
   if [ "$fgen" = true ] && [ "$hooks_only" != true ]; then need+=(tools/protoc-gen-es); fi
   for d in $(printf '%s\n' ${need[@]+"${need[@]}"} | sort -u); do
@@ -789,7 +791,7 @@ projectlint_lanes=(--graph --closed-sets --proto-format --config-deps
 # behind the queue entries of #2677 and #2693, whose proto-vendor/ and
 # package.json changes made the lane FULL. The rest run in the release gate's
 # `task test` (dev-docs/testing-affected.md, "A FULL web lane in the merge gate").
-test_lanes=go,web,electron
+test_lanes=go,web,mobile,electron
 if [ "$webfull" = true ]; then
   notes+=("web: FULL fallback; tsc -b and the $nweb vitest file(s) the diff's modules reach run here, the whole vitest suite in the release gate")
 fi
@@ -933,7 +935,7 @@ end=$(date +%s)
   echo "| phase | result | seconds | started +s |"
   echo "|---|---|---|---|"
   echo "| heavy slot (queue) | - | $slot_wait | - |"
-  for f in plan pnpm-frontends-web pnpm-electron pnpm-tools-protoc-gen-es pgtest generate docs plan-2 build testbuild test typecheck webbuild golangci lint projectlint proto migsafety migorder; do
+  for f in plan pnpm-frontends-web pnpm-frontends-mobile pnpm-electron pnpm-tools-protoc-gen-es pgtest generate docs plan-2 build testbuild test typecheck webbuild golangci lint projectlint proto migsafety migorder; do
     [ -f "$L/$f.row" ] || continue
     read -r n rc s st <"$L/$f.row"
     echo "| $n | $([ "$rc" = 0 ] && echo PASS || echo "FAIL ($rc)") | $s | $st |"

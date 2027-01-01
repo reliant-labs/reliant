@@ -77392,7 +77392,7 @@
               "TargetKind": "workflow",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "SetWorkflowDraftSharing shares a saved workflow (a workflow draft, in\nthe caller's workflow library) with its organization (ORG) or makes it\nprivate again (PRIVATE), so a live member can publish one for the team to\nread and fork (control-plane docs/design/org-sharing.md §8.5). The rules\nare SetChatVisibility's: only the owner shares, as a person, and only a\nsaved workflow that belongs to an org; an admin or owner of its org may\nmake a member's shared one private, never share it; anyone who cannot\nread it is NOT_FOUND.\n\nSharing a saved workflow shares its definition, read-only. It never lets\na viewer run it as its owner, change it, or see the owner's runs of it.\nNot WorkflowService.SetWorkflowVisibility, which hides a workflow from\nits owner's own pickers and shares nothing."
+            "Description": "Deprecated: new clients don't offer sharing a saved workflow. To share\none, export it (WorkflowService.ExportWorkflow) and commit the file to\n.reliant/workflows/ in a repository. It keeps working for clients that\ncall it, until a future major version removes it.\n\nSetWorkflowDraftSharing shares a saved workflow (a workflow draft, in\nthe caller's workflow library) with its organization (ORG) or makes it\nprivate again (PRIVATE), so a live member can publish one for the team to\nread and fork (control-plane docs/design/org-sharing.md §8.5). The rules\nare SetChatVisibility's: only the owner shares, as a person, and only a\nsaved workflow that belongs to an org; an admin or owner of its org may\nmake a member's shared one private, never share it; anyone who cannot\nread it is NOT_FOUND.\n\nSharing a saved workflow shares its definition, read-only. It never lets\na viewer run it as its owner, change it, or see the owner's runs of it.\nNot WorkflowService.SetWorkflowVisibility, which hides a workflow from\nits owner's own pickers and shares nothing."
           },
           {
             "Name": "ListSharedWorkflowDrafts",
@@ -77416,7 +77416,7 @@
               "Declared": true,
               "None": "reads only: lists what others shared"
             },
-            "Description": "ListSharedWorkflowDrafts lists the saved workflows other members shared\nwith an organization the caller is a live member of, most recently\nshared first: the team's shared workflow library. Never the caller's own\n(those are in WorkflowService.ListWorkflows), and never one its owner\nhid. Each carries its definition, to read and fork."
+            "Description": "Deprecated: new clients don't offer sharing a saved workflow. To share\none, export it and commit the file to .reliant/workflows/, where\nWorkflowService.ListWorkflows lists it. It keeps working until a future\nmajor version removes it.\n\nListSharedWorkflowDrafts lists the saved workflows other members shared\nwith an organization the caller is a live member of, most recently\nshared first: the team's shared workflow library. Never the caller's own\n(those are in WorkflowService.ListWorkflows), and never one its owner\nhid. Each carries its definition, to read and fork."
           },
           {
             "Name": "SetChatMember",

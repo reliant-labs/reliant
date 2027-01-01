@@ -122,6 +122,23 @@ describe("Vulnerabilities: unknown is never clean", () => {
     const clean = await screen.findByTestId("vuln-none-known");
     expect(clean).toHaveTextContent("No known vulnerabilities");
     expect(clean).toHaveTextContent("prod's v1.4.0 and staging's v1.5.0");
+    expect(screen.queryByTestId("vuln-site-scripts")).not.toBeInTheDocument();
+  });
+
+  it("does not say it when the SBOMs behind it could not be read", async () => {
+    const api = fixtureVulnerabilityApi("clean");
+    api.getReleaseVulnerabilities = () => Promise.reject(new ConnectError("no", Code.PermissionDenied));
+    renderVulnerabilities(api);
+    expect(await screen.findByTestId("vuln-none-in-scanned")).toHaveTextContent("could not be read");
+    expect(screen.queryByText(/no known vulnerabilities/i)).not.toBeInTheDocument();
+  });
+
+  it("says beside it that a site's scripts were not checked, for the environment whose SBOM leaves them out", async () => {
+    renderVulnerabilities(fixtureVulnerabilityApi("clean-published-site"));
+    expect(await screen.findByTestId("vuln-site-scripts")).toHaveTextContent("jquery.min.js");
+    expect(screen.getByTestId("vuln-env-prod")).toHaveTextContent("no known vulnerabilities · scripts copied into the site not checked");
+    expect(screen.getByTestId("vuln-env-staging")).toHaveTextContent("no known vulnerabilities");
+    expect(screen.getByTestId("vuln-env-staging")).not.toHaveTextContent("not checked");
   });
 
   it("is 'Not scanned yet' before anything is deployed, and reads no findings", async () => {
@@ -191,7 +208,7 @@ describe("Vulnerabilities: unknown is never clean", () => {
     // staging: two of its three artifacts scanned, one with no SBOM.
     expect(await screen.findByTestId("vuln-env-staging")).toHaveTextContent("nothing found in what was scanned");
     expect(screen.getByTestId("vuln-env-staging")).not.toHaveTextContent("no known vulnerabilities");
-    expect(screen.getByTestId("vuln-env-prod")).toHaveTextContent("no known vulnerabilities");
+    await waitFor(() => expect(screen.getByTestId("vuln-env-prod")).toHaveTextContent("no known vulnerabilities"));
   });
 });
 

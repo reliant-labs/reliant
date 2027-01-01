@@ -583,7 +583,8 @@ func newTriggerRotateCmd() *cobra.Command {
 
 The old token stops working at once, so give the new one to the sender. A
 webhook Reliant delivers to itself (a managed webhook, such as alerting) has
-no token to print: rotating re-provisions its sender with a new one.`,
+no token to print: rotating re-provisions its sender with a new one. Alerts
+sent right after that can arrive about 5 minutes late.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			conn, err := cliconn.ResolveConnection(cmd)
@@ -610,7 +611,7 @@ no token to print: rotating re-provisions its sender with a new one.`,
 				printWebhookCredential(out, rotated.GetName(), rotated.GetId(), rotated.GetWebhookUrl(), cred)
 				return nil
 			}
-			fmt.Fprintf(out, "Rotated the token of trigger %q (%s). Reliant delivers to this webhook itself, so the new token went to its sender and there is nothing to configure.\n",
+			fmt.Fprintf(out, "Rotated the token of trigger %q (%s). Reliant delivers to this webhook itself, so the new token went to its sender and there is nothing to configure. Alerts sent right now can arrive about 5 minutes late.\n",
 				rotated.GetName(), rotated.GetId())
 			return nil
 		},

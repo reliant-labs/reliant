@@ -55,8 +55,8 @@ func (r *Reclaimer) probeLanded(ctx context.Context, w Worktree, res *Result) {
 	_, _, hold := r.structure(pctx, w, false)
 	switch {
 	case hold == nil:
-		// The old data classifier may accept an ignored ancestor wholesale.
-		// Whole retirement requires complete mount-safe descendant inspection
+		// The data classifier does not look inside every ignored directory
+		// (toolOnlyDirs). Whole retirement requires complete mount-safe descendant inspection
 		// before even offering the row for automatic archival.
 		for _, checkout := range shallowCheckouts(w.Path, w.Checkouts) {
 			tree, err := inspectRetirementTree(pctx, checkout)

@@ -509,53 +509,58 @@ describe("WorkflowsListPage", () => {
     expect(within(builtinMenu).getByRole("menuitem", { name: "Duplicate" })).toBeInTheDocument();
   });
 
-  it("offers Share workflow… on your own saved workflow in an org, and shares it", async () => {
-    controlPlane.on = true;
+  const openDraftMenu = async () => {
+    const draft = await screen.findByTestId("workflow-row-my-draft");
+    await userEvent.click(within(draft).getByRole("button", { name: "More actions for My Draft (draft, my-draft)" }));
+    return screen.findByRole("menu");
+  };
+  /** The library with "My Draft" saved in an org, at this visibility. */
+  const savedInOrg = (visibility: ResourceVisibility) => {
     const library = libraryResponse();
     library.workflows = library.workflows.map((w) =>
-      w.source === "user" ? { ...w, draftId: "d-my", orgId: "acme", visibility: ResourceVisibility.PRIVATE } : w,
+      w.source === "user" ? { ...w, draftId: "d-my", orgId: "acme", visibility } : w,
     );
-    mocks.listWorkflows.mockResolvedValue(library);
-    mocks.setWorkflowDraftSharing.mockResolvedValue({ workflow: { id: "d-my", visibility: ResourceVisibility.ORG }, changed: true });
+    return library;
+  };
+
+  it("offers no share on a saved workflow, and says over Export how to share it", async () => {
+    controlPlane.on = true;
+    mocks.listWorkflows.mockResolvedValue(savedInOrg(ResourceVisibility.PRIVATE));
     renderLibrary();
+    const menu = await openDraftMenu();
+    expect(within(menu).queryByRole("menuitem", { name: /sharing|share/i })).toBeNull();
+    const advised = within(menu).getByRole("group", {
+      name: "To share it, export it and commit the file to .reliant/workflows/",
+    });
+    expect(within(advised).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Export"]);
+    expect(advised).toHaveTextContent("To share it, export it and commit the file to .reliant/workflows/");
 
-    const agent = await screen.findByTestId("workflow-row-builtin://agent");
-    await userEvent.click(within(agent).getByRole("button", { name: "More actions for Agent (built-in, agent)" }));
-    expect(within(await screen.findByRole("menu")).queryByRole("menuitem", { name: /Share workflow/ })).toBeNull();
+    // Nothing of yours, nothing to export: a built-in says none of it.
     await userEvent.keyboard("{Escape}");
-
-    const draft = screen.getByTestId("workflow-row-my-draft");
-    await userEvent.click(within(draft).getByRole("button", { name: "More actions for My Draft (draft, my-draft)" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Share workflow…" }));
-    const dialog = await screen.findByRole("dialog", { name: "Share “My Draft”" });
-    expect(dialog).toHaveTextContent("They cannot run it as you.");
-    await userEvent.click(within(dialog).getByTestId("share-workflow-confirm"));
-    await waitFor(() => expect(mocks.setWorkflowDraftSharing).toHaveBeenCalled());
-    expect(mocks.setWorkflowDraftSharing.mock.calls[0]![0]).toMatchObject({ workflowId: "d-my", visibility: ResourceVisibility.ORG });
-    await waitFor(() => expect(within(dialog).getByTestId("share-workflow-org-state")).toHaveTextContent("Shared"));
+    const agent = screen.getByTestId("workflow-row-builtin://agent");
+    await userEvent.click(within(agent).getByRole("button", { name: "More actions for Agent (built-in, agent)" }));
+    expect(await screen.findByRole("menu")).not.toHaveTextContent("To share it");
   });
 
-  it("offers Stop sharing workflow… on a shared one, and nothing without a control plane or an org", async () => {
+  it("stops sharing a workflow that is still shared, and only with a control plane", async () => {
     controlPlane.on = true;
-    const library = libraryResponse();
-    library.workflows = library.workflows.map((w) =>
-      w.source === "user" ? { ...w, draftId: "d-my", orgId: "acme", visibility: ResourceVisibility.ORG } : w,
-    );
-    mocks.listWorkflows.mockResolvedValue(library);
+    mocks.listWorkflows.mockResolvedValue(savedInOrg(ResourceVisibility.ORG));
+    mocks.setWorkflowDraftSharing.mockResolvedValue({ changed: true });
     const { unmount } = renderLibrary();
-    let draft = await screen.findByTestId("workflow-row-my-draft");
-    await userEvent.click(within(draft).getByRole("button", { name: "More actions for My Draft (draft, my-draft)" }));
-    expect(await screen.findByRole("menuitem", { name: "Stop sharing workflow…" })).toBeInTheDocument();
-    await userEvent.keyboard("{Escape}");
+    let menu = await openDraftMenu();
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Stop sharing workflow" }));
+    await waitFor(() => expect(mocks.setWorkflowDraftSharing).toHaveBeenCalled());
+    expect(mocks.setWorkflowDraftSharing.mock.calls[0]![0]).toMatchObject({
+      workflowId: "d-my",
+      visibility: ResourceVisibility.PRIVATE,
+    });
     unmount();
 
-    // A saved workflow with no org has no one to share with.
-    library.workflows = library.workflows.map((w) => (w.source === "user" ? { ...w, orgId: undefined } : w));
-    mocks.listWorkflows.mockResolvedValue(library);
+    controlPlane.on = false;
     renderLibrary();
-    draft = await screen.findByTestId("workflow-row-my-draft");
-    await userEvent.click(within(draft).getByRole("button", { name: "More actions for My Draft (draft, my-draft)" }));
-    expect(within(await screen.findByRole("menu")).queryByRole("menuitem", { name: /sharing|Share/ })).toBeNull();
+    menu = await openDraftMenu();
+    expect(within(menu).queryByRole("menuitem", { name: /sharing|share/i })).toBeNull();
+    expect(within(menu).getByRole("menuitem", { name: "Export" })).toBeInTheDocument();
   });
 
   it("Delete lists the triggers it takes with the workflow, in any project", async () => {

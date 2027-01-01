@@ -43,8 +43,8 @@ func pipelineRetirementError(files map[string]string) error {
 	gate := files["scripts/merge-gate.sh"]
 	// Exactly one write, not a default followed by a conditional override.
 	writes := regexp.MustCompile(`\btest_lanes\s*\+?=`).FindAllString(gate, -1)
-	if len(writes) != 1 || !strings.Contains(gate, "\ntest_lanes=go,web,electron\n") {
-		return fmt.Errorf("merge gate must select go,web,electron unconditionally")
+	if len(writes) != 1 || !strings.Contains(gate, "\ntest_lanes=go,web,mobile,electron\n") {
+		return fmt.Errorf("merge gate must select go,web,mobile,electron unconditionally")
 	}
 	if !strings.Contains(gate, `go run ./tools/test-affected run -plan "$run_plan" -base "$base" -lanes "$test_lanes"`) {
 		return fmt.Errorf("merge gate does not run its selected test lanes")
