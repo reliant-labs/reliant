@@ -30,12 +30,13 @@ import { useAuthStore } from "@/store/authStore";
 const state = vi.hoisted(() => ({
   authority: "member" as "admin" | "member" | "unknown",
   toastError: vi.fn(),
+  search: {} as Record<string, unknown>,
 }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   useNavigate: () => vi.fn(),
-  useSearch: () => ({}),
+  useSearch: () => state.search,
   useLocation: () => ({ pathname: "/projects" }),
   Link: ({ to, children, ...rest }: { to: string; children: ReactNode }) => (
     <a href={to} {...rest}>
@@ -143,6 +144,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   useAuthStore.setState({ session: { access_token: "t" } as never });
   state.authority = "member";
+  state.search = {};
   server.projects = [live("shop")];
   server.deleted = [deleted("notes")];
   server.apps = [];
@@ -201,6 +203,25 @@ describe("Recently deleted projects", () => {
     await openRecentlyDeleted();
     expect(screen.getByTestId("projects-empty")).toBeInTheDocument();
     expect(restoreButton("notes")).toBeInTheDocument();
+  });
+
+  it("is on the page, with the bulk bar, when a link opens the apps without a project", async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    state.authority = "admin";
+    state.search = { browse: 1, section: "apps" };
+    server.apps = [hosted("spike-03")];
+    renderPage();
+    await screen.findByTestId("projects-section-recently_deleted-toggle");
+    expect(screen.getByTestId("projects-section-apps")).toHaveAttribute("data-open", "true");
+    expect(listedKeys()).toEqual(["shop", "app:spike-03"]);
+    const heading = screen.getByRole("heading", { name: /^Apps without a project/ });
+    expect(scrolled.mock.contexts).toEqual([heading]);
+    // It lands below the sticky bar, not under it.
+    expect(heading).toHaveClass("scroll-mt-20");
+    fireEvent.click(screen.getByTestId("projects-section-apps-select"));
+    expect(screen.getByTestId("projects-bulk-bar")).toHaveClass("sticky");
+    expect(screen.getByTestId("projects-bulk-delete")).toHaveTextContent("Delete 1");
   });
 
   it("restores once, disables the button meanwhile, then re-reads projects and chats", async () => {

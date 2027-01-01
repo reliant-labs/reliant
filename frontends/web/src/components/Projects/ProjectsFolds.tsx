@@ -63,7 +63,8 @@ export function SectionFoldHeading({ id, label, count, open, onToggle, controls,
   return (
     // Wraps: on a phone the button takes its own line rather than squeeze the heading.
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1">
-      <h2 id={id} className="text-ui font-medium text-muted-foreground">
+      {/* The margin: a link that scrolls here must not land under the page's sticky bulk bar. */}
+      <h2 id={id} className="scroll-mt-20 text-ui font-medium text-muted-foreground">
         <button
           type="button"
           onClick={onToggle}

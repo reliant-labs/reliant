@@ -888,7 +888,8 @@ function CatalogRowItem({ entry, highlighted = false, writable, onPin, onHide, o
     <li
       ref={ref}
       className={cn(
-        "group flex min-h-14 items-center gap-1 pr-2 hover:bg-foreground/5",
+        // The scroll margin: a control focused by keyboard must not scroll in under the sticky bulk bar.
+        "group flex min-h-14 items-center gap-1 pr-2 hover:bg-foreground/5 [&_:is(a,button,input)]:scroll-mt-20",
         hidden && "opacity-60",
         highlighted && "bg-accent-surface",
         selection?.selected && "bg-foreground/5",
