@@ -108456,6 +108456,17 @@
     },
     {
       "consumer": "Llmusage",
+      "field": "Contributions",
+      "interface": "github.com/reliant-labs/reliant/internal/llmusage.Contributions",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Llmusage",
       "field": "Ledger",
       "interface": "github.com/reliant-labs/reliant/internal/llmusage.Ledger",
       "methods": [],

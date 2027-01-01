@@ -202,7 +202,8 @@ var chatPurgeSteps = []struct{ name, sql string }{
 
 	// The pull requests the chats produced: keyed by chat with no foreign
 	// key. A link writer selects its chat FOR KEY SHARE, so one in flight is
-	// waited for by this batch's FOR UPDATE and its row is deleted here.
+	// waited for by this batch's FOR UPDATE and its row is deleted here. The
+	// link's contributions and their frozen cost cascade from it.
 	{"chat_pr_links", `DELETE FROM chat_pr_links WHERE chat_id = ANY(?0)`},
 
 	// The commands the chats ran in the background, with their output. Their

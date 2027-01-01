@@ -2351,11 +2351,12 @@ func (g *Graph) newProviderbackoff() (providerbackoff.Service, error) {
 // per-call usage ledger and its retention.
 func (g *Graph) newLlmusage() (llmusage.Service, error) {
 	svc, err := llmusage.New(llmusage.Deps{
-		Logger: g.Log,
-		Config: g.Cfg,
-		Ledger: store.NewLlmCallUsageExtStore(g.ORM()),
-		Tools:  store.NewToolCallUsageExtStore(g.ORM()),
-		Tx:     g.ORM(),
+		Logger:        g.Log,
+		Config:        g.Cfg,
+		Ledger:        store.NewLlmCallUsageExtStore(g.ORM()),
+		Tools:         store.NewToolCallUsageExtStore(g.ORM()),
+		Contributions: store.NewChangeContributionExtStore(g.ORM()),
+		Tx:            g.ORM(),
 	})
 	if err != nil {
 		return nil, err
