@@ -121,6 +121,17 @@ type SharedChatFilters struct {
 // it always did (projectUnion).
 func (f SharedChatFilters) Projects() []string { return projectUnion(f.ProjectID, f.ProjectIDs) }
 
+// GrantedChatFilters lists the chats of an org a person holds a grant on
+// (chat_members).
+type GrantedChatFilters struct {
+	// OrgID is the org whose chats to list (required).
+	OrgID string
+	// ViewerUserID is the caller, whose grants these are (required).
+	ViewerUserID string
+	Limit        int
+	Offset       int
+}
+
 // SharedProjectFilters lists the projects shared with an org that a viewer
 // did not create.
 type SharedProjectFilters struct {

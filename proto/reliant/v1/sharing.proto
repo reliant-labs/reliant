@@ -97,6 +97,21 @@ service SharingService {
     };
   }
 
+  // ListChatsGrantedToMe lists the chats the caller was invited to (holds a
+  // grant on, at any level) in an organization they are a live member of, most
+  // recently active first: the "Shared with you" list. Never the caller's own
+  // and never an archived one. A chat also shared with the whole organization
+  // is listed here too, at the level of the grant. Each carries viewer_access
+  // and access_level, and leaves out what is the owner's alone (see
+  // Chat.viewer_access). Empty while chat collaboration is off
+  // (chat_collaboration.enabled).
+  rpc ListChatsGrantedToMe(ListChatsGrantedToMeRequest) returns (ListChatsGrantedToMeResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      activity: {none: "reads only: lists chats the caller was invited to"}
+    };
+  }
+
   // SetWorkflowDraftSharing shares a saved workflow (a workflow draft, in
   // the caller's workflow library) with its organization (ORG) or makes it
   // private again (PRIVATE), so a live member can publish one for the team to
@@ -293,6 +308,22 @@ message ListSharedProjectsRequest {
 
 message ListSharedProjectsResponse {
   repeated Project projects = 1;
+}
+
+message ListChatsGrantedToMeRequest {
+  // The organization whose chats to list: one the caller is a live member of
+  // (PERMISSION_DENIED otherwise). Unset: the caller's default organization.
+  optional string org_id = 1;
+  // At most this many (default and cap 100).
+  int32 limit = 2 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 100
+  }];
+  int32 offset = 3 [(buf.validate.field).int32.gte = 0];
+}
+
+message ListChatsGrantedToMeResponse {
+  repeated Chat chats = 1;
 }
 
 // SharedWorkflowDraft is a saved workflow as sharing answers it: what a

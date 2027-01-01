@@ -72,6 +72,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/uptrace/bun"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
@@ -131,6 +132,49 @@ func GetChatMember(ctx context.Context, db orm.Context, chatID, userID string) (
 		return nil, fmt.Errorf("reading a chat member: %w", err)
 	}
 	return chatMemberToCore(row), nil
+}
+
+// ListChatsGrantedTo lists the chats of f.OrgID that f.ViewerUserID holds a
+// grant on, most recently active first, leaving out their own, archived ones
+// and those of a project scheduled for deletion. It reads from the person's
+// grants (chat_members_user), so its cost follows how many they hold, not how
+// many chats the org has. It is a visibility predicate, not a decision: the
+// caller still passes each row through authz. Every row carries its project's
+// sharing. An empty org or viewer lists nothing.
+func ListChatsGrantedTo(ctx context.Context, db orm.Context, f core.GrantedChatFilters) ([]*core.Chat, error) {
+	if f.OrgID == "" || f.ViewerUserID == "" {
+		return []*core.Chat{}, nil
+	}
+	rows, err := ListChatsWithActivity(ctx, db, grantedChatsOptions(f)...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list granted chats: %w", err)
+	}
+	return withChatProjects(ctx, db, chatsFromView(rows), nil)
+}
+
+// grantedChatsOptions is ListChatsGrantedTo's query.
+func grantedChatsOptions(f core.GrantedChatFilters) []orm.QueryOption {
+	limit := f.Limit
+	if limit <= 0 {
+		limit = 100
+	}
+	opts := []orm.QueryOption{
+		func(q *bun.SelectQuery) {
+			q.Where("? IN (SELECT cm.chat_id FROM chat_members cm WHERE cm.user_id = ?)",
+				bun.Ident(ChatsWithActivityFieldID), f.ViewerUserID)
+		},
+		orm.WhereEq(ChatsWithActivityFieldOrgID, f.OrgID),
+		orm.WhereNotEq(ChatsWithActivityFieldUserID, f.ViewerUserID),
+		orm.WhereNotEq(ChatsWithActivityFieldState, core.ChatStateArchived),
+		whereProjectLive(ChatsWithActivityFieldProjectID),
+		orm.WithOrderBy(ChatsWithActivityFieldLastActive, orm.Desc),
+		orm.WithOrderBy(ChatsWithActivityFieldID, orm.Asc),
+		orm.WithLimit(limit),
+	}
+	if f.Offset > 0 {
+		opts = append(opts, orm.WithOffset(f.Offset))
+	}
+	return opts
 }
 
 func chatMemberToCore(r *ChatMember) *core.ChatMember {

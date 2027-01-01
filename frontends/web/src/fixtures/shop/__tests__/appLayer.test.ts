@@ -85,7 +85,7 @@ const RELIANT_KEYS = [
   "ChatService/ListChatProjects", "ChatService/ListChats", "ChatService/ListMessages", "ChatService/ListQueuedAgentMessages", "ConnectorService/ListConnectors",
   "DaemonRegistryService/GetMachineDrives", "DaemonRegistryService/GetMachineHistory", "DaemonRegistryService/ListDaemons", "InboxService/ListInbox", "PresetService/GetDefaultPresetsBatch", "PresetService/ListPresetsForWorkflow",
   "ProjectGroupService/ListProjectGroups", "ProjectService/ListProjectDaemons", "ProviderAccountService/GetChatProviderAccount", "ProviderAccountService/ListProviderAccounts",
-  "SettingsService/GetPreferences", "SettingsService/GetShortcuts", "SharingService/ListSharedChats", "StreamingService/StreamOrgUpdates",
+  "SettingsService/GetPreferences", "SettingsService/GetShortcuts", "SharingService/ListChatsGrantedToMe", "SharingService/ListSharedChats", "StreamingService/StreamOrgUpdates",
   "SystemService/Version", "WorkflowService/GetWorkflow", "MCPService/ListRecommended", "MCPService/ListServers", "ForgeService/GetEnvShape", "ForgeService/GetEnvStatus", "ForgeService/GetTopology", "ProjectService/GetProject", "ProjectService/ListProjects", "ProjectService/ListProjectsWithApps",
   "QuestionService/ListAsyncQuestions", "QuestionService/ListPendingQuestions", "RunService/LastRunPerWorkflow", "RunService/ListRuns",
   "SettingsService/GetConfigHealth", "SettingsService/GetPrivacySettings", "SettingsService/GetProviderStatuses", "SettingsService/ListSettings",

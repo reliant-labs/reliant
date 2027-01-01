@@ -79,6 +79,7 @@ import { PhoneNavItem } from "../Phone/PhoneNavItem";
 import { usePhoneNeedsYou } from "../../hooks/phone-queries";
 import { useNavDrawer } from "./shell/shellFrame";
 import { SharedWithOrgSection } from "../Sharing/SharedWithOrgSection";
+import { SharedWithYouSection } from "../Sharing/SharedWithYouSection";
 import { ShareChatDialog } from "../Sharing/ShareChatDialog";
 import { ShareWorkflowDialog } from "../Sharing/ShareWorkflowDialog";
 import { canShareChat, type ShareableWorkflow } from "../Sharing/shareTargets";
@@ -2442,8 +2443,9 @@ export function ChatShellNav({
                       />
                     )}
 
-                    {/* Other members' shared chats, read-only; nothing when there are none. On both tabs:
-                        the shared list is not filtered by the viewer's archive. */}
+                    {/* Other members' chats: those the person was invited to, then those shared with the org;
+                        nothing when there are none. On both tabs: neither is filtered by the viewer's archive. */}
+                    {!noChatsHere && <SharedWithYouSection activeChatId={activeChatId ?? null} />}
                     {!noChatsHere && <SharedWithOrgSection activeChatId={activeChatId ?? null} />}
 
                     {listLoading && (
