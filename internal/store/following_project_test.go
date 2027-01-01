@@ -168,4 +168,5 @@ func TestGrantedChatListReadsFromTheGrants(t *testing.T) {
 	var raw string
 	require.NoError(t, repo.ORM().QueryRow(ctx, `EXPLAIN (FORMAT JSON) `+store.GrantedChatsQuery(repo.ORM(), filters)).Scan(&raw))
 	assert.Contains(t, raw, "chat_members_user", "the plan does not start from the person's grants")
+	assert.Contains(t, raw, "chats_pkey", "each granted chat is read by its id, not found by scanning the org's")
 }

@@ -3,6 +3,7 @@ package sharing
 import (
 	"context"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/assert"
@@ -15,6 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/viewertest"
 )
 
@@ -97,7 +99,14 @@ func TestListChatsGrantedToMeNamesNoPrivateProject(t *testing.T) {
 		_, err := f.Repo.ORM().Bun().NewRaw(q, args...).Exec(context.Background())
 		require.NoError(t, err, q)
 	}
-	exec(`UPDATE chats SET app_name = 'storefront', project_group_id = 'group-1' WHERE id = ?`, f.PrivateChatID)
+	exec(`UPDATE chats SET app_name = 'storefront', project_group_id = 'group-1', workflow_id = 'run-1' WHERE id = ?`, f.PrivateChatID)
+	// The chat's run waits on a provider's usage limit.
+	now := time.Now()
+	require.NoError(t, store.RecordUsageLimitWait(context.Background(), f.Repo.ORM(), f.PrivateChatID, "run-1",
+		"Anthropic", "usage_limit", now.Add(5*time.Minute), now))
+	owner, err := store.GetChat(context.Background(), f.Repo.ORM(), f.PrivateChatID)
+	require.NoError(t, err)
+	require.NotNil(t, owner.UsageLimitResumesAt, "the chat has a wait to leave out")
 
 	chats := grantedChats(t, svc, f.Viewer, nil)
 	require.Len(t, chats, 1)
