@@ -110,7 +110,7 @@ What happens to a call depends on whether it reached the daemon.
 
 Meanwhile the chat shows **Waiting for machine**. The run counts steps whose machine-bound tool calls all failed with "no daemon connected". After three such steps in a row, and once the machine has been unreachable for at least two minutes, the run pauses with this message:
 
-> Paused: this chat has been unable to reach its machine for two minutes. The machine may still be reconnecting; this chat will resume on its own when it does, or send a message to retry now.
+> Paused: this chat has been unable to reach its machine for two minutes. The machine may still be reconnecting. This chat resumes on its own when it does, unless someone paused it. Send a message to retry now.
 
 Any tool call that reaches the machine resets the count. Steps with no machine involvement, such as a model call, neither reset nor add to it. The two-minute floor is there so a gateway rollout, which briefly leaves every daemon reconnecting, never makes you resume a chat by hand.
 
