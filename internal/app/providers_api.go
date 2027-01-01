@@ -2119,9 +2119,10 @@ func (b *ChatUpdateHeadsBackfill) pass(ctx context.Context) {
 const llmUsageRetentionInterval = time.Hour
 
 // LLMUsageRetention folds per-call LLM and tool usage rows the insights
-// rollups do not count yet into them, then deletes the rows older than
-// llmusage.Retention. The rollups are kept. Every replica runs it; the fold
-// and the delete are idempotent and skip rows another replica holds.
+// rollups do not count yet into them, freezes the cost of the runs behind pull
+// requests, then deletes the rows older than llmusage.Retention. The rollups
+// and the frozen costs are kept. Every replica runs it; each step is
+// idempotent and skips rows another replica holds.
 type LLMUsageRetention struct{ ledger llmusage.Service }
 
 // LLMUsageRetentionDeps is the ledger that is pruned.
@@ -2148,6 +2149,14 @@ func (l *LLMUsageRetention) Run(ctx context.Context) error {
 			logging.WarnContext(ctx, "folding usage into the insights rollups failed", "folded", n, "error", err)
 		} else if n > 0 {
 			logging.InfoContext(ctx, "folded usage into the insights rollups", "folded", n)
+		}
+		// Also before pruning, which keeps the calls a linked pull request's
+		// cost still lacks. An error, not a warning: left failing, those
+		// calls are deleted uncounted in the end.
+		if n, err := l.ledger.FreezeContributions(ctx, time.Now()); err != nil && ctx.Err() == nil {
+			logging.ErrorContext(ctx, "freezing the cost of pull requests failed", "frozen", n, "error", err)
+		} else if n > 0 {
+			logging.InfoContext(ctx, "froze the cost of pull requests", "frozen", n)
 		}
 		if n, err := l.ledger.PruneLLMCallUsage(ctx, time.Now()); err != nil {
 			logging.WarnContext(ctx, "pruning LLM call usage failed", "deleted", n, "error", err)

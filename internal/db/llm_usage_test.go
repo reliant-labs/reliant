@@ -198,6 +198,20 @@ func TestLLMUsageTablesHoldNoContent(t *testing.T) {
 			"duration_ms": "bigint", "created_at": "timestamp with time zone",
 			"insights_folded": "boolean",
 		},
+		// What the runs behind pull requests cost: ids, the run's names, how the
+		// link is known, and counts. The pull request is chat_pr_links', which
+		// holds no title, branch or URL.
+		"change_contributions": {
+			"id": "text", "link_id": "text", "org_id": "text", "run_id": "text", "root_run_id": "text", "thread_id": "text",
+			"workflow_name": "text", "preset": "text", "role": "text", "evidence": "text",
+			"cost_frozen_through": "timestamp with time zone", "cost_lost_calls": "bigint", "created_at": "timestamp with time zone",
+		},
+		"change_contribution_models": {
+			"contribution_id": "text", "provider": "text", "model": "text", "paid_by_org": "boolean", "calls": "bigint",
+			"input_tokens": "bigint", "output_tokens": "bigint", "cache_read_tokens": "bigint", "cache_write_tokens": "bigint",
+			"reported_cost_usd_nanos": "bigint", "estimated_cost_usd_nanos": "bigint",
+			"unpriced_calls": "bigint", "unknown_cost_calls": "bigint",
+		},
 		// The insights rollups (agent-analytics.md §3.1): daily totals per org
 		// (no user_id: the team tables name no one) and per member, keyed by
 		// ids, the run's names and closed-set labels; counts and latency
@@ -395,7 +409,7 @@ func TestLLMCallUsage_PruneWorksInBatches(t *testing.T) {
 	for _, want := range []int64{2, 2, 1, 0} {
 		n, err := store.PruneLLMCallUsage(ctx, repo.ORM(), cutoff, 2)
 		require.NoError(t, err)
-		assert.Equal(t, want, n)
+		assert.Equal(t, want, n.Deleted)
 	}
 	assert.Zero(t, rowCount(t, raw, `SELECT count(*) FROM llm_call_usage`))
 
