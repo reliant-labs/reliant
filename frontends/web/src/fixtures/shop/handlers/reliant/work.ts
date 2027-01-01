@@ -15,6 +15,7 @@ import {
   WorkActorKind,
   WorkAssigneeKind,
   WorkClaimHolderKind,
+  WorkClaimRunState,
   WorkClaimOutcome,
   WorkClaimSchema,
   WorkClaimState,
@@ -544,6 +545,7 @@ export function workHandlers(world: WorkWorld = workWorld()): MockHandlers {
       }
       claim.state = state;
       claim.endedAt = tsAgo(0);
+      claim.runState = WorkClaimRunState.UNSPECIFIED;
       claim.reason = req.reason;
       const released = claim.state === WorkClaimState.RELEASED;
       const outcome = released ? "released" : claim.state === WorkClaimState.FAILED ? "failed" : "done";

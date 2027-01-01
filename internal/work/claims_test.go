@@ -344,15 +344,19 @@ func TestSweep_AppliesTheRunsState(t *testing.T) {
 	}
 	stateOf := func(name string) work.ClaimState { return w.get(ann, tasks[name]).Claims[0].State }
 
-	w.clock.advance(work.DefaultLease - time.Minute)
+	w.clock.advance(work.DefaultLease - work.PausedReleaseMargin - time.Minute)
+	sweep("paused", work.RunPaused)
+	assert.Equal(t, work.ClaimActive, stateOf("paused"), "its lease is not nearly over")
+	w.clock.advance(2 * time.Minute)
 	sweep("running", work.RunRunning)
 	sweep("paused", work.RunPaused)
-	w.clock.advance(2 * time.Minute)
+	w.clock.advance(work.PausedReleaseMargin)
 	sweep("expired", work.RunPaused)
 	sweep("ended", work.RunEnded)
 	sweep("failed", work.RunFailed)
 	for name, want := range map[string]work.ClaimState{
-		"running": work.ClaimActive, "expired": work.ClaimLapsed, "ended": work.ClaimReleased, "failed": work.ClaimFailed,
+		"running": work.ClaimActive, "paused": work.ClaimReleased, "expired": work.ClaimReleased,
+		"ended": work.ClaimReleased, "failed": work.ClaimFailed,
 	} {
 		assert.Equal(t, want, stateOf(name), name)
 	}
@@ -366,7 +370,7 @@ func TestSweep_AppliesTheRunsState(t *testing.T) {
 	held, err := w.svc.ListClaims(w.ctx, ann, work.ListClaimsInput{})
 	require.NoError(t, err)
 	for _, c := range held.Claims {
-		assert.NotEqual(t, tasks["paused"], c.TaskID, "a paused run's claim lapses at its lease")
+		assert.NotEqual(t, tasks["paused"], c.TaskID, "a paused run's claim is given back")
 		require.NotNil(t, c.Task)
 	}
 	assert.Len(t, held.Claims, 2, "the running one and the person's")

@@ -139,6 +139,7 @@ func (s *Service) ListProjectsWithApps(
 	refs = withOwnedApps(refs, owned, ownRemotes, hosted.apps, appsKnown)
 	links, unlinked := linkProjectApps(refs, hosted.apps, appsKnown)
 	unlinked = withoutDeletedProjectsApps(unlinked, deleted, reposByProject, appsByRepo, ownedByProject)
+	unlinked = s.withoutAppsOnlyDeletedProjectsHold(ctx, orgID, unlinked)
 
 	out := &pb.ListProjectsWithAppsResponse{
 		OrgId:           orgID,
@@ -271,7 +272,9 @@ func (s *Service) projectsWithAppsListed(ctx context.Context, userID string, sco
 
 // projectsWithAppsDeleted is the caller's projects in the org that are
 // scheduled for deletion (what ListDeletedProjects reads: their own, and the
-// ones they deleted as an org admin), for the apps they hold. With no org
+// ones they deleted as an org admin), for the apps they hold, nested
+// repositories included. Other members' deleted projects are covered by
+// withoutAppsOnlyDeletedProjectsHold. With no org
 // there are no apps to hold. A failed read is logged and lists none: the
 // list never fails on it, it only shows those apps as app-only rows.
 func (s *Service) projectsWithAppsDeleted(ctx context.Context, userID string, scope *core.OrgScope, orgID string) []*core.Project {
@@ -287,14 +290,15 @@ func (s *Service) projectsWithAppsDeleted(ctx context.Context, userID string, sc
 	return deleted
 }
 
-// withoutDeletedProjectsApps is unlinked less the apps a project scheduled
-// for deletion holds: names in its forge.yamls, or owns by its stored link
-// (owned, by project id). Deleting a project takes it out of every list at once
-// (rpc_delete_project.go), and its apps go with it: an app it held is not
-// listed again as an app without code here, under the name the project
-// just had, while the project can still be restored. The apps themselves
-// are untouched; deleting one is its own act (control-plane
-// ScheduleAppDeletion).
+// withoutDeletedProjectsApps is unlinked less the apps that leave with their
+// project (leavesWithItsProject) and that a project of the caller's,
+// scheduled for deletion, holds: names in any of its forge.yamls, nested
+// repositories included, or owns by its stored link (owned, by project id).
+// Deleting a project takes it out of every list at once
+// (rpc_delete_project.go), so such an app is not listed again as an app
+// without code here, under the name the project just had, while the project
+// can still be restored. The apps themselves are untouched; deleting one is
+// its own act (control-plane ScheduleAppDeletion).
 func withoutDeletedProjectsApps(unlinked []controlplane.HostedApp, deleted []*core.Project, reposByProject map[string][]*core.Repo, appsByRepo map[string][]core.RepoForgeApp, owned map[string]map[string]bool) []controlplane.HostedApp {
 	if len(deleted) == 0 || len(unlinked) == 0 {
 		return unlinked
@@ -308,9 +312,56 @@ func withoutDeletedProjectsApps(unlinked []controlplane.HostedApp, deleted []*co
 			held[name] = true
 		}
 	}
+	return withoutLeavingApps(unlinked, held)
+}
+
+// withoutAppsOnlyDeletedProjectsHold is unlinked less the apps that leave
+// with their project and that only deleted projects of the org hold
+// (store.AppsOnlyDeletedProjectsHold), whoever owns them: a colleague who
+// cannot read the deleted project is not offered its app either. A failed
+// read is logged and drops nothing: the list never fails on it.
+func (s *Service) withoutAppsOnlyDeletedProjectsHold(ctx context.Context, orgID string, unlinked []controlplane.HostedApp) []controlplane.HostedApp {
+	var names []string
+	for _, app := range unlinked {
+		if leavesWithItsProject(app) {
+			names = append(names, app.Name)
+		}
+	}
+	if len(names) == 0 {
+		return unlinked
+	}
+	if s.deps.AppLinks == nil {
+		logging.WarnContext(ctx, "no app link store; apps of deleted projects stay listed", "org_id", orgID)
+		return unlinked
+	}
+	only, err := s.deps.AppLinks.AppsOnlyDeletedProjectsHold(ctx, orgID, names)
+	if err != nil {
+		logging.WarnContext(ctx, "could not read which apps only deleted projects hold; they stay listed",
+			"error", err, "org_id", orgID)
+		return unlinked
+	}
+	held := make(map[string]bool, len(only))
+	for _, name := range only {
+		held[name] = true
+	}
+	return withoutLeavingApps(unlinked, held)
+}
+
+// leavesWithItsProject reports whether an app a deleted project held may
+// leave the list: it has no environment left and is not scheduled for
+// deletion. One with an environment is still running, and costing money; one
+// with purge_after is where Cancel deletion is reached. Neither is ever
+// hidden, from anyone.
+func leavesWithItsProject(app controlplane.HostedApp) bool {
+	return len(app.Environments) == 0 && (app.PurgeAfter == nil || app.PurgeAfter.IsZero())
+}
+
+// withoutLeavingApps is unlinked less the held apps that leave with their
+// project.
+func withoutLeavingApps(unlinked []controlplane.HostedApp, held map[string]bool) []controlplane.HostedApp {
 	out := unlinked[:0:0]
 	for _, app := range unlinked {
-		if !held[app.Name] {
+		if !held[app.Name] || !leavesWithItsProject(app) {
 			out = append(out, app)
 		}
 	}

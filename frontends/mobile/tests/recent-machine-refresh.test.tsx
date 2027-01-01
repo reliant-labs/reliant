@@ -23,6 +23,7 @@ it("recovers an unavailable mapping and reconciles updated machine ownership", a
   function Probe() {
     result = useRecentMachineFilter({
       enabled: true,
+      subject: "person",
       multiOrg: true,
       activeOrgId: "one",
       defaultOrgId: "one",

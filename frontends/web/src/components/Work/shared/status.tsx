@@ -1,14 +1,14 @@
 // Copyright (c) 2026 Reliant Labs
 
-/** What a task is doing now, in one line each: who works on it, what it waits for. */
+/** What a task is doing now, in one line each: who holds it, what it waits for. */
 
 import { Hourglass, UserRound } from "lucide-react";
 
 import { WorkClaimHolderKind, WorkWaitKind, type WorkTask, type WorkWait } from "@/gen/reliant/v1/work_pb";
 import { cn } from "@/lib/utils";
 
-import { LiveSpinner } from "./icons";
-import { asksUser, dateOf, elapsed, roleWords, taskNumber } from "./model";
+import { RunIcon } from "./icons";
+import { asksUser, dateOf, elapsed, roleWords, runState, taskNumber, type RunState } from "./model";
 import type { Who } from "./people";
 
 /** The wait to name: the one asking the reader, else the first. */
@@ -27,12 +27,23 @@ export function waitSubject(wait: WorkWait, who: Who): string {
   return wait.onUserId === who.selfId ? "you" : who.personName(wait.onUserId);
 }
 
-export function workingWords(task: Pick<WorkTask, "activeClaims">): { doing: string; since: string; person: boolean } | null {
-  const claim = task.activeClaims[0];
-  if (!claim) return null;
-  const doing = [...new Set(task.activeClaims.map((held) => roleWords(held.role).doing))].join(", ");
-  return { doing, since: elapsed(dateOf(claim.createdAt)), person: claim.holderKind === WorkClaimHolderKind.PERSON };
+/**
+ * The claims to speak for a task: those being worked, else those whose run
+ * waits, else those whose run stopped.
+ */
+export function workingWords(task: Pick<WorkTask, "activeClaims">): { state: RunState; doing: string; since: string; person: boolean } | null {
+  for (const state of ["going", "waiting", "stopped"] as const) {
+    const claims = task.activeClaims.filter((claim) => runState(claim) === state);
+    const claim = claims[0];
+    if (!claim) continue;
+    const doing = [...new Set(claims.map((held) => roleWords(held.role).doing))].join(", ");
+    return { state, doing, since: elapsed(dateOf(claim.createdAt)), person: claim.holderKind === WorkClaimHolderKind.PERSON };
+  }
+  return null;
 }
+
+/** In place of "Building · 12 min": a claim's age says nothing about a run that isn't moving. */
+export const HELD_WORDS = { waiting: "Run waiting for an answer", stopped: "Run stopped, task still held" } as const;
 
 /** A card's status lines (the board). */
 export function StatusLines({ task, who }: { task: WorkTask; who: Who }) {
@@ -49,8 +60,8 @@ export function StatusLines({ task, who }: { task: WorkTask; who: Who }) {
     <div className="space-y-1 text-meta">
       {working && (
         <p className="flex items-center gap-1.5 text-foreground">
-          {working.person ? <UserRound className="size-3.5 shrink-0 text-info" aria-hidden="true" /> : <LiveSpinner />}
-          {working.doing} · {working.since}
+          {working.person ? <UserRound className="size-3.5 shrink-0 text-info" aria-hidden="true" /> : <RunIcon state={working.state} />}
+          {working.state === "going" ? `${working.doing} · ${working.since}` : HELD_WORDS[working.state]}
         </p>
       )}
       {waiting && (
@@ -73,8 +84,8 @@ export function StatusInline({ task, who, className }: { task: WorkTask; who: Wh
   if (working && !waiting?.mine) {
     return (
       <span className={cn("flex shrink-0 items-center gap-1.5 text-meta text-muted-foreground", className)}>
-        {!working.person && <LiveSpinner />}
-        {working.doing} {working.since}
+        {!working.person && <RunIcon state={working.state} />}
+        {working.state === "going" ? `${working.doing} ${working.since}` : HELD_WORDS[working.state]}
       </span>
     );
   }

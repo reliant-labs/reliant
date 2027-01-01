@@ -147,11 +147,17 @@ func EnsureProjectForApp(ctx context.Context, db orm.Context, in EnsureProjectFo
 	subpath := gitremote.NormalizeSubpath(in.Subpath)
 	var out EnsureProjectForAppResult
 	err := db.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(ensureProjectAttempts).
-		WithRetryOn(orm.RetryOnSQLState("23505")), func(ctx context.Context) error {
+		WithRetryOn(orm.RetryOnSQLState("23505")).WithRetryOn(projectLeftOrg), func(ctx context.Context) error {
 		out = EnsureProjectForAppResult{}
 		// The lock order every link writer keeps: the app, then the remote,
 		// then the owner's project names.
 		if err := LockOrgApp(ctx, db, in.OrgID, in.AppName); err != nil {
+			return err
+		}
+		// Even when the legacy insert leaves an existing owner untouched,
+		// this live app reaffirms its link. Invalidate any cleanup snapshot
+		// before every return path (including a nested repository match).
+		if err := reaffirmAppLink(ctx, db, in.OrgID, in.AppName); err != nil {
 			return err
 		}
 		if err := LockOrgRemote(ctx, db, in.OrgID, remote); err != nil {

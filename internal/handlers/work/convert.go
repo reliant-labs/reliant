@@ -91,6 +91,12 @@ var claimStates = enum[pb.WorkClaimState, work.ClaimState]{
 	work.ClaimLapsed:   pb.WorkClaimState_WORK_CLAIM_STATE_LAPSED,
 }
 
+var claimRunStates = enum[pb.WorkClaimRunState, work.ClaimRunState]{
+	work.ClaimRunWorking:             pb.WorkClaimRunState_WORK_CLAIM_RUN_STATE_WORKING,
+	work.ClaimRunChatWaitingForInput: pb.WorkClaimRunState_WORK_CLAIM_RUN_STATE_CHAT_WAITING_FOR_INPUT,
+	work.ClaimRunStopped:             pb.WorkClaimRunState_WORK_CLAIM_RUN_STATE_STOPPED,
+}
+
 var outcomes = enum[pb.WorkClaimOutcome, work.ClaimOutcome]{
 	work.OutcomeDone:     pb.WorkClaimOutcome_WORK_CLAIM_OUTCOME_DONE,
 	work.OutcomeFailed:   pb.WorkClaimOutcome_WORK_CLAIM_OUTCOME_FAILED,
@@ -250,7 +256,7 @@ func claimProto(c work.Claim) *pb.WorkClaim {
 		Id: c.ID, TaskId: c.TaskID, Task: taskRefProto(c.Task), Role: c.Role, HolderKind: holderKinds.proto(c.HolderKind),
 		UserId: c.UserID, WorkflowName: c.WorkflowName, RunId: c.RunID, ChatId: c.ChatID, Private: c.Private,
 		Fence: c.Fence, State: claimStates.proto(c.State), Reason: c.Reason, LeaseUntil: optionalStamp(c.LeaseUntil),
-		CreatedAt: stamp(c.CreatedAt), EndedAt: optionalStamp(c.EndedAt),
+		CreatedAt: stamp(c.CreatedAt), EndedAt: optionalStamp(c.EndedAt), RunState: claimRunStates.proto(c.RunState),
 	}
 }
 

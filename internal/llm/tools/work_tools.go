@@ -469,8 +469,11 @@ func (s *workSession) tagPaths(ids []string) []string {
 // workMaxGoalPages bounds the read a goal's name is looked up in.
 const workMaxGoalPages = 10
 
-// goal is the id of the goal v names, by id or title.
+// goal is the id of the goal v names, by id or title. An org with more goals
+// than the read covers can still name one by its id, never by its title: one
+// that looks unique among those read may not be.
 func (s *workSession) goal(v string) (string, error) {
+	v = strings.TrimSpace(v)
 	var named []workNamed
 	in := work.ListGoalsInput{IncludeClosed: true, Page: work.PageInput{PageSize: work.MaxPageSize}}
 	for range workMaxGoalPages {
@@ -482,11 +485,18 @@ func (s *workSession) goal(v string) (string, error) {
 			named = append(named, workNamed{id: g.ID, names: []string{g.Title}})
 		}
 		if page.NextPageToken == "" {
-			break
+			return workResolve("goal", v, named)
 		}
 		in.Page.PageToken = page.NextPageToken
 	}
-	return workResolve("goal", v, named)
+	found, err := s.svc.GetGoal(s.ctx, s.actor, v)
+	if errors.Is(err, work.ErrNotFound) {
+		return "", &workNameError{fmt.Sprintf("there are too many goals to find %q by its title: name the goal by its id", untrusted.Text(v, 100))}
+	}
+	if err != nil {
+		return "", err
+	}
+	return found.Goal.ID, nil
 }
 
 // projects turns "this" into the calling chat's project. A "this" that names

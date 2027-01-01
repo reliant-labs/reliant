@@ -78,8 +78,10 @@ var storeCallAllowlist = map[string][]string{
 	"internal/handlers/approval":    {"RetryTxAborted"},
 	"internal/handlers/chat":        {"RetryTxAborted", "RetryRacedInsert"},
 	"internal/handlers/secret_exec": {"RetryTxAborted"},
-	"internal/handlers/trigger":     {"RetryTxAborted"},
-	"internal/handlers/workflow":    {"RetryTxAborted"},
+	// TriggerEventKeys (the match preview) turns a key the handler built into
+	// the forms an event may hold it in; it performs no store reads or writes.
+	"internal/handlers/trigger":  {"RetryTxAborted", "TriggerEventKeys"},
+	"internal/handlers/workflow": {"RetryTxAborted"},
 	// ListInboxPending and ListDismissedInboxItemIDs (list_inbox) take the
 	// run owner's id, scope every row by it and refuse an empty one.
 	// CountUnreadRunMessages (get_run) takes the root thread of a run

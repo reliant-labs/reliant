@@ -24,6 +24,7 @@ export function githubLinkErrorMessage(err: unknown, orgName: string, fallback: 
     github_install_state_invalid: "This link expired or was started by someone else. Start again from this page.",
     admin_required: `Only an owner or admin of ${orgName} can link or unlink GitHub App installations.`,
     not_org_member: `You're not a member of ${orgName}.`,
+    org_suspended: `${orgName} is suspended, so its GitHub links can't be changed until the suspension ends.`,
     human_only: "Only a person signed in to Reliant can do this, not an access token.",
     github_installation_not_visible:
       "Your GitHub account can't see that installation. Ask an owner of the GitHub account it's installed on to link it, or to give you access there.",

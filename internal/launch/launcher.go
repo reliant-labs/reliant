@@ -1059,6 +1059,9 @@ func (l *Launcher) launchPending(ctx context.Context, ev Event, spec Spec, seed 
 		if errors.Is(err, ErrClientMessageReused) {
 			return nil, ErrClientMessageReused
 		}
+		if errors.Is(err, core.ErrChatNotFound) {
+			return nil, &NotFoundError{Reason: "chat not found", Err: err}
+		}
 		logging.ErrorContext(ctx, "Failed to start pending chat", "error", err, "chatID", chat.ID)
 		return nil, &InternalError{Reason: "failed to start chat", Err: err}
 	}
@@ -1133,7 +1136,7 @@ func isRetryOf(stored *core.TriggerEvent, kind core.TriggerEventKind, fingerprin
 // title flag).
 func (l *Launcher) startRecorded(ctx context.Context, recorded *core.TriggerEvent, spec Spec, seed seedContent) (*Result, error) {
 	if recorded.ChatID == nil {
-		return nil, &AlreadyLaunchedError{EventID: recorded.ID}
+		return nil, &AlreadyLaunchedError{EventID: recorded.ID, ChatDeleted: true}
 	}
 	chat, err := l.chats.GetChat(ctx, *recorded.ChatID)
 	if err != nil && !errors.Is(err, core.ErrChatNotFound) {
@@ -1216,12 +1219,19 @@ func (l *Launcher) finishExisting(ctx context.Context, ev Event, spec Spec, seed
 		return nil, &InternalError{Reason: "failed to load earlier launch", Err: err}
 	}
 	if existing.ChatID == nil {
-		return nil, &AlreadyLaunchedError{EventID: existing.ID}
+		return nil, &AlreadyLaunchedError{EventID: existing.ID, ChatDeleted: existing.Outcome == core.TriggerEventLaunched}
 	}
 
 	chat, err := l.chats.GetChat(ctx, *existing.ChatID)
 	if err != nil && !errors.Is(err, core.ErrChatNotFound) {
 		return nil, &InternalError{Reason: "failed to load chat", Err: err}
+	}
+	if err != nil {
+		// Deleted between the two reads: its event, when it stays, names no
+		// chat any more.
+		if now, readErr := l.events.GetTriggerEventByDedupe(ctx, ev.Kind, ev.DedupeKey); readErr == nil && now.ChatID == nil {
+			return nil, &AlreadyLaunchedError{EventID: now.ID, ChatDeleted: true}
+		}
 	}
 	if err != nil || !authz.CanOwnChat(ctx, spec.OwnerUserID, chat) {
 		return nil, &NotFoundError{Reason: "chat not found", Err: err}

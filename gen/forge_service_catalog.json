@@ -761,6 +761,7 @@
         "WaitScanner",
         "WebhookRelay",
         "WebhookoutSender",
+        "WorkClaimSweep",
         "WorkDomain",
         "WorkerCatalogSearch",
         "WorkerChat",
@@ -13686,6 +13687,10 @@
               "kind": "enum",
               "type_name": "reliant.v1.UsageLimitWaitReason",
               "optional": true
+            },
+            {
+              "name": "history_unattended",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ChatErrorUpdate": [
@@ -66993,6 +66998,11 @@
             {
               "name": "background_processes",
               "kind": "int32"
+            },
+            {
+              "name": "hosted_apps",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.ProjectOrgMoveCounts": [
@@ -77828,6 +77838,10 @@
               "kind": "enum",
               "type_name": "reliant.v1.UsageLimitWaitReason",
               "optional": true
+            },
+            {
+              "name": "history_unattended",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ChatMember": [
@@ -93132,6 +93146,11 @@
               "name": "ended_at",
               "kind": "message",
               "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "run_state",
+              "kind": "enum",
+              "type_name": "reliant.v1.WorkClaimRunState"
             }
           ],
           "reliant.v1.WorkComment": [
@@ -93679,6 +93698,12 @@
             "WORK_CLAIM_OUTCOME_FAILED",
             "WORK_CLAIM_OUTCOME_RELEASED"
           ],
+          "reliant.v1.WorkClaimRunState": [
+            "WORK_CLAIM_RUN_STATE_UNSPECIFIED",
+            "WORK_CLAIM_RUN_STATE_WORKING",
+            "WORK_CLAIM_RUN_STATE_CHAT_WAITING_FOR_INPUT",
+            "WORK_CLAIM_RUN_STATE_STOPPED"
+          ],
           "reliant.v1.WorkClaimState": [
             "WORK_CLAIM_STATE_UNSPECIFIED",
             "WORK_CLAIM_STATE_ACTIVE",
@@ -93766,6 +93791,12 @@
             2,
             3
           ],
+          "reliant.v1.WorkClaimRunState": [
+            0,
+            1,
+            2,
+            3
+          ],
           "reliant.v1.WorkClaimState": [
             0,
             1,
@@ -93846,6 +93877,10 @@
           "reliant.v1.WorkClaimOutcome": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "WorkClaimOutcome"
+          },
+          "reliant.v1.WorkClaimRunState": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "WorkClaimRunState"
           },
           "reliant.v1.WorkClaimState": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -104995,6 +105030,18 @@
       ]
     },
     {
+      "id": "WorkClaimSweep",
+      "name": "WorkClaimSweep",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/app.WorkClaimSweep",
+      "source": {
+        "path": "internal/app/work_claim_sweep.go",
+        "symbol": "NewWorkClaimSweep"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "WorkDomain",
       "name": "WorkDomain",
       "kind": "provider",
@@ -108412,6 +108459,17 @@
       ],
       "providers": [
         "Vault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Llmusage",
+      "field": "Contributions",
+      "interface": "github.com/reliant-labs/reliant/internal/llmusage.Contributions",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -113218,6 +113276,32 @@
       "candidates": [],
       "providers": [],
       "resolution": "unresolved"
+    },
+    {
+      "consumer": "WorkClaimSweep",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkClaimSweep",
+      "field": "Locks",
+      "interface": "github.com/reliant-labs/reliant/internal/dblock.Service",
+      "methods": [],
+      "candidates": [
+        "DBLocks"
+      ],
+      "providers": [
+        "DBLocks"
+      ],
+      "resolution": "composition_expression"
     },
     {
       "consumer": "WorkDomain",

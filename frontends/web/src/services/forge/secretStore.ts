@@ -514,7 +514,7 @@ export function verifyFailureOf(err: unknown): VerifyFailure {
  * BeginStepUp emails a one-time code to the caller's verified address (org
  * admin only). The code is never in the response — only where it went.
  */
-export function stepUpChallengeOf(res: BeginStepUpResponse): StepUpChallenge {
+export function stepUpChallengeOf(res: Pick<BeginStepUpResponse, "sentTo" | "expiresAt">): StepUpChallenge {
   const expiresAt = toISO(res.expiresAt);
   return { sentTo: res.sentTo, ...(expiresAt ? { expiresAt } : {}) };
 }
@@ -524,7 +524,7 @@ export function stepUpChallengeOf(res: BeginStepUpResponse): StepUpChallenge {
  * environment's secrets until `validUntil`. The code travels inbound only and
  * is not kept.
  */
-export function stepUpGrantOf(res: CompleteStepUpResponse): { validUntil?: string } {
+export function stepUpGrantOf(res: Pick<CompleteStepUpResponse, "validUntil">): { validUntil?: string } {
   const validUntil = toISO(res.validUntil);
   return validUntil ? { validUntil } : {};
 }

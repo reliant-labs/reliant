@@ -112,7 +112,7 @@ different fields, and one never sets the other.
   holder. A person can claim too; that claim has no expiry.
 - A chat reuses its root run id for later turns. A run ends when its turn completes, so the sweep
   releases its claims then, and the agent claims again in the next turn. That is intended: nothing
-  stays claimed by a chat that is waiting for someone to type.
+  stays claimed by a chat whose turn is over and is waiting for its next message.
 - One active claim per (task, role). Roles are free slugs; `build`, `review`, `fix` and `ship`
   are the ones we use.
 - Each claim takes the task's next `fence` number. A run whose claim lapsed or was replaced
@@ -124,8 +124,7 @@ different fields, and one never sets the other.
   out first, so acceptance is always a recorded move. Other roles (a triage workflow's own, and
   `review`) can be claimed there, a person can claim anything, and a claim held before a task went
   back to triage carries on.
-- Lease: 15 minutes by default. A worker sweep renews claims whose run is still running and
-  releases claims whose run ended. A paused run is not renewed.
+- Lease: 45 minutes by default, kept by the claim sweep (below).
 - Closing: `done`, `failed` (short reason) or `released` (gave it back, no fault).
 - Three `failed` or lapsed claims in a row for one (task, role) add an `attempts` wait. It asks
   the task's assignee if a person, else the goal's owner, else the creator if a person, else any
@@ -140,6 +139,68 @@ different fields, and one never sets the other.
   category `ready` (or the one asked for), not waiting, no active claim for the role, and for a
   run claiming `build`, `fix` or `ship` never `triage`. Uses
   `FOR UPDATE SKIP LOCKED`, so two workers never get the same task.
+
+### What a claim's run is doing
+
+An active run claim is read with its run's state, so that a task whose run waits on a person or was
+stopped does not read as being worked on. It is read from the run's root row and from
+`pending_input_gates`, never stored, in one query a page:
+
+| `run_state` | When |
+|---|---|
+| working | the root row is pending or active |
+| chat waiting for input | the same, and some thread of the chat has a live blocking question or approval |
+| stopped | paused, or ended and the claim not yet released |
+| unspecified | unknown, a person's claim, an ended claim, or a viewer who cannot read the run's chat |
+
+The wait is per chat: the thread that waits need not be the one on the task. An async question, a
+connection or secret card and a capability grant block nothing and do not count. It does not add
+to "waiting on you", which the Inbox already lists.
+
+### The claim sweep
+
+One worker at a time, once a minute, reads each run claim's root workflow row and acts on it
+(`internal/worksweep`):
+
+| The run's row | The claim |
+|---|---|
+| pending or active | renewed for 45 minutes |
+| stopped: paused | released, with the reason "the run was paused", once 5 minutes of its lease remain |
+| stopped: completed or cancelled | released |
+| stopped: failed | closed as failed |
+| gone (deleted with its chat) | released |
+| cannot be read, or says neither | left to its lease: that is not "ended" |
+
+A minute is far inside the lease, so a slow pass, a deploy or a lost lock holder does not lapse a
+live run's claim: it would take some forty passes in a row. A finished run's claim is freed within
+a minute, unless the chat's next turn has begun by then: it is the same run, so the claim carries
+into it. With no run claims, a pass is one indexed query. A claim renewed since the pass listed it
+is left alone, so a state read before that next turn's claim does not end it.
+
+**A pause is not a failed attempt.** A person stops a run, or an agent does, or the run pauses
+itself because a step ran out of retries or its machine stayed offline. Nothing has failed to be
+done yet, so the sweep releases the claim, which does not count, and does so while 5 minutes of
+the lease remain: the next claim or move in the org lapses an expired one without knowing what its
+run is doing, and a lapse counts. A release neither counts toward the three in a row nor starts the
+count again. So a stopped run's claim is held for up to about 40 minutes unless someone releases
+it.
+
+**Why 45 minutes.** An unattended run that pauses itself retries after 1, 2, 5, 10 and 15 minutes,
+and ends failed if none of them gets through. Its row is active only while a retried step runs,
+which can be too short for a pass to see, so the claim has to outlast the whole ladder, not one
+rung: otherwise it would be released as paused before the run failed, and the failure would not
+count. A test in `internal/workflow/runtime` fails if the ladder outgrows the lease. The cost of a
+long lease is small, because a finished or failed run's claim is ended within a minute whatever
+its lease says.
+
+**Waiting for an answer keeps the claim.** A run blocked on a question or an approval is still
+active in its row, and is renewed like a working one. Asking is not failing: letting the claim lapse
+would count against the task, let a second run start the same work while the first still holds it
+open, and refuse the first run's next write. The wait is bounded by its own timeout (by default 24
+hours for a question and one hour for an approval; a workflow's node may set another), after which
+the run carries on and the claim follows what it does. A run waiting for a provider's usage limit to
+reset is active too and keeps its claim. Any person can release a claim at any time;
+the sweep never revives one, and the run is then refused as stale.
 
 A claim does not stop a stale `git push`: publishing uses `force_with_lease` for that.
 
@@ -209,7 +270,8 @@ read, only where the viewer may read that record by its existing rule; otherwise
 Release status is not resolved yet.
 
 What a person wrote is the org's and stays under their id when their account is deleted, as with
-`gtm_*`.
+`gtm_*`. Their active claims, and their runs', are released in the same transaction as the purge
+(`internal/accountpurge`): a person's claim has no lease to run out.
 
 Priority: `urgent`, `high`, `medium`, `low`, `none`.
 

@@ -151,6 +151,9 @@ enum DeploySuspendReason {
   // stays SUSPENDED, so a client that predates this value still renders a
   // stopped workload, never an unhealthy one.
   DEPLOY_SUSPEND_REASON_SLEEPING = 5;
+  // Reliant suspended the organization (condition reason OrgSuspended). Nobody
+  // in it can start the deployment; it starts again when the suspension ends.
+  DEPLOY_SUSPEND_REASON_ORG_SUSPENDED = 6;
 }
 
 // DeployVerdict is forge's deploystate verdict: whether what was OBSERVED is
@@ -1577,7 +1580,10 @@ enum DeployRolloutPhase {
   // stability window.
   DEPLOY_ROLLOUT_PHASE_STABILIZING = 3;
   // Every workload converged on the pinned digest and stayed there past the
-  // window.
+  // window. Never while a workload is stopped (by its owner, by the expiry of
+  // an unclaimed deploy, or for billing): that one does not run the release and
+  // reads UNKNOWN. The rollout's reason names it, and it holds up no later
+  // promote.
   DEPLOY_ROLLOUT_PHASE_SUCCEEDED = 4;
   // A workload is not serving — on the NEW digest or the old one. A crash on
   // the old digest during a rollout is still a failed rollout.
@@ -1668,6 +1674,7 @@ message DeployWorkloadRollout {
   // What the row currently declares, which differs from pinned_digest while a
   // promotion is unapplied, or after a hand-made EnsureDeployment.
   string desired_digest = 5;
+  // Empty for a stopped workload: it runs nothing.
   string observed_digest = 6;
   DeployObservedState observed_state = 7;
   DeployVerdict verdict = 8;
@@ -1693,6 +1700,15 @@ message DeployWorkloadRollout {
   // function produced for it. For a DeployRollout.forge_applied row it is
   // "applied by forge (not observed by the control plane)".
   string reason = 15;
+  // Why this workload is stopped. Set only when the stop is confirmed, the
+  // observation is recent and the row declares THIS promotion's pin: it does
+  // not run the release, moves no further, and starts on the pin. A client may
+  // stop waiting for it, and must not count it as success.
+  //
+  // UNSPECIFIED means "not known to be stopped": keep waiting. Never SLEEPING,
+  // because a sleeping workload wakes by itself. Treat a value you do not know
+  // as stopped.
+  DeploySuspendReason stopped_reason = 16;
 }
 
 // DeployRollout is how far ONE promotion has rolled out — the single
@@ -1826,8 +1842,9 @@ message DeployPromoteRefusal {
   // For `vuln_gate_unscanned`: true when WAITING can change the answer — every
   // artifact the gate could not judge has an SBOM whose scan is queued or
   // running (the vuln_scan worker starts one within seconds of the upload),
-  // so the same promote, retried once the scans land, is judged on findings.
-  // False when any artifact has no SBOM, its newest scan failed, or the
+  // or waits for a scanner that has just started to load its database, so
+  // the same promote, retried once the scans land, is judged on findings.
+  // False when any artifact has no SBOM, its newest scan failed otherwise, or the
   // findings come from a vulnerability database older than five days: the
   // same promote would be refused again, so a caller must not wait for it.
   //

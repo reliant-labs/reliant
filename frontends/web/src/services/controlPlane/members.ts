@@ -340,18 +340,21 @@ const REASON_COPY: Record<string, string> = {
   invite_rate_limited: "You've sent a lot of invitations in the last hour. Try again later.",
   slug_taken: "That name is taken. Try another.",
   not_org_member: "You're not a member of this organization any more.",
+  org_suspended: "This organization is suspended, so its members can't be changed until the suspension ends.",
 };
 
 /** Words that depend on whether the reader is the admin or the invitee. */
 const ACCEPT_COPY: Record<string, string> = {
   seat_limit_reached: "This organization has no free seats right now. Ask whoever invited you to free one, then try again.",
   already_member: "You're already a member of this organization.",
+  org_suspended: "This organization is suspended, so nobody can join it until the suspension ends.",
 };
 
 /** Words for a refused rename, where the general copy speaks of members. */
 const RENAME_COPY: Record<string, string> = {
   admin_required: "Only an admin or owner of this organization can rename it.",
   org_unclaimed: "This organization belongs to a site nobody has claimed yet. Claim it before renaming it.",
+  org_suspended: "This organization is suspended, so it can't be renamed until the suspension ends.",
 };
 
 /**

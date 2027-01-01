@@ -4137,6 +4137,14 @@ app.whenReady().then(async () => {
               : new Response("Starting", { status: 503, headers: { "content-type": "text/plain" } })
         : undefined,
     });
+    // Before the first window loads: the proxy serves only requests marked here.
+    if (desktopAuthProvider() === forgeAuthModule.AUTH_PROVIDER_FORGE) {
+      forgeAuthModule.markAppRequests({
+        session: session.defaultSession,
+        appOrigin: APP_ORIGIN,
+        isAppWindow: (id) => BrowserWindow.getAllWindows().some((w) => !w.isDestroyed() && w.webContents.id === id),
+      });
+    }
     log.info("[App] ✓ app:// protocol registered for", webRoot);
   }
 

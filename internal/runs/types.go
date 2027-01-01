@@ -162,6 +162,10 @@ type RunState struct {
 	// worker still reports running, which is exactly the state the stuck
 	// check exists to catch.
 	IsRunning bool
+
+	// CancelRequested reports that the execution was asked to cancel. One
+	// that is still open is exiting: it takes signals and acts on none.
+	CancelRequested bool
 }
 
 // Inspection classifies a run for a caller that must choose between several

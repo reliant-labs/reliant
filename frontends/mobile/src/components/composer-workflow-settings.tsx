@@ -16,6 +16,7 @@ type Props = {
   /** Already-flat view of the current workflow's values. Also key by scope at mount. */
   values: Readonly<Record<string, unknown>>;
   excludedNames: readonly string[];
+  resettableNames?: readonly string[];
   disabled?: boolean;
   /** `undefined` removes the flat override. The host owns persistence and scope. */
   onValueChange: (name: string, value: WorkflowScalarValue | undefined) => void;
@@ -26,6 +27,7 @@ export function ComposerWorkflowSettings({
   inputs,
   values,
   excludedNames,
+  resettableNames,
   disabled,
   onValueChange,
 }: Props) {
@@ -42,12 +44,14 @@ export function ComposerWorkflowSettings({
           </Text>
           {params.map(([name, field]) => (
             <ScalarSetting
-              key={`${field.type}:${name}`}
+              key={JSON.stringify([name, field])}
               name={name}
               field={field}
               value={nativeWorkflowSettingValue(values, name, field)}
               canReset={
-                Object.prototype.hasOwnProperty.call(values, name) && values[name] !== undefined
+                resettableNames
+                  ? resettableNames.includes(name)
+                  : Object.prototype.hasOwnProperty.call(values, name) && values[name] !== undefined
               }
               disabled={disabled}
               onChange={(value) => onValueChange(name, value)}
