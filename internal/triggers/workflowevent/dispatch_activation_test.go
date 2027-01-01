@@ -229,6 +229,9 @@ func TestDispatch_ActivationTakesEndUserRunsFromItsDeclaration(t *testing.T) {
 			f.saveDeclaringWorkflow("reactor", definition)
 			tr := f.addActivation("reactor", "on-review-failure",
 				Source{Workflows: []string{"code-review"}, Outcomes: []string{"failed"}, EndUserRuns: !declared})
+			// A run for an end user fires only a trigger with no machine.
+			tr.DaemonID, tr.NoMachine = "", true
+			require.NoError(t, triggertest.Update(context.Background(), f.repo, tr))
 			ev := f.finish(f.humanRun("code-review"), core.RunEventFailed)
 			runevents.MarkEndUserRun(ev.Payload, true)
 
