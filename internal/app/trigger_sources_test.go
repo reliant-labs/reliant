@@ -154,14 +154,16 @@ func checkTriggerSourceConfig(t *testing.T, value string, invalid bool) {
 			require.Equal(t, []string{tc.target}, intake.ids)
 		}
 	}
+	none, err := auth.NewInternalServiceKeys("", "")
+	require.NoError(t, err)
 	for _, disabled := range []struct {
-		deps   HTTPRoutesDeps
-		secret string
+		deps HTTPRoutesDeps
+		keys *auth.InternalServiceKeys
 	}{
-		{d, ""},
-		{HTTPRoutesDeps{TriggerSources: d.TriggerSources}, secret},
+		{d, none},
+		{HTTPRoutesDeps{TriggerSources: d.TriggerSources}, keys},
 	} {
-		h, err := triggerDeliverHandler(disabled.deps, disabled.secret)
+		h, err := triggerDeliverHandler(disabled.deps, disabled.keys)
 		require.NoError(t, err)
 		require.Nil(t, h)
 	}
