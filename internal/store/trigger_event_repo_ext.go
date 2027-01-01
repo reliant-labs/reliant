@@ -238,23 +238,6 @@ func AdmitTriggerEvent(ctx context.Context, db orm.Context, ev *core.TriggerEven
 
 // admitTriggerEventLockKey is the advisory lock admissions of one trigger's
 // events take turns under.
-// triggerLeftSource reports whether the trigger moved to another org since its
-// event's accept read it, and the event came through what the move left behind:
-// a connection it cleared, or an org's GitHub App installation. It holds the row
-// FOR SHARE, which the move's write conflicts with, so the event is recorded
-// wholly before the move, which then skips it (skipMovedTriggerEvents), or
-// wholly after it. A trigger that is gone did not move.
-func triggerLeftSource(tx context.Context, db orm.Context, id string, src core.TriggerEventSource) (bool, error) {
-	var left bool
-	err := db.Bun().NewRaw(`SELECT org_id IS DISTINCT FROM ?1::text
-	AND (connection_id IS DISTINCT FROM ?2::text OR COALESCE(config ->> ?3, '') <> '')
-FROM triggers WHERE id = ?0 FOR SHARE`, id, src.OrgID, src.ConnectionID, core.ActivationInstallationKey).Scan(tx, &left)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return false, fmt.Errorf("check where a trigger listens: %w", err)
-	}
-	return left, nil
-}
-
 func admitTriggerEventLockKey(triggerID string) string { return "trigger-admission:" + triggerID }
 
 // admitTriggerEvent is AdmitTriggerEvent's body, run inside the caller's READ

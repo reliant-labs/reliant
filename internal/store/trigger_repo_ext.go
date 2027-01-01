@@ -688,6 +688,23 @@ WHERE user_id = ? AND trigger_id = ? AND created_at >= ? AND operation IN (?, ?)
 	return moved, nil
 }
 
+// triggerLeftSource reports whether the trigger moved to another org since its
+// event's accept read it, and the event came through what the move left behind:
+// a connection it cleared, or an org's GitHub App installation. It holds the row
+// FOR SHARE, which the move's write conflicts with, so the event is recorded
+// wholly before the move, which then skips it (skipMovedTriggerEvents), or
+// wholly after it. A trigger that is gone did not move.
+func triggerLeftSource(tx context.Context, db orm.Context, id string, src core.TriggerEventSource) (bool, error) {
+	var left bool
+	err := db.Bun().NewRaw(`SELECT org_id IS DISTINCT FROM ?1::text
+	AND (connection_id IS DISTINCT FROM ?2::text OR COALESCE(config ->> ?3, '') <> '')
+FROM triggers WHERE id = ?0 FOR SHARE`, id, src.OrgID, src.ConnectionID, core.ActivationInstallationKey).Scan(tx, &left)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return false, fmt.Errorf("check where a trigger listens: %w", err)
+	}
+	return left, nil
+}
+
 func triggerFromCore(t *core.Trigger) (*Trigger, error) {
 	presets, err := triggerJSONObject(t.Presets)
 	if err != nil {
