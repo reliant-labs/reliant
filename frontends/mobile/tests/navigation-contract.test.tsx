@@ -14,6 +14,10 @@ import { WorkspaceSidebar } from "../src/components/workspace-sidebar";
 import { formatDestination, parseDestination, type Destination } from "../src/lib/destinations";
 import { listForgeApps, listForgeEnvironments } from "../src/lib/forge-roster";
 import { listMyOrganizations } from "../src/lib/organizations";
+import { ShellContext, type Shell } from "../src/shell/context";
+import { InsightsScreen } from "../src/shell/screens/insights";
+import { MoreScreen } from "../src/shell/screens/more";
+import { tabs } from "../src/shell/tabs";
 
 // Native's half of the navigation contract shared with web: with every shared
 // label and path marked, what native shows and links to must carry the mark.
@@ -38,6 +42,9 @@ jest.mock("../src/lib/forge-roster", () => ({
   listForgeEnvironments: jest.fn(),
 }));
 jest.mock("../src/lib/organizations", () => ({ listMyOrganizations: jest.fn() }));
+jest.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ left: 0, right: 0, top: 0, bottom: 0 }),
+}));
 
 const APP = "shop";
 const org = { id: "o", name: "Org", isDefault: false };
@@ -121,7 +128,45 @@ it("builds native's navigation from the shared definition", async () => {
   await expand(alerts);
   await expand(issues);
 
+  const shell: Shell = {
+    selected: "more",
+    agentsVisible: false,
+    trailingInset: 0,
+    leadingInset: 0,
+    session: {
+      status: "ready",
+      readOnly: false,
+      orgId: org.id,
+      organizations: [org],
+      organization: org,
+      selectOrg: () => {},
+      retry: () => {},
+      logout: () => {},
+      identityEpoch: 0,
+    },
+    publish: () => {},
+    revealAgents: () => {},
+    openObservability: () => {},
+  };
+  const insights = await render(
+    <ShellContext.Provider value={shell}>
+      <InsightsScreen />
+    </ShellContext.Provider>,
+  );
+  const more = await render(
+    <ShellContext.Provider value={shell}>
+      <MoreScreen />
+    </ShellContext.Provider>,
+  );
+  // The tab bar and the Observability header are both named from `tabs`.
+  const tabName = (id: string) => ({ label: tabs.find((tab) => tab.id === id)!.title });
+
   const observed: Observed = {
+    agents: tabName("agents"),
+    observe: tabName("observe"),
+    insights: tabName("insights"),
+    more: tabName("more"),
+    help: { label: shown(more, navigation.help.label) },
     chats: {
       label: shown(sidebar, navigation.chats.label),
       path: formatDestination({ kind: "chats" }),
@@ -152,13 +197,16 @@ it("builds native's navigation from the shared definition", async () => {
       label: shown(forge, navigation["test-runs"].label),
       path: formatDestination({ kind: "test-runs", app: APP }),
     },
-    analytics: { path: formatDestination({ kind: "analytics", app: APP }) },
+    analytics: {
+      label: shown(insights, navigation.analytics.label),
+      path: formatDestination({ kind: "analytics", app: APP }),
+    },
   };
   observed.alerts!.path = await linkedPath(alerts, openURL);
   observed.issues!.path = await linkedPath(issues, openURL);
 
   expect(navigationViolations("native", marked, observed, APP)).toEqual([]);
   await act(async () => {
-    for (const tree of [sidebar, alerts, issues, promotions, forge]) tree.unmount();
+    for (const tree of [sidebar, alerts, issues, promotions, forge, insights, more]) tree.unmount();
   });
 });
