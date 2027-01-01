@@ -1,0 +1,77 @@
+syntax = "proto3";
+package orders.v1;
+import "buf/validate/validate.proto";
+import "forge/v1/forge.proto";
+option go_package = "example.com/x/gen/services/orders/v1;ordersv1";
+
+// One line of an order.
+message Line {
+  // The product's SKU.
+  string sku = 1;
+  // What the line cost us; operators never see it.
+  int64 cost_cents = 2 [debug_redact = true];
+}
+
+// RefundOrderRequest names the order to refund and how much.
+message RefundOrderRequest {
+  // The order to refund.
+  string order_id = 1 [(buf.validate.field).string.uuid = true, (forge.v1.admin_field) = {from_row: "id", hidden: true}];
+  // The amount to refund in cents; zero refunds the order's total.
+  int64 amount_cents = 2 [(buf.validate.field).int64.gte = 0, (forge.v1.admin_field) = {label: "Amount (cents)"}];
+  // A note for the customer's receipt.
+  string note = 3 [(buf.validate.field).string.max_len = 500];
+}
+
+// RefundOrderResponse is the refund issued.
+message RefundOrderResponse {
+  // The refund's id.
+  string refund_id = 1;
+  // The last four digits of the card refunded.
+  string card_last4 = 2 [(forge.v1.admin_field) = {redact: true}];
+  // The order's lines.
+  repeated Line lines = 3 [(forge.v1.admin_field) = {row_subject: "order_lines"}];
+}
+
+// LookupCustomerRequest finds a customer by email.
+message LookupCustomerRequest {
+  // The customer's email address.
+  string email = 1 [(buf.validate.field).string.email = true];
+}
+
+// LookupCustomerResponse is the customer found.
+message LookupCustomerResponse {
+  // The customer's id.
+  string customer_id = 1;
+}
+
+// ListOrdersRequest pages through orders.
+message ListOrdersRequest {
+  // The page size.
+  int32 page_size = 1;
+}
+
+// ListOrdersResponse is one page of orders.
+message ListOrdersResponse {
+  // The order ids.
+  repeated string order_ids = 1;
+}
+
+service OrderService {
+  // Refunds an order in full or in part and emails the customer a receipt.
+  rpc RefundOrder(RefundOrderRequest) returns (RefundOrderResponse) {
+    option (forge.v1.method) = {
+      admin: {roles: ["billing", "support"], subject: "orders", idempotent: true, dry_run: true, bulk_max_rows: 50}
+    };
+  }
+  // Finds a customer by email address, for support to look an account up.
+  rpc LookupCustomer(LookupCustomerRequest) returns (LookupCustomerResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      admin: {label: "Find customer", roles: ["support"], reason: ADMIN_REASON_OPTIONAL, user_callable: true}
+    };
+  }
+  // Lists orders; not an admin action.
+  rpc ListOrders(ListOrdersRequest) returns (ListOrdersResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}

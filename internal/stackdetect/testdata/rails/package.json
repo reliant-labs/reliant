@@ -1,0 +1,6 @@
+{
+  "name": "shop",
+  "dependencies": {
+    "esbuild": "^0.20"
+  }
+}

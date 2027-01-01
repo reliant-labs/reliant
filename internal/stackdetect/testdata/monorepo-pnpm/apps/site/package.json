@@ -1,0 +1,1 @@
+{ "name": "site", "private": true, "scripts": { "build": "astro build" }, "dependencies": { "astro": "^5.0.0", "ui": "workspace:*" } }

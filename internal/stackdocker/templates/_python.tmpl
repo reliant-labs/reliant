@@ -1,0 +1,39 @@
+{{- define "python_dockerfile" -}}
+# syntax=docker/dockerfile:1
+# Maintained by forge for {{.Label}}. Edit it freely once it is in your repository.
+
+FROM {{.Image}} AS build
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1
+RUN python -m venv /opt/venv
+ENV PATH=/opt/venv/bin:$PATH
+WORKDIR /app
+
+{{if .CopyAll -}}
+# The install reads the source (a project build, an editable or relative
+# requirement), so it runs on the whole context and a source change reinstalls.
+COPY . .
+{{else -}}
+# Dependency manifests first: the install layer is rebuilt only when they change.
+COPY {{.Manifest}} ./
+{{end -}}
+RUN --mount=type=cache,target=/root/.cache/pip \
+    {{.Install}}
+
+FROM {{.Image}} AS runtime
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PATH=/opt/venv/bin:$PATH \
+    PORT={{.Port}}
+RUN useradd --system --create-home --uid 10001 app
+WORKDIR /app
+COPY --from=build /opt/venv /opt/venv
+COPY --chown=app:app . .
+USER app
+
+EXPOSE {{.Port}}
+
+HEALTHCHECK --interval=30s --timeout=3s --start-period=30s --retries=3 \
+  CMD python -c "import os,socket; socket.create_connection(('127.0.0.1', int(os.environ['PORT'])), 2).close()" || exit 1
+
+CMD {{.Start}}
+{{- end -}}

@@ -1,0 +1,81 @@
+{{- define "node_build" -}}
+FROM {{.Image}} AS build
+WORKDIR /app
+ENV PATH=/app/node_modules/.bin:$PATH
+{{- if .Corepack}}
+
+# {{.PM}} through corepack, at the release package.json's packageManager pins.
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN corepack enable
+{{- end}}
+
+{{- if .CopyAll}}
+
+# An install hook or a local package reference reads the source, so the
+# install runs on the whole context (a source change reinstalls).
+COPY . .
+{{- else}}
+
+# Manifests first: the install layer is rebuilt only when they change.
+{{- range .Files}}
+COPY {{.}} ./{{.}}
+{{- end}}
+{{- end}}
+RUN --mount=type=cache,target={{.CacheTarget}} \
+    {{.Install}}
+{{- if not .CopyAll}}
+
+COPY . .
+{{- end}}
+{{if .Build}}
+ENV NODE_ENV=production
+RUN {{.Build}}
+{{- end}}
+{{- if .Prune}}
+RUN --mount=type=cache,target={{.CacheTarget}} \
+    {{.Prune}}
+{{- end}}
+{{- end -}}
+
+{{- define "node_runtime_head" -}}
+FROM {{.Image}} AS runtime
+WORKDIR /app
+ENV NODE_ENV=production
+ENV PORT={{.Port}}
+{{- range .Env}}
+ENV {{.}}
+{{- end}}
+ENV PATH=/app/node_modules/.bin:$PATH
+{{- end -}}
+
+{{- define "node_runtime_tail" -}}
+# The image's built-in non-root user.
+USER node
+
+EXPOSE {{.Port}}
+
+HEALTHCHECK --interval=30s --timeout=3s --start-period=30s --retries=3 \
+  CMD nc -z 127.0.0.1 "${PORT}" || exit 1
+
+CMD {{.Start}}
+{{- end -}}
+
+{{- define "node_dockerfile" -}}
+# syntax=docker/dockerfile:1
+# Maintained by forge for {{.Label}}. Edit it freely once it is in your repository.
+
+{{template "node_build" .}}
+
+{{template "node_runtime_head" .}}
+{{if .Standalone}}# output: "standalone" traces the files the server needs.
+COPY --from=build --chown=node:node /app/.next/standalone ./
+COPY --from=build --chown=node:node /app/.next/static ./.next/static
+{{- if .HasPublic}}
+COPY --from=build --chown=node:node /app/public ./public
+{{- end}}
+{{else if .OutputOnly}}# The server bundle is self-contained: the runtime needs no node_modules.
+COPY --from=build --chown=node:node /app/{{.OutputOnly}} ./{{.OutputOnly}}
+{{else}}COPY --from=build --chown=node:node /app ./
+{{end}}
+{{template "node_runtime_tail" .}}
+{{- end -}}

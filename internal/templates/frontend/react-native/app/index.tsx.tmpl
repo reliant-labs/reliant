@@ -1,0 +1,75 @@
+{{- if .Workspaces -}}
+import {
+  Button,
+  Card,
+  SafeAreaView,
+  Stack,
+  Text,
+} from "{{.UINativePackage}}";
+
+import { useAuth } from "../src/lib/auth/use-auth";
+
+export default function HomeScreen() {
+  const { identity, logout } = useAuth();
+  return (
+    <SafeAreaView>
+      <Stack gap={4} style={ {{"{"}} flex: 1, padding: 24, justifyContent: "center" {{"}"}} }>
+        <Text size="3xl" weight="bold">
+          {{.FrontendName}}
+        </Text>
+        <Text tone="muted">Part of the {{.ProjectName}} project</Text>
+        <Card padding="md">
+          <Stack gap={3}>
+            <Text>Edit app/index.tsx to start building your app.</Text>
+            <Text tone="muted">Signed in as {identity.email ?? identity.name ?? identity.subject ?? "you"}</Text>
+            <Button onPress={() => void logout()}>Sign out</Button>
+          </Stack>
+        </Card>
+      </Stack>
+    </SafeAreaView>
+  );
+}
+{{- else -}}
+import { Pressable, StyleSheet, Text, View } from "react-native";
+
+import { useAuth } from "../src/lib/auth/use-auth";
+
+export default function HomeScreen() {
+  const { identity, logout } = useAuth();
+  return (
+    <View style={styles.container}>
+      <Text style={styles.title}>{{.FrontendName}}</Text>
+      <Text style={styles.subtitle}>Part of the {{.ProjectName}} project</Text>
+      <Text style={styles.hint}>Edit app/index.tsx to start building your app</Text>
+      <Text style={styles.hint}>Signed in as {identity.email ?? identity.name ?? identity.subject ?? "you"}</Text>
+      <Pressable accessibilityRole="button" onPress={() => void logout()}>
+        <Text style={styles.hint}>Sign out</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+  },
+  title: {
+    fontSize: 28,
+    fontWeight: "bold",
+    marginBottom: 8,
+  },
+  subtitle: {
+    fontSize: 16,
+    color: "#666",
+    marginBottom: 24,
+  },
+  hint: {
+    fontSize: 14,
+    color: "#999",
+    textAlign: "center",
+  },
+});
+{{- end}}

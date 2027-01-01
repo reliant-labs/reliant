@@ -1,0 +1,25 @@
+apiVersion: k3d.io/v1alpha5
+kind: Simple
+metadata:
+  name: "@@CLUSTER@@"
+servers: 1
+agents: 0
+options:
+  k3s:
+    extraArgs:
+      - arg: --disable=traefik
+        nodeFilters: ["server:*"]
+      # A shared dev box's disk is often past kubelet's default eviction
+      # threshold; this test measures serving, not the host's disk.
+      - arg: --kubelet-arg=eviction-hard=imagefs.available<1%,nodefs.available<1%
+        nodeFilters: ["server:*"]
+      - arg: --kubelet-arg=eviction-minimum-reclaim=imagefs.available=1%,nodefs.available=1%
+        nodeFilters: ["server:*"]
+registries:
+  use:
+    - k3d-@@CLUSTER@@-registry:5000
+  config: |
+    mirrors:
+      "localhost:@@REGISTRY_PORT@@":
+        endpoint:
+          - http://k3d-@@CLUSTER@@-registry:5000

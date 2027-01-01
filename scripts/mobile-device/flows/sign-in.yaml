@@ -1,0 +1,6 @@
+# Subflow: Continue -> (iOS system prompt) -> the broker's built-in sign-in
+# page -> its consent page -> back in the app, signed in.
+appId: ${APP_ID}
+---
+- runFlow: start-auth-session.yaml
+- runFlow: credentials-and-consent.yaml

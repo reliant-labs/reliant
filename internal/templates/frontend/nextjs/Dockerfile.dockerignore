@@ -1,0 +1,18 @@
+# This file is read instead of the root .dockerignore for the workspace image.
+.git
+.github
+.reliant
+.forge
+secrets
+**/.env
+**/.env.*
+!**/.env.example
+**/node_modules
+**/.next
+**/.next-prod
+**/out
+**/coverage
+**/.pnpm-store
+**/public/config.js
+**/*.log
+**/*.tsbuildinfo

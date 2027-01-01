@@ -1,0 +1,7 @@
+{
+  "name": "@fixture/site",
+  "private": true,
+  "scripts": { "build": "eleventy" },
+  "dependencies": { "@fixture/content": "*" },
+  "devDependencies": { "@11ty/eleventy": "^3.0.0" }
+}

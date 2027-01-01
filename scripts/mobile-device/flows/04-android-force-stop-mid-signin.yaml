@@ -1,0 +1,20 @@
+# Check 4 (Android only): force-stop the app while the Custom Tab is open,
+# relaunch, and sign in again. The abandoned tab must leave no stuck
+# "sign-in already in progress" state in the app.
+appId: ${APP_ID}
+---
+- runFlow: open-app.yaml
+- runFlow: sign-out-if-needed.yaml
+- tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "Email|Not you.*"
+    timeout: 60000
+- takeScreenshot: 04-custom-tab-open
+# Chrome's tab survives the app's death, which is the point.
+- killApp
+- runFlow: open-app.yaml
+- assertVisible: "Sign in"
+- takeScreenshot: 04-relaunched-after-force-stop
+- runFlow: sign-in.yaml
+- assertVisible: "Signed in as ${EMAIL}"
+- takeScreenshot: 04-signed-in-after-force-stop

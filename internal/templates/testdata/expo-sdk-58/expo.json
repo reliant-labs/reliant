@@ -1,0 +1,6 @@
+{
+  "version": "58.1.5",
+  "dependencies": {
+    "babel-preset-expo": "~58.0.32"
+  }
+}

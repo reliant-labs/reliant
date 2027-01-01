@@ -1,0 +1,12 @@
+# Subflow: press Sign out and wait for the Sign in screen. A tap in the first
+# moments after a cold start can land before the screen is interactive, so
+# press again until it takes.
+appId: ${APP_ID}
+---
+- retry:
+    maxRetries: 3
+    commands:
+      - tapOn: "Sign out"
+      - extendedWaitUntil:
+          visible: "Sign in"
+          timeout: 10000

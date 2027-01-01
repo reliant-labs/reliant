@@ -1,0 +1,30 @@
+// Scaffolded by forge. Yours to own — forge will not overwrite this file.
+//
+// The signed-in session as the transport reads it: a plain in-memory value
+// with no native imports, so src/lib/connect.ts (and its tests) never touch
+// secure storage. session-store.ts persists it and hydrates it at start.
+// The epoch changes with every account change; code that holds a result
+// across an await compares epochs and drops the result when it moved.
+let current: string | null = null;
+let epoch = 0;
+const listeners = new Set<() => void>();
+
+export function getSessionToken(): string | null {
+  return current;
+}
+
+export function getIdentityEpoch(): number {
+  return epoch;
+}
+
+export function setSessionToken(next: string | null): void {
+  if (next === current) return;
+  current = next;
+  epoch += 1;
+  for (const l of [...listeners]) l();
+}
+
+export function onSessionTokenChange(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}

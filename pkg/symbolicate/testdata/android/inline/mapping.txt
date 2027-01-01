@@ -1,0 +1,26 @@
+# compiler: R8
+# compiler_version: 8.5.35
+# common_typos_disable
+# {"id":"com.android.tools.r8.mapping","version":"2.2"}
+# pg_map_id: 0c6ca7a
+# pg_map_hash: SHA-256 0c6ca7aea1097adfd87a52597a886519204aa7cd6d2e7209b7a20c38c432f15a
+com.example.shop.Cart -> R8$$REMOVED$$CLASS$$0:
+# {"id":"sourceFile","fileName":"Cart.java"}
+com.example.shop.Store -> com.example.shop.Store:
+# {"id":"sourceFile","fileName":"Store.java"}
+    1:1:void main(java.lang.String[]):14:14 -> main
+    2:2:void com.example.shop.Cart.<init>():7:7 -> main
+    2:2:int buy(int):5 -> main
+    2:2:void main(java.lang.String[]):14 -> main
+    3:3:void com.example.shop.Cart.add(int):10:10 -> main
+    3:3:int buy(int):7 -> main
+    3:3:void main(java.lang.String[]):14 -> main
+    4:4:int com.example.shop.Cart.total():15:15 -> main
+    4:4:int com.example.shop.Cart.checkout(int):22 -> main
+    4:4:int buy(int):9 -> main
+    4:4:void main(java.lang.String[]):14 -> main
+    5:5:void main(java.lang.String[]):14:14 -> main
+    6:6:int com.example.shop.Cart.checkout(int):24:24 -> main
+    6:6:int buy(int):9 -> main
+    6:6:void main(java.lang.String[]):14 -> main
+    7:7:void main(java.lang.String[]):16:16 -> main
