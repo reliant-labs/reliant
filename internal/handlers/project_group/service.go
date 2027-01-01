@@ -26,9 +26,9 @@ type Groups interface {
 	ListProjectGroupsVisibleTo(ctx context.Context, orgID, userID string) ([]*core.ProjectGroup, error)
 	ReplaceProjectGroup(ctx context.Context, g *core.ProjectGroup) error
 	RemoveProjectGroup(ctx context.Context, id string) error
-	// One group per project (folders.go), all inside an edit's transaction.
+	// Inside an edit's transaction: the projects' locks, and folder_rules'
+	// one group per project (folders.go).
 	LockListedProjects(ctx context.Context, projectIDs []string) error
-	ListProjectGroupIDsListing(ctx context.Context, projectIDs []string) ([]string, error)
 	RemoveProjectsFromOtherGroups(ctx context.Context, projectIDs []string, keepGroupID string) error
 }
 

@@ -16,9 +16,8 @@ option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
 // (StartChatRequest.project_group_id).
 //
 // A group belongs to an organization. Its members are listed (EXPLICIT, in an
-// order). A TAG_RULE group, whose members are every project carrying one of
-// the tags of its rule (Project.tags), is no longer made; a stored one keeps
-// working.
+// order). A TAG_RULE group (deprecated) instead holds every project carrying
+// one of the tags of its rule (Project.tags).
 //
 // A group grants nothing. Its members are resolved on the server for the
 // caller, at each read: only the projects the caller may read are members,
@@ -30,17 +29,22 @@ option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
 // creator, and every live member of the organization who can read at least
 // one project in it. Anyone else gets NOT_FOUND.
 //
-// Who may do what, among those who see it: rename or delete it, or change who
-// sees it, its creator or an owner or admin of the organization. Add a
-// project, only the project's owner. Take a project out, its owner or someone
-// who may rename the group. A refusal is PERMISSION_DENIED. Making an ORG
+// Who may change one, among those who see it: its creator, or an owner or
+// admin of the organization, who may rename or delete it, change who sees it
+// and change its members. A refusal is PERMISSION_DENIED. Making an ORG
 // group, and every change to one, is a person's act: an agent's CLI login is
 // refused.
 //
-// A project is in at most one EXPLICIT group. Adding one that is in another
-// group the caller can see is FAILED_PRECONDITION, unless move_members moves
-// it. A group the caller cannot see never stands in the way: the project
-// leaves it.
+// FOLDER RULES. A create or update that sets folder_rules (the folder screens
+// set it on every request) follows a folder's rules instead:
+//   - only a project's owner adds it, and it leaves every other group in the
+//     same transaction;
+//   - anyone who sees the group may add the projects they own, and take them
+//     out, whether or not they may rename it;
+//   - share_added_projects shares nothing;
+//   - no group becomes a TAG_RULE one.
+// Without folder_rules, any project of the organization the caller can read
+// may be listed and may be in several groups.
 //
 // The (buf.validate) rules state the contract; the user API chain does not
 // run them (serverkit.NoValidate), so the service checks each one and answers
@@ -70,11 +74,12 @@ service ProjectGroupService {
 
   // CreateProjectGroup creates a group in an organization, ORG or PRIVATE,
   // for any live member of it. Every listed member must be a project of the
-  // organization the caller may read (NOT_FOUND otherwise) and owns
-  // (PERMISSION_DENIED otherwise). A TAG_RULE group is FAILED_PRECONDITION.
-  // An ORG group can share the caller's own members with the organization
-  // as it is created (share_project_ids).
-  // forge:custom — validates the members against what the caller may read and owns, and moves them from other groups
+  // organization the caller may read (NOT_FOUND otherwise). With
+  // folder_rules the caller must also own each one (PERMISSION_DENIED
+  // otherwise), and TAG_RULE is FAILED_PRECONDITION. An ORG group can share
+  // the caller's own members with the organization as it is created
+  // (share_project_ids).
+  // forge:custom — validates the members against what the caller may read (and, with folder_rules, owns)
   rpc CreateProjectGroup(CreateProjectGroupRequest) returns (CreateProjectGroupResponse) {
     option (forge.v1.method) = {
       activity: {
@@ -94,17 +99,17 @@ service ProjectGroupService {
   // cannot read is NOT_FOUND. Members someone else added that the caller
   // cannot read are kept, so an editor never drops what they cannot see.
   //
-  // Whoever may rename the group may send any field. Anyone else who sees it
-  // may send only members (and move_members), and only to add or take out
-  // projects they own: the rest of the list stays as stored. An owner or
-  // admin making another person's ORG group PRIVATE takes it as their own.
-  // Switching a group to TAG_RULE is FAILED_PRECONDITION.
+  // Whoever may rename the group may send any field; an owner or admin making
+  // another person's ORG group PRIVATE takes it as their own. With
+  // folder_rules, anyone else who sees the group may send only members, and
+  // only to add or take out projects they own: the rest of the list stays as
+  // stored.
   //
   // An ORG group's change can share the caller's own member projects with
   // the organization in the same transaction (share_project_ids). While the
   // group's share_added_projects is set, each project the caller adds that
-  // they own is shared too, when they may rename the group and the request
-  // does not set move_members. Only a project's owner ever shares it.
+  // they own is shared too, unless the request sets folder_rules. Only a
+  // project's owner ever shares it.
   // forge:custom — replaces lists while keeping members the editor cannot see; decides who may change what
   rpc UpdateProjectGroup(UpdateProjectGroupRequest) returns (UpdateProjectGroupResponse) {
     option (forge.v1.method) = {
@@ -141,9 +146,10 @@ enum ProjectGroupMembership {
   PROJECT_GROUP_MEMBERSHIP_UNSPECIFIED = 0;
   // The listed projects, in their listed order.
   PROJECT_GROUP_MEMBERSHIP_EXPLICIT = 1;
-  // Every project carrying at least one of the rule's tags, by name. Kept up
-  // to date as tags change.
-  PROJECT_GROUP_MEMBERSHIP_TAG_RULE = 2;
+  // Deprecated. Every project carrying at least one of the rule's tags, by
+  // name, kept up to date as tags change. No group becomes one in a request
+  // with folder_rules.
+  PROJECT_GROUP_MEMBERSHIP_TAG_RULE = 2 [deprecated = true];
 }
 
 // ProjectGroup is a named group of projects (a folder), resolved for the
@@ -160,9 +166,9 @@ message ProjectGroup {
   // the org who can read a project in it).
   ResourceVisibility visibility = 5;
   ProjectGroupMembership membership = 6;
-  // The rule of a TAG_RULE group: a project is a member when it carries any
-  // of these `key:value` tags. Empty for an EXPLICIT group.
-  repeated string tag_rule = 7;
+  // Deprecated. The rule of a TAG_RULE group: a project is a member when it
+  // carries any of these `key:value` tags. Empty for an EXPLICIT group.
+  repeated string tag_rule = 7 [deprecated = true];
   // The members the caller may read, in group order (EXPLICIT: the listed
   // order; TAG_RULE: by name). Never a project the caller cannot read.
   repeated string member_project_ids = 8;
@@ -170,7 +176,8 @@ message ProjectGroup {
   int32 member_count = 9;
   // True when the caller may rename or delete the group, or change who sees
   // it: its creator, or, for an ORG group, an owner or admin of its org.
-  // False does not stop them adding or taking out projects they own.
+  // False does not stop them adding or taking out projects they own, in a
+  // request with folder_rules.
   bool can_edit = 10;
   // RFC 3339.
   string created_at = 11;
@@ -178,7 +185,7 @@ message ProjectGroup {
   // "Share projects added to this group later": while set, an EXPLICIT ORG
   // group shares with the organization each project someone who may rename
   // it adds to it and owns, as it is added (the share SetProjectVisibility
-  // makes, recorded the same way), unless the request sets move_members. It
+  // makes, recorded the same way), unless the request sets folder_rules. It
   // never shares a project they do not own, and clearing it makes nothing
   // private. False for a group that never set it.
   bool share_added_projects = 13;
@@ -240,7 +247,7 @@ message CreateProjectGroupRequest {
       2
     ]
   }];
-  // EXPLICIT. TAG_RULE is FAILED_PRECONDITION.
+  // EXPLICIT. TAG_RULE (deprecated) is FAILED_PRECONDITION with folder_rules.
   ProjectGroupMembership membership = 4 [(buf.validate.field).enum = {
     in: [
       1,
@@ -252,12 +259,15 @@ message CreateProjectGroupRequest {
     max_items: 200
     unique: true
   }];
-  // The rule of a TAG_RULE group (at least one tag). Must be empty for
-  // EXPLICIT. Each tag is `key:value` (see Project.tags).
-  repeated string tag_rule = 6 [(buf.validate.field).repeated = {
-    max_items: 20
-    unique: true
-  }];
+  // Deprecated. The rule of a TAG_RULE group (at least one tag). Must be
+  // empty for EXPLICIT. Each tag is `key:value` (see Project.tags).
+  repeated string tag_rule = 6 [
+    deprecated = true,
+    (buf.validate.field).repeated = {
+      max_items: 20
+      unique: true
+    }
+  ];
   // Projects to share with the organization in the same transaction that
   // creates the group (an ORG group only): each must be one of its members
   // that the caller owns, and is shared as SetProjectVisibility shares it.
@@ -269,10 +279,10 @@ message CreateProjectGroupRequest {
   }];
   // Sets ProjectGroup.share_added_projects (an EXPLICIT ORG group only).
   bool share_added_projects = 8;
-  // A listed project that is in another group the caller can see is taken
-  // out of it, in the same transaction. Without this it is
-  // FAILED_PRECONDITION.
-  bool move_members = 9;
+  // Follow a folder's rules (see the service): the caller must own every
+  // listed project, each leaves every other group in the same transaction,
+  // and TAG_RULE is FAILED_PRECONDITION.
+  bool folder_rules = 9;
 }
 
 message CreateProjectGroupResponse {
@@ -294,9 +304,9 @@ message UpdateProjectGroupRequest {
       2
     ]
   }];
-  // Set: switches how members are chosen. Switching to TAG_RULE is
-  // FAILED_PRECONDITION; switching to EXPLICIT keeps the stored member list,
-  // if any, unless members is set too.
+  // Set: switches how members are chosen. Switching to TAG_RULE (deprecated)
+  // is FAILED_PRECONDITION with folder_rules; switching to EXPLICIT keeps the
+  // stored member list, if any, unless members is set too.
   optional ProjectGroupMembership membership = 4 [(buf.validate.field).enum = {
     in: [
       1,
@@ -305,8 +315,8 @@ message UpdateProjectGroupRequest {
   }];
   // Set: replaces an EXPLICIT group's member list (see UpdateProjectGroup).
   ProjectGroupMembers members = 5;
-  // Set: replaces a TAG_RULE group's rule.
-  ProjectGroupTagRule tag_rule = 6;
+  // Deprecated. Set: replaces a TAG_RULE group's rule.
+  ProjectGroupTagRule tag_rule = 6 [deprecated = true];
   // Projects to share with the organization in the same transaction as the
   // change, once the group is (or becomes) ORG: each must be one of its
   // members after the change that the caller owns, and is shared as
@@ -328,11 +338,12 @@ message UpdateProjectGroupRequest {
     max_items: 200
     unique: true
   }];
-  // A project members adds that is in another group the caller can see is
-  // taken out of it, in the same transaction. Without this it is
-  // FAILED_PRECONDITION. While it is set, share_added_projects shares
-  // nothing.
-  bool move_members = 10;
+  // Follow a folder's rules (see the service): each project members adds
+  // must be the caller's and leaves every other group in the same
+  // transaction, someone who may not rename the group may add or take out
+  // their own, share_added_projects shares nothing, and switching to
+  // TAG_RULE is FAILED_PRECONDITION.
+  bool folder_rules = 10;
 }
 
 message UpdateProjectGroupResponse {

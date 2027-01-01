@@ -18,7 +18,7 @@ import (
 // create or update can share the caller's own member projects with the org in
 // the transaction that changes the group (share_project_ids), and an explicit
 // org group can share each project an editor adds that the editor owns
-// (share_added_projects; UpdateProjectGroup says when that is not acted on).
+// (share_added_projects; not acted on for a request with folder_rules).
 // Each share is the one SetProjectVisibility
 // makes: authz.ProjectShareChange decides it (only a project's owner shares,
 // acting as a person), and Shares.ApplyShareChange writes the visibility and

@@ -100,7 +100,7 @@ func membershipFrom(m pb.ProjectGroupMembership) (core.ProjectGroupMembership, e
 	switch m {
 	case pb.ProjectGroupMembership_PROJECT_GROUP_MEMBERSHIP_EXPLICIT:
 		return core.ProjectGroupExplicit, nil
-	case pb.ProjectGroupMembership_PROJECT_GROUP_MEMBERSHIP_TAG_RULE:
+	case pb.ProjectGroupMembership_PROJECT_GROUP_MEMBERSHIP_TAG_RULE: //nolint:staticcheck // SA1019: deprecated, still accepted without folder_rules.
 		return core.ProjectGroupTagRule, nil
 	default:
 		return "", svcerr.InvalidArgument("membership must be EXPLICIT or TAG_RULE")
@@ -123,9 +123,18 @@ func tagRule(tags []string) ([]string, error) {
 	return rule, nil
 }
 
-// errTagRule refuses making a tag-rule group. A stored one keeps working.
+// errTagRule refuses making a tag-rule group with folder_rules.
 func errTagRule() error {
 	return svcerr.FailedPrecondition("tag rules are no longer used; list the projects in the folder")
+}
+
+// lockProjects locks, for ctx's transaction, the projects a group change
+// lists, shares or rewrites, before it locks any group.
+func (s *Service) lockProjects(ctx context.Context, ids []string) error {
+	if err := s.deps.Groups.LockListedProjects(ctx, ids); err != nil {
+		return svcerr.WrapOr(err, svcerr.Internal("failed to read the projects"))
+	}
+	return nil
 }
 
 // uniqueIDs is ids trimmed, each once, in order.
@@ -193,7 +202,7 @@ func groupProto(ctx context.Context, userID string, g *core.ProjectGroup, member
 		Name:             g.Name,
 		Visibility:       pb.ResourceVisibility_RESOURCE_VISIBILITY_PRIVATE,
 		Membership:       pb.ProjectGroupMembership_PROJECT_GROUP_MEMBERSHIP_EXPLICIT,
-		TagRule:          []string{},
+		TagRule:          []string{}, //nolint:staticcheck // SA1019: a stored rule is still answered.
 		MemberProjectIds: make([]string, 0, len(members)),
 		MemberCount:      int32(len(members)),
 		CanEdit:          authz.ProjectGroupEditDenial(ctx, userID, g, len(members) > 0) == nil,
@@ -206,8 +215,8 @@ func groupProto(ctx context.Context, userID string, g *core.ProjectGroup, member
 		out.Visibility = pb.ResourceVisibility_RESOURCE_VISIBILITY_ORG
 	}
 	if g.Membership == core.ProjectGroupTagRule {
-		out.Membership = pb.ProjectGroupMembership_PROJECT_GROUP_MEMBERSHIP_TAG_RULE
-		out.TagRule = append(out.TagRule, g.TagRule...)
+		out.Membership = pb.ProjectGroupMembership_PROJECT_GROUP_MEMBERSHIP_TAG_RULE //nolint:staticcheck // SA1019: a stored rule is still answered.
+		out.TagRule = append(out.TagRule, g.TagRule...)                              //nolint:staticcheck // SA1019: a stored rule is still answered.
 	}
 	for _, m := range members {
 		out.MemberProjectIds = append(out.MemberProjectIds, m.Project.ID)

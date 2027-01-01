@@ -2,6 +2,7 @@ package project_group
 
 import (
 	"context"
+	"errors"
 
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/orm"
@@ -11,13 +12,13 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db/core"
-	"github.com/reliant-labs/reliant/internal/projectgroups"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
-// UpdateProjectGroup changes a group the caller sees. Name, who sees it, its
-// tag rule and sharing take the edit right (authz.ProjectGroupEditDenial); a
-// project is added by its owner, and taken out by its owner or an editor, so
-// someone without the edit right may send members alone.
+// UpdateProjectGroup changes a group the caller sees. Changing it takes the
+// edit right (authz.ProjectGroupEditDenial), except that with folder_rules
+// (folders.go) a project is added by its owner, and taken out by its owner or
+// an editor, so someone without the edit right may send members alone.
 //
 // The edit right is decided first, on the group as read (an admin check asks
 // control-plane, which no row lock should wait on). The edit itself then
@@ -26,6 +27,11 @@ import (
 // writes: two edits never interleave. The projects the edit moves out of
 // other groups (folders.go) and the shares it makes (share.go) land in the
 // same transaction.
+//
+// The write replaces the whole member list, so it holds every current
+// member's project lock too: a merge or move cannot be undone by a list read
+// before it. Projects are locked before the group, so if the group gained a
+// member between the read and its lock, the transaction starts again.
 func (s *Service) UpdateProjectGroup(
 	ctx context.Context,
 	req *connect.Request[pb.UpdateProjectGroupRequest],
@@ -42,7 +48,7 @@ func (s *Service) UpdateProjectGroup(
 		return nil, err
 	}
 	editDenial := authz.ProjectGroupEditDenial(ctx, userID, decided, len(members) > 0)
-	if editDenial != nil && needsEditRight(msg) {
+	if editDenial != nil && (!msg.GetFolderRules() || needsEditRight(msg)) {
 		return nil, refusal(ctx, editDenial)
 	}
 	// A member change alone is a person's act on an ORG group too.
@@ -71,18 +77,24 @@ func (s *Service) UpdateProjectGroup(
 	}
 	var updated *core.ProjectGroup
 	var shared []string
-	// READ COMMITTED: correctness comes from the row locks (lockGroups), not
-	// from snapshot isolation.
-	err = s.deps.Tx.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
-		// The stored members are locked with the listed ones: a move or
-		// merge of one cannot run while the list is rewritten.
-		locked, err := s.lockGroups(ctx, decided.ID, uniqueIDs(listed, asked, decided.MemberIDs), listed)
-		if err != nil {
+	stored := decided.MemberIDs
+	// READ COMMITTED: correctness comes from the row locks, not from snapshot
+	// isolation.
+	write := func(ctx context.Context) error {
+		locking := uniqueIDs(listed, asked, stored)
+		if err := s.lockProjects(ctx, locking); err != nil {
 			return err
 		}
-		g := locked[decided.ID]
-		if g == nil {
+		g, err := s.deps.Groups.LockProjectGroup(ctx, decided.ID)
+		if errors.Is(err, store.ErrProjectGroupNotFound) {
 			return svcerr.NotFound("project group")
+		}
+		if err != nil {
+			return svcerr.WrapOr(err, svcerr.Internal("failed to read the project group"))
+		}
+		if !covers(locking, g.MemberIDs) {
+			stored = g.MemberIDs
+			return errMembersMoved
 		}
 		seen, err := s.resolveOne(ctx, userID, g)
 		if err != nil {
@@ -96,21 +108,18 @@ func (s *Service) UpdateProjectGroup(
 			return svcerr.Aborted("the folder changed while you were editing it; try again")
 		}
 		before := append([]string(nil), g.MemberIDs...)
-		added, readable, err := s.applyUpdate(ctx, userID, g, msg, editDenial)
+		added, err := s.applyUpdate(ctx, userID, g, msg, editDenial)
 		if err != nil {
 			return err
-		}
-		if !msg.GetMoveMembers() {
-			if err := s.alreadyElsewhere(ctx, userID, g, added, readable, locked); err != nil {
-				return err
-			}
 		}
 		if err := shareAddedFlag(g, msg.ShareAddedProjects); err != nil {
 			return err
 		}
-		// Out of their other groups first: a project is in one at a time.
-		if err := s.deps.Groups.RemoveProjectsFromOtherGroups(ctx, added, g.ID); err != nil {
-			return svcerr.WrapOr(err, svcerr.Internal("failed to move the projects"))
+		if msg.GetFolderRules() {
+			// Out of their other groups: a project is in one folder.
+			if err := s.deps.Groups.RemoveProjectsFromOtherGroups(ctx, added, g.ID); err != nil {
+				return svcerr.WrapOr(err, svcerr.Internal("failed to move the projects"))
+			}
 		}
 		if err := s.deps.Groups.ReplaceProjectGroup(ctx, g); err != nil {
 			return svcerr.WrapOr(err, svcerr.Internal("failed to update the project group"))
@@ -122,10 +131,10 @@ func (s *Service) UpdateProjectGroup(
 		if err != nil {
 			return err
 		}
-		// share_added_projects is not acted on for someone without the edit
-		// right, who may not know the group shares what is added, nor with
-		// move_members, which only a client that never offers it sends.
-		if editDenial == nil && !msg.GetMoveMembers() {
+		// share_added_projects is not acted on with folder_rules: the folder
+		// screens never offer it, so whoever adds through them was not told.
+		// Without it the caller has the edit right.
+		if !msg.GetFolderRules() {
 			own, err := s.addedOwnShares(ctx, userID, g, before, kept)
 			if err != nil {
 				return err
@@ -137,7 +146,17 @@ func (s *Service) UpdateProjectGroup(
 		}
 		updated = g
 		return nil
-	})
+	}
+	const attempts = 3
+	for attempt := 1; ; attempt++ {
+		err = s.deps.Tx.RunTx(ctx, orm.ReadCommitted, write)
+		if !errors.Is(err, errMembersMoved) {
+			break
+		}
+		if attempt == attempts {
+			return nil, svcerr.Aborted("the folder changed while you were editing it; try again")
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -151,22 +170,39 @@ func (s *Service) UpdateProjectGroup(
 	}), nil
 }
 
+// errMembersMoved: the group gained a member after the projects to lock were
+// read.
+var errMembersMoved = errors.New("the group's members changed before it was locked")
+
+// covers reports whether every one of ids is among locked.
+func covers(locked, ids []string) bool {
+	held := make(map[string]bool, len(locked))
+	for _, id := range locked {
+		held[id] = true
+	}
+	for _, id := range ids {
+		if !held[id] {
+			return false
+		}
+	}
+	return true
+}
+
 // applyUpdate applies msg to g. editDenial is the caller's edit right on it,
-// decided before the lock: nil, or only members are set (needsEditRight). It
-// returns the projects the change adds and the listed ones as the caller
-// reads them.
-func (s *Service) applyUpdate(ctx context.Context, userID string, g *core.ProjectGroup, msg *pb.UpdateProjectGroupRequest, editDenial error) ([]string, map[string]projectgroups.Member, error) {
+// decided before the lock: nil, or folder_rules with only members set
+// (needsEditRight). It returns the projects the change adds.
+func (s *Service) applyUpdate(ctx context.Context, userID string, g *core.ProjectGroup, msg *pb.UpdateProjectGroupRequest, editDenial error) ([]string, error) {
 	if msg.Name != nil {
 		name, err := groupName(msg.GetName())
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		g.Name = name
 	}
 	if requested, ok := requestedVisibility(msg); ok {
 		visibility, err := visibilityFrom(requested)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		if visibility == core.ProjectGroupPrivate && authz.ProjectGroupVisibility(g) == core.ProjectGroupOrg {
 			// An admin making an org group private takes it as their own: a
@@ -179,56 +215,56 @@ func (s *Service) applyUpdate(ctx context.Context, userID string, g *core.Projec
 	if msg.Membership != nil {
 		membership, err := membershipFrom(msg.GetMembership())
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
-		if membership == core.ProjectGroupTagRule && g.Membership != core.ProjectGroupTagRule {
-			return nil, nil, errTagRule()
+		if membership == core.ProjectGroupTagRule && g.Membership != core.ProjectGroupTagRule && msg.GetFolderRules() {
+			return nil, errTagRule()
 		}
 		g.Membership = membership
 	}
 	var added []string
-	var readable map[string]projectgroups.Member
 	if msg.Members != nil {
 		if g.Membership != core.ProjectGroupExplicit {
-			return nil, nil, svcerr.InvalidArgument("a tag-rule group lists no projects: set membership to EXPLICIT to list them")
+			return nil, svcerr.InvalidArgument("a tag-rule group lists no projects: set membership to EXPLICIT to list them")
 		}
 		var err error
-		if added, readable, err = s.changeMembers(ctx, userID, g, uniqueIDs(msg.GetMembers().GetProjectIds()), editDenial); err != nil {
-			return nil, nil, err
+		if added, err = s.changeMembers(ctx, userID, g, uniqueIDs(msg.GetMembers().GetProjectIds()), msg.GetFolderRules(), editDenial); err != nil {
+			return nil, err
 		}
 	}
-	if msg.TagRule != nil {
+	if requested := msg.GetTagRule(); requested != nil { //nolint:staticcheck // SA1019: a deprecated rule is still written.
 		if g.Membership != core.ProjectGroupTagRule {
-			return nil, nil, svcerr.InvalidArgument("an explicit group has no tag rule: set membership to TAG_RULE to give it one")
+			return nil, svcerr.InvalidArgument("an explicit group has no tag rule: set membership to TAG_RULE to give it one")
 		}
-		rule, err := tagRule(msg.GetTagRule().GetTags())
+		rule, err := tagRule(requested.GetTags())
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		g.TagRule = rule
 	}
 	if g.Membership == core.ProjectGroupTagRule && len(g.TagRule) == 0 {
-		return nil, nil, svcerr.InvalidArgument("a tag-rule group needs at least one tag")
+		return nil, svcerr.InvalidArgument("a tag-rule group needs at least one tag")
 	}
-	return added, readable, nil
+	return added, nil
 }
 
 // changeMembers replaces g's members with listed, each difference from the
-// stored list decided: an addition is the project's owner's, a removal its
-// owner's or an editor's. The stored members the caller cannot read are
-// never dropped.
+// stored list decided: an addition is the project's owner's with folderRules,
+// else anyone's who reads it (an editor, as is everyone without folderRules);
+// a removal is its owner's or an editor's. The stored members the caller
+// cannot read are never dropped. It returns the ids added.
 //
 // An editor's list is the new order, the unseen members after it. Anyone
 // else's change keeps the stored order, their additions after it.
-func (s *Service) changeMembers(ctx context.Context, userID string, g *core.ProjectGroup, listed []string, editDenial error) ([]string, map[string]projectgroups.Member, error) {
+func (s *Service) changeMembers(ctx context.Context, userID string, g *core.ProjectGroup, listed []string, folderRules bool, editDenial error) ([]string, error) {
 	org := orgOf(g.OrgID)
 	readable, err := s.memberList(ctx, userID, org, listed)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	stored, err := s.deps.Members.Readable(ctx, userID, g.MemberIDs)
 	if err != nil {
-		return nil, nil, svcerr.WrapOr(err, svcerr.Internal("failed to read the group's projects"))
+		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to read the group's projects"))
 	}
 	inList := make(map[string]bool, len(listed))
 	for _, id := range listed {
@@ -243,7 +279,7 @@ func (s *Service) changeMembers(ctx context.Context, userID string, g *core.Proj
 		// it out.
 		if seen && orgOf(m.Project.OrgID) == org && !inList[id] {
 			if err := authz.ProjectFolderChange(ctx, userID, m.Project, false, editDenial); err != nil {
-				return nil, nil, memberRefusal(err, "only the owner of "+m.Project.Name+", or someone who can rename this folder, can take it out")
+				return nil, memberRefusal(err, "only the owner of "+m.Project.Name+", or someone who can rename this folder, can take it out")
 			}
 			continue
 		}
@@ -258,16 +294,18 @@ func (s *Service) changeMembers(ctx context.Context, userID string, g *core.Proj
 			added = append(added, id)
 		}
 	}
-	if err := addable(ctx, userID, added, readable); err != nil {
-		return nil, nil, err
+	if folderRules {
+		if err := addable(ctx, userID, added, readable); err != nil {
+			return nil, err
+		}
 	}
 	members := append(append([]string(nil), listed...), unseen...)
 	if editDenial != nil {
 		members = append(staying, added...)
 	}
 	if len(members) > core.MaxProjectGroupMembers {
-		return nil, nil, svcerr.InvalidArgument("a folder lists at most 200 projects")
+		return nil, svcerr.InvalidArgument("a folder lists at most 200 projects")
 	}
 	g.MemberIDs = members
-	return added, readable, nil
+	return added, nil
 }

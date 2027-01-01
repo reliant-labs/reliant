@@ -181,9 +181,9 @@ var projectMergeColumns = []projectMergeColumn{
 	},
 	{
 		table: "project_group_members", column: "project_id", policy: projectMergeDedupe,
-		why: "A project is in one group. If the target is in one, it stays there and the source's " +
-			"membership is dropped; otherwise the source's moves with its position.",
-		steps: projectMergeDedupeSteps("project_group_members"), other: true,
+		why: "An explicit group follows the merged project. If it already includes the target, " +
+			"keep the target's position; otherwise move the source's membership with its position.",
+		steps: projectMergeDedupeSteps("project_group_members", "group_id"), other: true,
 	},
 	{
 		table: "chats", column: "project_id", policy: projectMergeMove,

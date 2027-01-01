@@ -264,7 +264,7 @@ func TestMoveProjectOrgTakesTheProjectOutOfItsGroups(t *testing.T) {
 	f := newCredFixture(t)
 	f.mvProject("p-move")
 	f.mvProject("p-stay")
-	f.exec(`INSERT INTO project_groups (id, org_id, created_by, name, is_folder) VALUES ('g-1', $1, $2, 'Shop', true)`, mvSrc, mvOwner)
+	f.exec(`INSERT INTO project_groups (id, org_id, created_by, name) VALUES ('g-1', $1, $2, 'Shop')`, mvSrc, mvOwner)
 	f.exec(`INSERT INTO project_group_members (group_id, project_id, position) VALUES ('g-1', 'p-move', 0), ('g-1', 'p-stay', 1)`)
 
 	move := f.mvPrepared("p-move")

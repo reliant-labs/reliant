@@ -11,7 +11,7 @@ import (
 )
 
 // ProjectGroupVisibility is who sees a project group (project_groups
-// .visibility with is_folder, which internal/store reads as ProjectGroupOrg).
+// .visibility with folder_saved_at; internal/store says how they are read).
 type ProjectGroupVisibility string
 
 const (

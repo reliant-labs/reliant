@@ -121,14 +121,13 @@ func TestProjectGroupCreateShares(t *testing.T) {
 	assert.Equal(t, "org", e.visibility(t, a))
 	assert.Empty(t, e.visibility(t, b))
 
-	alone := e.project(t, f.AdminID, "alone")
-	mine := explicit("Mine", private, alone)
-	mine.ShareProjectIds = []string{alone}
+	mine := explicit("Mine", private, b)
+	mine.ShareProjectIds = []string{b}
 	_, err = e.create(f.Admin, mine)
 	assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err), "a private group shares nothing")
-	assert.Empty(t, e.visibility(t, alone))
+	assert.Empty(t, e.visibility(t, b))
 
-	notMember := explicit("Other", orgWide, alone)
+	notMember := explicit("Other", orgWide, a)
 	notMember.ShareProjectIds = []string{b}
 	_, err = e.create(f.Admin, notMember)
 	assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err), "only a member is shared")
@@ -191,13 +190,12 @@ func TestProjectGroupNeverSharesAnotherPersonsProject(t *testing.T) {
 	// group with the flag on, shares nothing of the admin's.
 	ownerAdmin := f.ContextWith(f.OwnerID, groupAdmin{f.Membership})
 	other := e.project(t, f.AdminID, "admin-other")
-	ownersOther := e.project(t, f.OwnerID, "owner-other")
-	theirs, err := e.create(ownerAdmin, explicit("Owner's", orgWide, ownersOther))
+	theirs, err := e.create(ownerAdmin, explicit("Owner's", orgWide, ownerPrivate))
 	require.NoError(t, err)
 	_, err = e.update(ownerAdmin, &pb.UpdateProjectGroupRequest{GroupId: theirs.GetId(), ShareAddedProjects: ptr.Of(true)})
 	require.NoError(t, err)
 	_, err = e.update(ownerAdmin, &pb.UpdateProjectGroupRequest{
-		GroupId: theirs.GetId(), Members: &pb.ProjectGroupMembers{ProjectIds: []string{ownersOther, other}},
+		GroupId: theirs.GetId(), Members: &pb.ProjectGroupMembers{ProjectIds: []string{ownerPrivate, other}},
 	})
 	assert.Equal(t, connect.CodeNotFound, svcerr.Code(err), "the admin's private project is not the owner's to list")
 	assert.Empty(t, e.visibility(t, other))
@@ -404,12 +402,20 @@ func TestProjectGroupTagRuleSharesOnlyWhenAsked(t *testing.T) {
 	tagged := e.project(t, f.AdminID, "mobile", "team:mobile")
 	later := e.project(t, f.AdminID, "later")
 
-	first, err := e.get(f.Admin, e.stored(t, core.ProjectGroup{
-		CreatedBy: f.AdminID, Name: "Mobile", Visibility: core.ProjectGroupOrg,
-		Membership: core.ProjectGroupTagRule, TagRule: []string{"team:mobile"},
-	}))
+	rule := &pb.CreateProjectGroupRequest{
+		Name: "Mobile", Visibility: orgWide,
+		Membership: pb.ProjectGroupMembership_PROJECT_GROUP_MEMBERSHIP_TAG_RULE,
+		TagRule:    []string{"team:mobile"},
+	}
+	withFlag := &pb.CreateProjectGroupRequest{
+		Name: rule.Name, Visibility: rule.Visibility, Membership: rule.Membership, TagRule: rule.TagRule,
+		ShareAddedProjects: true,
+	}
+	_, err := e.create(f.Admin, withFlag)
+	assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err), "a tag rule cannot share what it gains")
+
+	g, err := e.create(f.Admin, rule)
 	require.NoError(t, err)
-	g := first.Group
 	_, err = e.update(f.Admin, &pb.UpdateProjectGroupRequest{GroupId: g.GetId(), ShareAddedProjects: ptr.Of(true)})
 	assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err))
 

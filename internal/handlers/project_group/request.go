@@ -13,10 +13,11 @@ func requestedVisibility(msg *pb.UpdateProjectGroupRequest) (pb.ResourceVisibili
 	return *msg.Visibility, true
 }
 
-// needsEditRight reports whether msg asks for anything but a member change: a
-// name, who sees the group, how its members are chosen, or sharing. An empty
-// update asks for the edit right too.
+// needsEditRight reports whether msg, with folder_rules, asks for anything
+// but a member change: a name, who sees the group, how its members are chosen,
+// or sharing. An empty update asks for the edit right too.
 func needsEditRight(msg *pb.UpdateProjectGroupRequest) bool {
 	return msg.Members == nil || msg.Name != nil || msg.Visibility != nil || msg.Membership != nil ||
-		msg.TagRule != nil || msg.ShareAddedProjects != nil || len(msg.GetShareProjectIds()) > 0
+		msg.GetTagRule() != nil || //nolint:staticcheck // SA1019: a deprecated rule is still written.
+		msg.ShareAddedProjects != nil || len(msg.GetShareProjectIds()) > 0
 }

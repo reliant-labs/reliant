@@ -52,19 +52,21 @@ func TestFolderIsAnyMembersToMake(t *testing.T) {
 	assert.Contains(t, e.list(t, f.Viewer), g.GetId(), "the viewer reads the shared project in it")
 }
 
-// Only a project's owner picks its folder: reading a project shared with the
-// org is not enough to put it in one.
+// Under folder rules only a project's owner picks its folder: reading a
+// project shared with the org is not enough to put it in one.
 func TestFolderTakesOnlyItsOwnersProjects(t *testing.T) {
 	e := newGroupEnv(t)
 	f := e.f
-	_, err := e.create(f.Viewer, explicit("Mine", private, f.ProjectID))
+	mine := explicit("Mine", private, f.ProjectID)
+	mine.FolderRules = true
+	_, err := e.create(f.Viewer, mine)
 	assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "another's project, at create")
 
 	own := e.project(t, f.AdminID, "own")
 	g, err := e.create(f.Admin, explicit("Team", orgWide, own))
 	require.NoError(t, err)
 	_, err = e.update(f.Admin, &pb.UpdateProjectGroupRequest{
-		GroupId: g.GetId(), Members: &pb.ProjectGroupMembers{ProjectIds: []string{own, f.ProjectID}},
+		GroupId: g.GetId(), FolderRules: true, Members: &pb.ProjectGroupMembers{ProjectIds: []string{own, f.ProjectID}},
 	})
 	assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "another's project, added by an admin who made the folder")
 }
