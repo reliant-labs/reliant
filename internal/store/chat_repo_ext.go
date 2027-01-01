@@ -850,13 +850,14 @@ func SetChatPausedForMachine(ctx context.Context, db orm.Context, chatID string,
 // listChatsQueuedForMachineSQL lists chats holding a message queued for their
 // machine, oldest first. An empty user id lists every user's (the delivery
 // sweep); otherwise one user's (a machine of theirs just connected).
-// Archived chats are left alone.
+// Archived and held chats are left alone.
 const listChatsQueuedForMachineSQL = `
 SELECT id, user_id, active_daemon_id, queued_for_machine_at, queued_for_machine_selector
 FROM chats
 WHERE queued_for_machine_at IS NOT NULL
   AND end_user_id IS NULL
   AND state IS DISTINCT FROM 3
+  AND NOT EXISTS (SELECT 1 FROM chat_holds h WHERE h.chat_id = chats.id)
   AND (?0::text = '' OR user_id = ?0::text)
 ORDER BY queued_for_machine_at ASC, id ASC
 LIMIT ?1`
@@ -899,7 +900,7 @@ func ListChatsQueuedForMachine(ctx context.Context, db orm.Context, userID strin
 // still read paused (STOPPED/PAUSED): a marker left behind by a run that
 // ended since is not a chat to resume. An empty user id lists every user's
 // (the sweep); otherwise one user's (a machine of theirs just connected).
-// Archived chats are left alone.
+// Archived and held chats are left alone.
 const listChatsPausedForMachineSQL = `
 SELECT c.id, c.user_id, c.workflow_id, c.active_daemon_id, c.paused_for_machine_at
 FROM chats c
@@ -908,6 +909,7 @@ WHERE c.paused_for_machine_at IS NOT NULL
   AND c.end_user_id IS NULL
   AND c.state IS DISTINCT FROM 3
   AND w.state = 3 AND w.stop_reason = 3
+  AND NOT EXISTS (SELECT 1 FROM chat_holds h WHERE h.chat_id = c.id)
   AND (?0::text = '' OR c.user_id = ?0::text)
 ORDER BY c.paused_for_machine_at ASC, c.id ASC
 LIMIT ?1`
@@ -1196,4 +1198,18 @@ func ChatPersonTurnAt(ctx context.Context, db orm.Context, chatID string) (*time
 	}
 	t := at[0].UTC()
 	return &t, nil
+}
+
+// ReleaseEndedChatHolds ends the hold on chatID if every reason for it has
+// ended, and leaves it alone while one still applies. The chat's owner
+// continuing the chat calls it. ended_at is asked of the deleted row itself
+// too: a reason that applies again meanwhile updates its row, and only that
+// condition is checked again against the updated one.
+func ReleaseEndedChatHolds(ctx context.Context, db orm.Context, chatID string) error {
+	if _, err := db.Bun().NewRaw(`
+DELETE FROM chat_holds WHERE chat_id = ?0 AND ended_at IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM chat_holds h WHERE h.chat_id = ?0 AND h.ended_at IS NULL)`, chatID).Exec(ctx); err != nil {
+		return fmt.Errorf("failed to release the chat: %w", err)
+	}
+	return nil
 }

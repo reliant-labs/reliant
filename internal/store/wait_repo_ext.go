@@ -332,13 +332,15 @@ func ResolveWait(ctx context.Context, db orm.Context, id string, outcome core.Wa
 }
 
 // ListUndeliveredWaits returns up to limit resolved waits whose delivery is
-// due (never tried, or its retry time passed), oldest resolution first.
+// due (never tried, or its retry time passed), oldest resolution first. A held
+// chat's stay owed and are left out, so that they don't fill the batch.
 // Delivery is idempotent, so the rows are not locked.
 func ListUndeliveredWaits(ctx context.Context, db orm.Context, limit int) ([]*core.Wait, error) {
 	var rows []*Wait
 	if err := db.Bun().NewSelect().Model(&rows).
 		Where("state = ?", string(core.WaitResolved)).
 		Where("(next_check_at IS NULL OR next_check_at <= now())").
+		Where("NOT EXISTS (SELECT 1 FROM chat_holds h WHERE h.chat_id = ?TableAlias.chat_id)").
 		Order("resolved_at", "id").
 		Limit(int64(limit)).
 		Scan(ctx); err != nil {

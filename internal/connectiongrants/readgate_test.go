@@ -28,7 +28,7 @@ func TestAnAdminReadsAPrivateOrgWorkflowOnlyWhileItIsRequested(t *testing.T) {
 	_, _, err := f.svc.PreviewWorkflow(ctx, a, conn.ID, account(private.ID), "")
 	requireCode(t, err, connect.CodeFailedPrecondition)
 	assert.Equal(t, connectiongrants.ReasonWorkflowNotReadable, reasonOf(err))
-	assert.Contains(t, svcMessage(err), "the workflow's owner must share it with the organization, or run it once so it files an access request")
+	assert.Contains(t, svcMessage(err), "only its owner can put this workflow up for review: they run it once so it files an access request")
 	_, err = f.grantNow(ctx, a, conn.ID, account(private.ID))
 	requireCode(t, err, connect.CodeFailedPrecondition)
 	assert.Equal(t, connectiongrants.ReasonWorkflowNotReadable, reasonOf(err))
@@ -305,4 +305,42 @@ func TestFilerFilesTheRequest(t *testing.T) {
 	reqs, _, err := f.svc.ListRequests(f.person("ada"), connectiongrants.Access{Caller: "ada", OrgHint: orgA}, connectiongrants.RequestFilter{})
 	require.NoError(t, err)
 	require.Len(t, reqs, 1)
+}
+
+// A connection is approved for a workflow with nothing shared (the apps no
+// longer offer to share one): the owner's request opens it, and the private child
+// it runs, to the administrator, who approves it; the grant keeps it readable.
+func TestAConnectionApprovalNeedsNoSharedWorkflow(t *testing.T) {
+	f := newFixture(t)
+	conn := f.connection(orgA, "ada", "Attio")
+	f.draft("mel", orgA, "private-child", workflowYAML("private-child", conn.ID), false)
+	parent := f.draft("mel", orgA, "parent", `name: parent
+nodes:
+  - id: send
+    type: workflow
+    ref: private-child
+entry: [send]
+`, false)
+	ctx, a := f.person("ada"), f.access("ada")
+	a.ProjectHint = f.project("ada", orgA)
+
+	_, _, err := f.svc.PreviewWorkflow(ctx, a, conn.ID, account(parent.ID), "")
+	requireCode(t, err, connect.CodeFailedPrecondition)
+	assert.Equal(t, connectiongrants.ReasonWorkflowNotReadable, reasonOf(err))
+
+	req, err := f.svc.RequestAccess(f.person("mel"), connectiongrants.Access{Caller: "mel", ProjectHint: f.project("mel", orgA)}, conn.ID, account(parent.ID), "")
+	require.NoError(t, err)
+	_, pv, err := f.svc.PreviewWorkflow(ctx, a, conn.ID, account(parent.ID), req.ID)
+	require.NoError(t, err)
+	require.Len(t, pv.Closure.Defs, 2, "the owner's request shows what it runs")
+	_, grant, err := f.svc.Decide(ctx, a, connectiongrants.Decision{RequestID: req.ID, Approve: true, ReviewedDigest: pv.Closure.Digest})
+	require.NoError(t, err)
+	assert.Equal(t, pv.Closure.Digest, grant.Principal.Digest)
+
+	_, _, err = f.svc.PreviewWorkflow(ctx, a, conn.ID, account(parent.ID), "")
+	require.NoError(t, err, "the live grant of the owner's request keeps it readable")
+
+	var shared int
+	require.NoError(t, f.repo.ORM().Bun().QueryRowContext(context.Background(), `SELECT count(*) FROM workflow_drafts WHERE visibility = 'org'`).Scan(&shared))
+	assert.Zero(t, shared, "approving shares nothing")
 }

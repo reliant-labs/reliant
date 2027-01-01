@@ -23,6 +23,7 @@ const page: PromotionPage = {
       id: "p",
       version: "nightly",
       environment: "prod",
+      environmentId: "env-prod",
       promotedAt: "2026-01-01T00:00:00Z",
       kind: "rollback",
       targets: ["api"],

@@ -45,6 +45,22 @@ func (s EventStores) UpsertTriggerRegistration(ctx context.Context, reg *core.Tr
 	return s.registrations.UpsertTriggerRegistration(ctx, reg)
 }
 
+func (s EventStores) AlertConnectionClock(ctx context.Context) (time.Time, error) {
+	return s.registrations.AlertConnectionClock(ctx)
+}
+
+func (s EventStores) RecordAlertConnection(ctx context.Context, triggerID string, started time.Time, failure string) (core.AlertConnectionWrite, error) {
+	return s.registrations.RecordAlertConnection(ctx, triggerID, started, failure)
+}
+
+func (s EventStores) ForgetAlertConnections(ctx context.Context) error {
+	return s.registrations.ForgetAlertConnections(ctx)
+}
+
+func (s EventStores) ListFailedAlertConnections(ctx context.Context) ([]string, error) {
+	return s.registrations.ListFailedAlertConnections(ctx)
+}
+
 func (s EventStores) RootWorkflowStatusForChats(ctx context.Context, chatIDs []string) (map[string]core.WorkflowStatus, error) {
 	return s.workflows.RootWorkflowStatusForChats(ctx, chatIDs)
 }
@@ -95,8 +111,8 @@ func (s TriggerStores) SetTriggerWebhookTokenHash(ctx context.Context, id string
 	return s.triggers.SetTriggerWebhookTokenHash(ctx, id, hash)
 }
 
-func (s TriggerStores) StageTriggerWebhookPendingToken(ctx context.Context, id string, hash, sealed []byte) (bool, error) {
-	return s.triggers.StageTriggerWebhookPendingToken(ctx, id, hash, sealed)
+func (s TriggerStores) StageTriggerWebhookPendingToken(ctx context.Context, id string, hash, sealed []byte, keepPrevious bool) (bool, error) {
+	return s.triggers.StageTriggerWebhookPendingToken(ctx, id, hash, sealed, keepPrevious)
 }
 
 func (s TriggerStores) PromoteTriggerWebhookPendingToken(ctx context.Context, id string, hash []byte) error {

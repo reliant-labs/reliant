@@ -4,8 +4,9 @@
  * The Projects page's folds: every app no project contains sits under "Apps
  * without a project (N)", the running ones first (a project row never folds).
  * It starts closed, and starts open for a search (typed or `?q=`), the With
- * apps or Sites filter, a claim of one of them, or when there is no project
- * at all; a click overrides; the filter counts count what is in it. An owner or admin can select its apps
+ * apps or Sites filter, a claim of one of them, a `?section=apps` link (which
+ * scrolls to it too), or when there is no project at all; a click overrides;
+ * the filter counts count what is in it. An owner or admin can select its apps
  * with nothing deployed, and never a running one, and delete them through
  * BulkDeleteDialog; a member cannot. Apps scheduled for deletion leave the
  * list for everyone, and an org owner or admin alone sees them under a folded
@@ -508,5 +509,79 @@ describe("Recently deleted", () => {
     fireEvent.change(screen.getByTestId("projects-search"), { target: { value: "promo" } });
     const deleted = section("recently_deleted")!;
     expect(within(deleted).getAllByTestId("projects-deleted-row").map((r) => r.getAttribute("data-row-key"))).toEqual(["app:promo-2025"]);
+  });
+});
+
+describe("a ?section=apps link (the scope switcher's apps row)", () => {
+  const scrolledTo = () => vi.mocked(Element.prototype.scrollIntoView).mock.contexts;
+  const appsHeading = () => screen.getByRole("heading", { name: /^Apps without a project/ });
+  beforeEach(() => vi.mocked(Element.prototype.scrollIntoView).mockClear());
+
+  it("opens the fold, which plain ?browse=1 leaves closed, and scrolls to it", () => {
+    state.search = { browse: 1 };
+    const plain = render(<ProjectsBody />);
+    expect(appsOpen()).toBe("false");
+    expect(scrolledTo()).toEqual([]);
+    plain.unmount();
+
+    state.search = { browse: 1, section: "apps" };
+    render(<ProjectsBody />);
+    expect(appsOpen()).toBe("true");
+    expect(rowKeys()).toEqual(["shop", "notes", ...LIVE, ...UNDEPLOYED]);
+    expect(scrolledTo()).toEqual([appsHeading()]);
+  });
+
+  it("is followed while the page is open, though a click had closed the fold", () => {
+    state.search = { browse: 1 };
+    const { rerender } = render(<ProjectsBody />);
+    toggleApps();
+    toggleApps();
+    state.search = { browse: 1, section: "apps" };
+    rerender(<ProjectsBody />);
+    expect(appsOpen()).toBe("true");
+    expect(scrolledTo()).toEqual([appsHeading()]);
+  });
+
+  it("clears an earlier link's search when the next one has none", () => {
+    state.search = { browse: 1, section: "apps", q: "spike" };
+    const { rerender } = render(<ProjectsBody />);
+    expect(rowKeys()).toEqual(["app:spike-03"]);
+    state.search = { browse: 1, section: "apps" };
+    rerender(<ProjectsBody />);
+    expect(screen.getByTestId("projects-search")).toHaveValue("");
+    expect(rowKeys()).toEqual(["shop", "notes", ...LIVE, ...UNDEPLOYED]);
+  });
+
+  it("scrolls again for a link with another search, once the page shows it", () => {
+    state.search = { browse: 1, section: "apps" };
+    const { rerender } = render(<ProjectsBody />);
+    const rowsWhenScrolled: number[] = [];
+    vi.mocked(Element.prototype.scrollIntoView).mockClear().mockImplementation(() => rowsWhenScrolled.push(rowKeys().length));
+    state.search = { browse: 1, section: "apps", q: "spike" };
+    rerender(<ProjectsBody />);
+    expect(rowsWhenScrolled).toEqual([1]);
+    vi.mocked(Element.prototype.scrollIntoView).mockReset();
+  });
+
+  it("does not pull the page away from the search box while the person types", () => {
+    state.search = { browse: 1, section: "apps" };
+    render(<ProjectsBody />);
+    vi.mocked(Element.prototype.scrollIntoView).mockClear();
+    search("s");
+    expect(scrolledTo()).toEqual([]);
+  });
+
+  it("is dropped by a click that closes the fold, so the same link applies again", () => {
+    state.search = { browse: 1, section: "apps" };
+    const { rerender } = render(<ProjectsBody />);
+    toggleApps();
+    expect(appsOpen()).toBe("false");
+    const [{ search: rewrite }] = state.navigate.mock.lastCall as [{ search: (prev: Record<string, unknown>) => Record<string, unknown> }];
+    state.search = rewrite(state.search);
+    expect(state.search).toEqual({ browse: 1 });
+    rerender(<ProjectsBody />);
+    state.search = { browse: 1, section: "apps" };
+    rerender(<ProjectsBody />);
+    expect(appsOpen()).toBe("true");
   });
 });

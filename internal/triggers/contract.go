@@ -157,6 +157,23 @@ type WorkflowStarter interface {
 	ExecuteWorkflow(ctx context.Context, options client.StartWorkflowOptions, workflow any, args ...any) (client.WorkflowRun, error)
 }
 
+// AlertingStore is what provisioning reads and writes. Stores satisfies it.
+type AlertingStore interface {
+	StageTriggerWebhookPendingToken(ctx context.Context, id string, hash, sealed []byte, keepPrevious bool) (bool, error)
+	PromoteTriggerWebhookPendingToken(ctx context.Context, id string, hash []byte) error
+	GetTriggerWebhookCredentials(ctx context.Context, id string) (*core.TriggerWebhookCredentials, error)
+	GetProject(ctx context.Context, id string) (*core.Project, error)
+	ListReposByProject(ctx context.Context, projectID string) ([]*core.Repo, error)
+	ListAllWorkflowTriggerActivations(ctx context.Context) ([]*core.Trigger, error)
+	// AlertConnectionClock, RecordAlertConnection, ForgetAlertConnections and
+	// ListFailedAlertConnections keep whether a trigger could be connected
+	// (alert_connection.go).
+	AlertConnectionClock(ctx context.Context) (time.Time, error)
+	RecordAlertConnection(ctx context.Context, triggerID string, started time.Time, failure string) (core.AlertConnectionWrite, error)
+	ForgetAlertConnections(ctx context.Context) error
+	ListFailedAlertConnections(ctx context.Context) ([]string, error)
+}
+
 // PollRepo is what polling reads and writes. Stores satisfies it.
 type PollRepo interface {
 	EventRepo

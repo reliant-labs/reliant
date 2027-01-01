@@ -2,6 +2,8 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { afterEach, expect, it, jest } from "@jest/globals";
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { act, create } from "react-test-renderer";
+import { useState } from "react";
+import { ShellContext, type Shell } from "../src/shell/context";
 import HomeScreen from "../src/workspace-screen";
 import { createQueryClient } from "../src/lib/query-client";
 import { WorkspaceSidebar } from "../src/components/workspace-sidebar";
@@ -763,6 +765,70 @@ it("resolves explicit chat routes by ID, cancels stale requests and never pushes
     chat: { id: "moved", title: "Moved", orgId: "b", userId: "user" },
   }));
 });
+
+it.each(["observe", "more"] as const)(
+  "opens a cross-organization Inbox notification from %s instead of restoring the held chat",
+  async (tab) => {
+    mockGet.mockClear();
+    mockInbox.mockClear();
+    mockGet.mockImplementation(async () => ({
+      chat: { id: "a-chat", title: "Acme chat", orgId: "a", userId: "user" },
+    }));
+    const outer = createQueryClient();
+    const navigate = jest.fn();
+    const replace = jest.fn();
+    const publish = jest.fn();
+    let selectTab!: (tab: Shell["selected"]) => void;
+    let currentTab: Shell["selected"] = "agents";
+    function Harness({ pathname }: { pathname: string }) {
+      const [selected, setSelected] = useState<Shell["selected"]>("agents");
+      selectTab = setSelected;
+      currentTab = selected;
+      return (
+        <ShellContext.Provider
+          value={{
+            selected,
+            agentsVisible: selected === "agents",
+            trailingInset: 0,
+            leadingInset: 0,
+            session: null,
+            publish,
+            revealAgents: () => setSelected("agents"),
+          }}
+        >
+          <QueryClientProvider client={outer}>
+            <HomeScreen pathname={pathname} navigate={navigate} replace={replace} />
+          </QueryClientProvider>
+        </ShellContext.Provider>
+      );
+    }
+    let tree!: ReturnType<typeof create>;
+    await act(async () => {
+      tree = create(<Harness pathname="/c/a-chat" />);
+    });
+    await flush();
+    expect(tree.root.findByType(Conversation).props.chat.id).toBe("a-chat");
+    await act(async () => selectTab(tab));
+    expect(navigate).not.toHaveBeenCalled();
+    const chatReads = mockGet.mock.calls.length;
+    await act(async () => mockNotify?.({ kind: "inbox", orgSegment: "Beta-Team" }));
+    await flush();
+    expect(currentTab).toBe("agents");
+    expect(navigate.mock.calls).toEqual([["/inbox"]]);
+    expect(replace).not.toHaveBeenCalled();
+    expect(mockInbox.mock.calls.at(-1)?.[0].orgId).toBe("b");
+    expect(tree.root.findByType(ChatInbox).props.query.data.items[0].chatId).toBe("b-inbox");
+    expect(tree.root.findAllByType(Conversation)).toHaveLength(0);
+    expect(mockGet).toHaveBeenCalledTimes(chatReads);
+    await act(async () => tree.update(<Harness pathname="/inbox" />));
+    expect(tree.root.findByType(ChatInbox).props.query.data.items[0].chatId).toBe("b-inbox");
+    act(() => tree.unmount());
+    outer.clear();
+    mockGet.mockImplementation(async () => ({
+      chat: { id: "moved", title: "Moved", orgId: "b", userId: "user" },
+    }));
+  },
+);
 
 it("opens an organization-targeted Inbox notification in that organization", async () => {
   mockInbox.mockClear();

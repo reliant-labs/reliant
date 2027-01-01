@@ -26,6 +26,8 @@ export class ControlPlaneReadError extends Error {
       | "unauthenticated"
       | "session-changed"
       | "not-configured"
+      /** The organization has no observability store yet: nothing is broken. */
+      | "not-set-up"
       | "unavailable",
   ) {
     super(kind === "session-changed" ? "Session changed" : kind);
@@ -59,7 +61,7 @@ export async function controlPlaneRead(read: Read, signal: AbortSignal): Promise
   ) {
     method = "controlplane.v1.IssuesService/ListIssues";
     requestBody = JSON.stringify({
-      scope: { orgId: read.issuesForOrg, timeRange: { relative: { last: "3600s" } } },
+      scope: { orgId: read.issuesForOrg, timeRange: { relative: { last: "86400s" } } },
       sort: "ISSUE_SORT_LAST_SEEN_DESC",
       pageSize: 50,
     });
@@ -179,6 +181,9 @@ export async function controlPlaneRead(read: Read, signal: AbortSignal): Promise
           if (controller.signal.aborted || epoch !== getIdentityEpoch())
             throw new ControlPlaneReadError("session-changed");
           if (code === "permission_denied") throw new ControlPlaneReadError("denied");
+          // The same rule as the web console: its store comes with the first deploy.
+          if (code === "failed_precondition" && typeof read === "object" && "issuesForOrg" in read)
+            throw new ControlPlaneReadError("not-set-up");
           if (
             (response.status === 503 || code === "unavailable") &&
             response.headers?.get("x-forge-error-reason") === "observability_not_configured"

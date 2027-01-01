@@ -299,8 +299,14 @@ func (s *Service) startChat(
 	// withStartAuthor below stamps person-started messages, including new
 	// chats, without treating an agent or Engine end user as the owner.
 	if id := msg.GetChatId(); id != "" {
-		if _, getErr := s.getChatForUser(ctx, id, userID); getErr != nil && !errors.Is(getErr, core.ErrChatNotFound) {
+		pending, getErr := s.getChatForUser(ctx, id, userID)
+		if getErr != nil && !errors.Is(getErr, core.ErrChatNotFound) {
 			return nil, svcerr.WrapOr(getErr, svcerr.Internal("failed to get chat"))
+		}
+		if getErr == nil {
+			if err := s.settleHold(ctx, pending, userID); err != nil {
+				return nil, err
+			}
 		}
 		// A chat that is not theirs is the launcher's to refuse.
 	}

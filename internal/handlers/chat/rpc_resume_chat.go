@@ -44,6 +44,9 @@ func (s *Service) ResumeChat(
 	// doing. See runs.Service.LockRunControl.
 	release := s.runs.LockRunControl(ctx, req.Msg.ChatId)
 	defer release()
+	if err := s.settleHold(ctx, chat, userID); err != nil {
+		return nil, err
+	}
 	if err := s.settleCompaction(ctx, chat); err != nil {
 		return nil, err
 	}

@@ -401,7 +401,7 @@ Each tool result names `controlplane:github-app` as the connection that spoke.
 | Health | Meaning |
 |--------|---------|
 | Healthy | No failure recently and at least one completed run |
-| Degraded | A failure in the window, or three skipped scheduled fires in a row |
+| Degraded | A failure in the window, three skipped scheduled fires in a row, or an automation that could not be connected to [your organization's alerts](/automations/webhooks#your-organizations-alerts) |
 | Failing | The two most recent resolved firings both failed |
 | Broken | The workflow it runs is gone, renamed its trigger, or changed kind |
 | Unknown | Never fired, or nothing has resolved yet |
@@ -423,7 +423,7 @@ The **Inbox**, in the sidebar, is everything waiting on you across your projects
 | Approvals | A run is waiting for you to approve a tool call or a step |
 | Questions | An agent asked you something and is waiting for the answer |
 | Waiting for a machine | A run is blocked on a machine that is asleep or starting |
-| Failing automations | A run an automation started failed, or the automation is **Failing** or **broken**. One item per failure streak; a later run of the automation that succeeds clears it |
+| Failing automations | A run an automation started failed, or the automation is **Failing** or **broken**. One item per failure streak; a later run of the automation that succeeds clears it. Also an automation that has not been connected to your organization's alerts for ten minutes; it leaves the Inbox by itself once it is connected |
 | Automations that could not start | An automation's newest firing could not start a run |
 | Storage | A machine is low on disk, or holds archived workspaces it will not remove on its own |
 

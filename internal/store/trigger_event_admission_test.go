@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/testkit"
+
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
@@ -212,5 +214,82 @@ func TestAdmitTriggerEventConcurrently(t *testing.T) {
 		// The rate limit's window is shared across this test's storms of
 		// one trigger, so the next storm on it starts a window later.
 		at = at.Add(2 * time.Hour)
+	}
+}
+
+// An event accepted before its trigger's project moved to another org, and
+// recorded after it, is skipped when it came through what the move left behind.
+func TestAdmitTriggerEventAfterAMove(t *testing.T) {
+	t.Parallel()
+	env := admissionEnv(t, "trg-src")
+	ctx := context.Background()
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := env.SQL.ExecContext(ctx, query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO connections (id, owner_kind, user_id, integration_id, auth_kind, name, status)
+		VALUES ('conn-a', 'user', $1, 'slack', 'api_key', 'a', 'active')`, storetest.SeedUserID)
+	org, moved, conn := "org-a", "org-b", "conn-a"
+	const through, plain = `{"installation":"42"}`, `{}`
+	for i, tc := range []struct {
+		name, config string
+		org, conn    *string // the trigger's now
+		read         core.TriggerEventSource
+		skipped      bool
+	}{
+		{"its connection was cleared", plain, &moved, nil, core.TriggerEventSource{OrgID: &org, ConnectionID: &conn}, true},
+		{"it listens through the old org's installation", through, &moved, nil, core.TriggerEventSource{OrgID: &org, InstallationBacked: true}, true},
+		{"its installation was cleared after moving", plain, &moved, nil, core.TriggerEventSource{OrgID: &org, InstallationBacked: true}, true},
+		{"it had no org", through, &moved, nil, core.TriggerEventSource{InstallationBacked: true}, true},
+		{"its own connection stayed", plain, &moved, &conn, core.TriggerEventSource{OrgID: &org, ConnectionID: &conn}, false},
+		{"it did not move", through, &org, nil, core.TriggerEventSource{OrgID: &org, InstallationBacked: true}, false},
+		{"its installation was cleared in the same org", plain, &org, nil, core.TriggerEventSource{OrgID: &org, InstallationBacked: true}, false},
+		{"its connection was changed in the same org", plain, &org, nil, core.TriggerEventSource{OrgID: &org, ConnectionID: &conn}, false},
+	} {
+		exec(`UPDATE triggers SET org_id = $1, connection_id = $2, config = $3::jsonb WHERE id = 'trg-src'`, tc.org, tc.conn, tc.config)
+		ev := newStoreTriggerEvent(fmt.Sprintf("src-%d", i), "trg-src", core.TriggerEventPending, time.Now().UTC())
+		stored, created, err := store.AdmitTriggerEvent(ctx, env.ORM, ev, core.TriggerEventAdmission{Source: &tc.read})
+		if err != nil || !created {
+			t.Fatalf("%s: created = %v, %v", tc.name, created, err)
+		}
+		if got := stored.Outcome == core.TriggerEventSkipped; got != tc.skipped || got && stored.OutcomeDetail != core.TriggerEventOrgMovedDetail {
+			t.Errorf("%s: %s %q, want skipped %v", tc.name, stored.Outcome, stored.OutcomeDetail, tc.skipped)
+		}
+	}
+
+	// A move that has written the trigger but not committed: the event waits for
+	// it, and is skipped.
+	exec(`UPDATE triggers SET org_id = $1, connection_id = $2, config = '{}' WHERE id = 'trg-src'`, org, conn)
+	tx, err := env.SQL.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `UPDATE triggers SET org_id = $1, connection_id = NULL WHERE id = 'trg-src'`, moved); err != nil {
+		t.Fatal(err)
+	}
+	type result struct {
+		ev  *core.TriggerEvent
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		ev, _, err := store.AdmitTriggerEvent(ctx, env.ORM, newStoreTriggerEvent("src-race", "trg-src", core.TriggerEventPending, time.Now().UTC()),
+			core.TriggerEventAdmission{Source: &core.TriggerEventSource{OrgID: &org, ConnectionID: &conn}})
+		done <- result{ev, err}
+	}()
+	testkit.Eventually(t, "the event to wait for the move", func() bool {
+		var waiting int
+		err := env.SQL.QueryRowContext(ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()
+			AND wait_event_type = 'Lock' AND query LIKE '%FOR SHARE%'`).Scan(&waiting)
+		return err == nil && waiting == 1
+	})
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if got := testkit.Receive(t, "the event's admission", done); got.err != nil || got.ev.Outcome != core.TriggerEventSkipped {
+		t.Fatalf("after the move committed: %+v, %v; want skipped", got.ev, got.err)
 	}
 }

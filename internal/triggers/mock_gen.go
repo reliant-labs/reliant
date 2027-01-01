@@ -1746,6 +1746,327 @@ func (m *MockWorkflowStarter) ExecuteWorkflowCalls() []MockWorkflowStarterExecut
 // Compile-time check.
 var _ WorkflowStarter = (*MockWorkflowStarter)(nil)
 
+// forge:section MockAlertingStore
+// forge:hash=2d286bcdc219e9d7cb5a5c27a0acae35691b5a2e0116c86a4e22234d11fdf6f0
+
+// MockAlertingStore is a test mock for the AlertingStore interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockAlertingStore.<Method>Func not set" error.
+type MockAlertingStore struct {
+	contractkit.Recorder
+	StageTriggerWebhookPendingTokenFunc   func(context.Context, string, []byte, []byte, bool) (bool, error)
+	PromoteTriggerWebhookPendingTokenFunc func(context.Context, string, []byte) error
+	GetTriggerWebhookCredentialsFunc      func(context.Context, string) (*core.TriggerWebhookCredentials, error)
+	GetProjectFunc                        func(context.Context, string) (*core.Project, error)
+	ListReposByProjectFunc                func(context.Context, string) ([]*core.Repo, error)
+	ListAllWorkflowTriggerActivationsFunc func(context.Context) ([]*core.Trigger, error)
+	AlertConnectionClockFunc              func(context.Context) (time.Time, error)
+	RecordAlertConnectionFunc             func(context.Context, string, time.Time, string) (core.AlertConnectionWrite, error)
+	ForgetAlertConnectionsFunc            func(context.Context) error
+	ListFailedAlertConnectionsFunc        func(context.Context) ([]string, error)
+}
+
+// StageTriggerWebhookPendingToken records the call and delegates to StageTriggerWebhookPendingTokenFunc when set.
+func (m *MockAlertingStore) StageTriggerWebhookPendingToken(ctx context.Context, id string, hash []byte, sealed []byte, keepPrevious bool) (bool, error) {
+	m.Recorder.Record("StageTriggerWebhookPendingToken", ctx, id, hash, sealed, keepPrevious)
+	if m.StageTriggerWebhookPendingTokenFunc != nil {
+		return m.StageTriggerWebhookPendingTokenFunc(ctx, id, hash, sealed, keepPrevious)
+	}
+	return false, contractkit.MockNotSet("MockAlertingStore", "StageTriggerWebhookPendingToken")
+}
+
+// PromoteTriggerWebhookPendingToken records the call and delegates to PromoteTriggerWebhookPendingTokenFunc when set.
+func (m *MockAlertingStore) PromoteTriggerWebhookPendingToken(ctx context.Context, id string, hash []byte) error {
+	m.Recorder.Record("PromoteTriggerWebhookPendingToken", ctx, id, hash)
+	if m.PromoteTriggerWebhookPendingTokenFunc != nil {
+		return m.PromoteTriggerWebhookPendingTokenFunc(ctx, id, hash)
+	}
+	return contractkit.MockNotSet("MockAlertingStore", "PromoteTriggerWebhookPendingToken")
+}
+
+// GetTriggerWebhookCredentials records the call and delegates to GetTriggerWebhookCredentialsFunc when set.
+func (m *MockAlertingStore) GetTriggerWebhookCredentials(ctx context.Context, id string) (*core.TriggerWebhookCredentials, error) {
+	m.Recorder.Record("GetTriggerWebhookCredentials", ctx, id)
+	if m.GetTriggerWebhookCredentialsFunc != nil {
+		return m.GetTriggerWebhookCredentialsFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockAlertingStore", "GetTriggerWebhookCredentials")
+}
+
+// GetProject records the call and delegates to GetProjectFunc when set.
+func (m *MockAlertingStore) GetProject(ctx context.Context, id string) (*core.Project, error) {
+	m.Recorder.Record("GetProject", ctx, id)
+	if m.GetProjectFunc != nil {
+		return m.GetProjectFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockAlertingStore", "GetProject")
+}
+
+// ListReposByProject records the call and delegates to ListReposByProjectFunc when set.
+func (m *MockAlertingStore) ListReposByProject(ctx context.Context, projectID string) ([]*core.Repo, error) {
+	m.Recorder.Record("ListReposByProject", ctx, projectID)
+	if m.ListReposByProjectFunc != nil {
+		return m.ListReposByProjectFunc(ctx, projectID)
+	}
+	return nil, contractkit.MockNotSet("MockAlertingStore", "ListReposByProject")
+}
+
+// ListAllWorkflowTriggerActivations records the call and delegates to ListAllWorkflowTriggerActivationsFunc when set.
+func (m *MockAlertingStore) ListAllWorkflowTriggerActivations(ctx context.Context) ([]*core.Trigger, error) {
+	m.Recorder.Record("ListAllWorkflowTriggerActivations", ctx)
+	if m.ListAllWorkflowTriggerActivationsFunc != nil {
+		return m.ListAllWorkflowTriggerActivationsFunc(ctx)
+	}
+	return nil, contractkit.MockNotSet("MockAlertingStore", "ListAllWorkflowTriggerActivations")
+}
+
+// AlertConnectionClock records the call and delegates to AlertConnectionClockFunc when set.
+func (m *MockAlertingStore) AlertConnectionClock(ctx context.Context) (time.Time, error) {
+	m.Recorder.Record("AlertConnectionClock", ctx)
+	if m.AlertConnectionClockFunc != nil {
+		return m.AlertConnectionClockFunc(ctx)
+	}
+	return *new(time.Time), contractkit.MockNotSet("MockAlertingStore", "AlertConnectionClock")
+}
+
+// RecordAlertConnection records the call and delegates to RecordAlertConnectionFunc when set.
+func (m *MockAlertingStore) RecordAlertConnection(ctx context.Context, triggerID string, started time.Time, failure string) (core.AlertConnectionWrite, error) {
+	m.Recorder.Record("RecordAlertConnection", ctx, triggerID, started, failure)
+	if m.RecordAlertConnectionFunc != nil {
+		return m.RecordAlertConnectionFunc(ctx, triggerID, started, failure)
+	}
+	return *new(core.AlertConnectionWrite), contractkit.MockNotSet("MockAlertingStore", "RecordAlertConnection")
+}
+
+// ForgetAlertConnections records the call and delegates to ForgetAlertConnectionsFunc when set.
+func (m *MockAlertingStore) ForgetAlertConnections(ctx context.Context) error {
+	m.Recorder.Record("ForgetAlertConnections", ctx)
+	if m.ForgetAlertConnectionsFunc != nil {
+		return m.ForgetAlertConnectionsFunc(ctx)
+	}
+	return contractkit.MockNotSet("MockAlertingStore", "ForgetAlertConnections")
+}
+
+// ListFailedAlertConnections records the call and delegates to ListFailedAlertConnectionsFunc when set.
+func (m *MockAlertingStore) ListFailedAlertConnections(ctx context.Context) ([]string, error) {
+	m.Recorder.Record("ListFailedAlertConnections", ctx)
+	if m.ListFailedAlertConnectionsFunc != nil {
+		return m.ListFailedAlertConnectionsFunc(ctx)
+	}
+	return nil, contractkit.MockNotSet("MockAlertingStore", "ListFailedAlertConnections")
+}
+
+// MockAlertingStoreStageTriggerWebhookPendingTokenCall is one recorded call of MockAlertingStore.StageTriggerWebhookPendingToken, one
+// field per parameter.
+type MockAlertingStoreStageTriggerWebhookPendingTokenCall struct {
+	Ctx          context.Context
+	ID           string
+	Hash         []byte
+	Sealed       []byte
+	KeepPrevious bool
+}
+
+// StageTriggerWebhookPendingTokenCalls returns every recorded StageTriggerWebhookPendingToken call, oldest first, with
+// its arguments typed. It reads the same log as Calls("StageTriggerWebhookPendingToken").
+func (m *MockAlertingStore) StageTriggerWebhookPendingTokenCalls() []MockAlertingStoreStageTriggerWebhookPendingTokenCall {
+	var out []MockAlertingStoreStageTriggerWebhookPendingTokenCall
+	for _, c := range m.Recorder.Calls("StageTriggerWebhookPendingToken") {
+		var r MockAlertingStoreStageTriggerWebhookPendingTokenCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		r.Hash, _ = c.Args[2].([]byte)
+		r.Sealed, _ = c.Args[3].([]byte)
+		r.KeepPrevious, _ = c.Args[4].(bool)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockAlertingStorePromoteTriggerWebhookPendingTokenCall is one recorded call of MockAlertingStore.PromoteTriggerWebhookPendingToken, one
+// field per parameter.
+type MockAlertingStorePromoteTriggerWebhookPendingTokenCall struct {
+	Ctx  context.Context
+	ID   string
+	Hash []byte
+}
+
+// PromoteTriggerWebhookPendingTokenCalls returns every recorded PromoteTriggerWebhookPendingToken call, oldest first, with
+// its arguments typed. It reads the same log as Calls("PromoteTriggerWebhookPendingToken").
+func (m *MockAlertingStore) PromoteTriggerWebhookPendingTokenCalls() []MockAlertingStorePromoteTriggerWebhookPendingTokenCall {
+	var out []MockAlertingStorePromoteTriggerWebhookPendingTokenCall
+	for _, c := range m.Recorder.Calls("PromoteTriggerWebhookPendingToken") {
+		var r MockAlertingStorePromoteTriggerWebhookPendingTokenCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		r.Hash, _ = c.Args[2].([]byte)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockAlertingStoreGetTriggerWebhookCredentialsCall is one recorded call of MockAlertingStore.GetTriggerWebhookCredentials, one
+// field per parameter.
+type MockAlertingStoreGetTriggerWebhookCredentialsCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetTriggerWebhookCredentialsCalls returns every recorded GetTriggerWebhookCredentials call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetTriggerWebhookCredentials").
+func (m *MockAlertingStore) GetTriggerWebhookCredentialsCalls() []MockAlertingStoreGetTriggerWebhookCredentialsCall {
+	var out []MockAlertingStoreGetTriggerWebhookCredentialsCall
+	for _, c := range m.Recorder.Calls("GetTriggerWebhookCredentials") {
+		var r MockAlertingStoreGetTriggerWebhookCredentialsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockAlertingStoreGetProjectCall is one recorded call of MockAlertingStore.GetProject, one
+// field per parameter.
+type MockAlertingStoreGetProjectCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetProjectCalls returns every recorded GetProject call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetProject").
+func (m *MockAlertingStore) GetProjectCalls() []MockAlertingStoreGetProjectCall {
+	var out []MockAlertingStoreGetProjectCall
+	for _, c := range m.Recorder.Calls("GetProject") {
+		var r MockAlertingStoreGetProjectCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockAlertingStoreListReposByProjectCall is one recorded call of MockAlertingStore.ListReposByProject, one
+// field per parameter.
+type MockAlertingStoreListReposByProjectCall struct {
+	Ctx       context.Context
+	ProjectID string
+}
+
+// ListReposByProjectCalls returns every recorded ListReposByProject call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListReposByProject").
+func (m *MockAlertingStore) ListReposByProjectCalls() []MockAlertingStoreListReposByProjectCall {
+	var out []MockAlertingStoreListReposByProjectCall
+	for _, c := range m.Recorder.Calls("ListReposByProject") {
+		var r MockAlertingStoreListReposByProjectCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ProjectID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockAlertingStoreListAllWorkflowTriggerActivationsCall is one recorded call of MockAlertingStore.ListAllWorkflowTriggerActivations, one
+// field per parameter.
+type MockAlertingStoreListAllWorkflowTriggerActivationsCall struct {
+	Ctx context.Context
+}
+
+// ListAllWorkflowTriggerActivationsCalls returns every recorded ListAllWorkflowTriggerActivations call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListAllWorkflowTriggerActivations").
+func (m *MockAlertingStore) ListAllWorkflowTriggerActivationsCalls() []MockAlertingStoreListAllWorkflowTriggerActivationsCall {
+	var out []MockAlertingStoreListAllWorkflowTriggerActivationsCall
+	for _, c := range m.Recorder.Calls("ListAllWorkflowTriggerActivations") {
+		var r MockAlertingStoreListAllWorkflowTriggerActivationsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockAlertingStoreAlertConnectionClockCall is one recorded call of MockAlertingStore.AlertConnectionClock, one
+// field per parameter.
+type MockAlertingStoreAlertConnectionClockCall struct {
+	Ctx context.Context
+}
+
+// AlertConnectionClockCalls returns every recorded AlertConnectionClock call, oldest first, with
+// its arguments typed. It reads the same log as Calls("AlertConnectionClock").
+func (m *MockAlertingStore) AlertConnectionClockCalls() []MockAlertingStoreAlertConnectionClockCall {
+	var out []MockAlertingStoreAlertConnectionClockCall
+	for _, c := range m.Recorder.Calls("AlertConnectionClock") {
+		var r MockAlertingStoreAlertConnectionClockCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockAlertingStoreRecordAlertConnectionCall is one recorded call of MockAlertingStore.RecordAlertConnection, one
+// field per parameter.
+type MockAlertingStoreRecordAlertConnectionCall struct {
+	Ctx       context.Context
+	TriggerID string
+	Started   time.Time
+	Failure   string
+}
+
+// RecordAlertConnectionCalls returns every recorded RecordAlertConnection call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecordAlertConnection").
+func (m *MockAlertingStore) RecordAlertConnectionCalls() []MockAlertingStoreRecordAlertConnectionCall {
+	var out []MockAlertingStoreRecordAlertConnectionCall
+	for _, c := range m.Recorder.Calls("RecordAlertConnection") {
+		var r MockAlertingStoreRecordAlertConnectionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.TriggerID, _ = c.Args[1].(string)
+		r.Started, _ = c.Args[2].(time.Time)
+		r.Failure, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockAlertingStoreForgetAlertConnectionsCall is one recorded call of MockAlertingStore.ForgetAlertConnections, one
+// field per parameter.
+type MockAlertingStoreForgetAlertConnectionsCall struct {
+	Ctx context.Context
+}
+
+// ForgetAlertConnectionsCalls returns every recorded ForgetAlertConnections call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ForgetAlertConnections").
+func (m *MockAlertingStore) ForgetAlertConnectionsCalls() []MockAlertingStoreForgetAlertConnectionsCall {
+	var out []MockAlertingStoreForgetAlertConnectionsCall
+	for _, c := range m.Recorder.Calls("ForgetAlertConnections") {
+		var r MockAlertingStoreForgetAlertConnectionsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockAlertingStoreListFailedAlertConnectionsCall is one recorded call of MockAlertingStore.ListFailedAlertConnections, one
+// field per parameter.
+type MockAlertingStoreListFailedAlertConnectionsCall struct {
+	Ctx context.Context
+}
+
+// ListFailedAlertConnectionsCalls returns every recorded ListFailedAlertConnections call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListFailedAlertConnections").
+func (m *MockAlertingStore) ListFailedAlertConnectionsCalls() []MockAlertingStoreListFailedAlertConnectionsCall {
+	var out []MockAlertingStoreListFailedAlertConnectionsCall
+	for _, c := range m.Recorder.Calls("ListFailedAlertConnections") {
+		var r MockAlertingStoreListFailedAlertConnectionsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ AlertingStore = (*MockAlertingStore)(nil)
+
 // forge:section MockPollRepo
 // forge:hash=0686c8f8c8c9fdb96595ce8e48c7dcd67a553a02958aa483679fee2260f39f84
 

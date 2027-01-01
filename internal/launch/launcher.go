@@ -27,6 +27,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
+	"github.com/reliant-labs/reliant/internal/chathold"
 	"github.com/reliant-labs/reliant/internal/chatselection"
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -912,6 +913,11 @@ func (l *Launcher) launchPending(ctx context.Context, ev Event, spec Spec, seed 
 		return nil, &InternalError{Reason: "failed to check workflow status", Err: err}
 	}
 	pending := root.Status == db.Pending()
+	if pending {
+		if err := chathold.Check(ctx, l.workflows, chat.ID); err != nil {
+			return nil, err
+		}
+	}
 
 	if ev.DedupeKey == "" && isAttendedStartKind(ev.Kind) {
 		ev.DedupeKey = chat.ID

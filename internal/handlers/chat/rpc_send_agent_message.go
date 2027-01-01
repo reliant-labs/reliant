@@ -15,6 +15,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/chathold"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
@@ -140,7 +141,11 @@ func (s *Service) SendAgentMessage(
 		}
 	}
 
-	// Asked again where the message is queued: the lock is let go in between.
+	// Both are asked again where the message is queued: the lock is let go in
+	// between.
+	if err := s.settleHold(ctx, chat, sender); err != nil {
+		return nil, err
+	}
 	if err := s.settleCompactionLocked(ctx, chat); err != nil {
 		return nil, err
 	}
@@ -494,7 +499,7 @@ func (s *Service) startRunForQueuedRow(ctx context.Context, chat *db.Chat, threa
 		if _, err := s.deps.AgentMessages.CancelQueuedAgentMessage(ctx, messageID, chat.ID); err != nil {
 			logging.WarnContext(ctx, "Could not withdraw the queued message", "error", err, "chatID", chat.ID, "messageID", messageID)
 		}
-		if errors.Is(cause, errCompacting) {
+		if errors.Is(cause, errCompacting) || chathold.Refused(cause) {
 			return nil, cause
 		}
 		return connect.NewResponse(&reliantv1.SendAgentMessageResponse{

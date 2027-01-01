@@ -215,6 +215,17 @@ export function containsSeparator(name: string): boolean {
 }
 
 /**
+ * What to tell a person about a folder whose path contains a colon, or null.
+ *
+ * `PATH` and Docker's `-v` separate their entries with one on macOS and Linux.
+ * A Windows path has one after its drive letter and can have no other.
+ */
+export function pathColonWarning(path: string): string | null {
+  if (!path.includes(":") || isWindowsPath(path)) return null;
+  return "This path contains a colon. Reliant works there, but some tools don't, for example when the folder is on PATH or mounted into Docker.";
+}
+
+/**
  * An example absolute path to show the user, matching their own platform.
  *
  * Used in placeholder text and validation errors: a Windows user told to enter

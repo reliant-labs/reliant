@@ -6,6 +6,7 @@ export type Promotion = {
   id: string;
   version: string;
   environment: string;
+  environmentId: string;
   promotedAt: string;
   kind: "promote" | "rollback";
   targets: string[];
@@ -39,6 +40,7 @@ function decodePromotion(value: unknown): Promotion {
     id: row.promotionId,
     version: row.version,
     environment: (row.environmentName as string | undefined) || row.environmentId,
+    environmentId: row.environmentId,
     promotedAt: row.promotedAt,
     kind: row.kind,
     targets,
