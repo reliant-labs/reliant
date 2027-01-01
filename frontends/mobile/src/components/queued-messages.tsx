@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { AgentMessageKind } from "../gen/reliant/v1/chat_pb";
 import { chats } from "../lib/chats";
+import { useLargeText } from "../lib/large-text";
 import { usePalette } from "../lib/theme";
 import { Action } from "./action";
 import { usePollInterval } from "../shell/context";
@@ -166,6 +167,7 @@ function QueueStrip({
   onCancel: (messageId: string) => void;
 }) {
   const c = usePalette();
+  const largeText = useLargeText();
   const [open, setOpen] = useState(false);
   const first = pending[0];
   const many = pending.length > 1;
@@ -194,7 +196,7 @@ function QueueStrip({
           accessibilityHint={open ? "Folds the queue" : "Shows the full text"}
           accessibilityState={{ expanded: open }}
           onPress={() => setOpen((value) => !value)}
-          style={styles.summary}
+          style={[styles.summary, largeText && styles.summaryStacked]}
         >
           <NativeIcon name="clock" size={14} color={c.quiet} />
           <Text numberOfLines={1} style={[styles.summaryText, { color: c.ink }]}>
@@ -250,7 +252,6 @@ function QueueStrip({
 const styles = StyleSheet.create({
   container: { width: "100%", maxWidth: 720, alignSelf: "center" },
   strip: { borderWidth: 1, borderStyle: "dashed", borderRadius: 12, marginBottom: 4 },
-  // At the largest text sizes Interrupt takes a second line, not the message's width.
   bar: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end" },
   summary: {
     flexGrow: 1,
@@ -264,6 +265,8 @@ const styles = StyleSheet.create({
     paddingLeft: 12,
     paddingRight: 4,
   },
+  // At large text sizes the buttons wrap under the message, not into its width.
+  summaryStacked: { flexBasis: "100%" },
   summaryText: { flexShrink: 1, fontSize: 14 },
   interrupt: { minHeight: 44, justifyContent: "center", paddingHorizontal: 8 },
   interruptText: { fontSize: 14, fontWeight: "600" },

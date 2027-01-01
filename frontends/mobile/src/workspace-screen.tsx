@@ -1,5 +1,9 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { navigation as destinations } from "@reliantlabs/app-core/navigation";
+import {
+  scopeListsGroupChat,
+  type GroupSectionScope,
+} from "@reliantlabs/app-core/project-group-chats";
 import { QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isDevice, modelId } from "expo-device";
 import { Stack } from "expo-router";
@@ -497,6 +501,9 @@ function Agents({
   const projectName = group?.name || (projectId && projectNames.get(projectId)) || "All projects";
   const chatScope = { orgId, projectId, group };
   const scopeProjectIds = group?.memberProjectIds ?? (projectId ? [projectId] : undefined);
+  const groupScope: GroupSectionScope = group
+    ? { mode: "many", projectIds: group.memberProjectIds, lensGroupId: group.id }
+    : { mode: projectId ? "one" : "all" };
   // ListProjects is owner-scoped. Use the selected project row, not the open chat,
   // and retain server-scoped legacy rows that do not declare an organization.
   const workspaceProjectId =
@@ -552,10 +559,12 @@ function Agents({
   });
   const sidebarView = useSidebarView(subject, orgId);
   const { pinned } = useSidebarProjectPrefs({ enabled: !readOnly, orgId });
+  // The server searches by project: a group's chat is not its primary project's.
+  const inGroupScope = (chat: Chat) => scopeListsGroupChat(chat, groups, groupScope);
   const searchResults = chatSearchResults({
     term,
-    chats: recentChats,
-    hits: term === lookup ? search.data?.chats : undefined,
+    chats: recentChats.filter(inGroupScope),
+    hits: term === lookup ? search.data?.chats.filter(inGroupScope) : undefined,
     serverSearch: !readOnly,
     failed: search.isError,
     policy: MOBILE_CHAT_SEARCH_POLICY,
@@ -886,11 +895,7 @@ function Agents({
           // The preview grant cannot read the archive, and has no list to keep.
           controls={readOnly ? undefined : sidebarView}
           groups={groups}
-          scope={
-            group
-              ? { mode: "many", projectIds: group.memberProjectIds, lensGroupId: group.id }
-              : { mode: projectId ? "one" : "all" }
-          }
+          scope={groupScope}
           scopeProjectIds={scopeProjectIds}
           pinned={pinned}
           orgId={orgId}

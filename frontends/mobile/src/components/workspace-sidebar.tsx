@@ -12,6 +12,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { ChatActivity, type Chat } from "../gen/reliant/v1/chat_pb";
 import type { WorktreeSummary } from "../gen/reliant/v1/worktree_pb";
 import { activityLabel, chatRecency } from "../lib/agent-history";
+import { useLargeText } from "../lib/large-text";
 import { navigationIcons } from "../lib/navigation-icons";
 import { sidebarGroups } from "../lib/sidebar-grouping";
 import { usePalette } from "../lib/theme";
@@ -66,6 +67,7 @@ export function ChatRow({
   projectName?: string;
 }) {
   const c = usePalette();
+  const largeText = useLargeText();
   const status = activityLabel[chat.activity];
   const time = chatRecency(chat.lastActive || chat.updatedAt);
   const tone =
@@ -83,10 +85,11 @@ export function ChatRow({
       onPress={() => open(chat)}
       style={({ pressed }) => [
         styles.chatRow,
+        largeText && styles.chatRowStacked,
         (selected || pressed) && { backgroundColor: selected ? c.selected : c.surface },
       ]}
     >
-      <View style={styles.chatBody}>
+      <View style={largeText ? styles.chatBodyStacked : styles.chatBody}>
         <Text numberOfLines={2} style={[styles.chatTitle, { color: c.ink }]}>
           {chat.title || "Untitled chat"}
         </Text>
@@ -459,7 +462,10 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     gap: 8,
   },
+  // At large text sizes the time goes under the title, not into its width.
+  chatRowStacked: { flexDirection: "column", gap: 3 },
   chatBody: { flex: 1, minWidth: 0, gap: 3 },
+  chatBodyStacked: { alignSelf: "stretch", gap: 3 },
   chatTitle: { fontSize: 15, lineHeight: 21, fontWeight: "500" },
   caption: { fontSize: 13 },
   unread: { fontWeight: "600" },
