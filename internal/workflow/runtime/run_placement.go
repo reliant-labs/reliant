@@ -125,6 +125,7 @@ func askPlacement(ctx workflow.Context, chatID, workflowID, scope string, ds *Da
 			return nil, errPoolExhausted{reason: out.Reason}
 		}
 		if !out.Waiting {
+			// Nothing to place: the chat has an end user, or a scenario's stub.
 			logger.Info("[Workflow Runtime] Placement pinned no machine; leaving the selector unpinned", "scope", scope)
 			return &RunPlacement{}, nil
 		}
