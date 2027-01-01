@@ -6,10 +6,12 @@ import { readRunDetail } from "../lib/run-detail";
 import { runDetailStatus } from "../lib/run-detail-status";
 import { usePalette } from "../lib/theme";
 import { Action } from "./action";
+import { usePollInterval } from "../shell/context";
 
 /** This view deliberately does not open a writable conversation or execution diagnostics. */
 export function RunDetailPanel({ runId, orgId }: { runId: string; orgId?: string }) {
   const c = usePalette();
+  const poll = usePollInterval(15_000);
   const detail = useQuery({
     queryKey: ["run-detail", orgId, runId],
     queryFn: async ({ signal }) => {
@@ -29,7 +31,7 @@ export function RunDetailPanel({ runId, orgId }: { runId: string; orgId?: string
     },
     enabled: !!orgId,
     gcTime: 0,
-    refetchInterval: ({ state }) => (state.data === null ? false : 15_000),
+    refetchInterval: ({ state }) => (state.data === null ? false : poll),
     refetchOnMount: "always",
     retry: false,
   });

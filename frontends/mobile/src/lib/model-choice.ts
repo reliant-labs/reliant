@@ -21,9 +21,12 @@ export function modelChoice(model: ModelInfo, noMachine: boolean) {
   const selector: JsonValue = source ? { id: model.id, providers: [source] } : { id: model.id };
   const key = JSON.stringify(selector);
   const provider = model.local?.machineName || model.provider;
+  const name = model.name || model.id;
   return {
     key,
-    label: provider ? `${model.name || model.id} · ${provider}` : model.name || model.id,
+    name,
+    // The list offers one model from several sources; the chosen one is just its name.
+    label: provider ? `${name} · ${provider}` : name,
     selector,
   };
 }
