@@ -13,6 +13,7 @@ import {
 } from "react";
 import { Alert, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
+import type { ProjectGroup } from "../gen/reliant/v1/project_group_pb";
 import { MessageRole, type Chat } from "../gen/reliant/v1/chat_pb";
 import { WorkflowDraftStatus } from "../gen/reliant/v1/workflow_pb";
 import { WorktreeStatus } from "../gen/reliant/v1/worktree_pb";
@@ -54,17 +55,23 @@ const settings = connectClient(SettingsService);
 
 export type NewChatHandle = {
   changeProject: (id: string, onAccepted?: () => void) => void;
+  changeGroup: (id: string, onAccepted?: () => void) => void;
 };
 
 export function NewChat({
   onStart,
   initialProjectId = "",
+  initialGroupId,
+  groups,
   orgId,
   canCreateWorkspace = false,
   ref,
 }: {
   onStart: (chat: Chat) => void;
   initialProjectId?: string;
+  initialGroupId?: string;
+  /** The project groups a chat can start on; undefined while loading. */
+  groups?: readonly ProjectGroup[];
   orgId?: string;
   canCreateWorkspace?: boolean;
   ref?: Ref<NewChatHandle>;
@@ -75,10 +82,18 @@ export function NewChat({
     queryFn: ({ signal }) => projects.listProjects({ orgId, limit: 50 }, { signal }),
   });
   // null is an explicit general chat; "" means no destination has been chosen.
-  const [projectId, setProjectId] = useState<string | null>(initialProjectId);
-  const general = projectId === null;
+  const [chosenProjectId, setProjectId] = useState<string | null>(initialProjectId);
+  const [groupId, setGroupId] = useState(initialGroupId);
   const ownedProjects =
     list.data?.projects.filter((item) => !item.viewerAccess && !item.systemGeneralChat) ?? [];
+  // A group the person can work in: its first project of theirs is the chat's
+  // primary one, as the server picks it, so agents and models are that project's.
+  const primaryOf = (item: ProjectGroup) =>
+    item.memberProjectIds.find((id) => ownedProjects.some((owned) => owned.id === id));
+  const workGroups = groups?.filter(primaryOf) ?? [];
+  const group = workGroups.find(({ id }) => id === groupId);
+  const projectId = group ? (primaryOf(group) ?? "") : chosenProjectId;
+  const general = projectId === null;
   const project = ownedProjects.find(({ id }) => id === projectId);
   const hasDestination = general || !!project;
   const [worktreeId, setWorktreeId] = useState("");
@@ -127,9 +142,9 @@ export function NewChat({
     (!orgId || !project.orgId || project.orgId === orgId);
   const uploads = useAttachments(composerOrgId);
   const openAttachments = useAttachmentPicker(uploads);
-  function changeDestination(id: string | null, onAccepted?: () => void) {
+  function changeDestination(id: string | null, onAccepted?: () => void, nextGroup?: string) {
     if (inFlight.current) return;
-    if (id === projectId) {
+    if (nextGroup ? nextGroup === group?.id : !group && id === projectId) {
       onAccepted?.();
       return;
     }
@@ -138,6 +153,7 @@ export function NewChat({
       if (inFlight.current) return;
       uploads.discard();
       setProjectId(id);
+      setGroupId(nextGroup);
       setCreatingWorkspace(false);
       setPendingWorkspace(null);
       setWorkspaceError("");
@@ -158,7 +174,12 @@ export function NewChat({
       ]);
     } else select();
   }
-  useImperativeHandle(ref, () => ({ changeProject: changeDestination }));
+  useImperativeHandle(ref, () => ({
+    changeProject: (id, onAccepted) => changeDestination(id, onAccepted),
+    // A group with no project of the person's still narrows the list: it only
+    // leaves the new chat without a destination.
+    changeGroup: (id, onAccepted) => changeDestination("", onAccepted, id),
+  }));
   // Workspace creation is not watched while another tab is showing.
   const agentsVisible = useShell()?.agentsVisible !== false;
   const workspaceList = useInfiniteQuery({
@@ -459,6 +480,8 @@ export function NewChat({
     const destination = project
       ? {
           projectId: project.id,
+          // The server attaches the group's other projects.
+          projectGroupId: group?.id,
           orgId: composerOrgId,
           worktreeId: worktreeId || undefined,
           noMachine: project.noCheckout,
@@ -493,7 +516,9 @@ export function NewChat({
         setError(
           general
             ? "Couldn’t start the chat. Check that an AI model is available, then try again."
-            : "Couldn’t start the chat. Check that the project’s machine and model are available, then try again.",
+            : group
+              ? "Couldn’t start the chat. Every project in the group must be set up on the machine it runs on. Check that on the web, then try again."
+              : "Couldn’t start the chat. Check that the project’s machine and model are available, then try again.",
         );
     } finally {
       inFlight.current = null;
@@ -566,7 +591,8 @@ export function NewChat({
         : preferences.isPending && !workflow
           ? "Loading"
           : "Unavailable";
-  const destinationName = project?.name || (general ? "No project" : "Choose a project");
+  const destinationName =
+    group?.name || project?.name || (general ? "No project" : "Choose a project");
 
   function openSetting(key: "agent" | "model" | "mode") {
     Keyboard.dismiss();
@@ -604,7 +630,7 @@ export function NewChat({
           accessibilityRole="button"
           accessibilityLabel={
             project
-              ? `Change chat context, ${project.name}, ${workspaceName}, ${agentName}, ${modelName}`
+              ? `Change chat context, ${group ? group.name : `${project.name}, ${workspaceName}`}, ${agentName}, ${modelName}`
               : general
                 ? "Change chat context, No project"
                 : "Choose a project"
@@ -620,7 +646,7 @@ export function NewChat({
           style={[styles.context, { backgroundColor: colors.surface, borderColor: colors.border }]}
         >
           <Text numberOfLines={1} style={[styles.contextValue, { color: colors.ink }]}>
-            {project ? `${project.name} · ${workspaceName}` : destinationName}
+            {project && !group ? `${project.name} · ${workspaceName}` : destinationName}
           </Text>
           <NativeIcon name="chevron.down" size={12} color={colors.quiet} />
         </Pressable>
@@ -716,7 +742,7 @@ export function NewChat({
             {!shortcut ? (
               <>
                 <View style={[styles.choices, { backgroundColor: colors.surface }]}>
-                  {setting("project", "Project", destinationName)}
+                  {setting("project", group ? "Group" : "Project", destinationName)}
                   {!project || section === "project" ? (
                     <>
                       <ContextChoice
@@ -725,11 +751,21 @@ export function NewChat({
                         disabled={busy}
                         onPress={chooseGeneral}
                       />
+                      {workGroups.map((item) => (
+                        <ContextChoice
+                          key={item.id}
+                          label={item.name}
+                          description="Project group"
+                          checked={item.id === group?.id}
+                          disabled={busy}
+                          onPress={() => changeDestination("", undefined, item.id)}
+                        />
+                      ))}
                       {ownedProjects.map((item) => (
                         <ContextChoice
                           key={item.id}
                           label={item.name}
-                          checked={item.id === projectId}
+                          checked={!group && item.id === projectId}
                           disabled={busy}
                           onPress={() => changeDestination(item.id)}
                         />
@@ -756,39 +792,42 @@ export function NewChat({
               <>
                 {!shortcut ? (
                   <>
-                    <View style={[styles.choices, { backgroundColor: colors.surface }]}>
-                      {project.noCheckout ? (
-                        <View style={styles.setting}>
-                          <Text style={[styles.settingLabel, { color: colors.ink }]}>
-                            Workspace
-                          </Text>
-                          <Text style={[styles.settingValue, { color: colors.quiet }]}>
-                            No machine
-                          </Text>
-                        </View>
-                      ) : (
-                        setting("workspace", "Workspace", workspaceName)
-                      )}
-                      {section === "workspace" && !project.noCheckout
-                        ? choice("Main workspace", !worktreeId, () => {
-                            selectWorkspace("");
-                            finishChoice();
-                          })
-                        : null}
-                      {section === "workspace"
-                        ? workspaces.map((item) =>
-                            choice(
-                              item.name || item.branch,
-                              worktreeId === item.id,
-                              () => {
-                                selectWorkspace(item.id, item.name || item.branch);
-                                finishChoice();
-                              },
-                              item.id,
-                            ),
-                          )
-                        : null}
-                    </View>
+                    {/* A group chat runs in its projects' main checkouts. */}
+                    {group ? null : (
+                      <View style={[styles.choices, { backgroundColor: colors.surface }]}>
+                        {project.noCheckout ? (
+                          <View style={styles.setting}>
+                            <Text style={[styles.settingLabel, { color: colors.ink }]}>
+                              Workspace
+                            </Text>
+                            <Text style={[styles.settingValue, { color: colors.quiet }]}>
+                              No machine
+                            </Text>
+                          </View>
+                        ) : (
+                          setting("workspace", "Workspace", workspaceName)
+                        )}
+                        {section === "workspace" && !project.noCheckout
+                          ? choice("Main workspace", !worktreeId, () => {
+                              selectWorkspace("");
+                              finishChoice();
+                            })
+                          : null}
+                        {section === "workspace"
+                          ? workspaces.map((item) =>
+                              choice(
+                                item.name || item.branch,
+                                worktreeId === item.id,
+                                () => {
+                                  selectWorkspace(item.id, item.name || item.branch);
+                                  finishChoice();
+                                },
+                                item.id,
+                              ),
+                            )
+                          : null}
+                      </View>
+                    )}
                     {section === "workspace" &&
                     canCreateWorkspace &&
                     !list.isError &&

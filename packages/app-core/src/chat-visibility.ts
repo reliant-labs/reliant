@@ -7,8 +7,8 @@
 /** WorktreeStatus values (worktree.proto) of a workspace whose work is done. */
 export const WORKSPACE_STATUS = { COMPLETED: 2, ABANDONED: 3 } as const;
 
-/** ChatActivity values (chat.proto) that wait on the person. */
-export const CHAT_ACTIVITY = { AWAITING_INPUT: 2, ERROR: 3 } as const;
+/** The ChatActivity values (chat.proto) these rules name. */
+export const CHAT_ACTIVITY = { IDLE: 0, AWAITING_INPUT: 2, ERROR: 3, PAUSED: 4 } as const;
 
 /** The chat fields that name its workspace. */
 export interface WorkspaceBoundChat<W> {
@@ -98,4 +98,13 @@ export function activityNeedsAttention(activity: number, unread: boolean): boole
   return (
     activity === CHAT_ACTIVITY.AWAITING_INPUT || activity === CHAT_ACTIVITY.ERROR || unread
   );
+}
+
+/**
+ * Whether the "Active" filter lists a chat: it is running (waiting on a machine
+ * or a usage limit included), waiting on the person, failed, or unread. Only a
+ * finished or paused chat that has been read is left out.
+ */
+export function isChatActive(activity: number, unread: boolean): boolean {
+  return unread || (activity !== CHAT_ACTIVITY.IDLE && activity !== CHAT_ACTIVITY.PAUSED);
 }
