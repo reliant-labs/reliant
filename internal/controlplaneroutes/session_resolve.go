@@ -65,7 +65,7 @@ type sessionResolveResponse struct {
 // token, not the session cookie, not the session id itself. An absent secret
 // or session store leaves it closed. The answer is a credential: it is never
 // cached and never logged.
-func NewSessionResolveHandler(sessions SessionResolveSessions, verifier SessionResolveVerifier, secret string) http.Handler {
+func NewSessionResolveHandler(sessions SessionResolveSessions, verifier SessionResolveVerifier, keys *auth.InternalServiceKeys) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != http.MethodPost {
@@ -73,7 +73,7 @@ func NewSessionResolveHandler(sessions SessionResolveSessions, verifier SessionR
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		if secret == "" || sessions == nil || verifier == nil || !validHostedRedeemBearer(r.Header.Get("Authorization"), secret) {
+		if sessions == nil || verifier == nil || !keys.ValidBearer(r.Context(), r.Header.Get("Authorization")) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}

@@ -26,6 +26,7 @@ GTM_SEND_AS_ALIAS_ENABLED kind=bool flag="" default="true" required=false option
 GTM_SHARE_ORIGIN kind=string flag="" default="" required=false optional=true sensitive=false allowed=[] aliases=[]
 HEALTH_PORT kind=int32 flag="health-port" default="8080" required=false optional=false sensitive=false allowed=[] aliases=[]
 INTERNAL_SERVICE_SECRET kind=string flag="" default="" required=false optional=true sensitive=true allowed=[] aliases=[]
+INTERNAL_SERVICE_SECRET_SECONDARY kind=string flag="" default="" required=false optional=true sensitive=true allowed=[] aliases=[]
 LIVENESS_PATHS kind=string flag="" default="/health,/healthz" required=false optional=false sensitive=false allowed=[] aliases=[]
 LOG_FORMAT kind=string flag="log-format" default="" required=false optional=false sensitive=false allowed=[] aliases=[]
 MACHINE_STATS_LABEL kind=string flag="" default="monitor=platform" required=false optional=false sensitive=false allowed=[] aliases=[]

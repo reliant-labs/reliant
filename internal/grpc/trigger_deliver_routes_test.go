@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/controlplaneroutes"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
@@ -21,7 +22,9 @@ func TestAPITriggerDeliverRouteMounting(t *testing.T) {
 		t.Run(map[bool]string{false: "default-off", true: "enabled"}[enabled], func(t *testing.T) {
 			var deliver http.Handler
 			if enabled {
-				deliver = controlplaneroutes.NewTriggerDeliverHandler(nil, map[string]string{"contact": "trigger-contact"}, "trigger-route-test-secret")
+				keys, err := auth.NewInternalServiceKeys("trigger-route-test-secret", "")
+				require.NoError(t, err)
+				deliver = controlplaneroutes.NewTriggerDeliverHandler(nil, map[string]string{"contact": "trigger-contact"}, keys)
 			}
 			routes, err := NewAPIHTTPRoutes(APIHTTPRoutesDeps{
 				Auth:           testUserAuth(t),

@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -115,7 +116,7 @@ type genAIJudgeChatCallResponse struct {
 // It accepts only the short-lived internal-service JWT (the one
 // /internal/hosted-http/redeem accepts), never a user's credential. It logs
 // ids and the reason, never content.
-func NewGenAIJudgeChatCallHandler(stores GenAIJudgeStores, secret string) http.Handler {
+func NewGenAIJudgeChatCallHandler(stores GenAIJudgeStores, keys *auth.InternalServiceKeys) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != http.MethodPost {
@@ -123,7 +124,7 @@ func NewGenAIJudgeChatCallHandler(stores GenAIJudgeStores, secret string) http.H
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		if secret == "" || !stores.complete() || !validHostedRedeemBearer(r.Header.Get("Authorization"), secret) {
+		if !stores.complete() || !keys.ValidBearer(r.Context(), r.Header.Get("Authorization")) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
