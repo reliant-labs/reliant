@@ -132,6 +132,10 @@ import (
 // worker's variant — the daemon router that may fall back to a trigger's
 // delegated token above all — nor the worker the api's.
 
+// The records both processes' routers read say which chats have an end user,
+// which is what makes a router refuse them a machine (toolexec.EndUserChats).
+var _ toolexec.EndUserChats = rowreads.Reads{}
+
 // WorkerDaemonRouter is the worker's daemon router: tool execution routed to
 // the run's daemon over NATS. Unlike the api-server's it may act without a
 // user — an unattended trigger fire has no user JWT — so it alone falls back

@@ -1,0 +1,121 @@
+// Copyright (c) 2026 Reliant Labs. All rights reserved.
+syntax = "proto3";
+
+package reliant.v1;
+
+import "buf/validate/validate.proto";
+import "forge/v1/forge.proto";
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
+
+// ChangeAttributionService says which pull requests were made with Reliant:
+// the "Made by" column of a release's Changes tab.
+//
+// WHO SEES WHAT, enforced here; a field the caller may not see is never sent:
+//
+//   - the chat's owner: everything, the chat's id and its cost included;
+//   - a member of the chat's organization whose own GitHub account can access
+//     the repository: that it was made with Reliant, the workflow and the
+//     models;
+//   - such a member who also holds billing:read in the organization: the cost
+//     the organization paid as well, never the cost of a personal account;
+//   - anyone else: nothing.
+//
+// A link between a chat and a pull request that rests only on what the
+// owner's machine reported, or on a branch name, is shown to the owner alone
+// (ChangeContribution.unconfirmed) until GitHub's own record of the pull
+// request confirms that the owner opened it.
+service ChangeAttributionService {
+  // ListChangeContributions returns the chats that made the named pull
+  // requests of one repository. A pull request with nothing the caller may
+  // see is absent from the answer.
+  //
+  // Errors:
+  //   - INVALID_ARGUMENT: a repository that is not owner/name, no pull request
+  //     number, more than 100, or one that is not positive.
+  //   - PERMISSION_DENIED: org_id names an organization the caller is not a
+  //     member of.
+  rpc ListChangeContributions(ListChangeContributionsRequest) returns (ListChangeContributionsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      activity: {none: "read-only: which pull requests were made with Reliant; changes nothing"}
+    };
+  }
+}
+
+message ListChangeContributionsRequest {
+  // The github.com repository, owner/name.
+  string repository = 1 [(buf.validate.field).required = true];
+  // The pull requests, at most 100.
+  repeated int32 pull_request_numbers = 2 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 100
+    items: {
+      int32: {gt: 0}
+    }
+  }];
+  // The organization whose members' chats are included beside the caller's
+  // own. Unset: the caller's own chats only.
+  optional string org_id = 3;
+}
+
+message ListChangeContributionsResponse {
+  // By pull request number, then oldest first.
+  repeated ChangeContribution contributions = 1;
+  // Whether other members' chats are in contributions, or why not.
+  TeamContributions team = 2;
+}
+
+// TeamContributions says whether an answer includes other members' chats. It
+// never depends on whether there are any.
+enum TeamContributions {
+  TEAM_CONTRIBUTIONS_UNSPECIFIED = 0;
+  // Included.
+  TEAM_CONTRIBUTIONS_INCLUDED = 1;
+  // Not asked for (no org_id), or the request was not made by a person signed
+  // in to the app.
+  TEAM_CONTRIBUTIONS_NOT_REQUESTED = 2;
+  // The caller's GitHub account cannot access the repository through
+  // Reliant's GitHub App.
+  TEAM_CONTRIBUTIONS_NO_REPOSITORY_ACCESS = 3;
+  // The caller has no working GitHub connection to check access with.
+  TEAM_CONTRIBUTIONS_GITHUB_NOT_CONNECTED = 4;
+  // Access could not be checked now. A later request may succeed.
+  TEAM_CONTRIBUTIONS_CHECK_FAILED = 5;
+}
+
+// ChangeContribution is one chat's part in one pull request.
+message ChangeContribution {
+  int32 pull_request_number = 1;
+  // The workflow the chat ran ("agent", "fix-bug"); empty when not recorded.
+  string workflow = 2;
+  // The models the agent ran on, most used first; empty when not recorded.
+  repeated string models = 3;
+  // The chat. Set for its owner only.
+  optional string chat_id = 4;
+  // What it cost. Absent when the caller may not see a cost.
+  ChangeCost cost = 5;
+  // Only the chat's owner sees this contribution, because nothing but their
+  // own machine or a branch name says so.
+  bool unconfirmed = 6;
+}
+
+// ChangeCost is what the model calls behind a contribution cost: those of the
+// run that opened the pull request and of the agents it started, or of the
+// whole chat when the run is not known.
+message ChangeCost {
+  // Billionths of a US dollar over the calls with a known price. Absent, never
+  // zero, when none has one.
+  optional int64 usd_nanos = 1;
+  // Calls whose price is unknown, or that have none (a subscription, a local
+  // model). They are not in usd_nanos.
+  int64 calls_without_price = 2;
+  // Some calls are older than the records kept, so the cost may be higher.
+  bool partial = 3;
+  // The same run or chat opened several pull requests: usd_nanos is this one's
+  // even share.
+  bool shared = 4;
+  // Only what the organization paid is counted. Set for everyone but the
+  // chat's owner.
+  bool org_paid_only = 5;
+}

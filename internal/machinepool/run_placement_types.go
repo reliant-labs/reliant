@@ -56,9 +56,10 @@ type PlaceRunInput struct {
 	DiskPerRunBytes  uint64 `json:"disk_per_run_bytes,omitempty"`
 }
 
-// PlaceRunOutput is one placement answer. Exactly one of DaemonID and
-// Waiting is set; neither is set only by a stub that places nothing (a
-// scenario), and the runtime then leaves the selector unpinned.
+// PlaceRunOutput is one placement answer. At most one of DaemonID and Waiting
+// is set, and neither with Exhausted. A zero answer places nothing: the run's
+// chat has an end user (PlaceRunActivity), or a stub stands in (a scenario).
+// The runtime then leaves the selector unpinned.
 type PlaceRunOutput struct {
 	// DaemonID is the member the run (or node) is placed on.
 	DaemonID string `json:"daemon_id,omitempty"`
