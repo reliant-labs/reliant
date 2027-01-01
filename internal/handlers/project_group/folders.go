@@ -100,7 +100,7 @@ func (s *Service) alreadyElsewhere(ctx context.Context, userID string, g *core.P
 		for _, id := range other.MemberIDs {
 			if isAdded[id] && authz.CanSeeProjectGroup(ctx, userID, other, len(resolved[other.ID]) > 0) {
 				return svcerr.FailedPrecondition(readable[id].Project.Name + " is already in the folder “" +
-					other.Name + "”; take it out of that folder first")
+					other.Name + "”; take it out of that folder first, or ask someone who can edit that folder to")
 			}
 		}
 	}
