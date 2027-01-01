@@ -159,6 +159,7 @@ func TestTriggerRotateDialsTheServer(t *testing.T) {
 	stdout, stderr, err = executeRootSplit(t, "trigger", "rotate", "hook-1")
 	require.NoError(t, err, stderr)
 	assert.Contains(t, stdout, "the new token went to its sender")
+	assert.Contains(t, stdout, "can arrive about 5 minutes late")
 	assert.NotContains(t, stdout, "Token:")
 
 	t.Setenv(daemonpolicy.AgentShellEnv, "1")
