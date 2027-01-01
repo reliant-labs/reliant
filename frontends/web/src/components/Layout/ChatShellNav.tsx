@@ -23,6 +23,7 @@ import React, {
   useRef,
   memo,
 } from "react";
+import { navigation } from "@reliantlabs/app-core/navigation";
 import { ChatState } from "../../gen/reliant/v1/chat_pb";
 import type { WorktreeSummary } from "../../gen/reliant/v1/worktree_pb";
 import { workspaceOfChat } from "../../lib/chatWorkspace";
@@ -2238,7 +2239,7 @@ export function ChatShellNav({
               data-testid="sidebar-chats-toggle"
               className="flex h-full min-w-0 flex-1 items-center gap-1 rounded-md text-left hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
-              <span className="min-w-0 truncate">Chats</span>
+              <span className="min-w-0 truncate">{navigation.chats.label}</span>
               {/* Folded, it says so at rest; open, only on hover (as ChatSectionHeading). */}
               <ChevronRight
                 className={cn(
@@ -2259,7 +2260,7 @@ export function ChatShellNav({
               )}
             </button>
           ) : (
-            <span className="flex min-w-0 flex-1 items-center gap-1 truncate">Chats</span>
+            <span className="flex min-w-0 flex-1 items-center gap-1 truncate">{navigation.chats.label}</span>
           )}
           {chatListActions}
         </div>
@@ -2289,7 +2290,7 @@ export function ChatShellNav({
                     ref={scrollContainerRef}
                     className="pb-1 pt-0.5"
                     onKeyDown={onChatListKeyDown}
-                    aria-label={chatListTab === "active" ? "Chats" : "Archived chats"}
+                    aria-label={chatListTab === "active" ? navigation.chats.label : "Archived chats"}
                     role="region"
                   >
                     {/* The pins and hides did not load: one quiet line. */}

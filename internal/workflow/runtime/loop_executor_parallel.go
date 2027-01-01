@@ -730,10 +730,7 @@ func (e *InlineLoopExecutor) executeParallelIteration(
 							result.Error = waited.Err
 							return result
 						}
-						runningSteps = append(runningSteps, iterExecutor.Start(&core.TriggeredNode{
-							Node:  running.Node,
-							Event: running.Event,
-						}))
+						runningSteps = append(runningSteps, iterExecutor.startAgain(running, stepEvent.Error))
 						continue
 					}
 					recordFailedNode(gCtx, joinNodePath(e.nodePath(), running.StepID), index+1)

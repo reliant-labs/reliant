@@ -689,6 +689,85 @@ func TestLoopBudget_StoppedSubAgentsOwnBudgetAtTheEnd(t *testing.T) {
 	}
 }
 
+// The same as the run ends, when nothing was refused before: the budgets looked
+// at are the stopped sub-agent's own and those above it.
+func TestLoopBudget_StoppedSubAgentAsTheRunEnds(t *testing.T) {
+	t.Parallel()
+	const chatID = "chat-budget-stopped-end"
+	parent, mid := "thread-"+chatID, canChildThread("tc-mid")
+	leaf := DeterministicWorkflowID(mid, "tc-leaf")
+	own := func(thread string) ThreadWakeSignal {
+		return ThreadWakeSignal{Thread: thread, KeepsRunIdentity: true, FromOwnAgent: true}
+	}
+	person := func(thread string) ThreadWakeSignal { return ThreadWakeSignal{Thread: thread, FromUser: true} }
+	for name, tc := range map[string]struct {
+		rootCap, subAgentCap float64 // a call costs 0.10; every sub-agent has the one cap of its own
+		leaf                 bool    // the sub-agent started one that stopped first
+		wakes                []ThreadWakeSignal
+		old                  bool
+		resumed              []string // by the run it continues as, none if it ends
+	}{
+		"its own budget is used up":                        {subAgentCap: 0.1, wakes: []ThreadWakeSignal{own(mid)}},
+		"its own budget is used up, a person's message":    {subAgentCap: 0.1, wakes: []ThreadWakeSignal{person(mid)}, resumed: []string{mid}},
+		"its own budget is used up, recorded before":       {subAgentCap: 0.1, wakes: []ThreadWakeSignal{own(mid)}, old: true, resumed: []string{mid}},
+		"its own budget has room":                          {subAgentCap: 1, wakes: []ThreadWakeSignal{own(mid)}, resumed: []string{mid}},
+		"the run's is used up, its own has room":           {rootCap: 0.3, subAgentCap: 1, wakes: []ThreadWakeSignal{own(mid)}},
+		"the one between is used up, its own has room":     {subAgentCap: 0.4, leaf: true, wakes: []ThreadWakeSignal{own(mid), own(leaf)}},
+		"the same, and a person writes to the one between": {subAgentCap: 0.4, leaf: true, wakes: []ThreadWakeSignal{person(mid), own(leaf)}, resumed: []string{mid}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var suite temporaltest.WorkflowTestSuite
+			env := suite.NewTestWorkflowEnvironment()
+			e := newBudgetEnv(t, env)
+			env.RegisterActivityWithOptions(func(context.Context, types.LoadPresetParamsInput) (map[string]interface{}, error) {
+				return map[string]interface{}{"max_cost_usd": tc.subAgentCap}, nil
+			}, activity.RegisterOptions{Name: "LoadPresetParams"})
+			e.turnOutput = costs(0.1)
+			e.scripts[parent] = spawnTurnOf("tc-mid")
+			e.scripts[mid] = repeatTurns("m", 1)
+			calls := map[string]int{mid: 1}
+			if tc.leaf {
+				// It waits for the other, and uses its budget up on the turn after.
+				e.scripts[mid] = append(append(spawnTurnOf("tc-leaf"), scriptedToolCallsResponse{}), repeatTurns("m", 1)...)
+				e.scripts[leaf] = repeatTurns("l", 1)
+				holdCalls(t, e, map[modelCall]modelCall{{mid, 2}: {leaf, 1}})
+				calls = map[string]int{mid: 3, leaf: 1}
+			}
+			// A sub-agent stops on an error after its call was counted.
+			env.RegisterActivityWithOptions(func(context.Context, types.ActivityInput) (map[string]interface{}, error) {
+				return nil, temporal.NewNonRetryableApplicationError("the tools failed", "ToolsError", nil)
+			}, activity.RegisterOptions{Name: executeToolsActivityName})
+			env.RegisterActivityWithOptions(func(_ context.Context, in map[string]interface{}) (map[string]interface{}, error) {
+				if in["thread"] == parent && in["status"] == "completed" {
+					for _, sig := range tc.wakes {
+						env.SignalWorkflow(ThreadWakeSignalName, sig)
+					}
+				}
+				return map[string]interface{}{"success": true}, nil
+			}, activity.RegisterOptions{Name: "WorkflowStatus"})
+
+			if tc.old {
+				beforeRestartsHeld(env)
+			}
+			env.ExecuteWorkflow(DynamicWorkflow, budgetInput(chatID, map[string]interface{}{"max_cost_usd": tc.rootCap}))
+
+			require.True(t, env.IsWorkflowCompleted())
+			delete(e.llmCalls, parent)
+			assert.Equal(t, calls, e.llmCalls)
+			if len(tc.resumed) == 0 {
+				require.NoError(t, env.GetWorkflowError(), "the run ends")
+				return
+			}
+			var resumed []string
+			for _, h := range carriedInput(t, env).Resume.ResumeStopped {
+				resumed = append(resumed, h.ChildThread)
+			}
+			assert.Equal(t, tc.resumed, resumed)
+		})
+	}
+}
+
 // A sub-agent's own budget lasts through the retries after an error that may
 // pass.
 func TestLoopBudget_RetriesKeepTheSubAgentsBudget(t *testing.T) {

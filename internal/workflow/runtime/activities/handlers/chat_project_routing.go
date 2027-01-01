@@ -471,6 +471,11 @@ func (a *ExecuteToolsActivity) routeCallProject(ctx context.Context, tec *toolEx
 		// The primary, or the project the call's thread is at home in:
 		// where the call already runs.
 		tec.checkout = primary
+		if blocked := batchBlockedFrom(ctx); blocked != "" && tools.NeedsMachine(tec.toolName) {
+			// Before a branch workspace is made for it from a checkout the
+			// batch could not run in.
+			return false, blocked
+		}
 		return false, a.primaryWorkspace(ctx, tec, target, projects)
 	}
 
@@ -535,6 +540,11 @@ func (a *ExecuteToolsActivity) attachedWorkspace(ctx context.Context, tec *toolE
 		// The primary's binding, archived, reached from a thread at home in
 		// another project: no workspace, as an attached one would be.
 		branch = nil
+	}
+	if branch == nil && main.missing == nil && tools.NeedsMachine(tec.toolName) {
+		if refusal := a.attachedFolderMissing(ctx, target, main, primary.pin(tec.daemonSelector)); refusal != "" {
+			return main, &rctx.WorktreeInfo{}, refusal
+		}
 	}
 	made := false
 	if branch == nil && needsChatBranch(tec, projects) && main.missing == nil {

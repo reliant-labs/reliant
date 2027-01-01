@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -69,6 +70,20 @@ func buildExecCommand(ctx context.Context, req daemon.RunCommandRequest) *exec.C
 	return exec.CommandContext(ctx, "bash", "-c", req.Command)
 }
 
+// execDir is the directory a command starts in. A confined caller's absent one
+// is its allowed root. Anyone else must name one: the alternative is the
+// daemon's own cwd, which is no folder the caller chose.
+func execDir(ctx context.Context, dir string) (string, error) {
+	resolved, err := daemonpolicy.ResolveDir(ctx, dir)
+	if err != nil {
+		return "", err
+	}
+	if resolved == "" {
+		return "", errors.New("no working directory was given for the command, so it was not run")
+	}
+	return resolved, nil
+}
+
 func handleExecRun(ctx context.Context, payload []byte) ([]byte, error) {
 	var req daemon.RunCommandRequest
 	if err := json.Unmarshal(payload, &req); err != nil {
@@ -77,15 +92,13 @@ func handleExecRun(ctx context.Context, payload []byte) ([]byte, error) {
 	// Set only for a command with secrets; nil records nothing.
 	var secretAudit *secretExecAudit
 
-	// An absent working directory means the process inherits the DAEMON's cwd,
-	// which for a confined caller is outside the grant. Resolving maps empty
-	// to the allowed root; a no-op for unconfined callers, which keep
-	// inheriting the daemon's cwd as before.
-	resolvedDir, err := daemonpolicy.ResolveDir(ctx, req.WorkingDir)
+	// An absent working directory would mean the process inherits the
+	// DAEMON's cwd (execDir).
+	workingDir, err := execDir(ctx, req.WorkingDir)
 	if err != nil {
 		return nil, err
 	}
-	req.WorkingDir = resolvedDir
+	req.WorkingDir = workingDir
 	// Admitted where it runs, before it starts: it holds only a worktree it
 	// runs inside, and a worktree being retired refuses it.
 	releaseRecovery, err := beginRecoveryWorkIn(req.WorkingDir)
@@ -366,13 +379,11 @@ func handleExecBGStart(ctx context.Context, payload []byte) ([]byte, error) {
 		return nil, errSecretExecBackground
 	}
 
-	// Same reasoning as exec.run: an absent working directory would inherit
-	// the daemon's cwd, outside a confined caller's grant.
-	resolvedDir, err := daemonpolicy.ResolveDir(ctx, req.WorkingDir)
+	workingDir, err := execDir(ctx, req.WorkingDir)
 	if err != nil {
 		return nil, err
 	}
-	req.WorkingDir = resolvedDir
+	req.WorkingDir = workingDir
 	// Held until the process is in the background registry, which then
 	// holds the worktree it runs in for its whole lifetime (managedRecoveryUse).
 	releaseRecovery, err := beginRecoveryWorkIn(req.WorkingDir)

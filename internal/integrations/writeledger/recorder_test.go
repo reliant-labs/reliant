@@ -25,14 +25,16 @@ import (
 type fakeRunner struct {
 	mu     sync.Mutex
 	calls  int
+	keys   []string // the execution key of each call
 	onCall func()
 	result *httpaction.Result
 	err    error
 }
 
-func (f *fakeRunner) RunAuthenticated(_ context.Context, _ *reliantv1.IntegrationManifest, _ *reliantv1.ActionSpec, _ map[string]any, _ httpaction.CredentialSource, _ httpaction.CallSite) (*httpaction.Result, error) {
+func (f *fakeRunner) RunAuthenticated(_ context.Context, _ *reliantv1.IntegrationManifest, _ *reliantv1.ActionSpec, _ map[string]any, _ httpaction.CredentialSource, site httpaction.CallSite) (*httpaction.Result, error) {
 	f.mu.Lock()
 	f.calls++
+	f.keys = append(f.keys, site.ExecutionKey)
 	f.mu.Unlock()
 	if f.onCall != nil {
 		f.onCall()

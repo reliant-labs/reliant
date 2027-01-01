@@ -309,6 +309,9 @@ type RunningStep struct {
 	// RunRequestID is the id a run step's command was sent under, when the
 	// workflow minted it (run_redispatch.go).
 	RunRequestID string
+	// write is an action step's write, nil for other steps
+	// (write_redispatch.go).
+	write *stepWrite
 	// StartedAt is the workflow time the step was dispatched at.
 	StartedAt time.Time
 }
@@ -379,6 +382,12 @@ func EnsureStepEventRoutable(stepEvent *StepEvent) error {
 // The step runs asynchronously - use HandleCompletion() to process the result.
 // StepID (node.ID) is used as the canonical identifier for tracking.
 func (e *StepExecutor) Start(triggeredStep *core.TriggeredNode) *RunningStep {
+	return e.start(triggeredStep, nil)
+}
+
+// start is Start, with the write of the dispatch this one repeats, or nil
+// (startAgain).
+func (e *StepExecutor) start(triggeredStep *core.TriggeredNode, repeated *stepWrite) *RunningStep {
 	node := triggeredStep.Node
 	event := triggeredStep.Event
 
@@ -415,6 +424,7 @@ func (e *StepExecutor) Start(triggeredStep *core.TriggeredNode) *RunningStep {
 	var activityName string
 	saveDelegated := false
 	runRequestID := ""
+	var write *stepWrite
 
 	// Delta identity: mint the assistant message id BEFORE dispatching a
 	// call_llm activity so retries re-stream under the same id. Gated on
@@ -514,7 +524,8 @@ func (e *StepExecutor) Start(triggeredStep *core.TriggeredNode) *RunningStep {
 	default:
 		// All other types are activities (e.g., call_llm, save_message, execute_tools)
 		if isActivityType(stepType) {
-			future, activityName, saveDelegated = e.startAction(node, evalResult, preallocatedMessageID, event, settleInterrupted)
+			write = e.nextWrite(node, repeated)
+			future, activityName, saveDelegated = e.startAction(node, evalResult, preallocatedMessageID, event, settleInterrupted, write)
 		} else {
 			e.logger.Error("[StepExecutor] Unknown step type", "stepType", stepType, "stepID", node.GetId())
 			future = e.executeFailActivity(node, "unknown step type: "+stepType)
@@ -536,6 +547,7 @@ func (e *StepExecutor) Start(triggeredStep *core.TriggeredNode) *RunningStep {
 		SaveDelegated:         saveDelegated,
 		ProviderPinsKey:       e.providerPinsKey(),
 		RunRequestID:          runRequestID,
+		write:                 write,
 		StartedAt:             workflow.Now(e.ctx),
 	}
 	if (activityName == "CallLLM" || activityName == "Compact") && e.pauseCtrl.activeManualFallback(e.ctx, e.GetThread()) {
@@ -1001,6 +1013,7 @@ func (e *StepExecutor) startAction(
 	preallocatedMessageID string,
 	event *core.WorkflowEvent,
 	settleInterrupted bool,
+	write *stepWrite,
 ) (workflow.Future, string, bool) {
 	activityName := nodeTypeToActivityName(node.GetType())
 
@@ -1117,6 +1130,7 @@ func (e *StepExecutor) startAction(
 	rtx.InterruptedTurn = e.takeInterruptedTurn(node.GetId())
 	rtx.SaveMessage = e.saveMessageRequest(node)
 	rtx.Observe = e.observeRequest(node)
+	write.stamp(&rtx)
 	input := types.ActivityInput{Runtime: rtx, Node: evalResult}
 
 	future := workflow.ExecuteActivity(e.activityOptions(node), activityName, input)
