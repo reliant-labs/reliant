@@ -9,11 +9,12 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement, ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { WorkLaneCategory, WorkService } from "@/gen/reliant/v1/work_pb";
 import { workWorld, type WorkWorld } from "@/fixtures/shop/data/work";
 import { workHandlers } from "@/fixtures/shop/handlers/reliant/work";
+import { demoNow } from "@/fixtures/shop/shopStory";
 import { APP_USER } from "@/fixtures/shop/workspace";
 import type { OrgScope } from "@/lib/orgScope";
 import { taskPath } from "@/lib/paths";
@@ -235,11 +236,14 @@ describe("the list", () => {
   });
 
   it("says on a row who is working before what it waits for, unless the wait asks the reader", async () => {
+    // The world's times count back from the pack's frozen clock; the page reads
+    // the wall clock. Hold it to the same instant, so "12 min" stays 12.
+    const clock = vi.spyOn(Date, "now").mockReturnValue(demoNow());
+    onTestFinished(() => clock.mockRestore());
     show(<ListPage />);
     const review = await lane("Review");
     const fixing = (await within(review).findByRole("link", { name: /T-214/ })).textContent;
-    // Not the exact time: it counts from the wall clock.
-    expect(fixing).toMatch(/Fixing \d+ /);
+    expect(fixing).toContain("Fixing 12 min");
     expect(fixing).not.toContain("T-210");
     expect((await screen.findByRole("link", { name: /T-187/ })).textContent).toContain("Waiting on You");
   });
