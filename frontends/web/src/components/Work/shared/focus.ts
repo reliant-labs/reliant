@@ -34,10 +34,10 @@ const FRAMES = 30;
 
 /**
  * For the frames in which a change is drawn, focus that drops to the page goes
- * to what `find` answers (told whether this is its last chance). The person's
- * own key or click ends it.
+ * to what `find` answers (told whether this is its last chance); so does focus
+ * on `standIn`, what held it meanwhile. The person's own key or click ends it.
  */
-export function followFocus(find: (last: boolean) => HTMLElement | null | undefined): void {
+export function followFocus(find: (last: boolean) => HTMLElement | null | undefined, standIn?: () => Element | null | undefined): void {
   let frames = FRAMES;
   let moved = false;
   const stop = () => {
@@ -47,7 +47,7 @@ export function followFocus(find: (last: boolean) => HTMLElement | null | undefi
   heard.forEach((type) => document.addEventListener(type, stop, true));
   const restore = () => {
     frames -= 1;
-    if (!moved && lost()) find(frames === 0)?.focus({ preventScroll: true });
+    if (!moved && (lost() || document.activeElement === standIn?.())) find(frames === 0)?.focus({ preventScroll: true });
     if (!moved && frames > 0) requestAnimationFrame(restore);
     else heard.forEach((type) => document.removeEventListener(type, stop, true));
   };

@@ -316,21 +316,32 @@ function Card({ board, task, lane, lanes, tasks, tags, who, busy, dragged, indic
   const up = step(tasks, task.id, -1);
   const down = step(tasks, task.id, 1);
   const laneAt = lanes.findIndex((candidate) => candidate.id === lane.id);
-  // A card moved into a folded lane, or past what a long one has read, has no
-  // element: focus goes to that lane rather than back to the top of the page.
   const toLane = (target: WorkLane) => follow(move({ task, lane: target, beforeTaskId: "", afterTaskId: "" }), target.id);
   const within = (neighbour: { beforeTaskId: string; afterTaskId: string }) => follow(move({ task, lane, ...neighbour }), lane.id);
-  // Focus goes with the card: at once, to where it is drawn while the move is
-  // saved, and again once the server has said where it is.
+  // Focus goes with the card. One moved into a folded lane, or past what a long
+  // one has read, has no element: that lane's button stands in, until the
+  // server answers and the card is drawn again (a refused move puts it back).
   const follow = (saved: Promise<void>, laneId: string) => {
+    const standIn = () => board.current?.querySelector<HTMLElement>(`[data-lane-column="${laneId}"] button`);
     const find = () => {
-      const at = board.current?.querySelector<HTMLElement>(`[data-card="${task.id}"] a`) ?? board.current?.querySelector<HTMLElement>(`[data-lane-column="${laneId}"] button`);
+      const at = board.current?.querySelector<HTMLElement>(`[data-card="${task.id}"] a`) ?? standIn();
       at?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
       return at;
     };
     followFocus(find);
-    void saved.then(() => followFocus(find));
+    // Not if the person has acted since.
+    let acted = false;
+    const act = () => {
+      acted = true;
+    };
+    const heard = ["keydown", "pointerdown"] as const;
+    heard.forEach((type) => document.addEventListener(type, act, true));
+    void saved.then(() => {
+      heard.forEach((type) => document.removeEventListener(type, act, true));
+      followFocus(find, acted ? undefined : standIn);
+    });
   };
+
   /** Arrows walk the cards; with Shift they move the one in hand. */
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     // Only from the card itself: the menu's keys reach here too, through its portal.

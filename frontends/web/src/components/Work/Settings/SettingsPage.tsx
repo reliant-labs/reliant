@@ -52,7 +52,11 @@ function Settings() {
   );
 }
 
-/** A name edited in place: Enter or leaving the field saves, Escape puts it back. */
+/**
+ * A name edited in place: Enter or leaving the field saves, Escape puts it
+ * back. A refused name is sent again only by Enter: leaving the field is often
+ * a press on something else.
+ */
 function NameField({ label, value, onSave }: { label: string; value: string; onSave: (name: string) => Promise<boolean> }) {
   const [text, setText] = useState(value);
   const [seen, setSeen] = useState(value);
@@ -62,6 +66,7 @@ function NameField({ label, value, onSave }: { label: string; value: string; onS
     if (text === seen) setText(value);
   }
   const saving = useRef("");
+  const refused = useRef("");
   const id = useId();
   const save = async () => {
     const name = text.trim();
@@ -69,7 +74,7 @@ function NameField({ label, value, onSave }: { label: string; value: string; onS
     // Leaving the field while Enter's write is out sends nothing more.
     if (name === value || name === saving.current) return;
     saving.current = name;
-    await onSave(name);
+    refused.current = (await onSave(name)) ? "" : name;
     saving.current = "";
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -88,7 +93,7 @@ function NameField({ label, value, onSave }: { label: string; value: string; onS
         id={id}
         value={text}
         onChange={(event) => setText(event.target.value)}
-        onBlur={() => void save()}
+        onBlur={() => text.trim() !== refused.current && void save()}
         onKeyDown={onKeyDown}
         className={cn("min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 py-1 text-ui text-foreground hover:border-border focus:border-border", FOCUS_RING)}
       />
@@ -176,7 +181,6 @@ function Lanes({ orgId }: { orgId: string }) {
       <p role="status" className="sr-only">
         {said}
       </p>
-      <WriteError message={error} onDismiss={clearError} />
       {lanes.isPending ? (
         <Loading label="Reading the lanes" rows={5} />
       ) : lanes.error && !lanes.lanes.length ? (
@@ -228,6 +232,8 @@ function Lanes({ orgId }: { orgId: string }) {
           ))}
         </RowList>
       )}
+      {/* Under the list, so that its going never moves a row from under a press. */}
+      <WriteError message={error} onDismiss={clearError} />
       <form onSubmit={(event) => void add(event)} className="flex flex-wrap items-center gap-2">
         <label htmlFor={nameId} className="sr-only">
           New lane name
@@ -247,6 +253,8 @@ function Lanes({ orgId }: { orgId: string }) {
           lanes={lanes.lanes}
           onClose={() => setDeleting(null)}
           onDeleted={() => {
+            // What was refused about the lane goes with it.
+            clearError();
             setDeleting(null);
             place.current();
           }}
@@ -397,7 +405,6 @@ function Tags({ orgId }: { orgId: string }) {
       <h2 id={headingId} className="text-section text-foreground">
         Tags
       </h2>
-      <WriteError message={deleting ? null : error} onDismiss={clearError} />
       {tags.length > 0 && (
         <RowList>
           {tagRows(tags).map(({ tag, depth, hasChildren }) => (
@@ -431,6 +438,7 @@ function Tags({ orgId }: { orgId: string }) {
           ))}
         </RowList>
       )}
+      <WriteError message={deleting ? null : error} onDismiss={clearError} />
       <form onSubmit={(event) => void add(event)} className="flex flex-wrap items-center gap-2">
         <label htmlFor={nameId} className="sr-only">
           New tag name

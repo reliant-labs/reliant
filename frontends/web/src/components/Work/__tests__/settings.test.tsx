@@ -11,7 +11,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { WorkLaneCategory } from "@/gen/reliant/v1/work_pb";
+import { WorkLaneCategory, WorkService } from "@/gen/reliant/v1/work_pb";
 import { workWorld, type WorkWorld } from "@/fixtures/shop/data/work";
 import { workHandlers } from "@/fixtures/shop/handlers/reliant/work";
 import type { OrgScope } from "@/lib/orgScope";
@@ -110,6 +110,43 @@ describe("lanes", () => {
     await user.type(field, "REVIEW{Enter}");
     await waitFor(() => expect(lane("REVIEW")).toBeDefined());
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("does not resend a refused name when the field is left, and keeps its error below the rows", async () => {
+    const user = userEvent.setup();
+    const handlers = workHandlers(world);
+    const key = `${WorkService.typeName}/UpdateWorkLane`;
+    const answer = handlers[key] as (req: unknown) => unknown;
+    let sent = 0;
+    handlers[key] = (req: unknown) => {
+      sent += 1;
+      return answer(req);
+    };
+    renderWithTransport(<SettingsPage />, { transport: mockTransport(handlers) });
+    const field = await screen.findByRole("textbox", { name: "Name of the Review lane" });
+    await user.clear(field);
+    await user.type(field, "Ready{Enter}");
+    const alert = await screen.findByRole("alert");
+    // After the rows, so removing it never moves them.
+    expect(screen.getByRole("textbox", { name: "Name of the Dropped lane" }).compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Delete Building" }));
+    expect(await screen.findByRole("dialog", { name: "Delete the Building lane?" })).toBeInTheDocument();
+    expect(sent).toBe(1);
+  });
+
+  it("drops a lane's error when the lane is deleted", async () => {
+    const user = userEvent.setup();
+    show();
+    const field = await screen.findByRole("textbox", { name: "Name of the Review lane" });
+    await user.clear(field);
+    await user.type(field, "Ready{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent("a lane with that name exists");
+    await user.click(screen.getByRole("button", { name: "Delete Review" }));
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText(/^Move its/);
+    await user.click(within(dialog).getByRole("button", { name: "Delete lane" }));
+    await waitFor(() => expect(lane("Review")).toBeUndefined());
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
   });
 
   it("keeps the only lane of a kind the board needs", async () => {

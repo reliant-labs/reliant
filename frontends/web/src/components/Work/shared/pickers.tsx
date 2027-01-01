@@ -6,7 +6,7 @@
  * dialog and in a filter; its button reads as the value it holds.
  */
 
-import { ChevronDown, Target } from "lucide-react";
+import { ChevronDown, Lock, Target } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 
 import Combobox, { type ComboboxOption, type ComboboxTriggerProps } from "@/components/forge-ui/combobox";
@@ -306,9 +306,19 @@ export function ProjectsPicker({
   look = "value",
   disabled,
   children,
-}: Common & { projects: readonly { id: string; name: string }[]; value: readonly string[]; onChange: (projectIds: string[]) => void; children?: ReactNode }) {
+  hidden = 0,
+}: Common & {
+  projects: readonly { id: string; name: string }[];
+  value: readonly string[];
+  onChange: (projectIds: string[]) => void;
+  children?: ReactNode;
+  /** How many more projects it has that the reader may not see. A save keeps them. */
+  hidden?: number;
+}) {
   const options = useMemo(() => projects.map((project) => ({ value: project.id, label: project.name })), [projects]);
   const names = value.map((id) => projects.find((project) => project.id === id)?.name).filter(Boolean);
+  const unseen = hidden === 1 ? "Private project" : hidden ? `${hidden} private projects` : "";
+  const shown = value.length ? (children ?? names.join(", ")) : null;
   return (
     <Combobox
       multiple
@@ -319,7 +329,25 @@ export function ProjectsPicker({
       onChange={onChange}
       panelClassName="forge-ui"
       searchPlaceholder="Find a project"
-      trigger={comboTrigger({ label: `Projects: ${names.join(", ") || "none"}`, look, many: true, children: value.length ? (children ?? names.join(", ")) : unset("No project") })}
+      trigger={comboTrigger({
+        label: `Projects: ${[...names, unseen].filter(Boolean).join(", ") || "none"}`,
+        look,
+        many: true,
+        children:
+          shown || unseen ? (
+            <>
+              {shown}
+              {unseen && (
+                <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                  <Lock className="size-3.5" aria-hidden="true" />
+                  {unseen}
+                </span>
+              )}
+            </>
+          ) : (
+            unset("No project")
+          ),
+      })}
     />
   );
 }

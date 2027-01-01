@@ -33,6 +33,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   ...(await import("./router")).routerMock,
 }));
+const reading = vi.hoisted(() => ({ projects: false }));
 // The area chrome needs the app's shell; the page is what is under test.
 vi.mock("@/hooks/project-queries", async (importOriginal) => {
   const { PROJECT_IDS: ids } = await import("@/fixtures/shop/workspace");
@@ -40,7 +41,10 @@ vi.mock("@/hooks/project-queries", async (importOriginal) => {
     { id: ids.shop, name: "shop" },
     { id: ids.docs, name: "docs" },
   ];
-  return { ...(await importOriginal<typeof import("@/hooks/project-queries")>()), useProjects: () => ({ projects, isLoading: false, failed: false }) };
+  return {
+    ...(await importOriginal<typeof import("@/hooks/project-queries")>()),
+    useProjects: () => ({ projects: reading.projects ? [] : projects, isLoading: reading.projects, failed: false }),
+  };
 });
 vi.mock("../../Layout/AreaShell", () => ({ AreaShell: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 
@@ -69,6 +73,7 @@ beforeEach(() => {
   setRoute();
   useAuthStore.setState({ user: { id: APP_USER.id } as never });
   resetShellScopeForTests();
+  reading.projects = false;
 });
 afterEach(() => {
   cleanup();
@@ -264,8 +269,9 @@ describe("the Now page", () => {
   it("shows only the project's tasks inside a project, and says what waits elsewhere", async () => {
     useShellScopeStore.setState({ published: { scope: { mode: "one", projectId: PROJECT_IDS.docs }, focus: null } });
     show();
-    // T-214 names docs; nothing of docs waits on the reader, two tasks elsewhere do.
-    expect(await screen.findByTestId("work-elsewhere")).toHaveTextContent("2 more waiting on you outside this project.");
+    // T-214 names docs; nothing of docs waits on the reader, two tasks elsewhere do,
+    // and agents proposed tasks elsewhere too.
+    await waitFor(() => expect(screen.getByTestId("work-elsewhere")).toHaveTextContent(/^2 more waiting on you and \d+ proposed by agents outside this project\./));
     expect(screen.getByRole("link", { name: "Show all projects" })).toHaveAttribute("href", expect.stringContaining("projects=all"));
     expect(screen.queryByTestId("work-waiting-mine")).not.toBeInTheDocument();
     const claimed = await screen.findByTestId("work-claimed");
@@ -288,6 +294,43 @@ describe("the Now page", () => {
     });
     expect(await screen.findByText("No task matches")).toBeInTheDocument();
     expect(screen.queryByTestId("work-ready")).not.toBeInTheDocument();
+  });
+
+  it("says what agents proposed outside the project, and doesn't say nothing is proposed anywhere", async () => {
+    // One proposal, in docs; shop has nothing at all.
+    const proposal = world.tasks.find((t) => t.category === WorkLaneCategory.TRIAGE)!;
+    proposal.projects = world.tasks.find((t) => t.projects.some((p) => p.projectId === PROJECT_IDS.docs))!.projects.filter((p) => p.projectId === PROJECT_IDS.docs);
+    world.tasks = [proposal];
+    world.waits = [];
+    world.claims = [];
+    useShellScopeStore.setState({ published: { scope: { mode: "one", projectId: PROJECT_IDS.shop }, focus: null } });
+    show();
+    expect(await screen.findByText("Nothing needs you in this project")).toBeInTheDocument();
+    const notice = await screen.findByTestId("work-elsewhere");
+    expect(notice).toHaveTextContent("1 proposed by agents outside this project.");
+    expect(within(notice).getByRole("link", { name: "Show all projects" })).toBeInTheDocument();
+  });
+
+  it("stays quiet about an answer the reader cancelled, when its wait is then ended", async () => {
+    const user = userEvent.setup();
+    const { queryClient } = show();
+    await user.click(await screen.findByRole("button", { name: /^Answer: T-231/ }));
+    await user.type(screen.getByRole("textbox", { name: /Your answer/ }), "Never mind this.");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    const wait = world.waits.find((w) => w.id === "wait-231")!;
+    wait.clearedAt = wait.createdAt;
+    await act(async () => { await queryClient.refetchQueries({ type: "active" }); });
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Answer: T-231/ })).not.toBeInTheDocument());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("waits for the person's projects before saying a filtered scope has nothing", async () => {
+    reading.projects = true;
+    setRoute({ search: { taskProject: PROJECT_IDS.shop } });
+    useShellScopeStore.setState({ published: { scope: { mode: "one", projectId: PROJECT_IDS.shop }, focus: null } });
+    show();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(screen.queryByText("No task matches")).not.toBeInTheDocument();
   });
 
   it("narrows every section by the filter in the URL", async () => {
