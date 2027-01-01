@@ -95,13 +95,15 @@ func (picturingExecutor) Close() error { return nil }
 
 var testPNG = []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde")
 
-func (f *endUserToolChat) view(t *testing.T, attribution *types.RunAttribution, meanwhile func()) {
+// picture runs a tool call whose result is a picture, with a tool an end
+// user's run has.
+func (f *endUserToolChat) picture(t *testing.T, attribution *types.RunAttribution, meanwhile func()) {
 	t.Helper()
 	act := NewExecuteToolsActivity(rowreads.WithRepo(f.h.Repo()), workspaceRowsOf(f.h.Repo()), toolCallsOf(f.h.Repo()),
 		picturingExecutor{meanwhile: meanwhile})
 	execute(t, f, "ExecuteTools", act.Execute, ActivityInput{Runtime: f.runtime(attribution), Node: &reliantv1.Node{
 		Type: "execute_tools", Args: &reliantv1.Node_ExecuteTools{ExecuteTools: &reliantv1.ExecuteToolsArgs{
-			ResolvedToolCalls: []*reliantv1.ToolCallMsg{{Id: "toolu_" + uuid.NewString(), Name: tools.ViewToolName, Input: `{"file_path":"shot.png"}`}},
+			ResolvedToolCalls: []*reliantv1.ToolCallMsg{{Id: "toolu_" + uuid.NewString(), Name: tools.ToolGenerateImage, Input: `{"prompt":"a shot"}`}},
 		}},
 	}})
 }
@@ -156,25 +158,25 @@ func TestRunAttachmentsAreTheEndUsersOrNotStored(t *testing.T) {
 		want string
 	}{
 		"a tool's picture": {want: theirs, run: func(t *testing.T, f *endUserToolChat) {
-			f.view(t, attributed(f), func() {})
+			f.picture(t, attributed(f), func() {})
 		}},
 		"a tool's picture, the run not attributed": {want: theirs, run: func(t *testing.T, f *endUserToolChat) {
-			f.view(t, nil, func() {})
+			f.picture(t, nil, func() {})
 		}},
 		"a tool's picture, deleted during the call": {want: theirs, run: func(t *testing.T, f *endUserToolChat) {
-			f.view(t, attributed(f), func() { f.deleteEndUser(t) })
+			f.picture(t, attributed(f), func() { f.deleteEndUser(t) })
 		}},
 		"a tool's picture, deleted during the call, the run not attributed": {want: theirs, run: func(t *testing.T, f *endUserToolChat) {
-			f.view(t, nil, func() { f.deleteEndUser(t) })
+			f.picture(t, nil, func() { f.deleteEndUser(t) })
 		}},
 		"a tool's picture, deleted before the step": {want: theirs, run: func(t *testing.T, f *endUserToolChat) {
 			before := attributed(f)
 			f.deleteEndUser(t)
-			f.view(t, before, func() {})
+			f.picture(t, before, func() {})
 		}},
 		"a tool's picture, deleted, the run naming no end user": {want: none, run: func(t *testing.T, f *endUserToolChat) {
 			f.deleteEndUser(t)
-			f.view(t, &types.RunAttribution{OrgID: "org", RunID: f.chat}, func() {})
+			f.picture(t, &types.RunAttribution{OrgID: "org", RunID: f.chat}, func() {})
 		}},
 		"an integration step's file": {want: theirs, run: func(t *testing.T, f *endUserToolChat) {
 			f.integrationStep(t, attributed(f), func() {})

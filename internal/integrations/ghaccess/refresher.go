@@ -94,6 +94,17 @@ func (s source) Read(ctx context.Context, userID string) ([]core.IntegrationAcce
 
 func (source) IsPermanent(err error) bool { return IsPermanent(err) }
 
+// ReadAccess lists what userID's own token can access now, and records nothing.
+//
+// Refresh is what stores an answer, and a stored grant does more than say what
+// a person can see: it routes the repository's events to their triggers and
+// lets them enrol the repository. A page that only asks what its reader may
+// see must cause neither, so it reads here and keeps the answer itself.
+func (r *Refresher) ReadAccess(ctx context.Context, userID string) ([]core.IntegrationAccessGrant, error) {
+	grants, _, err := r.read(ctx, userID)
+	return grants, err
+}
+
 // read lists what userID's token can see.
 func (r *Refresher) read(ctx context.Context, userID string) ([]core.IntegrationAccessGrant, string, error) {
 	token, err := r.tokens.Token(ctx, userID)

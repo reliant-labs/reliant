@@ -137,6 +137,12 @@ export type ScenarioRpcHandlers =
     "reliant.v1.CatalogService/ListInputOptions"?: (req: import("@/gen/reliant/v1/catalog_pb").ListInputOptionsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/catalog_pb").ListInputOptionsResponseSchema>>;
   }
 
+  // forge:section reliant.v1.ChangeAttributionService
+  // forge:hash=89de555f95a85a3c06753bd9664c018aeb4cb2c2874f09dfd9652e04aefef77a
+  & {
+    "reliant.v1.ChangeAttributionService/ListChangeContributions"?: (req: import("@/gen/reliant/v1/change_attribution_pb").ListChangeContributionsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/change_attribution_pb").ListChangeContributionsResponseSchema>>;
+  }
+
   // forge:section reliant.v1.ChatService
   // forge:hash=f4ea9a7771a0f8832aba776f8810a83ad5dcc9aa3e39c2f69689547333a780b7
   & {
@@ -893,6 +899,44 @@ export type ScenarioRpcHandlers =
     "reliant.v1.WaitService/ListWaits"?: (req: import("@/gen/reliant/v1/wait_pb").ListWaitsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/wait_pb").ListWaitsResponseSchema>>;
     "reliant.v1.WaitService/GetWait"?: (req: import("@/gen/reliant/v1/wait_pb").GetWaitRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/wait_pb").GetWaitResponseSchema>>;
     "reliant.v1.WaitService/CancelWait"?: (req: import("@/gen/reliant/v1/wait_pb").CancelWaitRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/wait_pb").CancelWaitResponseSchema>>;
+  }
+
+  // forge:section reliant.v1.WorkService
+  // forge:hash=cc3616d74771eac4a727a8c9949e4362a2f1dac0f2ba1ffd22c494d1c4f00d03
+  & {
+    "reliant.v1.WorkService/GetWorkAccess"?: (req: import("@/gen/reliant/v1/work_pb").GetWorkAccessRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").GetWorkAccessResponseSchema>>;
+    "reliant.v1.WorkService/ListWorkLanes"?: (req: import("@/gen/reliant/v1/work_pb").ListWorkLanesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").ListWorkLanesResponseSchema>>;
+    "reliant.v1.WorkService/CreateWorkLane"?: (req: import("@/gen/reliant/v1/work_pb").CreateWorkLaneRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").CreateWorkLaneResponseSchema>>;
+    "reliant.v1.WorkService/UpdateWorkLane"?: (req: import("@/gen/reliant/v1/work_pb").UpdateWorkLaneRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").UpdateWorkLaneResponseSchema>>;
+    "reliant.v1.WorkService/ReorderWorkLanes"?: (req: import("@/gen/reliant/v1/work_pb").ReorderWorkLanesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").ReorderWorkLanesResponseSchema>>;
+    "reliant.v1.WorkService/DeleteWorkLane"?: (req: import("@/gen/reliant/v1/work_pb").DeleteWorkLaneRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").DeleteWorkLaneResponseSchema>>;
+    "reliant.v1.WorkService/ListWorkTags"?: (req: import("@/gen/reliant/v1/work_pb").ListWorkTagsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").ListWorkTagsResponseSchema>>;
+    "reliant.v1.WorkService/CreateWorkTag"?: (req: import("@/gen/reliant/v1/work_pb").CreateWorkTagRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").CreateWorkTagResponseSchema>>;
+    "reliant.v1.WorkService/UpdateWorkTag"?: (req: import("@/gen/reliant/v1/work_pb").UpdateWorkTagRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").UpdateWorkTagResponseSchema>>;
+    "reliant.v1.WorkService/DeleteWorkTag"?: (req: import("@/gen/reliant/v1/work_pb").DeleteWorkTagRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").DeleteWorkTagResponseSchema>>;
+    "reliant.v1.WorkService/ListWorkGoals"?: (req: import("@/gen/reliant/v1/work_pb").ListWorkGoalsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").ListWorkGoalsResponseSchema>>;
+    "reliant.v1.WorkService/GetWorkGoal"?: (req: import("@/gen/reliant/v1/work_pb").GetWorkGoalRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").GetWorkGoalResponseSchema>>;
+    "reliant.v1.WorkService/CreateWorkGoal"?: (req: import("@/gen/reliant/v1/work_pb").CreateWorkGoalRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").CreateWorkGoalResponseSchema>>;
+    "reliant.v1.WorkService/UpdateWorkGoal"?: (req: import("@/gen/reliant/v1/work_pb").UpdateWorkGoalRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").UpdateWorkGoalResponseSchema>>;
+    "reliant.v1.WorkService/ListWorkTasks"?: (req: import("@/gen/reliant/v1/work_pb").ListWorkTasksRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").ListWorkTasksResponseSchema>>;
+    "reliant.v1.WorkService/GetWorkTask"?: (req: import("@/gen/reliant/v1/work_pb").GetWorkTaskRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").GetWorkTaskResponseSchema>>;
+    "reliant.v1.WorkService/CreateWorkTask"?: (req: import("@/gen/reliant/v1/work_pb").CreateWorkTaskRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").CreateWorkTaskResponseSchema>>;
+    "reliant.v1.WorkService/UpdateWorkTask"?: (req: import("@/gen/reliant/v1/work_pb").UpdateWorkTaskRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").UpdateWorkTaskResponseSchema>>;
+    "reliant.v1.WorkService/MoveWorkTask"?: (req: import("@/gen/reliant/v1/work_pb").MoveWorkTaskRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").MoveWorkTaskResponseSchema>>;
+    "reliant.v1.WorkService/ListWorkWaits"?: (req: import("@/gen/reliant/v1/work_pb").ListWorkWaitsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").ListWorkWaitsResponseSchema>>;
+    "reliant.v1.WorkService/AddWorkWait"?: (req: import("@/gen/reliant/v1/work_pb").AddWorkWaitRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").AddWorkWaitResponseSchema>>;
+    "reliant.v1.WorkService/ClearWorkWait"?: (req: import("@/gen/reliant/v1/work_pb").ClearWorkWaitRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").ClearWorkWaitResponseSchema>>;
+    "reliant.v1.WorkService/AnswerWorkWait"?: (req: import("@/gen/reliant/v1/work_pb").AnswerWorkWaitRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").AnswerWorkWaitResponseSchema>>;
+    "reliant.v1.WorkService/TakeOverWorkWait"?: (req: import("@/gen/reliant/v1/work_pb").TakeOverWorkWaitRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").TakeOverWorkWaitResponseSchema>>;
+    "reliant.v1.WorkService/ListWorkClaims"?: (req: import("@/gen/reliant/v1/work_pb").ListWorkClaimsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").ListWorkClaimsResponseSchema>>;
+    "reliant.v1.WorkService/ClaimWorkTask"?: (req: import("@/gen/reliant/v1/work_pb").ClaimWorkTaskRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").ClaimWorkTaskResponseSchema>>;
+    "reliant.v1.WorkService/ClaimNextWorkTask"?: (req: import("@/gen/reliant/v1/work_pb").ClaimNextWorkTaskRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").ClaimNextWorkTaskResponseSchema>>;
+    "reliant.v1.WorkService/FinishWorkClaim"?: (req: import("@/gen/reliant/v1/work_pb").FinishWorkClaimRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").FinishWorkClaimResponseSchema>>;
+    "reliant.v1.WorkService/ListWorkComments"?: (req: import("@/gen/reliant/v1/work_pb").ListWorkCommentsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").ListWorkCommentsResponseSchema>>;
+    "reliant.v1.WorkService/AddWorkComment"?: (req: import("@/gen/reliant/v1/work_pb").AddWorkCommentRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").AddWorkCommentResponseSchema>>;
+    "reliant.v1.WorkService/AddWorkLink"?: (req: import("@/gen/reliant/v1/work_pb").AddWorkLinkRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").AddWorkLinkResponseSchema>>;
+    "reliant.v1.WorkService/RemoveWorkLink"?: (req: import("@/gen/reliant/v1/work_pb").RemoveWorkLinkRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").RemoveWorkLinkResponseSchema>>;
+    "reliant.v1.WorkService/ListWorkEvents"?: (req: import("@/gen/reliant/v1/work_pb").ListWorkEventsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/work_pb").ListWorkEventsResponseSchema>>;
   }
 
   // forge:section reliant.v1.WorkflowService

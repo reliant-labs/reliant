@@ -14,6 +14,7 @@ import { API_KEY_USER_ID } from '@/lib/auth/apiKeyUser'
 import { getReaderSession, setReaderPrincipal } from '@/components/Forge/AuditedAccess/readerSession'
 import {
   startOAuthSignIn,
+  resolveRedirectTarget,
   oauthCallbackTransport,
   type OAuthProvider,
 } from '@/lib/oauth-signin'
@@ -27,8 +28,6 @@ import {
   signOut as forgeSignOut,
   type Identity as ForgeIdentity,
 } from '@/lib/auth/native-login'
-
-const isElectron = !!window.electronAPI
 
 /**
  * Drops everything held for the signed-in user: the user-owned stores, the
@@ -335,8 +334,8 @@ const adoptReturnedIdentity = (
  * hit in the field. `getAppURL()` resolves the hosted origin and only falls
  * through to the document origin when that origin is genuinely public.
  *
- * Electron completes the round trip by opening the provider in the system
- * browser (see linkOAuthIdentity), which lands on the hosted callback page.
+ * Email callbacks use this hosted URL. Provider OAuth uses
+ * resolveRedirectTarget instead so desktop returns to the originating renderer.
  */
 const getOAuthRedirectUrl = async (): Promise<string> => {
   return `${getAppURL()}/auth/callback`
@@ -900,10 +899,10 @@ export const useAuthStore = create<AuthState>()(withIdentity((set, get) => ({
       // Thread OAuth round-trip state (source/returnTo) onto the redirect URL
       // so the /auth/callback handler can land the user back where the link
       // flow was triggered (e.g. the admin billing page via /upgrade).
-      const redirectTo = withOAuthState(await getOAuthRedirectUrl(), state ?? {})
+      const redirectTo = withOAuthState(await resolveRedirectTarget(), { source: 'link', ...state })
       logger.info('[AuthStore] linkOAuthIdentity: Starting link flow', {
         provider,
-        isElectron,
+        isElectron: !!window.electronAPI,
         redirectTo,
       })
 
@@ -935,7 +934,7 @@ export const useAuthStore = create<AuthState>()(withIdentity((set, get) => ({
         throw error
       }
 
-      if (isElectron && data?.url && window.electronAPI) {
+      if (data?.url && window.electronAPI) {
         logger.info('[AuthStore] linkOAuthIdentity: Opening external browser', { provider })
         await window.electronAPI.openExternal(data.url)
       } else if (data?.url) {

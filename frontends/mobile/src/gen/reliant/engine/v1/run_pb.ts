@@ -112,7 +112,8 @@ export const RunSchema: GenMessage<Run> = /*@__PURE__*/
   messageDesc(file_reliant_engine_v1_run, 0);
 
 /**
- * Compute says where a run's tools execute (D7).
+ * Compute says where a run's tools execute (D7). A run with end_user has no
+ * machine: leave compute unset or set no_machine.
  *
  * @generated from message reliant.engine.v1.Compute
  */
@@ -133,7 +134,8 @@ export type Compute = Message<"reliant.engine.v1.Compute"> & {
   } | {
     /**
      * DaemonId runs on one of the app's own machines (bring your own
-     * compute): a daemon owned by the calling service account.
+     * compute): a daemon owned by the calling service account. Refused with
+     * end_user.
      *
      * @generated from field: string daemon_id = 2;
      */
@@ -174,6 +176,9 @@ export type StartRunRequest = Message<"reliant.engine.v1.StartRunRequest"> & {
    * Reliant, unique within the app (D3). It attributes the run (and its cost)
    * to that end user, and scopes who may read it. Optional.
    *
+   * A run for an end user has no machine: compute is unset or no_machine, and
+   * a workflow that needs a machine is refused.
+   *
    * @generated from field: string end_user = 3;
    */
   endUser: string;
@@ -210,7 +215,7 @@ export type StartRunRequest = Message<"reliant.engine.v1.StartRunRequest"> & {
   /**
    * Compute says where the run's tools execute. Unset leaves it to the
    * workflow and the app's defaults: a published version that needs no
-   * machine runs with none.
+   * machine runs with none. A run with end_user never has one.
    *
    * @generated from field: reliant.engine.v1.Compute compute = 6;
    */

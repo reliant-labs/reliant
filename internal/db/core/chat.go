@@ -17,6 +17,10 @@ import (
 // "chat not found" — and errors.Is(err, ErrChatNotFound) still holds.
 var ErrChatNotFound = svcerr.NotFound("chat")
 
+// ErrEndUserChatNoMachine is returned by a write that would put a chat started
+// for an Engine end user on a machine: such a chat has none.
+var ErrEndUserChatNoMachine = svcerr.FailedPrecondition("a chat for an end user has no machine")
+
 // ChatState represents the notification/lifecycle state of a chat.
 type ChatState = reliantv1.ChatState
 

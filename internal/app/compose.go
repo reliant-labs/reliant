@@ -80,6 +80,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/automation_takeover"
 	"github.com/reliant-labs/reliant/internal/handlers/background"
 	"github.com/reliant-labs/reliant/internal/handlers/catalog"
+	"github.com/reliant-labs/reliant/internal/handlers/change_attribution"
 	"github.com/reliant-labs/reliant/internal/handlers/chat"
 	"github.com/reliant-labs/reliant/internal/handlers/chat_trace"
 	"github.com/reliant-labs/reliant/internal/handlers/connection"
@@ -132,6 +133,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/trigger"
 	"github.com/reliant-labs/reliant/internal/handlers/usage"
 	"github.com/reliant-labs/reliant/internal/handlers/wait"
+	svcWork "github.com/reliant-labs/reliant/internal/handlers/work"
 	workflowhandler "github.com/reliant-labs/reliant/internal/handlers/workflow"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim"
@@ -1048,6 +1050,8 @@ func (g *Graph) newHTTPRoutes() (*grpcserver.APIHTTPRoutes, error) {
 		Publisher:    g.UpdatePublisher(),
 		Schedules:    g.ScheduleSyncer(),
 
+		TriggerSources: g.ApiServerConfig.GetControlPlaneTriggerSources(),
+
 		ProviderAccounts: g.CredentialsProvideraccounts(),
 		OrgAccounts:      g.CredentialsOrgaccounts(),
 		Recorder:         g.AccountRecorder(),
@@ -1411,6 +1415,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		CoverageSource:        g.CoverageSource(),
 		PullRequestRecord:     g.PullRequestRecord(),
 		ChatTrace:             g.ChatTrace(),
+		ChangeAttribution:     g.ChangeAttribution(),
 		Pipeline:              g.Pipeline(),
 		SvcGtm:                g.SvcGtm(),
 		ProjectGroup:          g.ProjectGroup(),
@@ -1426,6 +1431,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		Notification:          g.Notification(),
 		LightTool:             g.LightTool(),
 		Push:                  g.Push(),
+		SvcWork:               g.SvcWork(),
 	})
 }
 
@@ -2641,6 +2647,20 @@ func (g *Graph) newChatTrace() (*chat_trace.Service, error) {
 	})
 }
 
+// newChangeAttribution constructs the change-attribution handler
+// (internal/handlers/change_attribution): a release's "Made by" column. It
+// reads the access snapshots and never writes them (ChangeAttributionGitHub).
+func (g *Graph) newChangeAttribution() (*change_attribution.Service, error) {
+	return change_attribution.New(change_attribution.Deps{
+		Logger:  g.Log,
+		Config:  g.Cfg,
+		Changes: store.NewChangeAttributionExtStore(g.ORM()),
+		Grants:  store.NewPipelineStatusExtStore(g.ORM()),
+		GitHub:  ChangeAttributionGitHub(g.GitHubAccess()),
+		Now:     nil, // optional — no provider
+	})
+}
+
 // newChatprlinks constructs the chatprlinks package (internal/chatprlinks).
 func (g *Graph) newChatprlinks() (chatprlinks.Service, error) {
 	svc, err := chatprlinks.New(chatprlinks.Deps{
@@ -3270,4 +3290,23 @@ func (g *Graph) newPush() (*push.Service, error) {
 		deps.Sessions = sessions.Manager
 	}
 	return push.New(deps)
+}
+
+// newSvcWork constructs the work handler (internal/handlers/work).
+func (g *Graph) newSvcWork() (*svcWork.Service, error) {
+	return svcWork.New(svcWork.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
+		Domain: g.WorkDomain().Service,
+	})
+}
+
+// newWorkDomain constructs the WorkDomain provider (NewWorkDomain, internal/app/providers_work.go).
+func (g *Graph) newWorkDomain() (*WorkDomain, error) {
+	return NewWorkDomain(WorkDomainDeps{
+		DB:         g.ORM(),
+		Authority:  g.TokenAuthority(),
+		Membership: g.OrgResolver(),
+		Logger:     g.Log,
+	})
 }
