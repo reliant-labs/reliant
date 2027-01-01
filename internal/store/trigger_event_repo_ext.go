@@ -875,8 +875,9 @@ LIMIT ?5`
 // recorded for any of a set of source events, each with the run it launched:
 // those whose dedupe key is one of dedupeKeys, and those since since whose
 // payload's delivery_id is one of deliveryIDs. dedupeKeys holds each key in
-// every form (TriggerEventKeys): an event may hold only the digest. A match preview joins them to the events it judged, to show what the
-// trigger actually did with each.
+// every form (TriggerEventKeys): an event may hold only the digest. A match
+// preview joins them to the events it judged, to show what the trigger
+// actually did with each.
 func ListTriggerEventsByDelivery(ctx context.Context, db orm.Context, userID, triggerID string, dedupeKeys, deliveryIDs []string, since time.Time) ([]*core.TriggerEventWithRun, error) {
 	if triggerID == "" {
 		return nil, fmt.Errorf("trigger ID cannot be empty")
