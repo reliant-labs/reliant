@@ -45,7 +45,9 @@ const (
 // PreviewProjectOrgMove with control_plane_effects_known true. Without that
 // read (self-hosted, no internal-service identity, a control plane that
 // predates it, or an outage) those fields stay unset and known is false: the
-// preview shows them as unknown rather than failing.
+// preview shows them as unknown rather than failing. The owned apps are the
+// exception: for a project with a linked app, an app list that cannot be read
+// is Unavailable, as the move itself would be (readMoveApps).
 func (s *Service) PreviewProjectOrgMove(
 	ctx context.Context,
 	req *connect.Request[pb.PreviewProjectOrgMoveRequest],
