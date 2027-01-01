@@ -129,7 +129,7 @@ function TurnWorkFoldComponent({
         spawnStatus: (call) => {
           if (!call.childWorkflowId) return undefined;
           const workflow = findWorkflowById(allWorkflows, call.childWorkflowId);
-          return workflowLifecycleToDisplayStatus(workflow?.state, workflow?.stopReason);
+          return workflowLifecycleToDisplayStatus(workflow?.state, workflow?.stopReason, workflow?.outcome);
         },
       }),
     [executions, allWorkflows],

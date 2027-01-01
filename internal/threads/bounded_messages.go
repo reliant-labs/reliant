@@ -147,6 +147,9 @@ func (s *Service) countMessagesFromCWOpts(
 	if err != nil {
 		return 0, err
 	}
+	if parentCW == nil {
+		return localCount, nil
+	}
 
 	// The parent CW's own fully-resolved count (its local messages plus
 	// whatever IT inherited), mirroring resolveMessagesFromCW's unfiltered

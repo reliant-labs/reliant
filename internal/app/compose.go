@@ -132,6 +132,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/trigger"
 	"github.com/reliant-labs/reliant/internal/handlers/usage"
 	"github.com/reliant-labs/reliant/internal/handlers/wait"
+	svcWork "github.com/reliant-labs/reliant/internal/handlers/work"
 	workflowhandler "github.com/reliant-labs/reliant/internal/handlers/workflow"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim"
@@ -1048,6 +1049,8 @@ func (g *Graph) newHTTPRoutes() (*grpcserver.APIHTTPRoutes, error) {
 		Publisher:    g.UpdatePublisher(),
 		Schedules:    g.ScheduleSyncer(),
 
+		TriggerSources: g.ApiServerConfig.GetControlPlaneTriggerSources(),
+
 		ProviderAccounts: g.CredentialsProvideraccounts(),
 		OrgAccounts:      g.CredentialsOrgaccounts(),
 		Recorder:         g.AccountRecorder(),
@@ -1426,6 +1429,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		Notification:          g.Notification(),
 		LightTool:             g.LightTool(),
 		Push:                  g.Push(),
+		SvcWork:               g.SvcWork(),
 	})
 }
 
@@ -1612,9 +1616,6 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		// A chat's reply members send only with chat_collaboration.enabled.
 		Collaboration: g.ApiServerConfig.GetChatCollaboration(),
 		Members:       g.OrgResolver(),
-		FundingLeases: store.NewChatPersonalFundingExtStore(g.ORM()),
-		PersonPicks:   store.NewChatPersonPickExtStore(g.ORM()),
-		Settings:      rowreads.Of(g.ORM()),
 		PRLinks:       g.Chatprlinks(),
 	})
 }
@@ -3191,18 +3192,19 @@ func (g *Graph) newLinearAccessLoop() (*LinearAccessLoop, error) {
 func (g *Graph) newLightTool() (*light_tool.Service, error) {
 	lt := g.LightTools()
 	deps := light_tool.Deps{
-		Logger:       g.Log,
-		Config:       g.Cfg,
-		Chats:        store.NewChatExtStore(g.ORM()),
-		Rows:         rowreads.Of(g.ORM()),
-		Projects:     g.Projectaccess(),
-		Orgs:         g.OrgResolver(),
-		ChatAudience: store.NewMemoryScopeExtStore(g.ORM()),
-		RuleFiles:    store.NewProjectConfigExtStore(g.ORM()),
-		Memory:       g.Memory(),
-		Executor:     lt.Executor,
-		Connections:  lt.Factory,
-		Forge:        nil, // optional — no provider
+		Logger:        g.Log,
+		Config:        g.Cfg,
+		Chats:         store.NewChatExtStore(g.ORM()),
+		Rows:          rowreads.Of(g.ORM()),
+		AmbientMemory: rowreads.Of(g.ORM()),
+		Projects:      g.Projectaccess(),
+		Orgs:          g.OrgResolver(),
+		ChatAudience:  store.NewMemoryScopeExtStore(g.ORM()),
+		RuleFiles:     store.NewProjectConfigExtStore(g.ORM()),
+		Memory:        g.Memory(),
+		Executor:      lt.Executor,
+		Connections:   lt.Factory,
+		Forge:         nil, // optional — no provider
 	}
 	if lt.Forge != nil {
 		// Assigned only when there is one: a nil pointer in the interface
@@ -3272,4 +3274,23 @@ func (g *Graph) newPush() (*push.Service, error) {
 		deps.Sessions = sessions.Manager
 	}
 	return push.New(deps)
+}
+
+// newSvcWork constructs the work handler (internal/handlers/work).
+func (g *Graph) newSvcWork() (*svcWork.Service, error) {
+	return svcWork.New(svcWork.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
+		Domain: g.WorkDomain().Service,
+	})
+}
+
+// newWorkDomain constructs the WorkDomain provider (NewWorkDomain, internal/app/providers_work.go).
+func (g *Graph) newWorkDomain() (*WorkDomain, error) {
+	return NewWorkDomain(WorkDomainDeps{
+		DB:         g.ORM(),
+		Authority:  g.TokenAuthority(),
+		Membership: g.OrgResolver(),
+		Logger:     g.Log,
+	})
 }

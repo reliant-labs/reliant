@@ -31,8 +31,10 @@ type Deps struct {
 	Config *config.Config
 	// Chats is where the caller's own chat is read.
 	Chats ChatRows
-	// Rows is where the chat's project and root thread are read.
+	// Rows is where the chat's project is read.
 	Rows Rows
+	// AmbientMemory says whether the chat's agent works without memory.
+	AmbientMemory AmbientMemory
 	// Projects is where the project of a chat yet to be started is read, and
 	// Orgs which organization that chat would be in.
 	Projects Projects
@@ -67,6 +69,9 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Rows == nil {
 		return fmt.Errorf("light_tool: Deps.Rows is required")
+	}
+	if d.AmbientMemory == nil {
+		return fmt.Errorf("light_tool: Deps.AmbientMemory is required")
 	}
 	if d.Projects == nil {
 		return fmt.Errorf("light_tool: Deps.Projects is required")

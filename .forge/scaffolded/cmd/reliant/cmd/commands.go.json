@@ -1,1 +1,1 @@
-{"declined":"reliant's commands are registered through root.go's registerCommand seam; a commands.go needs usercmd, whose adoption is recorded in dev-docs/forge-backend-migration.md","absent_reported":true}
+{}

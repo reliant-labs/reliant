@@ -80,14 +80,10 @@ func (s *Service) SendAgentMessage(
 	runUser := chat.UserID
 	member := sender != runUser
 	if member {
-		// Text is all a member's message to one thread carries, to a chat
-		// on the org's accounts, under ids of their own, and within their
-		// queue, which is counted where it is queued, below
-		// (chat-collaboration.md §5.3, §6.3, §6.4, §7).
+		// Text is all a member's message to one thread carries, under ids
+		// of their own, and within their queue, which is counted where it
+		// is queued, below (chat-collaboration.md §6.3, §6.4, §7).
 		if err := refuseMemberAttachments(req.Msg.Attachments); err != nil {
-			return nil, err
-		}
-		if err := s.refusePersonallyFunded(ctx, chat); err != nil {
 			return nil, err
 		}
 		clientID = memberMessageID(sender, clientID)
@@ -513,18 +509,31 @@ func (s *Service) startRunForQueuedRow(ctx context.Context, chat *db.Chat, threa
 		release := s.runs.LockRunControl(ctx, chat.ID)
 		defer release()
 
-		// A send that held the lock first may have started a run since, which
-		// reads this row at its next turn: ring it instead of replacing it.
-		// That Temporal has the run open is not enough to tell: a stopped run
-		// is open until it has exited, and never reads its doorbell. Every
-		// start records its run on the chat under the lock, so the ids tell.
+		// Another send may have started a run, then a pause or cancellation
+		// may have stopped it. Read both identity and durable status under
+		// the lock: an accepted doorbell alone does not promise a next turn.
 		current, err := s.chatViews().GetChat(ctx, chat.ID)
 		if err != nil {
 			return refuse(err)
 		}
-		if !sameRunID(chat, current) && !s.wakeLiveRun(ctx, chat, threadID, threadwake.ReasonMailbox) {
+		root, err := s.deps.Workflows.LoadWorkflow(ctx, current.MainThreadID())
+		if err != nil {
+			return refuse(err)
+		}
+		if root == nil {
+			return refuse(fmt.Errorf("chat has no workflow status"))
+		}
+		paused := root.Status == db.Paused()
+		if paused {
+			if refused, err := s.resumePausedRunForMessageLocked(ctx, current.UserID, current, threadID, messageID); refused != nil || err != nil {
+				return refused, err
+			}
+		}
+		if (paused || !sameRunID(chat, current)) && root.Status.StopReason != core.StopReasonCancelled &&
+			!s.wakeLiveRun(ctx, current, threadID, threadwake.ReasonMailbox) {
 			return connect.NewResponse(&reliantv1.SendAgentMessageResponse{Success: true, Message: queuedReceipt}), nil
 		}
+		chat = current
 	}
 
 	if chat.WorkflowName == nil || *chat.WorkflowName == "" {

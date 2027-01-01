@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/reliant-labs/reliant/cmd/reliant/usercmd"
 )
 
 // The daemon's process-wide settings load from DaemonConfig, with their
@@ -215,7 +217,7 @@ func TestDaemonStartMachineLabels(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
-		return daemonMachineLabels(cmd, cfg, cmd.Flags().Lookup("label").Value.(*labelsFlag))
+		return daemonMachineLabels(cmd, cfg, cmd.Flags().Lookup("label").Value.(*usercmd.LabelsFlag))
 	}
 
 	got, err := resolve()
@@ -254,7 +256,7 @@ func TestDaemonStartLabelsCheckOnlyTheListInEffect(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
-		return daemonMachineLabels(cmd, cfg, cmd.Flags().Lookup("label").Value.(*labelsFlag))
+		return daemonMachineLabels(cmd, cfg, cmd.Flags().Lookup("label").Value.(*usercmd.LabelsFlag))
 	}
 	for _, bad := range []string{"Pool=x", "pool", "pool=pipeline,gate"} {
 		t.Run(bad, func(t *testing.T) {

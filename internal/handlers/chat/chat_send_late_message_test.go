@@ -508,14 +508,19 @@ func TestSendAgentMessage_ARunStartedMeanwhileIsNotReplaced(t *testing.T) {
 
 	const otherRun, message = "run-of-the-other-message", "and this too"
 	for _, tc := range []struct {
-		name      string
-		ended     db.WorkflowStatus
-		otherOver bool
+		name        string
+		ended       db.WorkflowStatus
+		otherOver   bool
+		otherStatus db.WorkflowStatus
 	}{
-		{name: "after a completed run", ended: db.Completed()},
-		{name: "after a run the user stopped", ended: db.Cancelled()},
-		{name: "after a completed run, and it is over too", ended: db.Completed(), otherOver: true},
-		{name: "after a run the user stopped, and it is over too", ended: db.Cancelled(), otherOver: true},
+		{name: "after a completed run", ended: db.Completed(), otherStatus: db.Active()},
+		{name: "after a run the user stopped", ended: db.Cancelled(), otherStatus: db.Active()},
+		{name: "after a completed run, and it is over too", ended: db.Completed(), otherOver: true, otherStatus: db.Completed()},
+		{name: "after a run the user stopped, and it is over too", ended: db.Cancelled(), otherOver: true, otherStatus: db.Completed()},
+		{name: "intervening run paused", ended: db.Completed(), otherStatus: db.Paused()},
+		{name: "intervening run paused after cancellation", ended: db.Cancelled(), otherStatus: db.Paused()},
+		{name: "intervening run cancelled while still open", ended: db.Completed(), otherStatus: db.Cancelled()},
+		{name: "intervening run cancelled after cancellation", ended: db.Cancelled(), otherStatus: db.Cancelled()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -529,7 +534,9 @@ func TestSendAgentMessage_ARunStartedMeanwhileIsNotReplaced(t *testing.T) {
 			// message, to resume a paused run, and last to start the run.
 			const startsTheRun = 4
 			lock := &overtakenLock{RunControlLocks: locks.NewFromORM(repo.ORM()), at: startsTheRun}
-			svc.runs = runs.New(runs.Deps{Repo: rowreads.WithRepo(repo), Locks: lock, Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal, Pause: nil, Waits: nil})
+			var resumeLog []string
+			pause := &orderedPauseController{log: &resumeLog}
+			svc.runs = runs.New(runs.Deps{Repo: rowreads.WithRepo(repo), Locks: lock, Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal, Pause: pause, Waits: nil})
 			wakesBefore := 0
 			lock.overtake = func() {
 				temporal.mu.Lock()
@@ -537,6 +544,7 @@ func TestSendAgentMessage_ARunStartedMeanwhileIsNotReplaced(t *testing.T) {
 				wakesBefore = temporal.wakes
 				temporal.mu.Unlock()
 				svc.runs.RecordRun(ctx, fx.chatID, fx.chatID, otherRun)
+				require.NoError(t, rowreads.StatusesOf(repo).UpdateWorkflowStatus(ctx, fx.rootThreadID, tc.otherStatus))
 			}
 
 			resp, err := svc.SendAgentMessage(ctx, connect.NewRequest(&reliantv1.SendAgentMessageRequest{
@@ -545,12 +553,24 @@ func TestSendAgentMessage_ARunStartedMeanwhileIsNotReplaced(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, startsTheRun, lock.taken, "the other run started just before the last lock")
 			require.True(t, resp.Msg.Success, resp.Msg.Message)
-			require.Empty(t, temporal.terminated, "the run the other message started was terminated at its work")
-			if tc.otherOver {
+			if tc.otherStatus == db.Cancelled() {
+				require.Equal(t, []string{otherRun}, temporal.terminated, "the cancelled run cannot read a doorbell and needs a successor")
+			} else {
+				require.Empty(t, temporal.terminated, "the run the other message started was terminated at its work")
+			}
+			if tc.otherOver || tc.otherStatus == db.Cancelled() {
 				require.Len(t, temporal.runsStarted(), 1, "nothing would read the message")
 			} else {
 				require.Empty(t, temporal.runsStarted())
 				require.Equal(t, wakesBefore+1, temporal.wakes, "the other run is told about this message")
+			}
+			if tc.otherStatus == db.Paused() {
+				require.Equal(t, []string{fx.rootThreadID}, pause.resumed, "the doorbell cannot open the pause gate")
+				root, err := store.LoadWorkflow(ctx, repo.ORM(), fx.rootThreadID)
+				require.NoError(t, err)
+				require.Equal(t, db.Active(), root.Status)
+			} else {
+				require.Empty(t, pause.resumed)
 			}
 
 			// The run reads its mailbox at each turn: the message is there once.

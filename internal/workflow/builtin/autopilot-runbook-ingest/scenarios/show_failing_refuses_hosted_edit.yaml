@@ -52,6 +52,7 @@ expect:
       refused:
         - name: field-notes/web-cart
           verb: edit
+          cut: false
           base: ''
           why: New advice
           content: "---\nname: field-notes/web-cart\n---\nCheck the session first.\n"
