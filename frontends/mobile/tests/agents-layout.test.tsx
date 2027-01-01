@@ -1,12 +1,15 @@
 import { beforeEach, expect, it, jest } from "@jest/globals";
 import { Stack } from "expo-router";
 import { act, create } from "react-test-renderer";
-import HomeScreen from "../app/index";
+import HomeScreen from "../src/workspace-screen";
 import { KeyboardAvoidingView, StyleSheet, TextInput } from "react-native";
 import { ChatSearch } from "../src/components/chat-search";
+import { ChatInbox } from "../src/components/inbox";
 import { NewChat, type NewChatHandle } from "../src/components/new-chat";
+import { saveOrganizationPreference } from "../src/lib/organization-preference";
 import { TranscriptJumpControls } from "../src/components/transcript-jump-controls";
 import { ProjectPicker } from "../src/components/workspace-panels";
+import { WorkspaceSidebar } from "../src/components/workspace-sidebar";
 import { Conversation, type TranscriptNavigation } from "../src/components/conversation";
 
 let mockModelId = "iPhone18,3";
@@ -15,6 +18,10 @@ let mockHeight = 950;
 let mockRightInset: number | undefined;
 let mockSideInset = 0;
 let mockReadOnly = false;
+let mockPersonMode = false;
+let mockMemberships:
+  | { organizations: { id: string; name: string; isDefault: boolean }[]; defaultOrgId: string }
+  | undefined;
 let mockTop = 0;
 let mockBottom = 0;
 let mockOrgId = "org-a";
@@ -24,7 +31,16 @@ const mockOpen = jest.fn();
 const mockInbox = jest.fn();
 const mockQueries = jest.fn<(key: string[], enabled?: boolean) => void>();
 const mockInvalidate = jest.fn();
+const mockRegisterToolbar = jest.fn();
 let mockProjects: { id: string; name: string; systemGeneralChat?: boolean }[] = [];
+let mockFilterAll = false;
+
+jest.mock("../src/lib/recent-machine-filter", () => ({
+  useRecentMachineFilter: ({ chats }: { chats: unknown[] }) => ({
+    chats: mockFilterAll ? [] : chats,
+    menu: undefined,
+  }),
+}));
 
 jest.mock("expo-device", () => ({
   isDevice: true,
@@ -35,11 +51,21 @@ jest.mock("expo-device", () => ({
 jest.mock("expo-router/react-navigation", () => ({ useHeaderHeight: () => 60 }));
 jest.mock("expo-router", () => {
   const { Pressable } = jest.requireActual<typeof import("react-native")>("react-native");
-  const Toolbar = Object.assign(({ children }: { children: React.ReactNode }) => children, {
-    Button: (props: { accessibilityLabel: string; onPress: () => void }) => (
-      <Pressable {...props} />
-    ),
-  });
+  const { useLayoutEffect } = jest.requireActual<typeof import("react")>("react");
+  const Toolbar = Object.assign(
+    ({ children }: { children: React.ReactNode }) => {
+      // Expo Router re-registers the stack options when toolbar children change.
+      useLayoutEffect(() => {
+        mockRegisterToolbar(children);
+      }, [children]);
+      return children;
+    },
+    {
+      Button: (props: { accessibilityLabel: string; onPress: () => void }) => (
+        <Pressable {...props} />
+      ),
+    },
+  );
   return { Stack: { Screen: () => null, Toolbar } };
 });
 
@@ -54,6 +80,15 @@ jest.mock("react-native-safe-area-context", () => ({
     top: mockTop,
     bottom: mockBottom,
   }),
+}));
+jest.mock("../src/lib/auth/person", () => ({
+  get PERSON_MODE() {
+    return mockPersonMode;
+  },
+}));
+jest.mock("../src/lib/organization-preference", () => ({
+  loadOrganizationPreference: () => Promise.resolve(null),
+  saveOrganizationPreference: jest.fn(),
 }));
 jest.mock("../src/lib/auth/use-auth", () => ({
   useAuth: () => ({
@@ -72,14 +107,21 @@ jest.mock("../src/lib/last-conversation", () => ({
 jest.mock("../src/lib/notification-routing", () => ({
   subscribeNotificationTarget: () => jest.fn(),
 }));
+jest.mock("../src/lib/query-client", () => ({
+  createQueryClient: () => ({ cancelQueries: jest.fn(), clear: jest.fn() }),
+}));
 jest.mock("@tanstack/react-query", () => ({
+  QueryClientProvider: ({ children }: { children: React.ReactNode }) => children,
   useQuery: (options: { queryKey: string[]; enabled?: boolean }) => {
     mockQueries(options.queryKey, options.enabled);
     return {
+      isSuccess: options.queryKey[0] === "my-organizations" && !!mockMemberships,
       data:
-        options.queryKey[0] === "chat-detail"
-          ? mockChat
-          : { chats: [mockChat], projects: mockProjects },
+        options.queryKey[0] === "my-organizations"
+          ? mockMemberships
+          : options.queryKey[0] === "chat-detail"
+            ? mockChat
+            : { chats: [mockChat], projects: mockProjects, runs: [] },
     };
   },
   useQueryClient: () => ({ invalidateQueries: mockInvalidate }),
@@ -150,11 +192,175 @@ beforeEach(() => {
   mockLoad.mockClear();
   mockQueries.mockClear();
   mockReadOnly = false;
+  mockPersonMode = false;
+  mockMemberships = undefined;
   mockTop = 0;
   mockBottom = 0;
   mockOrgId = "org-a";
   mockProjects = [];
+  mockFilterAll = false;
   mockInvalidate.mockClear();
+});
+
+it("does not re-register the native toolbar on an unrelated workspace render", async () => {
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<HomeScreen />);
+  });
+  expect(mockOpen).toHaveBeenCalledWith("chat-1");
+  mockRegisterToolbar.mockClear();
+
+  mockFilterAll = true;
+  await act(async () => tree.update(<HomeScreen />));
+  expect(mockRegisterToolbar).not.toHaveBeenCalled();
+
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress(),
+  );
+  expect(mockRegisterToolbar).toHaveBeenCalled();
+  act(() => tree.unmount());
+});
+
+it("retains the selected chat and draft through route history", async () => {
+  const navigate = jest.fn();
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<HomeScreen pathname="/" navigate={navigate} />);
+  });
+  expect(mockOpen).toHaveBeenCalledTimes(1);
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Agent draft" }).props.onChangeText("unsent"),
+  );
+  await act(async () => tree.update(<HomeScreen pathname="/inbox" navigate={navigate} />));
+  expect(tree.root.findAllByType(ChatInbox)).toHaveLength(1);
+  await act(async () => tree.update(<HomeScreen pathname="/workflows/runs" navigate={navigate} />));
+  await act(async () => tree.update(<HomeScreen pathname="/" navigate={navigate} />));
+  expect(tree.root.findByProps({ accessibilityLabel: "Agent draft" }).props.value).toBe("unsent");
+  expect(mockOpen).toHaveBeenCalledTimes(1);
+  expect(navigate).not.toHaveBeenCalled();
+  act(() => tree.unmount());
+});
+
+it("pushes only user-selected route changes, not Settings", async () => {
+  const navigate = jest.fn();
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<HomeScreen pathname="/" navigate={navigate} />);
+  });
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress(),
+  );
+  await act(async () => tree.root.findByType(WorkspaceSidebar).props.onInbox());
+  expect(navigate).toHaveBeenCalledTimes(1);
+  expect(navigate).toHaveBeenCalledWith("/inbox");
+  await act(async () => tree.update(<HomeScreen pathname="/inbox" navigate={navigate} />));
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress(),
+  );
+  await act(async () => tree.root.findByType(WorkspaceSidebar).props.onRuns());
+  expect(navigate).toHaveBeenCalledTimes(2);
+  expect(navigate).toHaveBeenLastCalledWith("/workflows/runs");
+  await act(async () =>
+    tree.update(<HomeScreen pathname="/workflows/runs" navigate={navigate} />),
+  );
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress(),
+  );
+  await act(async () => tree.root.findByType(WorkspaceSidebar).props.onRuns());
+  expect(navigate).toHaveBeenCalledTimes(2);
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress(),
+  );
+  await act(async () => tree.root.findByType(WorkspaceSidebar).props.onSettings());
+  expect(navigate).toHaveBeenCalledTimes(2);
+  await act(async () => tree.update(<HomeScreen pathname="/" navigate={navigate} />));
+  expect(navigate).toHaveBeenCalledTimes(2);
+  expect(tree.root.findByProps({ accessibilityLabel: "Agent draft" })).toBeTruthy();
+  act(() => tree.unmount());
+});
+
+it("replaces read-only protected routes without fetching Inbox or Runs", async () => {
+  mockReadOnly = true;
+  const replace = jest.fn();
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<HomeScreen pathname="/inbox" replace={replace} />);
+  });
+  expect(replace).toHaveBeenCalledTimes(1);
+  expect(replace).toHaveBeenCalledWith("/");
+  expect(tree.root.findAllByType(ChatInbox)).toHaveLength(0);
+  expect(mockInbox).toHaveBeenLastCalledWith(false);
+  act(() => tree.unmount());
+});
+
+it("does not restore a prior chat on an initial Inbox route", async () => {
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<HomeScreen pathname="/inbox" />);
+  });
+  expect(mockLoad).not.toHaveBeenCalled();
+  expect(tree.root.findAllByType(ChatInbox)).toHaveLength(1);
+  act(() => tree.unmount());
+});
+
+it("switches organization without restoring the prior conversation", async () => {
+  mockPersonMode = true;
+  mockMemberships = {
+    organizations: [
+      { id: "a", name: "Acme", isDefault: true },
+      { id: "b", name: "Beta", isDefault: false },
+    ],
+    defaultOrgId: "a",
+  };
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<HomeScreen />);
+  });
+  expect(mockOpen).toHaveBeenCalledWith("chat-1");
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress(),
+  );
+  await act(async () => tree.root.findByProps({ label: "Acme" }).props.onPress());
+  await act(async () => tree.root.findByProps({ label: "Beta" }).props.onPress());
+  expect(tree.root.findAllByType(Conversation)).toHaveLength(0);
+  expect(tree.root.findByType(NewChat).props.orgId).toBe("b");
+  expect(mockOpen).toHaveBeenCalledTimes(1);
+  act(() => tree.unmount());
+});
+
+it("keeps Inbox open and forgets a revoked org selection on membership refresh", async () => {
+  mockPersonMode = true;
+  const acme = { id: "a", name: "Acme", isDefault: true };
+  const beta = { id: "b", name: "Beta", isDefault: false };
+  mockMemberships = { organizations: [acme, beta], defaultOrgId: "a" };
+  const save = jest.mocked(saveOrganizationPreference);
+  save.mockClear();
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<HomeScreen />);
+  });
+  const openSidebar = () =>
+    act(async () => tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress());
+  await openSidebar();
+  await act(async () => tree.root.findByProps({ label: "Acme" }).props.onPress());
+  await act(async () => tree.root.findByProps({ label: "Beta" }).props.onPress());
+  expect(save).toHaveBeenLastCalledWith("user", "b");
+  await openSidebar();
+  await act(async () => tree.root.findByProps({ accessibilityLabel: "Inbox" }).props.onPress());
+  expect(tree.root.findAllByType(ChatInbox)).toHaveLength(1);
+
+  mockMemberships = { organizations: [acme], defaultOrgId: "a" };
+  await act(async () => tree.update(<HomeScreen />));
+  expect(tree.root.findAllByType(ChatInbox)).toHaveLength(1);
+  expect(save).toHaveBeenLastCalledWith("user", null);
+
+  mockMemberships = { organizations: [acme, beta], defaultOrgId: "a" };
+  await act(async () => tree.update(<HomeScreen />));
+  expect(tree.root.findAllByType(ChatInbox)).toHaveLength(1);
+  expect(mockOpen).toHaveBeenCalledTimes(1);
+  await openSidebar();
+  expect(tree.root.findByProps({ label: "Acme" })).toBeDefined();
+  act(() => tree.unmount());
 });
 
 it("opens a new general chat and returns recents to All projects", async () => {
@@ -292,6 +498,22 @@ it("isolates read-only organizations and hides new chat", async () => {
       .filter(([key]) => key[0] === "search-chats")
       .every(([, enabled]) => !enabled),
   ).toBe(true);
+  act(() => tree.unmount());
+});
+
+it("keeps search recents independent of the sidebar machine filter", async () => {
+  mockFilterAll = true;
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<HomeScreen />);
+  });
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress(),
+  );
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Search chats" }).props.onPress(),
+  );
+  expect(tree.root.findByType(ChatSearch).props.chats).toEqual([mockChat]);
   act(() => tree.unmount());
 });
 

@@ -12,6 +12,7 @@ import (
 
 	fat "github.com/reliant-labs/forge/pkg/accesstoken"
 	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/accesstokenclient"
@@ -97,6 +98,23 @@ func runConformance(t *testing.T, a Authority) {
 		old, err := a.Introspect(ctx, narrow.Plaintext)
 		require.NoError(t, err)
 		require.Equal(t, fat.SetOf(fat.ScopeDaemonConnect, fat.ScopeObsRead), old.Scopes)
+	})
+
+	t.Run("an edit cannot add a mobile scope", func(t *testing.T) {
+		// The self-hosted CHECK admits both, so the store is what keeps an
+		// edit from putting one on a person's existing token.
+		for _, s := range []fat.Scope{fat.ScopeReliantMobileRead, fat.ScopeReliantMobileWorkspace} {
+			t.Run(string(s), func(t *testing.T) {
+				m := mint(t, MintRequest{UserID: user, Name: "edit-" + string(s), Scopes: []fat.Scope{fat.ScopeReliantAPI}})
+				for _, scopes := range []fat.Set{fat.SetOf(s), fat.SetOf(fat.ScopeReliantAPI, s)} {
+					_, err := a.UpdateForUser(ctx, user, m.TokenID, nil, scopes)
+					assert.ErrorIs(t, err, fat.ErrInvalidGrant, "editing a token to %s", scopes)
+				}
+				p, err := a.Introspect(ctx, m.Plaintext)
+				require.NoError(t, err)
+				assert.Equal(t, fat.SetOf(fat.ScopeReliantAPI), p.Scopes)
+			})
+		}
 	})
 
 	t.Run("inbox, approvals and questions scopes mint and introspect", func(t *testing.T) {

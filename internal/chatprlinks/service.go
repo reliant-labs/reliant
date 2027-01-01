@@ -4,25 +4,32 @@
 //
 // A link is written where the pull request is made: CreateWorktreePR
 // (LinkWorktreePR) and a run's GitHub pr.create through the integration write
-// ledger (LinkRunPR). The fallback, a pr_records row whose head branch
-// matches a chat's worktree, is inferred in the store when the record first
-// appears (store.linkRecordedPR). Explicit beats inferred; the store holds
-// that rule, so every writer gets it.
+// ledger (LinkRunPR). A `gh pr create` in one of the chat's shell commands is
+// reported by the machine that ran it (LinkShellPRs), and that report is
+// unverified (core.ChatPRLinkShim). The fallback, a pr_records row whose head
+// branch matches a chat's worktree, is inferred in the store when the record
+// first appears (store.linkRecordedPR). Explicit beats the machine's report,
+// and that beats inferred; the store holds the rule, so every writer gets it.
 //
-// Links are the owner's: a shared chat's viewer, a collaborator and an
-// outsider read none (ListForChat), because which pull requests a chat
-// produced is the input to what it cost.
+// A chat's list of links is the owner's: a shared chat's viewer, a
+// collaborator and an outsider read none (ListForChat), because which pull
+// requests a chat produced is the input to what it cost. The other direction,
+// who made a given pull request, is internal/handlers/change_attribution, which
+// also answers members of the organization who can access the repository.
 package chatprlinks
 
 import (
 	"context"
+	"errors"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
+	config "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
@@ -33,6 +40,11 @@ type Deps struct {
 	Store Store
 	// Chats reads the chat a read is decided on.
 	Chats Chats
+	// Config stages shim writes off until safe readers are the supported
+	// rollout/rollback baseline. Nil keeps the reader-only release default.
+	//
+	// forge:optional-dep
+	Config *config.ChatPRLinksConfig
 	// Now is the clock links are stamped with; nil is time.Now.
 	//
 	// forge:optional-dep
@@ -92,6 +104,41 @@ func (s *service) LinkRunPR(ctx context.Context, chatID, runID string, pr core.P
 	return s.deps.Store.WriteChatPRLinks(ctx, core.ChatPRLinkWrite{
 		PRRef: pr, ChatIDs: []string{chatID}, RunID: runID, Source: core.ChatPRLinkIntegration, At: s.now().UTC(),
 	})
+}
+
+// maxShellPRs bounds how many pull requests one shell command's report links.
+// The machine is the user's own, so the list is input, not a fact.
+const maxShellPRs = 20
+
+// LinkShellPRs records the pull requests the chat's machine reported one of
+// its shell commands opened with `gh pr create`: urls, as gh printed them.
+// runID is the run (workflows.id) the command belonged to, or "". The report
+// is stored as it came, with no check of access to the repository
+// (core.ChatPRLinkShim says what that means for a reader). It returns how
+// many links it wrote; a URL that names no GitHub pull request writes none.
+// Writes are staged off until Config enables them in a later release.
+func (s *service) LinkShellPRs(ctx context.Context, chatID, runID string, urls []string) (int, error) {
+	if s.deps.Config == nil || !s.deps.Config.EnableShellPrLinks || chatID == "" {
+		return 0, nil
+	}
+	refs := make([]core.PRRef, 0, min(len(urls), maxShellPRs))
+	for _, u := range urls {
+		if ref, ok := ParsePRURL(u); ok && !slices.Contains(refs, ref) && len(refs) < maxShellPRs {
+			refs = append(refs, ref)
+		}
+	}
+	linked := 0
+	var errs []error
+	for _, ref := range refs {
+		n, err := s.deps.Store.WriteChatPRLinks(ctx, core.ChatPRLinkWrite{
+			PRRef: ref, ChatIDs: []string{chatID}, RunID: runID, Source: core.ChatPRLinkShim, At: s.now().UTC(),
+		})
+		linked += n
+		if err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return linked, errors.Join(errs...)
 }
 
 // ListForChat returns the pull requests a chat produced, for its owner only.

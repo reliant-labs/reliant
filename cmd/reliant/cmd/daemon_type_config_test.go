@@ -15,6 +15,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	_ "github.com/reliant-labs/reliant/gen/reliant/config/v1" // registers the config protos the walk reads
 )
 
@@ -62,22 +63,22 @@ func TestAuthCommandsReadRELIANTDaemonType(t *testing.T) {
 
 		t.Setenv("RELIANT_DAEMON_TYPE", "")
 		require.NoError(t, os.Unsetenv("RELIANT_DAEMON_TYPE"))
-		managed, err := isManagedMachine(cmd)
+		managed, err := cliconn.IsManagedMachine(cmd)
 		require.NoError(t, err, path)
 		assert.False(t, managed, path)
 
 		t.Setenv("RELIANT_DAEMON_TYPE", "managed")
-		managed, err = isManagedMachine(cmd)
+		managed, err = cliconn.IsManagedMachine(cmd)
 		require.NoError(t, err, path)
 		assert.True(t, managed, path)
 
 		t.Setenv("RELIANT_DAEMON_TYPE", "self_hosted")
-		managed, err = isManagedMachine(cmd)
+		managed, err = cliconn.IsManagedMachine(cmd)
 		require.NoError(t, err, path)
 		assert.False(t, managed, path)
 
 		t.Setenv("RELIANT_DAEMON_TYPE", "cloud")
-		_, err = isManagedMachine(cmd)
+		_, err = cliconn.IsManagedMachine(cmd)
 		require.Error(t, err, path)
 	}
 }

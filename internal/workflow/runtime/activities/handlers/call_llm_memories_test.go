@@ -6,9 +6,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 func TestGetSystemPrompts_ContainsBasePrompt(t *testing.T) {
@@ -40,7 +40,7 @@ func TestGetSystemPrompts_DoesNotContainMemories(t *testing.T) {
 	t.Parallel()
 
 	activity := &CallLLMActivity{}
-	cfg := &config.Config{
+	cfg := &projectconfig.Config{
 		GlobalMemoryMD:  "global memory",
 		ProjectMemoryMD: "project memory",
 	}
@@ -58,13 +58,13 @@ func TestFormatStoredMemories_EmptyWhenNoStoredMemories(t *testing.T) {
 	t.Parallel()
 
 	require.Equal(t, "", formatStoredMemories(nil))
-	require.Equal(t, "", formatStoredMemories(&config.Config{}))
+	require.Equal(t, "", formatStoredMemories(&projectconfig.Config{}))
 }
 
 func TestFormatStoredMemories_StandaloneFormat(t *testing.T) {
 	t.Parallel()
 
-	cfg := &config.Config{
+	cfg := &projectconfig.Config{
 		GlobalMemoryMD:  "global memory",
 		ProjectMemoryMD: "project memory",
 	}
@@ -80,7 +80,7 @@ func TestFormatStoredMemories_StandaloneFormat(t *testing.T) {
 func TestFormatStoredMemories_ProducesSystemMessage(t *testing.T) {
 	t.Parallel()
 
-	cfg := &config.Config{
+	cfg := &projectconfig.Config{
 		GlobalMemoryMD: "test memory",
 	}
 	content := formatStoredMemories(cfg)

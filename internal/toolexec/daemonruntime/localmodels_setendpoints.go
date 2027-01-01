@@ -12,8 +12,8 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/localprobe"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"gopkg.in/yaml.v3"
 )
@@ -53,7 +53,7 @@ func handleLocalModelsSetEndpoints(_ context.Context, payload []byte) ([]byte, e
 }
 
 func localModelsConfigPath() string {
-	return filepath.Join(config.GetUserConfigDir(), config.ConfigFileName+".yaml")
+	return filepath.Join(projectconfig.GetUserConfigDir(), projectconfig.ConfigFileName+".yaml")
 }
 
 // validateLocalEndpointURLs checks every URL, trims trailing slashes and

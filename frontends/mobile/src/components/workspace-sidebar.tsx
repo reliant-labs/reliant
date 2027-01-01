@@ -1,18 +1,26 @@
+import { workNavigation, type WorkIcon } from "@reliantlabs/app-core/work-navigation";
 import type { SFSymbol } from "expo-symbols";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { ChatActivity, type Chat } from "../gen/reliant/v1/chat_pb";
+import type { WorktreeSummary } from "../gen/reliant/v1/worktree_pb";
 import { activityLabel, chatRecency } from "../lib/agent-history";
+import { sidebarGroups } from "../lib/sidebar-grouping";
 import { usePalette } from "../lib/theme";
 import { NativeIcon, NativeIconButton } from "./native-icon";
+import { RecentMachineFilter, type RecentMachineMenu } from "./recent-machine-filter";
+
+const workIcons: Record<WorkIcon, SFSymbol> = { inbox: "tray", history: "clock" };
 
 export type WorkspaceSidebarProps = {
   chats: Chat[];
+  mainWorktrees?: readonly WorktreeSummary[];
   selected?: string;
   loading?: boolean;
   failed?: boolean;
   open: (chat: Chat) => void;
   onSearch?: () => void;
   onNew?: () => void;
+  onNewWorkspace?: () => void;
   onClose?: () => void;
   onProjects?: () => void;
   projectName?: string;
@@ -22,6 +30,7 @@ export type WorkspaceSidebarProps = {
   onSettings?: () => void;
   onRetry?: () => void;
   projectNames?: ReadonlyMap<string, string>;
+  machineMenu?: RecentMachineMenu;
 };
 
 export function ChatRow({
@@ -110,12 +119,14 @@ function NavRow({
 
 export function WorkspaceSidebar({
   chats,
+  mainWorktrees,
   selected,
   loading,
   failed,
   open,
   onSearch,
   onNew,
+  onNewWorkspace,
   onClose,
   onProjects,
   projectName,
@@ -125,8 +136,10 @@ export function WorkspaceSidebar({
   onSettings,
   onRetry,
   projectNames,
+  machineMenu,
 }: WorkspaceSidebarProps) {
   const c = usePalette();
+  const { generalChats, projects } = sidebarGroups(chats, mainWorktrees);
   return (
     <View style={styles.root}>
       {onSearch || onNew || onClose ? (
@@ -161,13 +174,22 @@ export function WorkspaceSidebar({
             onPress={onProjects}
           />
         ) : null}
-        {onInbox ? (
-          <NavRow icon="tray" label="Inbox" count={unreadCount} onPress={onInbox} />
+        {onNewWorkspace ? (
+          <NavRow icon="plus" label="New workspace" onPress={onNewWorkspace} />
         ) : null}
-        {onRuns ? <NavRow icon="clock" label="Runs" onPress={onRuns} /> : null}
-        <Text accessibilityRole="header" style={[styles.section, { color: c.quiet }]}>
-          Recent chats
-        </Text>
+        {onInbox ? (
+          <NavRow icon={workIcons[workNavigation.inbox.icon]} label={workNavigation.inbox.label} count={unreadCount} onPress={onInbox} />
+        ) : null}
+        {onRuns ? <NavRow icon={workIcons[workNavigation.runs.icon]} label={workNavigation.runs.label} onPress={onRuns} /> : null}
+        <View style={machineMenu ? styles.sectionRow : undefined}>
+          <Text
+            accessibilityRole="header"
+            style={[styles.section, !machineMenu && styles.sectionStandalone, { color: c.quiet }]}
+          >
+            Recent chats
+          </Text>
+          {machineMenu ? <RecentMachineFilter menu={machineMenu} /> : null}
+        </View>
         {loading ? <Text style={[styles.message, { color: c.quiet }]}>Loading chats…</Text> : null}
         {failed ? (
           <View style={styles.message}>
@@ -180,16 +202,37 @@ export function WorkspaceSidebar({
           </View>
         ) : null}
         {!loading && !failed && chats.length === 0 ? (
-          <Text style={[styles.message, { color: c.quiet }]}>No recent chats</Text>
+          <Text style={[styles.message, { color: c.quiet }]}>
+            {machineMenu?.filter ? "No recent chats match this filter" : "No recent chats"}
+          </Text>
         ) : null}
-        {chats.map((chat) => (
-          <ChatRow
-            key={chat.id}
-            chat={chat}
-            selected={chat.id === selected}
-            open={open}
-            projectName={projectNames?.get(chat.projectId)}
-          />
+        {generalChats.map((chat) => (
+          <ChatRow key={chat.id} chat={chat} selected={chat.id === selected} open={open} />
+        ))}
+        {projects.map((project) => (
+          <View key={project.id}>
+            <Text accessibilityRole="header" style={[styles.section, { color: c.quiet }]}>
+              {projectNames?.get(project.id) ?? "Project"}
+            </Text>
+            {project.workspaces.map((workspace) => (
+              <View key={workspace.worktreeId}>
+                <Text
+                  accessibilityRole="header"
+                  style={[styles.caption, styles.workspaceLabel, { color: c.quiet }]}
+                >
+                  {workspace.worktreeName}
+                </Text>
+                {workspace.chats.length === 0 ? (
+                  <Text style={[styles.message, { color: c.quiet }]}>
+                    {machineMenu?.filter ? "No chats shown" : "No chats yet"}
+                  </Text>
+                ) : null}
+                {workspace.chats.map((chat) => (
+                  <ChatRow key={chat.id} chat={chat} selected={chat.id === selected} open={open} />
+                ))}
+              </View>
+            ))}
+          </View>
         ))}
       </ScrollView>
       {onSettings ? (
@@ -217,13 +260,14 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   navLabel: { fontSize: 15, fontWeight: "600" },
+  sectionRow: { flexDirection: "row", alignItems: "center", paddingTop: 10 },
   section: {
+    flex: 1,
     fontSize: 13,
     fontWeight: "600",
     paddingHorizontal: 12,
-    paddingTop: 20,
-    paddingBottom: 6,
   },
+  sectionStandalone: { paddingTop: 20, paddingBottom: 6 },
   chatRow: {
     minHeight: 48,
     paddingVertical: 10,
@@ -236,6 +280,7 @@ const styles = StyleSheet.create({
   chatBody: { flex: 1, minWidth: 0, gap: 3 },
   chatTitle: { fontSize: 15, lineHeight: 21, fontWeight: "500" },
   caption: { fontSize: 13 },
+  workspaceLabel: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 4 },
   time: { fontSize: 11, paddingTop: 3, fontVariant: ["tabular-nums"] },
   badge: {
     minWidth: 22,

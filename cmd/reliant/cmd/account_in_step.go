@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/cliauth"
 	"github.com/reliant-labs/reliant/internal/daemoninstance"
@@ -62,7 +63,7 @@ type gatewayForSignIn func(*auth.DaemonCredentials) (daemonGateway, error)
 
 // savedSignInGateway is the gateway a saved sign-in connects to: its own, else
 // the one the command resolved for the server.
-func savedSignInGateway(conn *connection) gatewayForSignIn {
+func savedSignInGateway(conn *cliconn.Connection) gatewayForSignIn {
 	return func(c *auth.DaemonCredentials) (daemonGateway, error) {
 		raw := c.GatewayURL
 		if raw == "" {
@@ -128,7 +129,7 @@ type retiredSignIns struct {
 // still running as one of them. A sign-in whose account cannot be told is
 // left: unknown is not "someone else". A cloud machine's sign-in is the
 // platform's (managed) and is never touched.
-func retireOtherAccountsDaemonSignIns(ctx context.Context, conn *connection, login cliauth.Account, managed bool) (retiredSignIns, error) {
+func retireOtherAccountsDaemonSignIns(ctx context.Context, conn *cliconn.Connection, login cliauth.Account, managed bool) (retiredSignIns, error) {
 	var out retiredSignIns
 	if !login.Known() || managed {
 		return out, nil
@@ -189,7 +190,7 @@ func writeRetiredSignIns(w io.Writer, retired retiredSignIns, login cliauth.Acco
 //
 // With no such login want is zero, and the caller resolves the account as it
 // always did.
-func daemonAccountForCLILogin(ctx context.Context, cmd *cobra.Command, conn *connection, gatewayFor gatewayForSignIn) (account string, want cliauth.Account) {
+func daemonAccountForCLILogin(ctx context.Context, cmd *cobra.Command, conn *cliconn.Connection, gatewayFor gatewayForSignIn) (account string, want cliauth.Account) {
 	login := cliLoginAccount(conn.ServerURL)
 	if !login.Known() {
 		return "", cliauth.Account{}

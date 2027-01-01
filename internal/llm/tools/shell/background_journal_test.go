@@ -8,11 +8,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
+	"github.com/reliant-labs/reliant/internal/ghshim"
 )
 
 // TestBackgroundJournal_FinishedProcessSurvivesRestart pins the defect of
@@ -350,6 +352,53 @@ func TestBackgroundJournal_RestoredProcessKeepsItsOwner(t *testing.T) {
 		}
 		if _, err := after.GetProcessFor(id, "", &daemonpolicy.ProcessScope{ChatID: "chat-1", ThreadID: "thread-1"}); err != nil {
 			t.Errorf("%s, for an agent of its chat: %v", id, err)
+		}
+	}
+}
+
+// TestBackgroundJournal_KeepsThePullRequestsACommandOpened: a command that
+// opened a pull request and ended reports it, and a daemon restarted before
+// the server asked reports it still.
+func TestBackgroundJournal_KeepsThePullRequestsACommandOpened(t *testing.T) {
+	shim, err := ghshim.Install(t.TempDir(), "/nonexistent/reliant")
+	if err != nil {
+		t.Skipf("no gh shim here: %v", err)
+	}
+	prev := ghshim.Default()
+	ghshim.SetDefault(shim)
+	t.Cleanup(func() { ghshim.SetDefault(prev) })
+
+	dir := filepath.Join(t.TempDir(), "journal")
+	journal := NewBackgroundJournal(dir)
+	if _, err := journal.Restore(newTestBGManager(), time.Now()); err != nil {
+		t.Fatalf("Restore (empty): %v", err)
+	}
+	before := newTestBGManager()
+	before.SetPersistenceCallback(journal.Callback())
+	const url = "https://github.com/o/r/pull/7"
+	proc, err := before.StartProcess(context.Background(), StartProcessOptions{
+		// What the shim does once gh has opened one.
+		Command:    `mkdir -p "$(dirname "$` + ghshim.ReceiptEnv + `")" && echo ` + url + ` >"$` + ghshim.ReceiptEnv + `"`,
+		WorkingDir: t.TempDir(),
+		ChatID:     "chat-1",
+		Env:        map[string]string{ghshim.ChatIDEnv: "chat-1"},
+	})
+	if err != nil {
+		t.Fatalf("StartProcess: %v", err)
+	}
+	select {
+	case <-proc.done:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the process was not reported finished")
+	}
+	after := newTestBGManager()
+	if n, err := NewBackgroundJournal(dir).Restore(after, time.Now()); err != nil || n != 1 {
+		t.Fatalf("Restore = %d, %v; want 1, nil", n, err)
+	}
+	for name, m := range map[string]*BackgroundManager{"the daemon that ran it": before, "a restarted daemon": after} {
+		outcomes, _ := m.ProcessOutcomes([]string{proc.ID})
+		if got := outcomes[proc.ID].PRURLs; !slices.Equal(got, []string{url}) {
+			t.Errorf("%s: PRURLs = %q, want %q", name, got, url)
 		}
 	}
 }

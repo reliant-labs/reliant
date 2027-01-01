@@ -84,6 +84,7 @@ type ClaimableServiceClient interface {
 	// StartClaimableDeploy. Stateless on the server (the challenge is signed and
 	// time-boxed), so it creates nothing and is cheap to call.
 	// Remains POST-only: each caller needs a fresh challenge, not a cached nonce.
+	// forge:lint-disable-next-line forge-idempotency-secret-response-marked-read: POST only, never declared a read: mints a signed challenge for this one caller
 	GetClaimableChallenge(context.Context, *connect.Request[v1.GetClaimableChallengeRequest]) (*connect.Response[v1.GetClaimableChallengeResponse], error)
 	// GetClaimableAvailability says whether a claimable deploy can start right
 	// now, and if not, every reason why: an operator's switch, or a dependency
@@ -96,6 +97,7 @@ type ClaimableServiceClient interface {
 	// GetClaim is what the /claim page shows BEFORE it asks anyone to sign in:
 	// what is being claimed, whether it still can be, and when it expires. It
 	// returns no secret and no token of any kind.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: reads only, but the request carries the claim token, which a GET would put in the URL and so in access logs and caches; it also records a claim page view
 	GetClaim(context.Context, *connect.Request[v1.GetClaimRequest]) (*connect.Response[v1.GetClaimResponse], error)
 	// OpenClaimSession releases the vaulted anonymous GoTrue session to the
 	// claimant's browser, so it can setSession() and then upgrade the anonymous
@@ -141,6 +143,7 @@ type ClaimableServiceClient interface {
 	// organization keeps free hosting, with a representative site in each org.
 	// GetClaim is public and cannot make this determination. CompleteClaim
 	// re-checks in its transaction.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: reads only, but the request carries the claim token, which a GET would put in the URL and so in access logs and caches
 	GetClaimFreeSite(context.Context, *connect.Request[v1.GetClaimFreeSiteRequest]) (*connect.Response[v1.GetClaimFreeSiteResponse], error)
 	// IssueClaimableCanaryPass mints a short-lived pass that exempts control-plane's
 	// own daily forge canary from the per-network and per-device claimable rate
@@ -291,6 +294,7 @@ type ClaimableServiceHandler interface {
 	// StartClaimableDeploy. Stateless on the server (the challenge is signed and
 	// time-boxed), so it creates nothing and is cheap to call.
 	// Remains POST-only: each caller needs a fresh challenge, not a cached nonce.
+	// forge:lint-disable-next-line forge-idempotency-secret-response-marked-read: POST only, never declared a read: mints a signed challenge for this one caller
 	GetClaimableChallenge(context.Context, *connect.Request[v1.GetClaimableChallengeRequest]) (*connect.Response[v1.GetClaimableChallengeResponse], error)
 	// GetClaimableAvailability says whether a claimable deploy can start right
 	// now, and if not, every reason why: an operator's switch, or a dependency
@@ -303,6 +307,7 @@ type ClaimableServiceHandler interface {
 	// GetClaim is what the /claim page shows BEFORE it asks anyone to sign in:
 	// what is being claimed, whether it still can be, and when it expires. It
 	// returns no secret and no token of any kind.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: reads only, but the request carries the claim token, which a GET would put in the URL and so in access logs and caches; it also records a claim page view
 	GetClaim(context.Context, *connect.Request[v1.GetClaimRequest]) (*connect.Response[v1.GetClaimResponse], error)
 	// OpenClaimSession releases the vaulted anonymous GoTrue session to the
 	// claimant's browser, so it can setSession() and then upgrade the anonymous
@@ -348,6 +353,7 @@ type ClaimableServiceHandler interface {
 	// organization keeps free hosting, with a representative site in each org.
 	// GetClaim is public and cannot make this determination. CompleteClaim
 	// re-checks in its transaction.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: reads only, but the request carries the claim token, which a GET would put in the URL and so in access logs and caches
 	GetClaimFreeSite(context.Context, *connect.Request[v1.GetClaimFreeSiteRequest]) (*connect.Response[v1.GetClaimFreeSiteResponse], error)
 	// IssueClaimableCanaryPass mints a short-lived pass that exempts control-plane's
 	// own daily forge canary from the per-network and per-device claimable rate

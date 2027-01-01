@@ -1,7 +1,8 @@
 import type { ChatState } from "@reliantlabs/sdk/client";
+import { turnWorkTimes } from "@reliantlabs/app-core/turn-work";
 
-import { ContentBlockType, MessageRole, ToolCallStatus } from "../gen/reliant/v1/chat_pb";
-import { activityStepLabel } from "./activity-step-label";
+import { ContentBlockType, DisplayStyle, MessageRole, ToolCallStatus } from "../gen/reliant/v1/chat_pb";
+import { activityStepLabels } from "./activity-step-label";
 import { transcriptKind } from "./transcript-visibility";
 import { isRoutineAgentMail, transcriptMessages } from "./transcript-rows";
 
@@ -20,6 +21,7 @@ type ToolStep = {
   name: string;
   status: string;
   label?: string;
+  liveLabel?: string;
   detail?: {
     inputBlockId?: string;
     resultBlockId?: string;
@@ -53,45 +55,52 @@ export function groupTurnWork(
     !message.thread || message.thread === "0" ? state.chatId : message.thread;
   type Turn = {
     anchor: string;
-    openedAt?: string;
+    partTimes: (string | undefined)[];
+    eventTimes: (string | undefined)[];
     blocks: Block[];
     reports: { id: string; text: string; afterTools: number }[];
   };
-  const turns = new Map<string, Turn>();
+  let open: { key: string; turn: Turn } | undefined;
   const completed: Turn[] = [];
-  const finish = (key: string) => {
-    const previous = turns.get(key);
-    if (previous) completed.push(previous);
-    turns.delete(key);
+  const finish = () => {
+    if (open) completed.push(open.turn);
+    open = undefined;
+  };
+  const turnFor = (key: string, anchor: string): Turn => {
+    if (!open) open = { key, turn: { anchor, partTimes: [], eventTimes: [], blocks: [], reports: [] } };
+    return open.turn;
   };
   for (const message of messages) {
     const key = threadKey(message);
     const kind = transcriptKind(message);
     if (message.role === MessageRole.TOOL) continue;
-    if (isRoutineAgentMail(message)) {
-      const report = message.contentBlocks
-        .filter(({ type }) => type === ContentBlockType.TEXT)
-        .map(({ content }) => content ?? "")
-        .join("\n\n")
-        .trim();
-      if (report) {
-        const turn = turns.get(key) ?? {
-          anchor: message.id,
-          openedAt: message.createdAt,
-          blocks: [],
-          reports: [],
-        };
-        turn.reports.push({ id: message.id, text: report, afterTools: turn.blocks.length });
-        turns.set(key, turn);
-        continue;
-      }
+    const report = isRoutineAgentMail(message)
+      ? message.contentBlocks.filter(({ type }) => type === ContentBlockType.TEXT)
+          .map(({ content }) => content ?? "").join("\n\n").trim()
+      : "";
+    // Routine mail is classified before generic hidden rows, as on web.
+    if (!report && kind === "hidden") continue;
+    // Empty rows and filtered spawn bodies cannot split another thread.
+    const hasContent = message.contentBlocks.some(
+      (block) => block.content || block.toolName || block.toolCallId || block.input,
+    );
+    if (open && open.key !== key && (report || message.role !== MessageRole.ASSISTANT || message.displayStyle || message.attachments.length || hasContent)) finish();
+    if (
+      ("surfacedSpawn" in message && message.surfacedSpawn) ||
+      ("surfacedQuestion" in message && message.surfacedQuestion) ||
+      ("surfacedWait" in message && message.surfacedWait)
+    ) {
+      finish();
+      continue;
     }
-    if (kind === "hidden") {
-      if (message.role === MessageRole.ASSISTANT || message.role === MessageRole.USER) finish(key);
+    if (report) {
+      const turn = turnFor(key, message.id);
+      turn.eventTimes.push(message.createdAt);
+      turn.reports.push({ id: message.id, text: report, afterTools: turn.blocks.length });
       continue;
     }
     if (message.role !== MessageRole.ASSISTANT || kind !== "message") {
-      finish(key);
+      finish();
       continue;
     }
     const visible =
@@ -100,23 +109,19 @@ export function groupTurnWork(
     const calls = message.contentBlocks.filter(
       (b) => b.type === ContentBlockType.TOOL_CALL && !!b.toolCallId,
     );
-    if (visible) finish(key);
+    if (visible) finish();
     if (calls.length) {
-      const turn = turns.get(key) ?? {
-        anchor: message.id,
-        openedAt: message.createdAt,
-        blocks: [],
-        reports: [],
-      };
+      const turn = turnFor(key, message.id);
+      turn.partTimes.push(message.createdAt);
       turn.blocks.push(...calls);
-      turns.set(key, turn);
     }
-    if (visible) finish(key);
+    if (visible) finish();
   }
-  completed.push(...turns.values());
+  finish();
   // The SDK's result index is chat-wide, including messages outside this
   // presentation. Never resolve a reused call ID through that global index.
-  const owners = new Map<string, number>();
+  const owners = new Map<string, { message: Message; count: number }>();
+  const results = new Map<string, { message: Message; block: Block }[]>();
   const saved = new Set(state.messages.map(({ id }) => id));
   for (const message of [
     ...state.messages,
@@ -124,10 +129,30 @@ export function groupTurnWork(
   ]) {
     for (const block of message.contentBlocks) {
       if (block.type === ContentBlockType.TOOL_CALL && block.toolCallId) {
-        owners.set(block.toolCallId, (owners.get(block.toolCallId) ?? 0) + 1);
+        const previous = owners.get(block.toolCallId);
+        owners.set(block.toolCallId, { message, count: (previous?.count ?? 0) + 1 });
+      }
+      if (message.role === MessageRole.TOOL && block.type === ContentBlockType.TOOL_RESULT && block.toolCallId) {
+        const entries = results.get(block.toolCallId) ?? [];
+        entries.push({ message, block });
+        results.set(block.toolCallId, entries);
       }
     }
   }
+  // Root threads are relative to the source chat, including inherited history.
+  const sourceThread = (message: Message) =>
+    !message.thread || message.thread === "0" ? message.chatId : message.thread;
+  const detailResult = (id: string, callMessage: Message): Block | undefined => {
+    const entries = results.get(id) ?? [];
+    if (!callMessage.chatId || !entries.length) return undefined;
+    const first = entries[0];
+    if (!first.message.id || !first.block.id || entries.some(({ message, block }) =>
+      !block.id || block.id !== first.block.id || !message.chatId ||
+      message.chatId !== callMessage.chatId || sourceThread(message) !== sourceThread(callMessage) ||
+      message.displayStyle === DisplayStyle.HIDDEN || message.id !== first.message.id
+    )) return undefined;
+    return first.block;
+  };
 
   const threadsByWorkflow = new Map<string, ChatState["threads"][number]>();
   const threadsBySpawn = new Map<string, ChatState["threads"][number]>();
@@ -146,8 +171,9 @@ export function groupTurnWork(
   }
   const byMessage = new Map<string, TurnWork>();
   for (const turn of completed) {
-    // A standalone report stays in the timeline; only reports alongside work fold.
-    if (!turn.blocks.length) continue;
+    // As on web, a lone report stays visible, but two or more form a fold
+    // even when there were no tool calls between them.
+    if (!turn.blocks.length && turn.reports.length < 2) continue;
     const anchor = turn.anchor;
     for (const report of turn.reports) foldedReports.add(report.id);
     const tools: ToolStep[] = [];
@@ -157,29 +183,31 @@ export function groupTurnWork(
       const id = block.toolCallId!;
       if (seen.has(id)) continue;
       seen.add(id);
-      const unambiguous = owners.get(id) === 1;
+      const owner = owners.get(id);
+      const unambiguous = owner?.count === 1;
       const live = unambiguous ? state.toolCalls.get(id) : undefined;
       const result = unambiguous ? state.toolResults[id] : undefined;
+      const detailOutput = includeDetails && unambiguous ? detailResult(id, owner.message) : undefined;
       const status =
         live?.status ??
         (result ? (result.is_error ? "failed" : "completed") : undefined) ??
         (block.toolCallStatus === undefined ? undefined : durableStatus[block.toolCallStatus]) ??
         "unknown";
       const detail =
-        includeDetails && unambiguous && (block.id || block.input || result)
+        includeDetails && unambiguous && (block.id || block.input || detailOutput)
           ? {
               inputBlockId: block.id || undefined,
-              resultBlockId: result?.block_id,
+              resultBlockId: detailOutput?.id || undefined,
               input: block.bodyElided ? undefined : block.input,
-              output: result?.elided ? undefined : result?.content,
+              output: detailOutput?.bodyElided ? undefined : detailOutput?.content,
               inputElided: block.bodyElided,
-              outputElided: result?.elided,
-              outputTruncated: result?.truncated,
+              outputElided: detailOutput?.bodyElided,
+              outputTruncated: detailOutput?.truncated,
             }
           : undefined;
       const name = block.toolName || live?.toolName || "Tool";
-      const label = includeDetails ? activityStepLabel(name, block.input) : undefined;
-      tools.push({ id, name, status, ...(label ? { label } : {}), ...(detail ? { detail } : {}) });
+      const labels = includeDetails ? activityStepLabels(name, block.input) : undefined;
+      tools.push({ id, name, status, ...labels, ...(detail ? { detail } : {}) });
       const childId = block.childWorkflowId || live?.childWorkflowId;
       const thread = unambiguous
         ? childId
@@ -202,23 +230,13 @@ export function groupTurnWork(
     }
     // A reply may move the row; the first tool-bearing message keeps its identity.
     // Unlike tool call IDs, message IDs cannot be reused by different turns.
-    const starts = turn.blocks
-      .map((block) => block.startedAt)
-      .filter((s): s is string => !!s && Number.isFinite(Date.parse(s)));
-    const ends = turn.blocks
-      .map((block) => block.completedAt)
-      .filter((s): s is string => !!s && Number.isFinite(Date.parse(s)));
-    // A partial set of completion times cannot represent the whole activity.
-    const startedAt =
-      starts.length === turn.blocks.length
-        ? starts.sort((a, b) => Date.parse(a) - Date.parse(b))[0]
-        : turn.openedAt && Number.isFinite(Date.parse(turn.openedAt))
-          ? turn.openedAt
-          : undefined;
-    const completedAt =
-      ends.length === turn.blocks.length
-        ? ends.sort((a, b) => Date.parse(b) - Date.parse(a))[0]
-        : undefined;
+    const { startMs, endMs } = turnWorkTimes(
+      turn.partTimes,
+      turn.eventTimes,
+      turn.blocks.map((block) => block.completedAt),
+    );
+    const startedAt = startMs === null ? undefined : new Date(startMs).toISOString();
+    const completedAt = endMs === null ? undefined : new Date(endMs).toISOString();
     byMessage.set(anchor, {
       id: anchor,
       tools,

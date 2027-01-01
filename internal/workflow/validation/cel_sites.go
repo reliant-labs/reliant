@@ -363,6 +363,7 @@ func (s *workflowScope) validateNodeFields(node *reliantv1.Node, basePath []stri
 		args := node.GetRun()
 		tmpl(celString(args.GetCommand()), at("command"), s.loop)
 		tmpl(celString(args.GetWorkDir()), at("work_dir"), s.loop)
+		tmpl(celString(args.GetNetwork()), at("network"), s.loop)
 		for i, w := range args.GetWritableCheckouts() {
 			tmpl(w, at("writable_checkouts", fmt.Sprintf("[%d]", i)), s.loop)
 		}
@@ -389,6 +390,10 @@ func (s *workflowScope) validateNodeFields(node *reliantv1.Node, basePath []stri
 		// items is evaluated once, before any iteration: the ENCLOSING
 		// loop's iter (none at top level), parent-scope nodes.
 		tmpl(celString(args.GetItems()), at("items"), s.loop)
+		// So are the budget's caps.
+		tmpl(model.CelDoubleExpr(args.GetBudget().GetMaxCostUsd()), at("budget", "max_cost_usd"), s.loop)
+		tmpl(model.CelIntExpr(args.GetBudget().GetMaxMinutes()), at("budget", "max_minutes"), s.loop)
+		tmpl(model.CelIntExpr(args.GetBudget().GetMaxToolCalls()), at("budget", "max_tool_calls"), s.loop)
 		// key is evaluated per item (LoopEvalContext, this loop's iter);
 		// args per iteration (node resolution, this loop's iter).
 		if k := args.GetKey(); k != "" && containsTemplate(k) {
@@ -439,8 +444,8 @@ func (s *workflowScope) validateNodeFields(node *reliantv1.Node, basePath []stri
 }
 
 // inlineTypeContext builds the type context for an inline graph. Inputs are
-// lenient: an inline body runs with the enclosing workflow's inputs (never its
-// node's args), which this context, built from the body alone, does not model.
+// lenient: an inline body runs with the enclosing workflow's inputs and its
+// node's args, which this context, built from the body alone, does not model.
 func inlineTypeContext(wf *reliantv1.Workflow, vt ValueTypes) *WorkflowTypeContext {
 	typeCtx := buildWorkflowTypeContext(wf, nil, vt)
 	if typeCtx != nil {
@@ -750,7 +755,7 @@ func (s *workflowScope) rejectEnclosingNodeRefs(expr string, path []string, resu
 			Category:   CategoryCELSemantic,
 			Path:       append([]string{}, path...),
 			Message:    fmt.Sprintf("reads nodes.%s, a node outside this inline body; a loop or inline body sees only its own nodes, so this fails with \"no such key: %s\" at run time", id, id),
-			Suggestion: fmt.Sprintf("carry the value in the loop's items and read it here as iter.item, or move the body to its own workflow file, call it with ref: and pass the value in args (read it there as inputs.<name>), instead of reading nodes.%s; an inline body ignores args: it runs with the enclosing workflow's inputs", id),
+			Suggestion: fmt.Sprintf("pass the value in the args of the loop or workflow node that holds this body and read it here as inputs.<name>, or carry it in the loop's items and read it as iter.item, instead of reading nodes.%s", id),
 		})
 		return true
 	}

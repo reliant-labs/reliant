@@ -133,10 +133,95 @@ describe('MarkdownFilePreview', () => {
   it('handles external image load and link failures', async () => {
     mocks.openLink.mockRejectedValue(new Error('offline'));
     preview('![Remote](https://example.com/a.png)\n\n[Website](https://example.com)');
+    fireEvent.click(screen.getByRole('button', { name: 'Load images in this file' }));
     fireEvent.error(screen.getByRole('img'));
     expect(screen.getByText('Remote (unavailable)')).toBeTruthy();
     fireEvent.click(screen.getByText('Website'));
     await screen.findByRole('status');
     expect(mocks.blob).not.toHaveBeenCalled();
+  });
+
+  // Every way a document can name a remote image. skipHtml drops the raw HTML
+  // ones altogether, before and after the click.
+  const REMOTE = [
+    '![inline](https://img.invalid/inline.png)',
+    '![by reference][ref]',
+    '[ref]: https://img.invalid/reference.png',
+    '[![linked](https://img.invalid/linked.png)](https://example.com/page)',
+    '| cell |\n| --- |\n| ![table](http://img.invalid/table.png) |',
+    '![](HTTPS://img.invalid/upper.png)',
+    '![relative](//img.invalid/relative.png)',
+    '<img src="https://img.invalid/html.png">',
+    '<img srcset="https://img.invalid/srcset.png 2x">',
+    '<picture><source srcset="https://img.invalid/source.png"></picture>',
+  ].join('\n\n');
+  const requested = (container: HTMLElement) => Array.from(container.querySelectorAll('[src], [srcset]'))
+    .map(element => element.getAttribute('src') ?? element.getAttribute('srcset'))
+    .filter(url => url?.includes('img.invalid'));
+  const load = () => screen.queryByRole('button', { name: 'Load images in this file' });
+
+  it('requests no remote image until the reader asks, then every one', () => {
+    const { container } = preview(REMOTE);
+    expect(requested(container)).toEqual([]);
+    expect(screen.getByText('[image: inline]')).toBeTruthy();
+    expect(screen.getByText('[image: by reference]')).toBeTruthy();
+    expect(screen.getByText('[image]')).toBeTruthy();
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+
+    fireEvent.click(load()!);
+
+    expect(requested(container)).toEqual([
+      'https://img.invalid/inline.png',
+      'https://img.invalid/reference.png',
+      'https://img.invalid/linked.png',
+      'http://img.invalid/table.png',
+      'HTTPS://img.invalid/upper.png',
+    ]);
+    expect(load()).toBeNull();
+    expect(mocks.openLink).not.toHaveBeenCalled();
+  });
+
+  it('loads a worktree image without a click, and only once when the reader allows the remote ones', async () => {
+    mocks.blob.mockResolvedValue(new Blob());
+    preview('![Local](image.png)\n\n![Remote](https://img.invalid/a.png)');
+    await waitFor(() => expect(screen.getByRole('img', { name: 'Local' }).getAttribute('src')).toBe('blob:preview'));
+
+    fireEvent.click(load()!);
+
+    expect(screen.getByRole('img', { name: 'Remote' }).getAttribute('src')).toBe('https://img.invalid/a.png');
+    expect(screen.getByRole('img', { name: 'Local' }).getAttribute('src')).toBe('blob:preview');
+    expect(mocks.blob).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers nothing to load in a document with no remote image', async () => {
+    mocks.blob.mockResolvedValue(new Blob());
+    preview('![Local](image.png)\n\n[Website](https://example.com)');
+    await screen.findByRole('img', { name: 'Local' });
+    expect(load()).toBeNull();
+  });
+
+  it('asks again for the next file, for the same file elsewhere, and for an image added since', () => {
+    const document = '![Remote](https://img.invalid/a.png)';
+    const at = (content: string, filePath: string, worktreeId = 'wt') =>
+      <MarkdownFilePreview content={content} filePath={filePath} worktreeId={worktreeId} worktreePath="/repo" />;
+    const { container, rerender } = render(at(document, '/repo/a.md'));
+    fireEvent.click(load()!);
+    expect(requested(container)).toHaveLength(1);
+
+    rerender(at(document, '/repo/b.md'));
+    expect(requested(container)).toEqual([]);
+    rerender(at(document, '/repo/a.md'));
+    expect(requested(container)).toEqual([]);
+    fireEvent.click(load()!);
+    rerender(at(document, '/repo/a.md', 'other'));
+    expect(requested(container)).toEqual([]);
+
+    rerender(at(document, '/repo/a.md'));
+    fireEvent.click(load()!);
+    rerender(at(`${document}\n\n![Added](https://img.invalid/added.png)`, '/repo/a.md'));
+    expect(requested(container)).toEqual(['https://img.invalid/a.png']);
+    expect(screen.getByText('[image: Added]')).toBeTruthy();
+    fireEvent.click(load()!);
+    expect(requested(container)).toHaveLength(2);
   });
 });

@@ -43,9 +43,9 @@
  * it). On a GoTrue without it, supabase-js's own resends would be just as
  * unsafe.
  *
- * Only the refresh grant is bounded. Other auth requests (sign-in, OTP,
- * sign-out) pass through untouched: they are user-initiated, and resending one
- * is not always harmless (a second OTP email).
+ * Only the refresh grant is resent. The requests a person waits on at the
+ * sign-in screen get a deadline and no resend (withSignInTimeout below):
+ * resending one is not always harmless (a second OTP email, a used code).
  */
 
 export const REFRESH_ATTEMPT_TIMEOUT_MS = 20_000;
@@ -84,6 +84,39 @@ export function withTokenRefreshTimeout(
         if (!(error instanceof AttemptTimedOut) || callerSignal?.aborted) throw error;
         if (attempt >= attempts) throw new TokenRefreshTimeoutError(attempt, timeoutMs);
       }
+    }
+  };
+}
+
+/** The requests a sign-in screen shows a pending button for. */
+const SIGN_IN_PATHS = ["/verify", "/otp", "/resend"];
+
+export const SIGN_IN_TIMEOUT_MS = 20_000;
+
+export class SignInTimeoutError extends Error {
+  constructor(timeoutMs: number) {
+    super(`The sign-in service did not answer within ${timeoutMs}ms`);
+    this.name = "SignInTimeoutError";
+  }
+}
+
+/**
+ * A deadline on sending and redeeming an emailed code. A phone that switches to
+ * its mail app can leave the request on a dead socket, and without a deadline
+ * the button says "Verifying..." until the page is reloaded. Sent once: the
+ * person tries again, and a code the server did redeem is refused as expired.
+ */
+export function withSignInTimeout(base: typeof fetch, timeoutMs: number = SIGN_IN_TIMEOUT_MS): typeof fetch {
+  return async (input, init) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const { pathname } = new URL(url, "http://localhost");
+    if (!SIGN_IN_PATHS.some((path) => pathname.endsWith(`/auth/v1${path}`))) return base(input, init);
+    const callerSignal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+    try {
+      return await boundedFetch(base, input, init, callerSignal, timeoutMs);
+    } catch (error) {
+      if (error instanceof AttemptTimedOut) throw new SignInTimeoutError(timeoutMs);
+      throw error;
     }
   };
 }

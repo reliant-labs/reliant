@@ -634,6 +634,7 @@ func handleExecBGStatus(ctx context.Context, payload []byte) ([]byte, error) {
 			ExitCode: outcome.ExitCode,
 			EndTime:  outcome.EndTime,
 			Usage:    outcome.Usage,
+			PRURLs:   outcome.PRURLs,
 		})
 	}
 	return json.Marshal(resp)

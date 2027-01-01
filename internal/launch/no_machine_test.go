@@ -14,9 +14,9 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
@@ -61,6 +61,34 @@ func TestLaunchNoMachineRefusesAWorkflowThatHardRequiresAMachine(t *testing.T) {
 	require.True(t, errors.As(err, &validation), "got %T: %v", err, err)
 	assert.Equal(t, ValidationFailedPrecondition, validation.Kind)
 	assert.Contains(t, validation.Error(), "needs a machine")
+	assert.Empty(t, starter.calls, "a refused launch starts nothing")
+}
+
+// A node that names a pool needs a machine, so a launch with none is refused
+// for it, whatever kind of node it is.
+func TestLaunchNoMachineRefusesAWorkflowWhoseNodeNamesAPool(t *testing.T) {
+	t.Parallel()
+	repo, ctx, projectID, _ := launchFixture(t)
+	starter := &fakeStarter{}
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), starter)
+	now := time.Now().UTC()
+	require.NoError(t, store.InsertWorkflowDraft(ctx, repo.ORM(), &core.WorkflowDraft{
+		ID: uuid.NewString(), UserID: launchTestUserID, Name: "pooled", Slug: "pooled",
+		Definition: "name: pooled\nentry: [say]\nnodes:\n- id: say\n  type: save_message\n  daemon: {pool: gpus}\n  args: {role: assistant, content: hello}\n",
+		Status:     db.WorkflowDraftStatusComplete, CreatedAt: now, UpdatedAt: now,
+	}))
+	_, err := store.PutMachinePool(ctx, repo.ORM(), &core.MachinePool{UserID: launchTestUserID, Name: "gpus",
+		Selector: map[string]string{"gpu": "1"}, MaxRunsPerMember: 8}, uuid.NewString(), now)
+	require.NoError(t, err)
+
+	_, err = launcher.Launch(ctx, chatStartEvent(), Spec{
+		OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "pooled",
+		Messages: userSeed("go"), NoMachine: true,
+	})
+	var validation *ValidationError
+	require.True(t, errors.As(err, &validation), "got %T: %v", err, err)
+	assert.Equal(t, ValidationFailedPrecondition, validation.Kind)
+	assert.Contains(t, validation.Error(), "node `say` targets a machine with `daemon:`")
 	assert.Empty(t, starter.calls, "a refused launch starts nothing")
 }
 
@@ -173,7 +201,7 @@ nodes:
     args:
       command: echo account
 `)
-	wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{
+	wj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{{
 		Slug: "digest", Name: "digest", RelativePath: ".reliant/workflows/digest.yaml",
 		YAMLContent: "name: digest\napiVersion: v2\nentry: [x]\nnodes:\n  - id: x\n    type: save_message\n    args: {role: assistant, content: project}\n",
 	}})
@@ -254,7 +282,7 @@ func TestAutomationPrecedenceSurvivesTriggerDeletion(t *testing.T) {
 func TestLaunchAutomationBuildsInputsFromTheProjectWorkflow(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	seedCompleteWorkflow(t, ctx, repo, "deploy", "name: deploy\napiVersion: v2\ninputs:\n  env: {type: string, required: true}\n  owner: {type: string, default: mine}\nentry: [x]\nnodes:\n  - id: x\n    type: save_message\n    args: {role: assistant, content: account}\n")
-	wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{
+	wj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{{
 		Slug: "deploy", Name: "deploy", RelativePath: ".reliant/workflows/deploy.yaml",
 		YAMLContent: "name: deploy\napiVersion: v2\ninputs:\n  env: {type: string, default: prod}\nentry: [x]\nnodes:\n  - id: x\n    type: save_message\n    args: {role: assistant, content: project}\n",
 	}})

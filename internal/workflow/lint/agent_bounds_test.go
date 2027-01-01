@@ -54,6 +54,9 @@ func TestSlotBoundedAgentIsBoundedByMaxTurns(t *testing.T) {
 			{"zero", "{max_turns: 0}", false},
 			{"set", "{max_turns: 30}", true},
 			{"template", "{max_turns: '{{ inputs.turns }}'}", true},
+			{"a time cap", "{max_minutes: 30}", true},
+			{"no time cap", "{max_minutes: 0}", false},
+			{"a spend cap, which a wait never reaches", "{max_cost_usd: 5}", false},
 		} {
 			t.Run(ref+"/"+tc.name, func(t *testing.T) {
 				wf := agentNodeWorkflow(t, true, ref, tc.args)
@@ -154,5 +157,17 @@ nodes:
 			continue
 		}
 		assert.Empty(t, got, "default %d bounds the loop when the caller leaves it unset", def)
+	}
+}
+
+// A loop's own time cap ends it as iter.iteration does.
+func TestLoopTimeCapBoundsTheLoop(t *testing.T) {
+	for budget, bounded := range map[string]bool{
+		"": false, "budget: {max_minutes: 30}": true, "budget: {max_minutes: 0}": false,
+		"budget: {max_tool_calls: 30}": false, "budget: {max_minutes: '{{ inputs.turns }}'}": true,
+	} {
+		wf, err := wfyaml.ParseWorkflow([]byte("name: fixture\ninputs:\n  turns: {type: integer, default: 40}\nentry: [poll]\nnodes:\n- id: poll\n  type: loop\n  while: outputs.busy == true\n  " + budget + "\n  inline:\n    entry: [check]\n    outputs: {busy: '{{ nodes.check.exit_code != 0 }}'}\n    nodes:\n    - {id: check, type: run, command: 'true', timeout: 1m}\n"))
+		require.NoError(t, err)
+		assert.Equal(t, bounded, len(findingsOf(Check(Input{Workflow: wf}), RuleLoopUnbounded)) == 0, budget)
 	}
 }

@@ -20,12 +20,13 @@ export function machinesSummary(value: MachinesPolicy, orgName: string): string 
     : "Commands run with whatever credentials each step or agent asks for.";
 }
 
-export function MachinesCard({ value, onChange, editable, org, changed, violations }: PolicyCardProps<MachinesPolicy>) {
+export function MachinesCard({ value, onChange, editable, enforcement, org, changed, violations }: PolicyCardProps<MachinesPolicy>) {
   return (
     <PolicyCardShell
       section="machines"
       enabled={value !== undefined}
       mode={value?.mode}
+      enforcement={enforcement}
       editable={editable}
       changed={changed}
       violations={violations}

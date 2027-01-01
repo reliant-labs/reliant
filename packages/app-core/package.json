@@ -1,0 +1,23 @@
+{
+  "name": "@reliantlabs/app-core",
+  "version": "0.0.0",
+  "private": true,
+  "exports": {
+    ".": "./src/chat-list-order.ts",
+    "./activity-step-label": "./src/activity-step-label.ts",
+    "./agent-message-subject": "./src/agent-message-subject.ts",
+    "./chat-grouping": "./src/sidebar-workspaces.ts",
+    "./chat-snapshot": "./src/chat-snapshot.ts",
+    "./daemon-retry": "./src/daemon-retry.ts",
+    "./legacy-activity": "./src/legacy-activity.ts",
+    "./machine-filter": "./src/machine-filter.ts",
+    "./tool-action": "./src/tool-action.ts",
+    "./tool-formatters": "./src/tool-formatters.ts",
+    "./spawn-tool": "./src/spawn-tool.ts",
+    "./spawn-tool-fixture": "./src/spawn-tool-fixture.ts",
+    "./thread-activity": "./src/thread-activity.ts",
+    "./turn-work": "./src/turn-work.ts",
+    "./work-navigation": "./src/work-navigation.ts",
+    "./workflow-settings": "./src/workflow-settings.ts"
+  }
+}

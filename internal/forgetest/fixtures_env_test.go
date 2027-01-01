@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/reliant-labs/forge/pkg/release"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -160,8 +161,15 @@ func TestThePreviewEnvRendersFixtureMode(t *testing.T) {
 			Name              string                            `json:"name"`
 			RuntimeConfigSpec map[string]struct{ Value string } `json:"runtime_config_spec"`
 		} `json:"frontends"`
+		DeliveryPolicy *release.ShapeDeliveryPolicy `json:"delivery_policy"`
 	}
 	require.NoError(t, json.Unmarshal(out, &doc), "render %s: not JSON", fixturesEnv)
+	// Reliant Cloud refuses a deploy over the policy the release records, and
+	// forge records none for a block with only default values.
+	require.NotNil(t, doc.DeliveryPolicy, "env %s declares a delivery_policy", fixturesEnv)
+	assert.False(t, doc.DeliveryPolicy.IsDefault(), "env %s's delivery_policy has only default values, so forge does not record it", fixturesEnv)
+	assert.Equal(t, release.DeliveryEnforce, doc.DeliveryPolicy.VulnGate.Mode)
+	assert.Equal(t, release.DeliveryEnforce, doc.DeliveryPolicy.ProvenanceSBOM.Mode)
 	require.Len(t, doc.Frontends, 1, "env %s declares one frontend", fixturesEnv)
 	web := doc.Frontends[0]
 	assert.Equal(t, "web", web.Name)
@@ -173,6 +181,7 @@ func TestThePreviewEnvRendersFixtureMode(t *testing.T) {
 	assert.Equal(t, "shop", config["FIXTURES_SCENARIO"], "env %s serves the shop pack", fixturesEnv)
 	assert.Equal(t, "true", config["FIXTURES_READ_ONLY"], "env %s refuses every write", fixturesEnv)
 	assert.Equal(t, "true", config["DEMO_LAYER"], "env %s is the public demo", fixturesEnv)
+	assert.Empty(t, config["FORGE_APP_HOST"], "env %s must not inherit a live redirect host", fixturesEnv)
 	assert.Equal(t, demoOtelEndpoint, config["OTEL_ENDPOINT"], "env %s records to the same-origin ingest", fixturesEnv)
 	assertInert(t, config)
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -95,6 +96,10 @@ func TestRetirementGitPrivateStateMutationAtDisposalPreservesHistory(t *testing.
 // capture leaves it alone, while its index, its reflog and the commit its
 // HEAD resolves to do not. sharedRefs sees the shared refs, less captures.
 func TestRetirementGitStateIsTheCheckoutsOwn(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("safe activity file inspection is Linux-only")
+	}
+	requireOpenat2(t)
 	f := newFixture(t)
 	w := f.worktree("state", "feat/state")
 	ctx := context.Background()

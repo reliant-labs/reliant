@@ -14,8 +14,8 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 
 	"github.com/reliant-labs/reliant/internal/app"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/workflow/reconciliation"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 const stallWatchdogEnv = "RELIANT_RECONCILER_STALL_WATCHDOG"

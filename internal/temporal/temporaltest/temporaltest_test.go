@@ -2,11 +2,13 @@
 package temporaltest
 
 import (
+	"context"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"go.temporal.io/sdk/testsuite"
 	"go.temporal.io/sdk/worker"
 	"go.temporal.io/sdk/workflow"
@@ -101,4 +103,31 @@ func TestWorkerOptions(t *testing.T) {
 			t.Fatalf("DeadlockDetectionTimeout = %v, want 0 so the SDK's debug mode disables detection", got.DeadlockDetectionTimeout)
 		}
 	})
+}
+
+// An activity that outlasts the SDK's 3s idle default is slow, not stuck: with
+// that default this run panics with "test timeout".
+func TestWorkflowTestSuiteWaitsForASlowActivity(t *testing.T) {
+	testkit.Slow(t, "an activity has to outlast the SDK's 3s idle default in real time")
+	t.Parallel()
+	const outlasts = 3500 * time.Millisecond
+	slowActivity := func(context.Context) error {
+		<-time.After(outlasts)
+		return nil
+	}
+
+	var suite WorkflowTestSuite
+	env := suite.NewTestWorkflowEnvironment()
+	env.RegisterActivity(slowActivity)
+	env.ExecuteWorkflow(func(ctx workflow.Context) error {
+		ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: time.Minute})
+		return workflow.ExecuteActivity(ctx, slowActivity).Get(ctx, nil)
+	})
+
+	if !env.IsWorkflowCompleted() {
+		t.Fatal("workflow did not complete")
+	}
+	if err := env.GetWorkflowError(); err != nil {
+		t.Fatalf("workflow error = %v, want nil", err)
+	}
 }

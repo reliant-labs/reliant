@@ -28,8 +28,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/changetools"
 	"github.com/reliant-labs/reliant/internal/chataccess"
+	"github.com/reliant-labs/reliant/internal/chatprlinks"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
-	reliantconfig "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/configadapter"
 	"github.com/reliant-labs/reliant/internal/connectionproposer"
 	"github.com/reliant-labs/reliant/internal/connections"
@@ -52,10 +52,12 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/credwire"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/locks"
+	reliantconfig "github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/secretlisting"
 	"github.com/reliant-labs/reliant/internal/workflowcarry"
 
 	// Registers go:mcp, which the boot check below proves.
+	"github.com/reliant-labs/reliant/internal/config"
 	_ "github.com/reliant-labs/reliant/internal/integrations/mcpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
@@ -118,7 +120,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/workflowcheck"
 	"github.com/reliant-labs/reliant/internal/workflowdrafts"
 	"github.com/reliant-labs/reliant/internal/worktreesweep"
-	"github.com/reliant-labs/reliant/pkg/config"
 	"github.com/reliant-labs/reliant/pkg/hostedhttp"
 )
 
@@ -130,6 +131,10 @@ import (
 // graph's identity is the type, so the api root can never be handed the
 // worker's variant — the daemon router that may fall back to a trigger's
 // delegated token above all — nor the worker the api's.
+
+// The records both processes' routers read say which chats have an end user,
+// which is what makes a router refuse them a machine (toolexec.EndUserChats).
+var _ toolexec.EndUserChats = rowreads.Reads{}
 
 // WorkerDaemonRouter is the worker's daemon router: tool execution routed to
 // the run's daemon over NATS. Unlike the api-server's it may act without a
@@ -150,6 +155,15 @@ type WorkerDaemonRouter struct {
 // (toolexec.RemoteExecutor.ReattachTool); losing the method would quietly
 // turn every reattach back into a refusal.
 var _ toolexec.ToolRequestReattacher = (*WorkerDaemonRouter)(nil)
+
+// threads.New takes BranchSources from the repository it is given when that
+// has it. The server and the worker hand it these two, and the agent tools a
+// third (internal/llm/tools/repo_chats.go); without the method, a branch whose
+// source chat is deleted would fail to load.
+var (
+	_ threads.BranchSources = rowreads.Repo{}
+	_ threads.BranchSources = catalogpin.Repo{}
+)
 
 // WorkerDaemonRouterDeps is the bus the router routes over, the database the
 // daemon records come from, and the control plane that wakes machines.
@@ -594,6 +608,11 @@ type WorkerTriggerDeps struct {
 	// gated tool.
 	// forge:optional-dep
 	Gate featuregate.Gate
+	// Alerting connects an activation an agent turns on to its org's alerts,
+	// and disconnects one it pauses, at once, as the api-server's does. Nil
+	// (no control plane) leaves such a trigger a plain webhook.
+	// forge:optional-dep
+	Alerting *triggers.Alerting
 }
 
 // NewWorkerTrigger builds the trigger service list_triggers reads through and
@@ -642,6 +661,7 @@ func NewWorkerTrigger(d WorkerTriggerDeps) (*WorkerTrigger, error) {
 		NamedConnections: named,
 		OrgGitHubApps:    apps,
 		Gate:             d.Gate,
+		Alerting:         alertingProvisioner(d.Alerting),
 		// A delete from an agent's tools is remembered for default triggers.
 		DefaultDecisions: store.NewSettingExtStore(repo),
 		Logger:           d.Logger,
@@ -730,6 +750,10 @@ type WorkerToolsFactoryDeps struct {
 	// GTM is the worker's GTM domain the GTM tools act on, and the approver
 	// send_gtm_email sends through.
 	GTM *WorkerGtmDomain
+	// Work is the tasks-and-goals domain the work tools act on; nil leaves
+	// them reporting that tasks are unavailable.
+	// forge:optional-dep
+	Work *WorkDomain
 	// Memory is the memory store recall, remember and revise_memory act
 	// on, as an agent for the chat's owner.
 	Memory memory.Service
@@ -811,6 +835,10 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 	var gtmEmail tools.GTMEmailSender
 	if d.GTM != nil {
 		gtmService, gtmEmail = d.GTM.Service, d.GTM.Email
+	}
+	var workService tools.WorkService
+	if d.Work != nil {
+		workService = d.Work.Service
 	}
 	return &WorkerToolsFactory{tools.NewToolsFactory(&tools.ToolsOptions{
 		Repo:               repo,
@@ -904,6 +932,9 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		// the gate on every call.
 		GTM:      gtmService,
 		GTMEmail: gtmEmail,
+		// The work tools act as an agent for the calling chat's user, org
+		// and root run; feature-gated, and re-checked by the domain.
+		Work: workService,
 		// The memory tools execute here, for the chat's owner; remember
 		// reads the thread's tool calls to tell whether outside text may
 		// have reached it.
@@ -1031,9 +1062,11 @@ type TemporalWorkerDeps struct {
 	Launcher           *launch.Launcher
 	// Runs stops the run a trigger firing supersedes under
 	// concurrency.cancel_running, the way a user's stop does.
-	Runs         *runs.Service
-	Credentials  *WorkerIntegrationCredentials
-	WriteLedger  writeledger.Service
+	Runs        *runs.Service
+	Credentials *WorkerIntegrationCredentials
+	WriteLedger writeledger.Service
+	// PRLinks links chats to the pull requests their shell commands open.
+	PRLinks      chatprlinks.Service
 	Pollers      *webhook.Registry
 	ControlPlane *configv1.ControlPlaneConfig
 	Network      *configv1.NetworkConfig
@@ -1381,6 +1414,7 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		SecretRequests:      workerSecretRequestFiler(workerSecretRequests(d.DB, d.Publisher, d.CatalogPins, d.ControlPlane, routerControlPlane(d.Router))),
 		ServerActions:       serverActions,
 		WriteLedger:         d.WriteLedger,
+		ShellPRLinks:        d.PRLinks,
 		FeatureGate:         d.Gate,
 		CoreMemory:          coreMemory(d.Memory),
 		TriggerPollers:      d.Pollers,

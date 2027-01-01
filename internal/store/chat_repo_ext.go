@@ -199,56 +199,6 @@ func withChatWorktreeAdmission(ctx context.Context, db orm.Context, chatID strin
 	})
 }
 
-// markPhoneChatsSQL marks, among the ?1 chats after id ?0, those a voice call
-// started: the chat's root thread opens with exactly core.PhoneChatOpening (?2)
-// from the person, and so did the start that created it. The second leaves out a
-// copy of such a chat (ContinueChatInProject), which holds its messages.
-//
-// block_type 1 is CONTENT_BLOCK_TYPE_TEXT, role 1 MESSAGE_ROLE_USER and origin 1
-// CHAT_ORIGIN_USER.
-const markPhoneChatsSQL = `
-WITH batch AS MATERIALIZED (
-    SELECT id, workflow_id, origin, phone_chat FROM chats WHERE id > ?0 ORDER BY id LIMIT ?1
-), marked AS (
-    UPDATE chats c SET phone_chat = true
-    FROM batch b
-    WHERE c.id = b.id AND b.origin = 1 AND NOT b.phone_chat
-      AND EXISTS (
-          SELECT 1 FROM trigger_events te
-          WHERE te.chat_id = b.id AND te.kind = 'chat.start' AND te.payload->'start'->>'prompt' = ?2
-            AND te.payload->>'message_count' = '1'
-            AND te.payload->>'attachment_count' = '0'
-      )
-      AND EXISTS (
-          SELECT 1
-          FROM (SELECT m.id, m.role FROM messages m WHERE m.thread_id = b.workflow_id ORDER BY m.seq LIMIT 1) first
-          JOIN message_content_blocks mb ON mb.message_id = first.id
-          WHERE first.role = 1 AND mb.block_type = 1 AND mb.content = ?2
-            AND NOT EXISTS (
-                SELECT 1 FROM message_content_blocks extra
-                WHERE extra.message_id = first.id AND extra.id <> mb.id
-            )
-      )
-    RETURNING c.id
-)
-SELECT COALESCE((SELECT max(id) FROM batch), '') AS last, (SELECT count(*) FROM marked) AS marked`
-
-// MarkPhoneChats sets phone_chat on the chats a voice call started that lack it:
-// those from before the column, and any the previous release creates while both
-// run. It looks at the batch chats after id after, and returns the last id it
-// saw ("" when there are none left) and how many it marked. Marking twice, or
-// from two servers at once, changes nothing more.
-func MarkPhoneChats(ctx context.Context, db orm.Context, after string, batch int) (string, int, error) {
-	var row struct {
-		Last   string `bun:"last"`
-		Marked int    `bun:"marked"`
-	}
-	if err := db.Bun().NewRaw(markPhoneChatsSQL, after, batch, core.PhoneChatOpening).Scan(ctx, &row); err != nil {
-		return "", 0, fmt.Errorf("failed to mark phone chats: %w", err)
-	}
-	return row.Last, row.Marked, nil
-}
-
 // listPhoneChatLinesSQL reads the first ?1 things a person said or typed in
 // thread ?0, oldest first: their messages, without those another agent sent
 // under their role, those no one sees, and the two the app writes itself (?2 the
@@ -418,19 +368,35 @@ func UpdateChatUnread(ctx context.Context, db orm.Context, chatID string, unread
 // updateChatActiveDaemonSQL pins (or clears) the chat's daemon. Pinning a
 // daemon puts the chat on a machine, so it ends no-machine in the same write
 // (chats_no_machine_has_no_daemon_check). Clearing the daemon never sets
-// no_machine: a chat that has had a machine does not become one without.
+// no_machine: a chat that has had a machine does not become one without. A chat
+// with an end user takes no daemon (hasEndUser).
 const updateChatActiveDaemonSQL = `
 UPDATE chats SET
     active_daemon_id = ?0,
     no_machine = no_machine AND ?0::text IS NULL,
     updated_at = NOW()
-WHERE id = ?1`
+WHERE id = ?1 AND (?0::text IS NULL OR end_user_id IS NULL)`
 
 // UpdateChatActiveDaemon pins the chat to daemonID, or clears the pin when it
-// is nil.
+// is nil. Pinning a chat with an end user is core.ErrEndUserChatNoMachine.
 func UpdateChatActiveDaemon(ctx context.Context, db orm.Context, chatID string, daemonID *string) error {
-	_, err := db.Bun().NewRaw(updateChatActiveDaemonSQL, daemonID, chatID).Exec(ctx)
-	return err
+	res, err := db.Bun().NewRaw(updateChatActiveDaemonSQL, daemonID, chatID).Exec(ctx)
+	if err != nil || daemonID == nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil || n > 0 {
+		return err
+	}
+	switch has, err := ChatHasEndUser(ctx, db, chatID); {
+	case errors.Is(err, core.ErrChatNotFound):
+		return nil
+	case err != nil:
+		return err
+	case has:
+		return core.ErrEndUserChatNoMachine
+	}
+	return nil
 }
 
 // ChatMove is a chat's move to another project: the worktree (the new
@@ -469,7 +435,8 @@ const (
 // was read in and its activity, as chats_with_activity derives it, is one a
 // move may happen in. The check and the write are one statement, under the
 // chat row lock withChatWorktreeAdmission takes (which a workflow's admission
-// takes too), so a run cannot start between them. last_active does not move:
+// takes too), so a run cannot start between them. A chat with an end user is
+// not moved onto a daemon (hasEndUser). last_active does not move:
 // the sidebar orders by it, and moving a chat is not activity in it.
 //
 // The org is re-decided here too, from the rows as they are now: the chat's
@@ -493,6 +460,7 @@ UPDATE chats SET
     updated_at = NOW()
 WHERE id = ?3
   AND project_id = ?4
+  AND (?2::text IS NULL OR end_user_id IS NULL)
   AND EXISTS (
       SELECT 1 FROM chats_with_activity v
       WHERE v.id = ?3 AND v.activity IN (?5, ?6)
@@ -540,12 +508,13 @@ func MoveChatToProject(ctx context.Context, db orm.Context, m ChatMove) (moved b
 }
 
 // pinChatDaemonIfUnsetSQL pins an unpinned chat that is on a machine. A
-// no-machine chat has no daemon by constraint, so it is never matched. Neither
+// no-machine chat has no daemon by constraint, so it is never matched, and
+// neither is a chat with an end user. Neither
 // updated_at nor last_active moves: choosing where a chat runs is not
 // something the user did to it, and the sidebar orders by them.
 const pinChatDaemonIfUnsetSQL = `
 UPDATE chats SET active_daemon_id = ?0
-WHERE id = ?1 AND NOT no_machine AND (active_daemon_id IS NULL OR active_daemon_id = '')
+WHERE id = ?1 AND NOT no_machine AND end_user_id IS NULL AND (active_daemon_id IS NULL OR active_daemon_id = '')
 RETURNING user_id, project_id, worktree_id`
 
 // PinnedChat is the chat PinChatDaemonIfUnset pinned.
@@ -571,7 +540,7 @@ func PinChatDaemonIfUnset(ctx context.Context, db orm.Context, chatID, daemonID 
 	// machine by design, or is gone. A second statement, so under READ
 	// COMMITTED it reads what the winner committed.
 	var existing *string
-	err = db.Bun().NewRaw(`SELECT active_daemon_id FROM chats WHERE id = ?0`, chatID).Scan(ctx, &existing)
+	err = db.Bun().NewRaw(`SELECT active_daemon_id FROM chats WHERE id = ?0 AND end_user_id IS NULL`, chatID).Scan(ctx, &existing)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return "", nil, fmt.Errorf("reading chat %s pin: %w", chatID, err)
 	}
@@ -605,8 +574,11 @@ func UnpinChatsFromDaemon(ctx context.Context, db orm.Context, daemonID string) 
 }
 
 // RemoveChat deletes the chat for good with everything stored under it, its
-// approvals included, in one transaction, treating one that does not exist as
-// already deleted.
+// approvals included, treating one that does not exist as already deleted.
+//
+// The output of its background commands goes first, in slices, each its own
+// transaction, and the rest in one. So it must not be called inside a
+// transaction, which would join every slice into it.
 func RemoveChat(ctx context.Context, db orm.Context, id string) error {
 	// Not the generated DeleteChat (`DELETE FROM chats`), which failed for
 	// most chats that had done any work and left rows behind for the rest:
@@ -625,19 +597,27 @@ func RemoveChat(ctx context.Context, db orm.Context, id string) error {
 	// goes last. Its approvals go with it, pending and decided alike, as they
 	// do when its project or its owner's account is deleted: they are the
 	// chat's own requests, read only through it, and a pending one left
-	// behind could never be decided.
+	// behind could never be decided. So do the commands it ran in the
+	// background (background_processes) and their output.
 	//
 	// Unlike a project delete it is one transaction, not bounded batches: one
 	// request deletes one chat, and a failure must leave it whole (still
-	// archived, to restore or delete again). It keeps what belongs to
+	// archived, to restore or delete again). Only the output of its background
+	// commands goes first, in slices of its own: one command may have printed
+	// millions of lines, more than a request has time for, and a request that
+	// is cut off leaves less of it to the next. It keeps what belongs to
 	// something that outlives the chat: an activation's firings
-	// (trigger_events) and configuration history (trigger_changes), the
-	// project's processes (background_processes), the integration write log
-	// (integration_writes) and video jobs (video_generation_jobs).
+	// (trigger_events), without what they hold of the chat
+	// (singleChatPurgeSteps), and configuration history (trigger_changes), the
+	// integration write log (integration_writes) and video jobs
+	// (video_generation_jobs).
 	//
 	// chatIndexTx, as for a project's batch: the purge's statements, and the
 	// checks its foreign keys run, find the chat's rows by index whatever the
 	// planner's statistics expect.
+	if err := projectDeleteUntilShort(ctx, db, chatIndexTx, chatOutputSlice, thinChatOutputSQL, id); err != nil {
+		return fmt.Errorf("delete chat: thin background_process_output: %w", err)
+	}
 	return chatIndexTx(ctx, db, func(ctx context.Context) error {
 		// FOR UPDATE before anything is deleted, as for a project's batch: a
 		// writer in flight is waited for, and a later one finds the tombstone.
@@ -648,12 +628,35 @@ func RemoveChat(ctx context.Context, db orm.Context, id string) error {
 		if len(ids) == 0 {
 			return nil
 		}
-		if err := purgeLockedChats(ctx, db, ids); err != nil {
+		if err := purgeLockedChats(ctx, db, ids, singleChatPurgeSteps...); err != nil {
 			return fmt.Errorf("delete chat: %w", err)
 		}
 		return nil
 	})
 }
+
+// ListDeletedChats lists those of chatIDs that were deleted for good. A chat
+// that never existed is not one of them. It reads the tombstones the purges
+// write (purged_chats), which name no owner: the caller learns only that an id
+// it already holds is gone.
+func ListDeletedChats(ctx context.Context, db orm.Context, chatIDs []string) ([]string, error) {
+	var ids []string
+	if err := db.Bun().NewRaw(`SELECT chat_id FROM purged_chats WHERE chat_id = ANY(?0::text[])`, pgdialect.Array(chatIDs)).Scan(ctx, &ids); err != nil {
+		return nil, fmt.Errorf("failed to list deleted chats: %w", err)
+	}
+	return ids, nil
+}
+
+// chatOutputSlice is how many lines of background output one transaction of
+// RemoveChat removes.
+const chatOutputSlice = 50_000
+
+// thinChatOutputSQL removes up to ?1 lines the background commands of chat ?0
+// printed.
+const thinChatOutputSQL = `
+DELETE FROM background_process_output WHERE id = ANY(ARRAY(
+    SELECT id FROM background_process_output
+    WHERE process_id = ANY(ARRAY(SELECT id FROM background_processes WHERE chat_id = ?0)) LIMIT ?1))`
 
 // setChatAdoptedSQL is idempotent: adopting an adopted chat keeps its original
 // adopted_at, and clearing an un-adopted one is a no-op. Scoped to the owner;
@@ -823,6 +826,7 @@ const listChatsQueuedForMachineSQL = `
 SELECT id, user_id, active_daemon_id, queued_for_machine_at, queued_for_machine_selector
 FROM chats
 WHERE queued_for_machine_at IS NOT NULL
+  AND end_user_id IS NULL
   AND state IS DISTINCT FROM 3
   AND (?0::text = '' OR user_id = ?0::text)
 ORDER BY queued_for_machine_at ASC, id ASC
@@ -872,6 +876,7 @@ SELECT c.id, c.user_id, c.workflow_id, c.active_daemon_id, c.paused_for_machine_
 FROM chats c
 JOIN workflows w ON w.id = c.workflow_id
 WHERE c.paused_for_machine_at IS NOT NULL
+  AND c.end_user_id IS NULL
   AND c.state IS DISTINCT FROM 3
   AND w.state = 3 AND w.stop_reason = 3
   AND (?0::text = '' OR c.user_id = ?0::text)
@@ -967,6 +972,9 @@ func GetChatRow(ctx context.Context, db orm.Context, id string) (*core.ChatRow, 
 	if row.State != nil {
 		out.State = *row.State
 	}
+	if hasEndUser(out.EndUserID) {
+		out.NoMachine, out.ActiveDaemonID = true, nil
+	}
 	if out.ProjectDeleted, err = projectScheduledForDeletion(ctx, db, out.ProjectID); err != nil {
 		return nil, err
 	}
@@ -1039,7 +1047,36 @@ func chatToRow(chat *core.Chat) *Chat {
 		// Insert only: the Engine app that started the chat (attribution).
 		EngineAppID: chat.EngineAppID,
 	}
+	if hasEndUser(row.EndUserID) {
+		row.NoMachine, row.ActiveDaemonID, row.MachinePoolID = true, nil, nil
+	}
 	return row
+}
+
+// hasEndUser reports whether a chat was started for an Engine end user: any
+// stored id counts, as in this file's SQL (end_user_id IS NOT NULL). Such a
+// chat has no machine: it is read and written that way whatever asked, so
+// everything that asks a chat where to run gets the same answer. end_user_id is
+// written with the row and never cleared, so the answer does not change.
+func hasEndUser(endUserID *string) bool {
+	return endUserID != nil
+}
+
+// chatHasEndUserSQL answers ChatHasEndUser.
+const chatHasEndUserSQL = `SELECT end_user_id IS NOT NULL FROM chats WHERE id = ?0`
+
+// ChatHasEndUser reports whether chatID was started for an Engine end user. A
+// chat that does not exist is core.ErrChatNotFound, never "no".
+func ChatHasEndUser(ctx context.Context, db orm.Context, chatID string) (bool, error) {
+	var has bool
+	err := db.Bun().NewRaw(chatHasEndUserSQL, chatID).Scan(ctx, &has)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, fmt.Errorf("%w: %s", core.ErrChatNotFound, chatID)
+	}
+	if err != nil {
+		return false, fmt.Errorf("read whether chat %s has an end user: %w", chatID, err)
+	}
+	return has, nil
 }
 
 // chatPresetsToColumn encodes selected presets for chats.selected_presets; no

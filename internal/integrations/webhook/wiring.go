@@ -101,6 +101,13 @@ func (in *Inbound) Register(handle func(pattern string, handler http.Handler)) {
 	in.events.Register(handle)
 }
 
+// DeliverTo records body as a delivery for the webhook trigger triggerID, as
+// if its own URL had received r, without checking the trigger's credential:
+// the caller has authorized the request itself. It answers w.
+func (in *Inbound) DeliverTo(w http.ResponseWriter, r *http.Request, triggerID string, body []byte) {
+	in.hooks.deliverTo(w, r, triggerID, body)
+}
+
 // RegistryConfig is what decides which integrations this deployment receives
 // events for: each one's deployment secret (the server role's
 // IntegrationsConfig) and its OAuth clients.

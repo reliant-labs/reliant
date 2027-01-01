@@ -86,3 +86,18 @@ func TestRemoteRunExecutor_CarriesWritableCheckouts(t *testing.T) {
 	require.Len(t, cap.reqs, 1)
 	assert.Equal(t, []any{"reliant"}, shellInputOf(t, cap.reqs[0])["writable_checkouts"])
 }
+
+// A run node's network reaches the shell tool only when it is none: a daemon
+// older than the parameter refuses any command that carries it.
+func TestRemoteRunExecutor_CarriesNetworkNoneAlone(t *testing.T) {
+	t.Parallel()
+	for network, want := range map[string]any{"none": "none", "": nil} {
+		cap := &capturingToolExecutor{}
+		exec := NewRemoteRunExecutor(cap)
+		exec.SetContext(RunExecutorContext{UserID: "u", ProjectPath: "/p", Credentials: "none", Network: network})
+		_, err := exec.ExecuteCommand(context.Background(), "make test", "/p", 1000, nil)
+		require.NoError(t, err)
+		require.Len(t, cap.reqs, 1)
+		assert.Equal(t, want, shellInputOf(t, cap.reqs[0])["network"])
+	}
+}

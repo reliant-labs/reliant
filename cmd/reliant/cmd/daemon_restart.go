@@ -18,10 +18,11 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
+	config "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/stopcause"
 	"github.com/reliant-labs/reliant/internal/toolexec/daemonruntime"
 	"github.com/reliant-labs/reliant/internal/toolexec/daemonstate"
-	config "github.com/reliant-labs/reliant/pkg/config"
 )
 
 // `reliant daemon restart`: the owner of a self-hosted daemon restarts it
@@ -439,7 +440,7 @@ Exit status:
 			if err != nil {
 				return err
 			}
-			conn, err := resolveServer(cmd)
+			conn, err := cliconn.ResolveServer(cmd)
 			if err != nil {
 				return err
 			}

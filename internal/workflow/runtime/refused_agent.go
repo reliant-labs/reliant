@@ -4,6 +4,7 @@ package runtime
 import (
 	"go.temporal.io/sdk/workflow"
 
+	"github.com/reliant-labs/reliant/internal/workflow/model"
 	"github.com/reliant-labs/reliant/internal/workflow/stopreason"
 )
 
@@ -12,6 +13,10 @@ import (
 // stopped on a failure: those are resumed by whatever resumes the chat, a
 // person's next message included, and this one would send the same history to
 // be declined again. Only spawn(agent_id=...) runs it again.
+//
+// So its run is stored as completed, not failed: "failed" is what everything
+// that resumes a stopped agent looks for (store.GetStoppedSpawnAgent). That it
+// did not do its work is the verdict beside the status, outcome "failure".
 
 // agentEnd is how a sub-agent's last turn ended.
 type agentEnd struct {
@@ -32,4 +37,13 @@ func (t *ChildWorkflowTracker) agentEnded(ctx workflow.Context, outputs map[stri
 		end.refused = t.providerVersion(ctx, "refused-agent-is-not-resumed", t.refusedAgents)
 	}
 	return end
+}
+
+// refusedOutcome is the verdict of a sub-agent's run: model.OutcomeFailure for
+// one the provider declined, else none. No other end of an agent has one.
+func refusedOutcome(refused bool) string {
+	if refused {
+		return model.OutcomeFailure
+	}
+	return ""
 }

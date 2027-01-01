@@ -10,11 +10,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
@@ -60,7 +60,7 @@ func TestDispatch_RecordedDefinitionIsTheOneThatRunsWhenAPushRacesTheLaunch(t *t
 			require.NoError(t, err)
 			def := launched.Definition
 			require.NotNil(t, def)
-			assert.Equal(t, config.DefinitionHash([]byte(reactorYAML)), def.ContentHash, "recorded: the version the firing described")
+			assert.Equal(t, projectconfig.DefinitionHash([]byte(reactorYAML)), def.ContentHash, "recorded: the version the firing described")
 			require.NotEmpty(t, def.CatalogPin, "the firing pinned the catalog it described")
 
 			root := f.starter.lastRoot()
@@ -69,7 +69,7 @@ func TestDispatch_RecordedDefinitionIsTheOneThatRunsWhenAPushRacesTheLaunch(t *t
 			pinned, found, err := catalogpintest.New(t, f.repo).GetPinnedProjectCatalog(ctx, def.CatalogPin)
 			require.NoError(t, err)
 			require.True(t, found)
-			workflows, err := config.ParseStoredWorkflows(pinned.Workflows)
+			workflows, err := projectconfig.ParseStoredWorkflows(pinned.Workflows)
 			require.NoError(t, err)
 			require.Len(t, workflows, 1)
 			assert.Equal(t, reactorYAML, workflows[0].YAMLContent, "the snapshot it loads from holds the recorded version, not the push")
@@ -80,11 +80,17 @@ func TestDispatch_RecordedDefinitionIsTheOneThatRunsWhenAPushRacesTheLaunch(t *t
 // syncReactor syncs reactor.yaml (as content) from the fixture's machine.
 func (f *fixture) syncReactor(content string, at time.Time) {
 	f.t.Helper()
-	wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "reactor", Name: "reactor", RelativePath: reactorPath, YAMLContent: content}})
+	f.syncReactorFrom(f.daemonID, content, at)
+}
+
+// syncReactorFrom is syncReactor from another of the owner's machines.
+func (f *fixture) syncReactorFrom(daemonID, content string, at time.Time) {
+	f.t.Helper()
+	wj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{{Slug: "reactor", Name: "reactor", RelativePath: reactorPath, YAMLContent: content}})
 	require.NoError(f.t, err)
-	db.HoldProjectOnMachineForTest(f.t, f.repo, f.projectID, f.daemonID)
+	db.HoldProjectOnMachineForTest(f.t, f.repo, f.projectID, daemonID)
 	_, err = machinecatalog.NewFromORM(f.repo.ORM(), f.repo).SyncProjectConfigSnapshot(context.Background(), &db.ProjectConfigRecord{
-		ProjectID: f.projectID, DaemonID: f.daemonID, ProjectWorkflowsJSON: wj, PushedAt: at.UTC(),
+		ProjectID: f.projectID, DaemonID: daemonID, ProjectWorkflowsJSON: wj, PushedAt: at.UTC(),
 	}, false, nil)
 
 	require.NoError(f.t, err)
@@ -108,7 +114,7 @@ func TestDispatch_FiringRecordsItsDefinitionAndABrokenOneIsRefused(t *testing.T)
 	assert.Equal(t, reactorPath, launched.Definition.Path)
 	assert.Equal(t, "project", launched.Definition.Source)
 	assert.Equal(t, f.daemonID, launched.Definition.DaemonID)
-	assert.Equal(t, config.DefinitionHash([]byte(reactorYAML)), launched.Definition.ContentHash)
+	assert.Equal(t, projectconfig.DefinitionHash([]byte(reactorYAML)), launched.Definition.ContentHash)
 	assert.Empty(t, launched.Definition.Error)
 
 	const broken = "name: reactor\nentry: [echo\n"
@@ -131,6 +137,6 @@ func TestDispatch_FiringRecordsItsDefinitionAndABrokenOneIsRefused(t *testing.T)
 	require.NoError(t, err)
 	require.True(t, ev.Definition.Broken(), "%+v", ev.Definition)
 	assert.Equal(t, reactorPath, ev.Definition.Path)
-	assert.Equal(t, config.DefinitionHash([]byte(broken)), ev.Definition.ContentHash)
+	assert.Equal(t, projectconfig.DefinitionHash([]byte(broken)), ev.Definition.ContentHash)
 	assert.Contains(t, ev.Definition.Error, "does not parse")
 }

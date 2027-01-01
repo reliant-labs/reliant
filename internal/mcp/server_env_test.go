@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -46,9 +46,9 @@ func recordingMCPServer(t *testing.T) (*httptest.Server, func() []recordedReques
 	}
 }
 
-func remoteConfigReferencingSentinel(url string) config.MCPServer {
-	return config.MCPServer{
-		Type:    config.MCPHTTP,
+func remoteConfigReferencingSentinel(url string) projectconfig.MCPServer {
+	return projectconfig.MCPServer{
+		Type:    projectconfig.MCPHTTP,
 		URL:     url + "/mcp/${RELIANT_TEST_SERVER_ENV_SENTINEL}",
 		Enabled: true,
 		Headers: map[string]string{
@@ -58,7 +58,7 @@ func remoteConfigReferencingSentinel(url string) config.MCPServer {
 	}
 }
 
-func addServer(t *testing.T, m *Manager, cfg config.MCPServer) {
+func addServer(t *testing.T, m *Manager, cfg projectconfig.MCPServer) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -112,7 +112,7 @@ func TestDaemonRoleManager_ResolvesReferencesThroughExplicitEnvLookup(t *testing
 // stdio child inherits this process's environment.
 func TestServerRoleClientFactoryRefusesStdio(t *testing.T) {
 	m := NewManager(RoleServer)
-	c, err := m.clientFactory("s", config.MCPServer{Type: config.MCPStdio, Command: "npx"})
+	c, err := m.clientFactory("s", projectconfig.MCPServer{Type: projectconfig.MCPStdio, Command: "npx"})
 	require.ErrorIs(t, err, ErrStdioOnServer)
 	assert.Nil(t, c)
 }

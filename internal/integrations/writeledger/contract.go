@@ -64,8 +64,13 @@ type Runner interface {
 
 // Store is the ledger a Recorder writes to. *Ledger satisfies it.
 type Store interface {
+	// CreateIntegrationWrite records w; core.ErrIntegrationWriteExists when
+	// its id is taken.
 	CreateIntegrationWrite(ctx context.Context, w *core.IntegrationWrite) error
 	CompleteIntegrationWrite(ctx context.Context, id string, res core.IntegrationWriteResult) (bool, error)
+	// ListIntegrationWritesByID returns the entries with these ids; one that
+	// does not exist is left out.
+	ListIntegrationWritesByID(ctx context.Context, ids []string) ([]*core.IntegrationWrite, error)
 }
 
 // WorkflowLoader reads the workflow row a call's run id names.

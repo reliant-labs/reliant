@@ -41,6 +41,14 @@ func (a PlaceRunActivity) Execute(ctx context.Context, in PlaceRunInput) (PlaceR
 	if err != nil {
 		return PlaceRunOutput{}, err
 	}
+	// A chat for an end user has no machine and is never given one, so it
+	// takes no member of a pool and wakes none: the run goes on with the
+	// selector unpinned, and whatever needs a machine refuses. The runtime
+	// keeps this answer for the whole run, so it is not given to a chat that
+	// could be connected to a machine later.
+	if chat.HasEndUser {
+		return PlaceRunOutput{}, nil
+	}
 	priority, err := a.Placer.runPriority(ctx, in)
 	if err != nil {
 		return PlaceRunOutput{}, err

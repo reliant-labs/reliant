@@ -882,6 +882,9 @@ func TestBackgroundLateStartReportsWhatSurvivesSIGKILL(t *testing.T) {
 	require.ErrorContains(t, err, "may still be running")
 	require.NotContains(t, err.Error(), "stopped this command")
 	require.True(t, proc.survivedKill.Load())
+	// Its end is written to the journal, whose directory goes when the test ends.
+	require.NoError(t, syscall.Kill(-proc.GetPID(), syscall.SIGKILL))
+	waitDone(t, proc)
 }
 
 // The stop of an unregistered process signals its group only while that is

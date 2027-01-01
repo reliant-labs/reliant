@@ -15,6 +15,8 @@ trigger:
 # A trigger-started run is unattended; the approval waits for the automation's owner (when_unattended: wait).
 inputs: {"unattended": true}
 events:
+  - node: repo_info
+    output: {"is_error": false, "data": {"private": true, "visibility": "private"}}
   - node: gather
     black_box: true
     output: {"status": "read", "dir": "/w/ws/shop", "brief": "Reliant Cloud telemetry ... <platform_telemetry>\n{}\n</platform_telemetry>", "unread": [], "release": "v1.4.0", "previous_release": "v1.3.9", "trace_id": "0af7651916cd43dd8448eb211c80319c", "issue_status": "unresolved", "suspect_commits": []}

@@ -82,9 +82,9 @@ type Messages interface {
 	// first typed message ever) once, durably, and reports whether this call
 	// did (user_first_message).
 	ClaimUserActivation(ctx context.Context, userID, chatID, messageID string) (bool, error)
-	// LatestHumanTurn is who took the chat's latest human turn and when, by
-	// the funding span's rule (store.LatestHumanTurnAuthor): "Continue without
-	// machine" starts a branch by itself only on the owner's turn.
+	// LatestHumanTurn is who took the chat's latest human turn and when
+	// (store.LatestHumanTurnAuthor): "Continue without machine" starts a
+	// branch by itself only on the owner's turn.
 	LatestHumanTurn(ctx context.Context, chatID string) (author string, at time.Time, stamped bool, err error)
 }
 
@@ -127,9 +127,11 @@ type durableState struct {
 }
 
 // TriggerReads reads the launch event of a chat, which a restart rebuilds its
-// WorkflowInput from (launch.LoadChatTrigger). store.TriggerEventExtStore
+// WorkflowInput from (launch.LoadChatTrigger), and whether the event a run is
+// started again from lost its chat (triggers.CheckReplayedEvent). store.TriggerEventExtStore
 // satisfies it.
 type TriggerReads interface {
+	TriggerEventChatDeleted(ctx context.Context, userID, eventID string) (bool, error)
 	GetTriggerEventByChatID(ctx context.Context, chatID string) (*core.TriggerEvent, error)
 }
 
@@ -257,11 +259,17 @@ type Senders interface {
 	SenderTitlesByThreadIDs(ctx context.Context, threadIDs []string) (map[string]string, error)
 }
 
-// Mailbox queues the messages a send puts in a thread's mailbox and announces
-// each one to the chat's open clients. *agentmailbox.Mailbox satisfies it.
+// Mailbox queues the messages a send puts in a thread's mailbox, and takes
+// back the ones that will not be read, announcing each change to the chat's
+// open clients. *agentmailbox.Mailbox satisfies it.
 type Mailbox interface {
 	EnqueueAgentMessage(ctx context.Context, msg *db.AgentMessage) error
 	EnqueueAgentMessageOnce(ctx context.Context, msg *db.AgentMessage) (inserted bool, err error)
+	// WithdrawQueuedAgentMessage is the owner's cancel: a chat member's
+	// message is kept as undelivered, any other is deleted.
+	WithdrawQueuedAgentMessage(ctx context.Context, id, chatID string) (withdrawn bool, err error)
+	// RemoveUndelivered removes a member's own undelivered message.
+	RemoveUndelivered(ctx context.Context, id, chatID, authorUserID string) (removed bool, err error)
 	// MarkUndelivered marks queued messages no run will read.
 	MarkUndelivered(ctx context.Context, chatID, threadID string, ids []string) (marked int64, err error)
 }
@@ -281,6 +289,9 @@ type AgentMessages interface {
 	// CountQueuedHumanMessagesByAuthor counts a chat member's undelivered
 	// queued messages in a chat: the per-author queue cap.
 	CountQueuedHumanMessagesByAuthor(ctx context.Context, chatID, authorUserID string) (int64, error)
+	// ListMemberAgentMessages is a chat member's own messages to the chat
+	// that no agent has read: still queued, and never delivered.
+	ListMemberAgentMessages(ctx context.Context, chatID, authorUserID string) (queued, undelivered []*db.AgentMessage, err error)
 }
 
 // WaitDeliveries reads the waits whose results DeliverWaitResult brings into
@@ -372,26 +383,14 @@ type MemberDirectory interface {
 	Membership(ctx context.Context, userID, orgID string) (accesstokenclient.OrgMembership, bool, error)
 }
 
-// FundingLeases reads a chat's personal-funding question and lease
-// (chat_personal_funding). store.ChatPersonalFundingExtStore satisfies it.
-type FundingLeases interface {
-	GetChatPersonalFunding(ctx context.Context, chatID string) (*core.PersonalFunding, error)
-}
-
-// PersonPicks reads the provider the owner picked for a chat in the composer
-// (chat_person_picks), "" for none. store.ChatPersonPickExtStore satisfies it.
-type PersonPicks interface {
-	ChatPersonPickDriver(ctx context.Context, chatID, orgID string) (string, error)
-}
-
-// SettingsReader reads a person's user-level setting. rowreads.Reads
-// satisfies it.
-type SettingsReader interface {
-	GetSettingValue(ctx context.Context, userID, key string) (string, bool)
-}
-
 // DataConverter decodes what Temporal stores: a run's start input. The SDK's
 // converter.DataConverter satisfies it.
 type DataConverter interface {
 	FromPayloads(payloads *common.Payloads, valuePtrs ...any) error
+}
+
+// PRLinks reads the pull requests a chat opened for its owner alone; anyone
+// else is answered core.ErrChatNotFound. chatprlinks.Service satisfies it.
+type PRLinks interface {
+	ListForChat(ctx context.Context, userID, chatID string) ([]core.ChatPRLink, error)
 }

@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, jest } from "@jest/globals";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { StyleSheet, TextInput, View } from "react-native";
+import { Platform, StyleSheet, TextInput, View } from "react-native";
 import SignIn from "../app/sign-in";
 
 const mockSignIn = jest.fn<(...args: unknown[]) => Promise<void>>();
@@ -99,6 +99,43 @@ it("offers first-party choices and submits credentials without retaining the pas
   });
   expect(tree.root.findAllByType(TextInput)[1].props.value).toBe("");
   act(() => tree.unmount());
+});
+
+it("offers Apple first on iOS and blocks a second press while signing in", async () => {
+  let finish!: () => void;
+  mockSignIn.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+  let tree!: ReactTestRenderer;
+  await act(async () => {
+    tree = create(<SignIn />);
+  });
+  await act(async () => {
+    void button(tree, "Sign in with Apple").props.onPress();
+  });
+  expect(mockSignIn).toHaveBeenLastCalledWith({ kind: "apple" });
+  expect(button(tree, "Sign in with Apple").props.disabled).toBe(true);
+  expect(button(tree, "Sign in with Google").props.disabled).toBe(true);
+  await act(async () => {
+    void button(tree, "Sign in with Apple").props.onPress();
+  });
+  expect(mockSignIn).toHaveBeenCalledTimes(1);
+  await act(async () => finish());
+  expect(button(tree, "Sign in with Apple").props.disabled).toBe(false);
+  act(() => tree.unmount());
+});
+
+it("hides the Apple button where there is no native sheet", async () => {
+  const os = jest.replaceProperty(Platform, "OS", "android");
+  let tree!: ReactTestRenderer;
+  try {
+    await act(async () => {
+      tree = create(<SignIn />);
+    });
+    expect(button(tree, "Sign in with Apple")).toBeUndefined();
+    expect(button(tree, "Sign in with Google")).toBeDefined();
+    act(() => tree.unmount());
+  } finally {
+    os.restore();
+  }
 });
 
 it("centers the wide sign-in over the display despite a trailing safe-area inset", async () => {

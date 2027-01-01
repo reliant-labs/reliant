@@ -24,7 +24,7 @@ import (
 	"errors"
 	"log/slog"
 
-	"github.com/reliant-labs/reliant/pkg/config"
+	"github.com/reliant-labs/reliant/internal/config"
 )
 
 // Key names one leader-elected job. The values are the keys production already
@@ -48,12 +48,14 @@ const (
 	// ConnectionEventRetention elects the replica that prunes connection audit
 	// rows past their retention.
 	ConnectionEventRetention Key = 0x7265_6c69_616e_7405 // "reliant\x05"
-	// PhoneChatMarking elects the replica that marks the phone chats that
-	// lack chats.phone_chat.
-	PhoneChatMarking Key = 0x7265_6c69_616e_7406 // "reliant\x06"
+	// 0x7265_6c69_616e_7406 ("reliant\x06") was the phone chat marking's. It
+	// stays unused: a replica of an earlier release may still hold it.
 	// MachineMonitor elects the worker that judges the machines' alerts
 	// (internal/machinemonitor).
 	MachineMonitor Key = 0x7265_6c69_616e_7407 // "reliant\x07"
+	// WorkClaimSweep elects the worker that renews and ends the claims runs
+	// hold on tasks (internal/worksweep).
+	WorkClaimSweep Key = 0x7265_6c69_616e_7408 // "reliant\x08"
 )
 
 // Deps is what the lock service is built from.

@@ -20,12 +20,12 @@ import (
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	gtmsvc "github.com/reliant-labs/reliant/internal/gtm"
 	"github.com/reliant-labs/reliant/internal/gtm/library"
 	gtm "github.com/reliant-labs/reliant/internal/handlers/gtm"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // The viewer matrix for GtmService: the real handler over the real domain
@@ -268,6 +268,10 @@ func everyRPC() map[string]rpcCall {
 		},
 		"ListCampaignWorkflows": func(ctx context.Context, s *gtm.Service, org, id string) error {
 			_, err := s.ListCampaignWorkflows(ctx, connect.NewRequest(&pb.ListCampaignWorkflowsRequest{OrgId: org, CampaignId: id}))
+			return err
+		},
+		"ListGtmWorkflows": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.ListGtmWorkflows(ctx, connect.NewRequest(&pb.ListGtmWorkflowsRequest{OrgId: org}))
 			return err
 		},
 		"ListMetricSnapshots": func(ctx context.Context, s *gtm.Service, org, _ string) error {

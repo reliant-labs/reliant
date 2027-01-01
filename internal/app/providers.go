@@ -44,6 +44,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/certs"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/credentials/provideraccounts"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -72,7 +73,6 @@ import (
 	v2workflow "github.com/reliant-labs/reliant/internal/workflow"
 	wfruntime "github.com/reliant-labs/reliant/internal/workflow/runtime"
 	"github.com/reliant-labs/reliant/internal/workflow/threadcancel"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // DBPools is the database's LIFECYCLE: it opens forge's client over the

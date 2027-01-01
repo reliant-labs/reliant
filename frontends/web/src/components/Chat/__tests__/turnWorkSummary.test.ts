@@ -86,6 +86,16 @@ describe("summarizeTurnWork", () => {
     expect(s.current).toContain("ChatInput.tsx");
   });
 
+  it.each([
+    ["read", { path: "src/notes.txt" }, "Reading src/notes.txt", "Read src/notes.txt"],
+    ["edit", { file_path: "src/transcript.ts" }, "Editing src/transcript.ts", "Edited src/transcript.ts"],
+    ["grep", { pattern: "recent runs" }, 'Searching "recent runs"', 'Searched "recent runs"'],
+    ["shell", { description: "Check iOS layout", command: "fixture command" }, "Check iOS layout", "Check iOS layout"],
+  ])("uses the same live and terminal action labels for %s", (name, input, live, done) => {
+    expect(summarizeTurnWork([exec(name, { input, result: undefined, status: "executing" })]).current).toBe(live);
+    expect(summarizeTurnWork([exec(name, { input })]).current).toBe(done);
+  });
+
   it("truncates a long label", () => {
     const s = summarizeTurnWork(
       [exec("websearch", { result: undefined, status: "executing", input: { query: "x".repeat(200) } })],
