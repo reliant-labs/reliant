@@ -115,3 +115,39 @@ func TestDeliveryInboxSkipsAPolledItemOfTheOldOrgAfterAMove(t *testing.T) {
 	f.drain(t, 1)
 	assert.Equal(t, []string{movedOutcome}, f.outcomes(t, "moved"))
 }
+
+// The move stamps its history before it commits, so a delivery received in
+// between looks later than the move. Until the trigger was on again it is
+// still the old organization's.
+func TestDeliveryInboxSkipsADeliveryReceivedDuringAMove(t *testing.T) {
+	f := newReceiptFixture(t)
+	f.orgTrigger(t, "through-org", `{"integration":"github","events":["issues.*"],"installation":"98765"}`, nil)
+	f.grant(t)
+	require.Equal(t, http.StatusOK, f.github("issues", "during", gitHubFixture(t, "issues.opened")).Code)
+	f.moveProject(t, "through-org")
+	_, err := f.SQL.ExecContext(t.Context(), `UPDATE trigger_changes SET created_at = $1 WHERE operation = $2`, f.now.Add(-time.Second), core.TriggerChangeOrgMoved)
+	require.NoError(t, err)
+	f.drain(t, 1)
+	assert.Equal(t, []string{movedOutcome}, f.outcomes(t, "through-org"))
+}
+
+// An event whose trigger was read before the move and recorded after it is
+// skipped, though the move turned the trigger on again.
+func TestIntakeSkipsAnEventAcceptedAcrossAMove(t *testing.T) {
+	f := newReceiptFixture(t)
+	read := f.orgTrigger(t, "through-org", `{"integration":"github","events":["issues.*"],"installation":"98765"}`, nil)
+	f.moveProject(t, "through-org")
+	accept := func(tr *core.Trigger, key string) core.TriggerEventOutcome {
+		t.Helper()
+		res, err := f.intake.Accept(t.Context(), tr, triggers.InboundEvent{Kind: core.TriggerEventKindIntegration, DedupeKey: tr.ID + ":" + key,
+			Payload: map[string]any{}, Sender: &core.TriggerSender{}}, triggers.AcceptOptions{})
+		require.NoError(t, err)
+		return res.Outcome
+	}
+	assert.Equal(t, core.TriggerEventSkipped, accept(read, "across"))
+	assert.Equal(t, []string{movedOutcome}, f.outcomes(t, "through-org"))
+
+	now, err := store.GetTrigger(t.Context(), f.Repo.ORM(), "through-org")
+	require.NoError(t, err)
+	assert.Equal(t, core.TriggerEventPending, accept(now, "later"))
+}
