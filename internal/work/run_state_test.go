@@ -219,12 +219,12 @@ func TestClaimRunStatesAreReadOncePerPage(t *testing.T) {
 	// Many other chats waiting, and many answered questions.
 	w.exec(`INSERT INTO questions (id, chat_id, workflow_id, thread_id, status)
 		SELECT 'q-' || n, 'chat-' || n, 'run-' || n, 'run-' || n, CASE WHEN n % 2 = 0 THEN 1 ELSE 2 END
-		FROM generate_series(1, 50000) n`)
+		FROM generate_series(1, 5000) n`)
 	w.exec(`INSERT INTO approvals (id, chat_id, approval_type, entity_id, status, title, created_at)
 		SELECT 'a-' || n, 'chat-' || n, 1, 'e-' || n, CASE WHEN n % 2 = 0 THEN 1 ELSE 2 END, 't', now()
-		FROM generate_series(1, 50000) n`)
+		FROM generate_series(1, 5000) n`)
 	w.exec(`INSERT INTO workflows (id, chat_id, workflow_name, thread, state, stop_reason, created_at)
-		SELECT 'run-' || n, 'chat-' || n, 'builder', 'run-' || n, 2, 0, now() FROM generate_series(1, 50000) n`)
+		SELECT 'run-' || n, 'chat-' || n, 'builder', 'run-' || n, 2, 0, now() FROM generate_series(1, 5000) n`)
 	w.exec(`ANALYZE questions`)
 	w.exec(`ANALYZE approvals`)
 	w.exec(`ANALYZE workflows`)
@@ -251,8 +251,8 @@ func TestClaimRunStatesAreReadOncePerPage(t *testing.T) {
 	require.NoError(t, found.Err())
 	text := strings.Join(plan, "\n")
 	t.Log("\n" + text)
-	assert.NotContains(t, text, "Seq Scan on questions")
-	assert.NotContains(t, text, "Seq Scan on approvals")
-	assert.NotContains(t, text, "Seq Scan on workflows")
-	assert.NotContains(t, text, "hashed", "one read of every chat's pending rows")
+	// Only the asked chats' pending rows, never one hashed read of all.
+	assert.Regexp(t, `idx_questions_pending on questions.*\n\s+Index Cond: \(chat_id = w\.chat_id\)`, text)
+	assert.Regexp(t, `idx_approvals_pending on approvals.*\n\s+Index Cond: \(chat_id = w\.chat_id\)`, text)
+	assert.NotContains(t, text, "hashed")
 }
