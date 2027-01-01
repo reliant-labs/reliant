@@ -2,7 +2,7 @@ import { afterEach, expect, it, jest } from "@jest/globals";
 import { create as createMessage } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { act, create } from "react-test-renderer";
-import { FlatList, Modal, Text, TextInput, View } from "react-native";
+import { FlatList, Modal, StyleSheet, Text, TextInput, View } from "react-native";
 import { Action } from "../src/components/action";
 import { Conversation, type TranscriptNavigation } from "../src/components/conversation";
 import { WorkActivityFold, WorkActivityRow } from "../src/components/work-activity";
@@ -538,7 +538,13 @@ it("keeps Queue disabled beside Pause until the draft has content", async () => 
   expect(button("Queue message for the agent’s next turn")!.props.disabled).toBe(true);
   await act(async () => tree.root.findByType(TextInput).props.onChangeText("Next thought"));
   expect(button("Queue message for the agent’s next turn")!.props.disabled).toBe(false);
-  expect(button("Pause agent")).toBeDefined();
+  // A filled circle beside Send, never a bare glyph.
+  const circles = button("Pause agent")!
+    .findAllByType(View)
+    .map((node) => StyleSheet.flatten(node.props.style))
+    .filter((style) => style?.borderRadius === 18);
+  expect(circles.length).toBeGreaterThan(0);
+  expect(circles.map((style) => style.backgroundColor)).not.toContain("transparent");
   await act(async () => button("Pause agent")!.props.onPress());
   expect(mockPause).toHaveBeenCalledWith({ chatId: "chat" });
   expect(tree.root.findByType(TextInput).props.value).toBe("Next thought");
