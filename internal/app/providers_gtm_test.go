@@ -17,6 +17,7 @@ import (
 
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	"github.com/reliant-labs/reliant/internal/accesstokenclient"
+	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/credentials/connectionvault"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -416,7 +417,9 @@ func TestWorkerGtmAttachGoesThroughTheAPIServer(t *testing.T) {
 
 	mem := blobstore.NewMemory()
 	bucket := &GtmAssets{Store: assetstore.New(mem)}
-	relay := gtmAssetRelayHandler(HTTPRoutesDeps{DB: env.Repo, Gate: gate, GtmAssets: bucket}, secret)
+	keys, err := auth.NewInternalServiceKeys(secret, "")
+	require.NoError(t, err)
+	relay := gtmAssetRelayHandler(HTTPRoutesDeps{DB: env.Repo, Gate: gate, GtmAssets: bucket}, keys)
 	require.NotNil(t, relay)
 	srv := httptest.NewServer(relay)
 	t.Cleanup(srv.Close)
