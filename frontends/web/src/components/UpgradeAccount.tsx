@@ -13,6 +13,7 @@ import { AuthLayout, AuthHeader, AuthError } from './AuthLayout'
 import { BillingService } from '@/gen/controlplane/services/billing/v1/billing_pb';
 import { getControlPlaneClient } from '../services/controlPlane/client'
 import { CheckSpamNote } from './CheckSpamNote'
+import { emailCodeFrom } from '@/lib/emailCode'
 import { homePath } from '@/lib/paths';
 
 /**
@@ -209,7 +210,7 @@ export function UpgradeAccount() {
   if (user && !user.isAnonymous && !user.email) {
     return (
       <AuthLayout>
-        <div className="p-8 space-y-6">
+        <div className="px-5 py-6 space-y-6 sm:p-8">
           <AuthHeader
             title="Add a billing email"
             description={
@@ -266,11 +267,10 @@ export function UpgradeAccount() {
                     autoFocus
                     value={billingCode}
                     onChange={(e) => {
-                      setBillingCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+                      setBillingCode(emailCodeFrom(e.target.value))
                       if (billingError) setBillingError(null)
                     }}
                     disabled={billingSubmitting}
-                    maxLength={6}
                     placeholder="000000"
                     className="block w-full px-3 py-2.5 border border-border rounded-lg bg-transparent text-center text-2xl tracking-widest focus:outline-none focus:ring-2 focus:ring-ring focus:border-primary transition-colors"
                   />
@@ -313,7 +313,7 @@ export function UpgradeAccount() {
   // into one of them growing a guest escape hatch.
   return (
     <AuthLayout>
-      <div className="p-8 space-y-6">
+      <div className="px-5 py-6 space-y-6 sm:p-8">
         {forClaim ? (
           <AuthHeader
             title="Create your account"
