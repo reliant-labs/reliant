@@ -487,6 +487,73 @@ func TestLoopBudget_LateMessageToASubAgent(t *testing.T) {
 	}
 }
 
+// The one turn a person's message gets on a used-up budget. A step whose worker
+// went away is run again within it; the turn itself is not, and the report says
+// why.
+func TestLoopBudget_TurnForAPersonIsNotTriedAgain(t *testing.T) {
+	t.Parallel()
+	const chatID = "chat-budget-person-turn"
+	parent, child := "thread-"+chatID, canChildThread("tc-spawn")
+	helper := DeterministicWorkflowID(child, "tc-h")
+	for name, tc := range map[string]struct {
+		workerStops bool
+		calls       int // of the sub-agent, attempts included
+		status      string
+		report      string
+	}{
+		"its worker stops during the model call": {workerStops: true, calls: 4, status: "completed", report: "child result"},
+		"the turn fails outside a step":          {calls: 3, status: "failed", report: "not tried again, its budget is used up: the agent has spent $0."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var suite temporaltest.WorkflowTestSuite
+			env := suite.NewTestWorkflowEnvironment()
+			e := newBudgetEnv(t, env)
+			yaml := strings.Replace(budgetE2EYAML, "while: (outputs", "while: >-\n      outputs.text == 'broken' ? int(outputs.text) > 0 : (outputs", 1)
+			yaml = strings.Replace(yaml, "        tool_calls: \"{{nodes.call_llm.tool_calls}}\"\n      entry", "        tool_calls: \"{{nodes.call_llm.tool_calls}}\"\n        text: \"{{nodes.call_llm.response_text}}\"\n      entry", 1)
+			wf, err := wfyaml.ParseWorkflow([]byte(yaml))
+			require.NoError(t, err)
+			e.wfJSON, err = protojson.Marshal(wf)
+			require.NoError(t, err)
+			e.scripts[parent] = spawnTurnOf("tc-spawn")
+			e.scripts[child] = append(spawnTurnOf("tc-h"), spawnTurnOf("tc-refused")...)
+			holdCalls(t, e, map[modelCall]modelCall{{child, 2}: {helper, 1}, {parent, 2}: {helper, 1}})
+			hold := e.onLLM
+			e.onLLM = func(thread string, n int) {
+				hold(thread, n)
+				if thread == helper {
+					env.SignalWorkflow(ThreadWakeSignalName, ThreadWakeSignal{Thread: child, FromUser: true})
+				}
+			}
+			env.RegisterActivityWithOptions(func(_ context.Context, in types.ActivityInput) (map[string]interface{}, error) {
+				out, err := e.callLLM(in)
+				e.mu.Lock()
+				defer e.mu.Unlock()
+				out["cost"] = 0.1
+				if in.Runtime.Thread == child && e.llmCalls[child] == 3 {
+					if tc.workerStops {
+						return nil, workerShutdownError(callLLMActivityName, context.Canceled)
+					}
+					out["response_text"] = "broken"
+				}
+				return out, err
+			}, activity.RegisterOptions{Name: "CallLLM"})
+
+			env.ExecuteWorkflow(DynamicWorkflow, budgetInput(chatID, map[string]interface{}{"max_cost_usd": 0.3}))
+
+			budgetOutputs(t, env)
+			assert.Equal(t, tc.calls, e.llmCalls[child])
+			assert.Contains(t, e.toolStatusesFor("tc-spawn"), tc.status)
+			require.Equal(t, 1, e.enqueuedFor("tc-spawn"))
+			for _, m := range e.enqueued {
+				if m["tool_call_id"] == "tc-spawn" {
+					assert.Contains(t, m["body"], tc.report)
+				}
+			}
+		})
+	}
+}
+
 // failCall makes the model call fail as one whose retries are used up.
 func failCall(env *testsuite.TestWorkflowEnvironment, e *canSpawnEnv, call modelCall) {
 	env.RegisterActivityWithOptions(func(_ context.Context, in types.ActivityInput) (map[string]interface{}, error) {
