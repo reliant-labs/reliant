@@ -157,6 +157,8 @@ export const ERROR_REASONS = [
   "project_busy",
   /** The project left the organization the dialog saw it in. FailedPrecondition. */
   "org_changed",
+  /** The project owns a hosted app, which can't move with it; the preview names it. FailedPrecondition. */
+  "owns_hosted_app",
   // ── reliant: an org's AI usage (handlers/org_usage; org-provider-accounts §5) ──
   /** A member of the org without the org grant the read needs (billing:read). PermissionDenied. */
   "missing_scope",

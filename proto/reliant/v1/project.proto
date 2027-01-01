@@ -1378,6 +1378,9 @@ message ProjectOrgMoveBlockers {
   int32 live_runs = 3;
   // Background processes of the project that are running.
   int32 background_processes = 4;
+  // Names of the hosted apps the project owns. An app stays in its
+  // organization, so the project moves only once it owns none.
+  repeated string hosted_apps = 5;
 }
 
 // ProjectOrgMoveBlockedChat is one chat whose activity refuses the move.

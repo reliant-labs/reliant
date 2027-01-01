@@ -1985,7 +1985,7 @@ func (m *MockProjectPurges) ListDeletedProjectsCalls() []MockProjectPurgesListDe
 var _ ProjectPurges = (*MockProjectPurges)(nil)
 
 // forge:section MockMoveLedger
-// forge:hash=977da81ee7618350507cf39ce7b33e2fd179a7bbc927733b23100a60c328adc4
+// forge:hash=d8495b2a11cb698c8aec683a4fc05d5550e668af6fa2274fa214fa34bdf1ea8a
 
 // MockMoveLedger is a test mock for the MoveLedger interface.
 //
@@ -2003,6 +2003,8 @@ type MockMoveLedger struct {
 	GetProjectOrgMoveFunc           func(context.Context, string) (*core.ProjectOrgMove, error)
 	ListProjectOrgMovesFunc         func(context.Context, core.ProjectOrgMoveFilters) ([]*core.ProjectOrgMove, error)
 	ProjectPipelineEnrolledFunc     func(context.Context, string) (bool, error)
+	ProjectOwnedHostedAppsFunc      func(context.Context, string) ([]core.OwnedHostedApp, error)
+	DropGoneProjectAppLinkFunc      func(context.Context, core.OwnedHostedApp) (bool, error)
 }
 
 // ProjectOrgMoveBlockers records the call and delegates to ProjectOrgMoveBlockersFunc when set.
@@ -2066,6 +2068,24 @@ func (m *MockMoveLedger) ProjectPipelineEnrolled(ctx context.Context, projectID 
 		return m.ProjectPipelineEnrolledFunc(ctx, projectID)
 	}
 	return false, contractkit.MockNotSet("MockMoveLedger", "ProjectPipelineEnrolled")
+}
+
+// ProjectOwnedHostedApps records the call and delegates to ProjectOwnedHostedAppsFunc when set.
+func (m *MockMoveLedger) ProjectOwnedHostedApps(ctx context.Context, projectID string) ([]core.OwnedHostedApp, error) {
+	m.Recorder.Record("ProjectOwnedHostedApps", ctx, projectID)
+	if m.ProjectOwnedHostedAppsFunc != nil {
+		return m.ProjectOwnedHostedAppsFunc(ctx, projectID)
+	}
+	return nil, contractkit.MockNotSet("MockMoveLedger", "ProjectOwnedHostedApps")
+}
+
+// DropGoneProjectAppLink records the call and delegates to DropGoneProjectAppLinkFunc when set.
+func (m *MockMoveLedger) DropGoneProjectAppLink(ctx context.Context, read core.OwnedHostedApp) (bool, error) {
+	m.Recorder.Record("DropGoneProjectAppLink", ctx, read)
+	if m.DropGoneProjectAppLinkFunc != nil {
+		return m.DropGoneProjectAppLinkFunc(ctx, read)
+	}
+	return false, contractkit.MockNotSet("MockMoveLedger", "DropGoneProjectAppLink")
 }
 
 // MockMoveLedgerProjectOrgMoveBlockersCall is one recorded call of MockMoveLedger.ProjectOrgMoveBlockers, one
@@ -2207,6 +2227,46 @@ func (m *MockMoveLedger) ProjectPipelineEnrolledCalls() []MockMoveLedgerProjectP
 		var r MockMoveLedgerProjectPipelineEnrolledCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ProjectID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockMoveLedgerProjectOwnedHostedAppsCall is one recorded call of MockMoveLedger.ProjectOwnedHostedApps, one
+// field per parameter.
+type MockMoveLedgerProjectOwnedHostedAppsCall struct {
+	Ctx       context.Context
+	ProjectID string
+}
+
+// ProjectOwnedHostedAppsCalls returns every recorded ProjectOwnedHostedApps call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ProjectOwnedHostedApps").
+func (m *MockMoveLedger) ProjectOwnedHostedAppsCalls() []MockMoveLedgerProjectOwnedHostedAppsCall {
+	var out []MockMoveLedgerProjectOwnedHostedAppsCall
+	for _, c := range m.Recorder.Calls("ProjectOwnedHostedApps") {
+		var r MockMoveLedgerProjectOwnedHostedAppsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ProjectID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockMoveLedgerDropGoneProjectAppLinkCall is one recorded call of MockMoveLedger.DropGoneProjectAppLink, one
+// field per parameter.
+type MockMoveLedgerDropGoneProjectAppLinkCall struct {
+	Ctx  context.Context
+	Read core.OwnedHostedApp
+}
+
+// DropGoneProjectAppLinkCalls returns every recorded DropGoneProjectAppLink call, oldest first, with
+// its arguments typed. It reads the same log as Calls("DropGoneProjectAppLink").
+func (m *MockMoveLedger) DropGoneProjectAppLinkCalls() []MockMoveLedgerDropGoneProjectAppLinkCall {
+	var out []MockMoveLedgerDropGoneProjectAppLinkCall
+	for _, c := range m.Recorder.Calls("DropGoneProjectAppLink") {
+		var r MockMoveLedgerDropGoneProjectAppLinkCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Read, _ = c.Args[1].(core.OwnedHostedApp)
 		out = append(out, r)
 	}
 	return out
