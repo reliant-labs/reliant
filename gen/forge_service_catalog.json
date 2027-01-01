@@ -13692,6 +13692,10 @@
             {
               "name": "history_unattended",
               "kind": "bool"
+            },
+            {
+              "name": "follows_project",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ChatErrorUpdate": [
@@ -77842,6 +77846,10 @@
             },
             {
               "name": "history_unattended",
+              "kind": "bool"
+            },
+            {
+              "name": "follows_project",
               "kind": "bool"
             }
           ],

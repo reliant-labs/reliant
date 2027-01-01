@@ -20,6 +20,12 @@ type Identity struct {
 	Machine  string
 	DaemonID string
 	OrgID    string
+	// Version is the reliant release its daemon runs ("1.93.0"), empty when it
+	// reported none. On the health line only.
+	Version string
+	// MinorsBehind is how many minor versions Version trails the latest
+	// release; nil when that is not known. On the health line only.
+	MinorsBehind *int
 }
 
 func (id Identity) attrs() []any {
@@ -48,6 +54,12 @@ func (id Identity) attrs() []any {
 // TestHeartbeatLinesAttributeContract pins them.
 func HeartbeatLines(id Identity, hb *reliantv1.DaemonHeartbeat, now time.Time) (health []any, volumes [][]any) {
 	health = id.attrs()
+	if id.Version != "" {
+		health = append(health, "version", id.Version)
+	}
+	if id.MinorsBehind != nil {
+		health = append(health, "minors_behind", *id.MinorsBehind)
+	}
 	stats, disk := hb.GetMachineStats(), hb.GetDisk()
 	// opt appends key when v is set and a reading a source can produce.
 	opt := func(key string, v *float64) {
