@@ -177,7 +177,7 @@ func (s *Service) lockMemberAdmission(ctx context.Context, chatID string) (func(
 // queueThreadMessage queues msg, sender's message to one thread
 // (SendAgentMessage), under the chat's run-control lock: the message is queued
 // before the chat's compaction starts, or refused while one runs
-// (refuseWhileCompacting). A member's is also queued within their bound: a
+// (refuseWhileCompacting), and refused while the chat is held. A member's is also queued within their bound: a
 // retry of a message already queued under its client id finds its row and is
 // never refused for the bound; anything else is counted, and queued only with
 // room. revive readies the thread for the row, once it is sure to be queued.
@@ -195,6 +195,9 @@ func (s *Service) queueThreadMessage(ctx context.Context, chat *db.Chat, sender 
 	} else if s.runs != nil {
 		release := s.runs.LockRunControl(ctx, chat.ID)
 		defer release()
+	}
+	if err := s.refuseWhileHeld(ctx, chat.ID); err != nil {
+		return nil, false, err
 	}
 	if err := s.refuseWhileCompacting(ctx, chat.ID); err != nil {
 		return nil, false, err

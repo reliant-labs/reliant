@@ -437,7 +437,7 @@ func (m *MockChats) GetChatRowCalls() []MockChatsGetChatRowCall {
 var _ Chats = (*MockChats)(nil)
 
 // forge:section MockSignaler
-// forge:hash=a1e03acd31cec8c365d2147ff73cf92f4e9b0a192dc6265919c086e60b474b66
+// forge:hash=391f96d176a660e59bb5ad454bc343430a6e29002c3bd0c5d6ac201750ffcb1c
 
 // MockSignaler is a test mock for the Signaler interface.
 //
@@ -449,6 +449,7 @@ var _ Chats = (*MockChats)(nil)
 type MockSignaler struct {
 	contractkit.Recorder
 	SignalWithRecoveryFunc func(context.Context, string, string, interface{}, map[string]interface{}) error
+	RefuseWhileHeldFunc    func(context.Context, string) error
 }
 
 // SignalWithRecovery records the call and delegates to SignalWithRecoveryFunc when set.
@@ -458,6 +459,15 @@ func (m *MockSignaler) SignalWithRecovery(ctx context.Context, workflowID string
 		return m.SignalWithRecoveryFunc(ctx, workflowID, signalName, signalData, inputUpdate)
 	}
 	return contractkit.MockNotSet("MockSignaler", "SignalWithRecovery")
+}
+
+// RefuseWhileHeld records the call and delegates to RefuseWhileHeldFunc when set.
+func (m *MockSignaler) RefuseWhileHeld(ctx context.Context, chatID string) error {
+	m.Recorder.Record("RefuseWhileHeld", ctx, chatID)
+	if m.RefuseWhileHeldFunc != nil {
+		return m.RefuseWhileHeldFunc(ctx, chatID)
+	}
+	return contractkit.MockNotSet("MockSignaler", "RefuseWhileHeld")
 }
 
 // MockSignalerSignalWithRecoveryCall is one recorded call of MockSignaler.SignalWithRecovery, one
@@ -481,6 +491,26 @@ func (m *MockSignaler) SignalWithRecoveryCalls() []MockSignalerSignalWithRecover
 		r.SignalName, _ = c.Args[2].(string)
 		r.SignalData, _ = c.Args[3].(interface{})
 		r.InputUpdate, _ = c.Args[4].(map[string]interface{})
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockSignalerRefuseWhileHeldCall is one recorded call of MockSignaler.RefuseWhileHeld, one
+// field per parameter.
+type MockSignalerRefuseWhileHeldCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// RefuseWhileHeldCalls returns every recorded RefuseWhileHeld call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RefuseWhileHeld").
+func (m *MockSignaler) RefuseWhileHeldCalls() []MockSignalerRefuseWhileHeldCall {
+	var out []MockSignalerRefuseWhileHeldCall
+	for _, c := range m.Recorder.Calls("RefuseWhileHeld") {
+		var r MockSignalerRefuseWhileHeldCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out

@@ -885,3 +885,37 @@ func ignoreNotFound(err error) error {
 // bind or scan.
 type WorkflowExtra struct {
 }
+
+// ListChatHolds is what chatID is held for (chat_holds), the reasons that still
+// apply first; none when the chat is not held.
+func ListChatHolds(ctx context.Context, db orm.Context, chatID string) ([]core.ChatHold, error) {
+	return listHolds(ctx, db, `
+SELECT reason, ended_at IS NOT NULL AS ended FROM chat_holds
+WHERE chat_id = ?
+ORDER BY ended_at IS NOT NULL, created_at, reason`, chatID)
+}
+
+// ListRunHolds is ListChatHolds for the chat workflowID runs in, for a caller
+// that knows only the run. A root run shares its chat's id, which stands in
+// for a row that is not there.
+func ListRunHolds(ctx context.Context, db orm.Context, workflowID string) ([]core.ChatHold, error) {
+	return listHolds(ctx, db, `
+SELECT reason, ended_at IS NOT NULL AS ended FROM chat_holds
+WHERE chat_id = COALESCE((SELECT chat_id FROM workflows WHERE id = ?0), ?0)
+ORDER BY ended_at IS NOT NULL, created_at, reason`, workflowID)
+}
+
+func listHolds(ctx context.Context, db orm.Context, query, id string) ([]core.ChatHold, error) {
+	var rows []struct {
+		Reason string `bun:"reason"`
+		Ended  bool   `bun:"ended"`
+	}
+	if err := db.Bun().NewRaw(query, id).Scan(ctx, &rows); err != nil {
+		return nil, fmt.Errorf("failed to read what the chat is held for: %w", err)
+	}
+	holds := make([]core.ChatHold, len(rows))
+	for i, row := range rows {
+		holds[i] = core.ChatHold{Reason: row.Reason, Ended: row.Ended}
+	}
+	return holds, nil
+}
