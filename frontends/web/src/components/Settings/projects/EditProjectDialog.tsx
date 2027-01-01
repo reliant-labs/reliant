@@ -130,7 +130,8 @@ export function EditProjectDialog({ project, orgName, onRename, onClose }: EditP
         )}
         {sharingChanged && !shared && (
           <p className="text-meta text-muted-foreground">
-            Members of {orgName} will no longer see this project. Chats in it you shared stay shared until you stop sharing them.
+            Members of {orgName} will no longer see this project or its team memory. Chats in it you shared stay shared until you
+            stop sharing them.
           </p>
         )}
         {error && (
