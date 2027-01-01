@@ -18,6 +18,7 @@ import (
 type RelayStore interface {
 	EventsStore
 	GetTrigger(context.Context, string) (*core.Trigger, error)
+	TriggerMovedSince(ctx context.Context, userID, id string, since time.Time) (bool, error)
 	ClaimTriggerDeliveries(context.Context, time.Time, time.Time, string, int) ([]core.TriggerDelivery, error)
 	RenewTriggerDelivery(context.Context, string, string, time.Time, time.Time) (bool, error)
 	SettleTriggerDelivery(context.Context, string, string, core.TriggerDeliverySettlement) (bool, error)
@@ -263,6 +264,9 @@ func (r *Relay) routeIntegration(ctx context.Context, d core.TriggerDelivery) er
 			}
 			return nil
 		},
+		moved: func(ctx context.Context, t *core.Trigger) (bool, error) {
+			return r.store.TriggerMovedSince(ctx, t.UserID, t.ID, d.ReceivedAt)
+		},
 	})
 }
 
@@ -278,7 +282,21 @@ func (r *Relay) routeBound(ctx context.Context, d core.TriggerDelivery) (*trigge
 	if err != nil {
 		return nil, err
 	}
-	if t == nil || !t.Enabled || !authz.CanAccessPersonal(ctx, body.OwnerID, t.UserID) || t.CreatedAt.After(d.ReceivedAt) {
+	if t == nil || !authz.CanAccessPersonal(ctx, body.OwnerID, t.UserID) || t.CreatedAt.After(d.ReceivedAt) {
+		return nil, nil
+	}
+	// A project move cleared the connection this item was polled through: its
+	// history says why the item starts nothing.
+	if d.Source == core.TriggerDeliveryPoll && t.ConnectionID == nil {
+		moved, err := r.store.TriggerMovedSince(ctx, t.UserID, t.ID, d.ReceivedAt)
+		if err != nil {
+			return nil, err
+		}
+		if moved {
+			return r.router.opts.Intake.Accept(ctx, t, body.Event, triggers.AcceptOptions{Skip: core.TriggerEventOrgMovedDetail})
+		}
+	}
+	if !t.Enabled {
 		return nil, nil
 	}
 	if d.Source == core.TriggerDeliveryWebhook {
