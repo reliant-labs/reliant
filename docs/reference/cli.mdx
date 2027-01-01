@@ -229,6 +229,13 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge domain unbind`](#reliant-forge-domain-unbind) | Stop a domain serving, and keep the domain |
 | [`reliant forge domain verify`](#reliant-forge-domain-verify) | Check a domain's DNS now, instead of waiting for the poller |
 | [`reliant forge env`](#reliant-forge-env) | Manage deploy environments: bring stacks up/down, deploy releases, and inspect |
+| [`reliant forge env access`](#reliant-forge-env-access) | Bypass tokens and share links for an environment behind an access gate |
+| [`reliant forge env access list`](#reliant-forge-env-access-list) | List an environment's bypass tokens and share links (never the tokens themselves) |
+| [`reliant forge env access revoke`](#reliant-forge-env-access-revoke) | End a bypass token or share link at once |
+| [`reliant forge env access share`](#reliant-forge-env-access-share) | Make a link that lets anyone who has it past the access gate for a while |
+| [`reliant forge env access token`](#reliant-forge-env-access-token) | Create or replace a bypass token |
+| [`reliant forge env access token create`](#reliant-forge-env-access-token-create) | Make a bypass token for CI, tests or a webhook |
+| [`reliant forge env access token rotate`](#reliant-forge-env-access-token-rotate) | Replace a bypass token; the old one works on for a grace window |
 | [`reliant forge env build`](#reliant-forge-env-build) | Build an environment's artifacts; --push publishes them, --release records an immutable release |
 | [`reliant forge env config`](#reliant-forge-env-config) | Print the resolved configuration deploy/kcl/`<env>`/ hands each workload |
 | [`reliant forge env delete`](#reliant-forge-env-delete) | Tear down a HOSTED environment on the control plane (destructive) |
@@ -8551,6 +8558,7 @@ reliant forge env [flags]
 
 | Command | Description |
 |---------|-------------|
+| [`access`](#reliant-forge-env-access) | Bypass tokens and share links for an environment behind an access gate |
 | [`build`](#reliant-forge-env-build) | Build an environment's artifacts; --push publishes them, --release records an immutable release |
 | [`config`](#reliant-forge-env-config) | Print the resolved configuration deploy/kcl/`<env>`/ hands each workload |
 | [`delete`](#reliant-forge-env-delete) | Tear down a HOSTED environment on the control plane (destructive) |
@@ -8588,6 +8596,174 @@ reliant forge env [flags]
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+
+---
+
+#### reliant forge env access
+
+Bypass tokens and share links for an environment behind an access gate
+
+Tokens and links that pass the access gate of a hosted environment
+(forge.Protection in its KCL; load the deploy/protection skill). They work on a
+gate whose modes include bypass_token, on that environment's hosts only, and
+on all of them: a link starts at one page but is not limited to it.
+
+  share        `<env>` `<url>`          a link for someone without an account (24h, at most 7 days)
+  token create `<env>` --name "..."   a token for CI, tests or a webhook (90 days)
+  token rotate `<env>` `<id>`           replace a token; the old one works on for a grace window
+  list         `<env>` [--all]        what exists, who made it, when it ends (never the token)
+  revoke       `<env>` `<id>`           end a token or link at once
+
+A token or link is printed once, by the command that makes it. Making one is a
+person's act: run it signed in with `forge login`. The control plane refuses it to
+software, including the sign-in a host application such as Reliant gives forge.
+Listing and revoking work there too.
+
+```
+reliant forge env access [flags]
+```
+
+**Subcommands:**
+
+| Command | Description |
+|---------|-------------|
+| [`list`](#reliant-forge-env-access-list) | List an environment's bypass tokens and share links (never the tokens themselves) |
+| [`revoke`](#reliant-forge-env-access-revoke) | End a bypass token or share link at once |
+| [`share`](#reliant-forge-env-access-share) | Make a link that lets anyone who has it past the access gate for a while |
+| [`token`](#reliant-forge-env-access-token) | Create or replace a bypass token |
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+
+---
+
+#### reliant forge env access list
+
+List an environment's bypass tokens and share links (never the tokens themselves)
+
+```
+reliant forge env access list <env> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--all` | `bool` | - | Include revoked and expired ones |
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--json` | `bool` | - | Print one machine-readable document (forge.env.access/v1) |
+| `--token` | `string` | - | Credential to use, ahead of the env var and the credentials file |
+
+---
+
+#### reliant forge env access revoke
+
+End a bypass token or share link at once
+
+```
+reliant forge env access revoke <env> <id> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--json` | `bool` | - | Print one machine-readable document (forge.env.access/v1) |
+| `--token` | `string` | - | Credential to use, ahead of the env var and the credentials file |
+
+---
+
+#### reliant forge env access share
+
+Make a link that lets anyone who has it past the access gate for a while
+
+```
+reliant forge env access share <env> <url> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--for` | `duration` | - | How long the link works, e.g. 48h or 3d; at most 7 days (default 24h) |
+| `--json` | `bool` | - | Print one machine-readable document (forge.env.access/v1), the link included |
+| `--name` | `string` | - | What the link is for, shown in the list |
+
+---
+
+#### reliant forge env access token
+
+Create or replace a bypass token
+
+```
+reliant forge env access token [flags]
+```
+
+**Subcommands:**
+
+| Command | Description |
+|---------|-------------|
+| [`create`](#reliant-forge-env-access-token-create) | Make a bypass token for CI, tests or a webhook |
+| [`rotate`](#reliant-forge-env-access-token-rotate) | Replace a bypass token; the old one works on for a grace window |
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+
+---
+
+#### reliant forge env access token create
+
+Make a bypass token for CI, tests or a webhook
+
+Make a token that passes the environment's access gate, and print it once. Send it
+as the X-Reliant-Protection-Bypass header.
+
+It ends after 90 days unless --for says otherwise. --for never makes one without
+an end: it keeps working after the person who made it loses their access, until
+somebody revokes it.
+
+```
+reliant forge env access token create <env> --name <name> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--for` | `string` | `90d` | How long the token works, e.g. 30d or 12h, at most 365 days; "never" for no end |
+| `--json` | `bool` | - | Print one machine-readable document (forge.env.access/v1), the token included |
+| `--name` | `string` | - | What the token is for, shown in the list (required) |
+
+---
+
+#### reliant forge env access token rotate
+
+Replace a bypass token; the old one works on for a grace window
+
+Make a replacement with the same name and lifetime, and print it once. The old
+token keeps working for the grace window, so what uses it can be updated first.
+A token without an end is replaced by one without an end.
+
+```
+reliant forge env access token rotate <env> <id> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--grace` | `duration` | - | How long the old token keeps working, e.g. 1h or 3d; at most 7 days (default 24h) |
+| `--json` | `bool` | - | Print one machine-readable document (forge.env.access/v1), the new token included |
 
 ---
 
@@ -11923,6 +12099,9 @@ The control plane refuses a resume the organization is not entitled to (for
 example a billing condition); nothing is started then, and the server's reason
 is printed with the fix.
 
+Starting a database deletes its restore points older than its backup window (7
+days unless you set another). After a long stop few from before it are left.
+
 This acts on the CONTROL PLANE. Locally running a stack is `forge env up`.
 An env that is not hosted is refused.
 
@@ -12117,6 +12296,11 @@ Suspend every deployment of a hosted environment (or one with --target).
 
 Suspending is never refused, keeps the environment and its data, and stops
 compute billing for what it suspends. Bring it back with `forge env start`.
+
+A database keeps its data, but its backup window (7 days unless you set
+another) runs on while it is stopped, and restore points older than that are
+deleted when it starts again. If you may need an earlier state, restore it
+before you stop.
 
 This acts on the CONTROL PLANE. It does not touch processes on this machine:
 that is `forge env down`. An env that is not hosted is refused.
