@@ -47,9 +47,6 @@ const (
 	// SharingServiceListSharedProjectsProcedure is the fully-qualified name of the SharingService's
 	// ListSharedProjects RPC.
 	SharingServiceListSharedProjectsProcedure = "/reliant.v1.SharingService/ListSharedProjects"
-	// SharingServiceListChatsGrantedToMeProcedure is the fully-qualified name of the SharingService's
-	// ListChatsGrantedToMe RPC.
-	SharingServiceListChatsGrantedToMeProcedure = "/reliant.v1.SharingService/ListChatsGrantedToMe"
 	// SharingServiceSetWorkflowDraftSharingProcedure is the fully-qualified name of the
 	// SharingService's SetWorkflowDraftSharing RPC.
 	SharingServiceSetWorkflowDraftSharingProcedure = "/reliant.v1.SharingService/SetWorkflowDraftSharing"
@@ -94,15 +91,11 @@ type SharingServiceClient interface {
 	// organization the caller is a live member of, most recently active first,
 	// each with viewer_access set and without path.
 	ListSharedProjects(context.Context, *connect.Request[v1.ListSharedProjectsRequest]) (*connect.Response[v1.ListSharedProjectsResponse], error)
-	// ListChatsGrantedToMe lists the chats the caller was invited to (holds a
-	// grant on, at any level) in an organization they are a live member of, most
-	// recently active first: the "Shared with you" list. Never the caller's own
-	// and never an archived one. A chat also shared with the whole organization
-	// is listed here too, at the level of the grant. Each carries viewer_access
-	// and access_level, and leaves out what is the owner's alone (see
-	// Chat.viewer_access). Empty while chat collaboration is off
-	// (chat_collaboration.enabled).
-	ListChatsGrantedToMe(context.Context, *connect.Request[v1.ListChatsGrantedToMeRequest]) (*connect.Response[v1.ListChatsGrantedToMeResponse], error)
+	// Deprecated: new clients don't offer sharing a saved workflow. To share
+	// one, export it (WorkflowService.ExportWorkflow) and commit the file to
+	// .reliant/workflows/ in a repository. It keeps working for clients that
+	// call it, until a future major version removes it.
+	//
 	// SetWorkflowDraftSharing shares a saved workflow (a workflow draft, in
 	// the caller's workflow library) with its organization (ORG) or makes it
 	// private again (PRIVATE), so a live member can publish one for the team to
@@ -116,13 +109,22 @@ type SharingServiceClient interface {
 	// a viewer run it as its owner, change it, or see the owner's runs of it.
 	// Not WorkflowService.SetWorkflowVisibility, which hides a workflow from
 	// its owner's own pickers and shares nothing.
+	//
+	// Deprecated: do not use.
 	SetWorkflowDraftSharing(context.Context, *connect.Request[v1.SetWorkflowDraftSharingRequest]) (*connect.Response[v1.SetWorkflowDraftSharingResponse], error)
+	// Deprecated: new clients don't offer sharing a saved workflow. To share
+	// one, export it and commit the file to .reliant/workflows/, where
+	// WorkflowService.ListWorkflows lists it. It keeps working until a future
+	// major version removes it.
+	//
 	// ListSharedWorkflowDrafts lists the saved workflows other members shared
 	// with an organization the caller is a live member of, most recently
 	// shared first: the team's shared workflow library. Never the caller's own
 	// (those are in WorkflowService.ListWorkflows), and never one its owner
 	// hid. Each carries its definition, to read and fork.
 	// forge:custom — SharedWorkflowDraft is a read of workflow_drafts shaped for viewers, not a table
+	//
+	// Deprecated: do not use.
 	ListSharedWorkflowDrafts(context.Context, *connect.Request[v1.ListSharedWorkflowDraftsRequest]) (*connect.Response[v1.ListSharedWorkflowDraftsResponse], error)
 	// SetChatMember grants a person a level on a chat (VIEW, REPLY or MANAGE),
 	// or changes the level they hold (control-plane
@@ -194,13 +196,6 @@ func NewSharingServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
-		listChatsGrantedToMe: connect.NewClient[v1.ListChatsGrantedToMeRequest, v1.ListChatsGrantedToMeResponse](
-			httpClient,
-			baseURL+SharingServiceListChatsGrantedToMeProcedure,
-			connect.WithSchema(sharingServiceMethods.ByName("ListChatsGrantedToMe")),
-			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
-			connect.WithClientOptions(opts...),
-		),
 		setWorkflowDraftSharing: connect.NewClient[v1.SetWorkflowDraftSharingRequest, v1.SetWorkflowDraftSharingResponse](
 			httpClient,
 			baseURL+SharingServiceSetWorkflowDraftSharingProcedure,
@@ -242,7 +237,6 @@ type sharingServiceClient struct {
 	setProjectVisibility     *connect.Client[v1.SetProjectVisibilityRequest, v1.SetProjectVisibilityResponse]
 	listSharedChats          *connect.Client[v1.ListSharedChatsRequest, v1.ListSharedChatsResponse]
 	listSharedProjects       *connect.Client[v1.ListSharedProjectsRequest, v1.ListSharedProjectsResponse]
-	listChatsGrantedToMe     *connect.Client[v1.ListChatsGrantedToMeRequest, v1.ListChatsGrantedToMeResponse]
 	setWorkflowDraftSharing  *connect.Client[v1.SetWorkflowDraftSharingRequest, v1.SetWorkflowDraftSharingResponse]
 	listSharedWorkflowDrafts *connect.Client[v1.ListSharedWorkflowDraftsRequest, v1.ListSharedWorkflowDraftsResponse]
 	setChatMember            *connect.Client[v1.SetChatMemberRequest, v1.SetChatMemberResponse]
@@ -270,17 +264,16 @@ func (c *sharingServiceClient) ListSharedProjects(ctx context.Context, req *conn
 	return c.listSharedProjects.CallUnary(ctx, req)
 }
 
-// ListChatsGrantedToMe calls reliant.v1.SharingService.ListChatsGrantedToMe.
-func (c *sharingServiceClient) ListChatsGrantedToMe(ctx context.Context, req *connect.Request[v1.ListChatsGrantedToMeRequest]) (*connect.Response[v1.ListChatsGrantedToMeResponse], error) {
-	return c.listChatsGrantedToMe.CallUnary(ctx, req)
-}
-
 // SetWorkflowDraftSharing calls reliant.v1.SharingService.SetWorkflowDraftSharing.
+//
+// Deprecated: do not use.
 func (c *sharingServiceClient) SetWorkflowDraftSharing(ctx context.Context, req *connect.Request[v1.SetWorkflowDraftSharingRequest]) (*connect.Response[v1.SetWorkflowDraftSharingResponse], error) {
 	return c.setWorkflowDraftSharing.CallUnary(ctx, req)
 }
 
 // ListSharedWorkflowDrafts calls reliant.v1.SharingService.ListSharedWorkflowDrafts.
+//
+// Deprecated: do not use.
 func (c *sharingServiceClient) ListSharedWorkflowDrafts(ctx context.Context, req *connect.Request[v1.ListSharedWorkflowDraftsRequest]) (*connect.Response[v1.ListSharedWorkflowDraftsResponse], error) {
 	return c.listSharedWorkflowDrafts.CallUnary(ctx, req)
 }
@@ -327,15 +320,11 @@ type SharingServiceHandler interface {
 	// organization the caller is a live member of, most recently active first,
 	// each with viewer_access set and without path.
 	ListSharedProjects(context.Context, *connect.Request[v1.ListSharedProjectsRequest]) (*connect.Response[v1.ListSharedProjectsResponse], error)
-	// ListChatsGrantedToMe lists the chats the caller was invited to (holds a
-	// grant on, at any level) in an organization they are a live member of, most
-	// recently active first: the "Shared with you" list. Never the caller's own
-	// and never an archived one. A chat also shared with the whole organization
-	// is listed here too, at the level of the grant. Each carries viewer_access
-	// and access_level, and leaves out what is the owner's alone (see
-	// Chat.viewer_access). Empty while chat collaboration is off
-	// (chat_collaboration.enabled).
-	ListChatsGrantedToMe(context.Context, *connect.Request[v1.ListChatsGrantedToMeRequest]) (*connect.Response[v1.ListChatsGrantedToMeResponse], error)
+	// Deprecated: new clients don't offer sharing a saved workflow. To share
+	// one, export it (WorkflowService.ExportWorkflow) and commit the file to
+	// .reliant/workflows/ in a repository. It keeps working for clients that
+	// call it, until a future major version removes it.
+	//
 	// SetWorkflowDraftSharing shares a saved workflow (a workflow draft, in
 	// the caller's workflow library) with its organization (ORG) or makes it
 	// private again (PRIVATE), so a live member can publish one for the team to
@@ -349,13 +338,22 @@ type SharingServiceHandler interface {
 	// a viewer run it as its owner, change it, or see the owner's runs of it.
 	// Not WorkflowService.SetWorkflowVisibility, which hides a workflow from
 	// its owner's own pickers and shares nothing.
+	//
+	// Deprecated: do not use.
 	SetWorkflowDraftSharing(context.Context, *connect.Request[v1.SetWorkflowDraftSharingRequest]) (*connect.Response[v1.SetWorkflowDraftSharingResponse], error)
+	// Deprecated: new clients don't offer sharing a saved workflow. To share
+	// one, export it and commit the file to .reliant/workflows/, where
+	// WorkflowService.ListWorkflows lists it. It keeps working until a future
+	// major version removes it.
+	//
 	// ListSharedWorkflowDrafts lists the saved workflows other members shared
 	// with an organization the caller is a live member of, most recently
 	// shared first: the team's shared workflow library. Never the caller's own
 	// (those are in WorkflowService.ListWorkflows), and never one its owner
 	// hid. Each carries its definition, to read and fork.
 	// forge:custom — SharedWorkflowDraft is a read of workflow_drafts shaped for viewers, not a table
+	//
+	// Deprecated: do not use.
 	ListSharedWorkflowDrafts(context.Context, *connect.Request[v1.ListSharedWorkflowDraftsRequest]) (*connect.Response[v1.ListSharedWorkflowDraftsResponse], error)
 	// SetChatMember grants a person a level on a chat (VIEW, REPLY or MANAGE),
 	// or changes the level they hold (control-plane
@@ -423,13 +421,6 @@ func NewSharingServiceHandler(svc SharingServiceHandler, opts ...connect.Handler
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
-	sharingServiceListChatsGrantedToMeHandler := connect.NewUnaryHandler(
-		SharingServiceListChatsGrantedToMeProcedure,
-		svc.ListChatsGrantedToMe,
-		connect.WithSchema(sharingServiceMethods.ByName("ListChatsGrantedToMe")),
-		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
-		connect.WithHandlerOptions(opts...),
-	)
 	sharingServiceSetWorkflowDraftSharingHandler := connect.NewUnaryHandler(
 		SharingServiceSetWorkflowDraftSharingProcedure,
 		svc.SetWorkflowDraftSharing,
@@ -472,8 +463,6 @@ func NewSharingServiceHandler(svc SharingServiceHandler, opts ...connect.Handler
 			sharingServiceListSharedChatsHandler.ServeHTTP(w, r)
 		case SharingServiceListSharedProjectsProcedure:
 			sharingServiceListSharedProjectsHandler.ServeHTTP(w, r)
-		case SharingServiceListChatsGrantedToMeProcedure:
-			sharingServiceListChatsGrantedToMeHandler.ServeHTTP(w, r)
 		case SharingServiceSetWorkflowDraftSharingProcedure:
 			sharingServiceSetWorkflowDraftSharingHandler.ServeHTTP(w, r)
 		case SharingServiceListSharedWorkflowDraftsProcedure:
@@ -507,10 +496,6 @@ func (UnimplementedSharingServiceHandler) ListSharedChats(context.Context, *conn
 
 func (UnimplementedSharingServiceHandler) ListSharedProjects(context.Context, *connect.Request[v1.ListSharedProjectsRequest]) (*connect.Response[v1.ListSharedProjectsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.SharingService.ListSharedProjects is not implemented"))
-}
-
-func (UnimplementedSharingServiceHandler) ListChatsGrantedToMe(context.Context, *connect.Request[v1.ListChatsGrantedToMeRequest]) (*connect.Response[v1.ListChatsGrantedToMeResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.SharingService.ListChatsGrantedToMe is not implemented"))
 }
 
 func (UnimplementedSharingServiceHandler) SetWorkflowDraftSharing(context.Context, *connect.Request[v1.SetWorkflowDraftSharingRequest]) (*connect.Response[v1.SetWorkflowDraftSharingResponse], error) {

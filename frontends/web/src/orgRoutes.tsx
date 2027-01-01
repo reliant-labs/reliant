@@ -27,7 +27,7 @@ import { OrgLayout } from './components/Orgs/OrgLayout'
 import { defaultOrgRoutingDeps, resolveOrgRoute, type OrgRoutingDeps } from './lib/orgRouting'
 import { homePath } from './lib/paths'
 import { inOrgOfPath } from './lib/paths/org'
-import { currentRouteOrgEpoch, ORG_ROUTE_ID, settleRouteOrgScope, useRouteOrgScope, type OrgRouteContext, type OrgRouteState } from './lib/routeOrg'
+import { currentRouteOrgEpoch, ORG_ROUTE_ID, presentRouteOrgScope, settleRouteOrgScope, useRouteOrgScope, type OrgRouteContext, type OrgRouteState } from './lib/routeOrg'
 
 export interface OrgLayoutRouteOptions {
   /** The shell's sign-in guard, around the pages the layout renders itself. */
@@ -50,12 +50,23 @@ function useSettledOrgRoute({ orgRoute, orgRouteEpoch }: OrgRouteContext): OrgRo
   return orgRoute
 }
 
+/**
+ * The spinner of an org page that loads slowly. The router shows it without
+ * running its commit hooks, so the page's org scope moves to it from here, and
+ * again when a second navigation keeps the spinner up (lib/routeOrg.ts).
+ */
+function OrgPending() {
+  const shown = useRouterState({ select: (s) => s.matches.find((match) => match.routeId === ORG_ROUTE_ID)?.id })
+  useLayoutEffect(presentRouteOrgScope, [shown])
+  return <LoadingSpinner />
+}
+
 export function createOrgLayoutRoute<TParent extends AnyRoute>(getParentRoute: () => TParent, { Guard, deps = defaultOrgRoutingDeps }: OrgLayoutRouteOptions) {
   const route = createRoute({
     getParentRoute,
     path: ORG_ROUTE_ID,
     beforeLoad: ({ params, location, preload }) => resolveOrgRoute(params.org, location, { preload, deps }),
-    pendingComponent: LoadingSpinner,
+    pendingComponent: OrgPending,
     component: function OrgLayoutRoute() {
       const orgRoute = useSettledOrgRoute(route.useRouteContext() as OrgRouteContext)
       if (!orgRoute) return <LoadingSpinner />

@@ -56,7 +56,11 @@ export const SCAN_STATE_LABEL: Record<ScanState, string> = {
   stale: "Stale database",
 };
 
-/** How an SBOM's source reads beside it. A lockfile SBOM lists what the app depends on, not what the bundle ships. */
+/**
+ * How an SBOM's source reads beside it. A lockfile SBOM lists what the app
+ * depends on, not what the bundle ships; a published-site one is made from a
+ * static site's files, and cannot name a library inside a script (SITE_SCRIPTS_NOTE).
+ */
 export function sbomSourceLabel(source: SbomSource): string {
   switch (source) {
     case "lockfile":
@@ -67,6 +71,8 @@ export function sbomSourceLabel(source: SbomSource): string {
       return "from registry image";
     case "binary":
       return "from binary";
+    case "published-site":
+      return "from published files";
     case "ci-provided":
       return "from CI";
     default:
@@ -219,6 +225,36 @@ export function releaseTrust(read: {
   const { artifacts, database } = read.data;
   if (artifacts.length === 0 || database?.stale) return "unknown";
   return artifacts.every((a) => a.sbomDigest !== "" && a.scanState === "scanned") ? "trusted" : "unknown";
+}
+
+/** What a published-site SBOM leaves out, said wherever one is listed or vouches for a clean release. */
+export const SITE_SCRIPTS_NOTE = "Scripts copied into the site, such as jquery.min.js, or loaded from another site are not checked for vulnerabilities.";
+
+/**
+ * Whether a release's SBOMs leave a site's scripts unchecked, from its
+ * GetReleaseVulnerabilities read (the summary does not carry an SBOM's source):
+ *
+ *   none       no artifact's SBOM was made from a site's published files
+ *   unchecked  one was: "no known vulnerabilities" needs SITE_SCRIPTS_NOTE beside it
+ *   reading    the read has not answered
+ *   unread     the read failed: the release is not called clean
+ */
+export type SiteScripts = "none" | "unchecked" | "reading" | "unread";
+
+export function siteScripts(read: { error?: unknown; data?: { artifacts: readonly ArtifactSbom[] } | undefined } | undefined): SiteScripts {
+  if (read?.data) return read.data.artifacts.some((a) => a.source === "published-site") ? "unchecked" : "none";
+  return read?.error ? "unread" : "reading";
+}
+
+/** Several releases' answers as one: what is not known yet or could not be read outranks what is. */
+export function allSiteScripts(states: readonly SiteScripts[]): SiteScripts {
+  return (["reading", "unread", "unchecked"] as const).find((state) => states.includes(state)) ?? "none";
+}
+
+/** An environment with no findings, in words: clean only when its release is vouched for and what its SBOMs leave out is known. */
+export function noFindingsWords(env: EnvVulnSummary, databaseStale: boolean, scripts: SiteScripts | undefined): string {
+  if (!envVouchedClean(env, databaseStale) || (scripts !== "none" && scripts !== "unchecked")) return "nothing found in what was scanned";
+  return scripts === "unchecked" ? "no known vulnerabilities · scripts copied into the site not checked" : "no known vulnerabilities";
 }
 
 /** The environments in scope whose findings fall short, each to be explained. */

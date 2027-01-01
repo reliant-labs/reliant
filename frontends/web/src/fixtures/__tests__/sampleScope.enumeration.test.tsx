@@ -212,12 +212,11 @@ async function waitForTarget(path: string, target: string): Promise<void> {
 }
 
 let restore = () => undefined as void;
-// Every console page's chunk and the sample's shop pack (fixtures/scope.tsx
-// imports it on first use), once, before the first test: importing them is
-// most of a cold page's time (the first route took 4s of an idle run, the
-// rest under 1s), and it belongs to the file, not to whichever step runs first.
+// Load the shared sample data once. Page chunks are loaded by renderAt for
+// the matched route only: preloading every console page here also imports
+// pages the tour never visits, exhausting the hook budget under parallel load.
 beforeAll(async () => {
-  await Promise.all([import("@/fixtures/shop"), ...Object.values(forgeConsolePages).map((page) => page.preload?.())]);
+  await import("@/fixtures/shop");
 }, 120_000);
 beforeAll(() => {
   resetDemoNowForTests(STORY_NOW);

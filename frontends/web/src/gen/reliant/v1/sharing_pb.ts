@@ -25,7 +25,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file reliant/v1/sharing.proto.
  */
 export const file_reliant_v1_sharing: GenFile = /*@__PURE__*/
-  fileDesc("ChhyZWxpYW50L3YxL3NoYXJpbmcucHJvdG8SCnJlbGlhbnQudjEidAoYU2V0Q2hhdFZpc2liaWxpdHlSZXF1ZXN0EhgKB2NoYXRfaWQYASABKAlCB7pIBHICEAESPgoKdmlzaWJpbGl0eRgCIAEoDjIeLnJlbGlhbnQudjEuUmVzb3VyY2VWaXNpYmlsaXR5Qgq6SAeCAQQYARgCIkwKGVNldENoYXRWaXNpYmlsaXR5UmVzcG9uc2USHgoEY2hhdBgBIAEoCzIQLnJlbGlhbnQudjEuQ2hhdBIPCgdjaGFuZ2VkGAIgASgIInoKG1NldFByb2plY3RWaXNpYmlsaXR5UmVxdWVzdBIbCgpwcm9qZWN0X2lkGAEgASgJQge6SARyAhABEj4KCnZpc2liaWxpdHkYAiABKA4yHi5yZWxpYW50LnYxLlJlc291cmNlVmlzaWJpbGl0eUIKukgHggEEGAEYAiJVChxTZXRQcm9qZWN0VmlzaWJpbGl0eVJlc3BvbnNlEiQKB3Byb2plY3QYASABKAsyEy5yZWxpYW50LnYxLlByb2plY3QSDwoHY2hhbmdlZBgCIAEoCCLdAQoWTGlzdFNoYXJlZENoYXRzUmVxdWVzdBITCgZvcmdfaWQYASABKAlIAIgBARIXCgpwcm9qZWN0X2lkGAIgASgJSAGIAQESGAoFbGltaXQYAyABKAVCCbpIBhoEGGQoABIXCgZvZmZzZXQYBCABKAVCB7pIBBoCKAASFQoIYXBwX25hbWUYBSABKAlIAogBARIkCgtwcm9qZWN0X2lkcxgGIAMoCUIPukgMkgEJEMgBIgRyAhABQgkKB19vcmdfaWRCDQoLX3Byb2plY3RfaWRCCwoJX2FwcF9uYW1lIjoKF0xpc3RTaGFyZWRDaGF0c1Jlc3BvbnNlEh8KBWNoYXRzGAEgAygLMhAucmVsaWFudC52MS5DaGF0Im4KGUxpc3RTaGFyZWRQcm9qZWN0c1JlcXVlc3QSEwoGb3JnX2lkGAEgASgJSACIAQESGAoFbGltaXQYAiABKAVCCbpIBhoEGGQoABIXCgZvZmZzZXQYAyABKAVCB7pIBBoCKABCCQoHX29yZ19pZCJDChpMaXN0U2hhcmVkUHJvamVjdHNSZXNwb25zZRIlCghwcm9qZWN0cxgBIAMoCzITLnJlbGlhbnQudjEuUHJvamVjdCJwChtMaXN0Q2hhdHNHcmFudGVkVG9NZVJlcXVlc3QSEwoGb3JnX2lkGAEgASgJSACIAQESGAoFbGltaXQYAiABKAVCCbpIBhoEGGQoABIXCgZvZmZzZXQYAyABKAVCB7pIBBoCKABCCQoHX29yZ19pZCI/ChxMaXN0Q2hhdHNHcmFudGVkVG9NZVJlc3BvbnNlEh8KBWNoYXRzGAEgAygLMhAucmVsaWFudC52MS5DaGF0ItICChNTaGFyZWRXb3JrZmxvd0RyYWZ0EgoKAmlkGAEgASgJEgwKBHNsdWcYAiABKAkSDAoEbmFtZRgDIAEoCRIYCgtkZXNjcmlwdGlvbhgEIAEoCUgAiAEBEg8KB3VzZXJfaWQYBSABKAkSDgoGb3JnX2lkGAYgASgJEi8KBnN0YXR1cxgHIAEoDjIfLnJlbGlhbnQudjEuV29ya2Zsb3dEcmFmdFN0YXR1cxIyCgp2aXNpYmlsaXR5GAggASgOMh4ucmVsaWFudC52MS5SZXNvdXJjZVZpc2liaWxpdHkSFQoNdmlld2VyX2FjY2VzcxgJIAEoCBIWCglzaGFyZWRfYXQYCiABKAlIAYgBARISCgp1cGRhdGVkX2F0GAsgASgJEhIKCmRlZmluaXRpb24YDCABKAlCDgoMX2Rlc2NyaXB0aW9uQgwKCl9zaGFyZWRfYXQifgoeU2V0V29ya2Zsb3dEcmFmdFNoYXJpbmdSZXF1ZXN0EhwKC3dvcmtmbG93X2lkGAEgASgJQge6SARyAhABEj4KCnZpc2liaWxpdHkYAiABKA4yHi5yZWxpYW50LnYxLlJlc291cmNlVmlzaWJpbGl0eUIKukgHggEEGAEYAiJlCh9TZXRXb3JrZmxvd0RyYWZ0U2hhcmluZ1Jlc3BvbnNlEjEKCHdvcmtmbG93GAEgASgLMh8ucmVsaWFudC52MS5TaGFyZWRXb3JrZmxvd0RyYWZ0Eg8KB2NoYW5nZWQYAiABKAgidAofTGlzdFNoYXJlZFdvcmtmbG93RHJhZnRzUmVxdWVzdBITCgZvcmdfaWQYASABKAlIAIgBARIYCgVsaW1pdBgCIAEoBUIJukgGGgQYZCgAEhcKBm9mZnNldBgDIAEoBUIHukgEGgIoAEIJCgdfb3JnX2lkIlYKIExpc3RTaGFyZWRXb3JrZmxvd0RyYWZ0c1Jlc3BvbnNlEjIKCXdvcmtmbG93cxgBIAMoCzIfLnJlbGlhbnQudjEuU2hhcmVkV29ya2Zsb3dEcmFmdCKLAQoKQ2hhdE1lbWJlchIPCgd1c2VyX2lkGAEgASgJEigKBHJvbGUYAiABKA4yGi5yZWxpYW50LnYxLkNoYXRNZW1iZXJSb2xlEhIKCmdyYW50ZWRfYnkYAyABKAkSLgoKY3JlYXRlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiggEKFFNldENoYXRNZW1iZXJSZXF1ZXN0EhgKB2NoYXRfaWQYASABKAlCB7pIBHICEAESGAoHdXNlcl9pZBgCIAEoCUIHukgEcgIQARI2CgRyb2xlGAMgASgOMhoucmVsaWFudC52MS5DaGF0TWVtYmVyUm9sZUIMukgJggEGGAEYAhgDIlAKFVNldENoYXRNZW1iZXJSZXNwb25zZRImCgZtZW1iZXIYASABKAsyFi5yZWxpYW50LnYxLkNoYXRNZW1iZXISDwoHY2hhbmdlZBgCIAEoCCJNChdSZW1vdmVDaGF0TWVtYmVyUmVxdWVzdBIYCgdjaGF0X2lkGAEgASgJQge6SARyAhABEhgKB3VzZXJfaWQYAiABKAlCB7pIBHICEAEiKwoYUmVtb3ZlQ2hhdE1lbWJlclJlc3BvbnNlEg8KB2NoYW5nZWQYASABKAgiMgoWTGlzdENoYXRNZW1iZXJzUmVxdWVzdBIYCgdjaGF0X2lkGAEgASgJQge6SARyAhABItIBChdMaXN0Q2hhdE1lbWJlcnNSZXNwb25zZRIVCg1vd25lcl91c2VyX2lkGAEgASgJEicKB21lbWJlcnMYAiADKAsyFi5yZWxpYW50LnYxLkNoYXRNZW1iZXISFAoMbWVtYmVyX2NvdW50GAMgASgFEi8KC2NhbGxlcl9yb2xlGAQgASgOMhoucmVsaWFudC52MS5DaGF0TWVtYmVyUm9sZRIWCg5ncmFudHNfZW5hYmxlZBgFIAEoCBIYChBjYWxsZXJfaGFzX2dyYW50GAYgASgIKoYBCg5DaGF0TWVtYmVyUm9sZRIgChxDSEFUX01FTUJFUl9ST0xFX1VOU1BFQ0lGSUVEEAASGQoVQ0hBVF9NRU1CRVJfUk9MRV9WSUVXEAESGgoWQ0hBVF9NRU1CRVJfUk9MRV9SRVBMWRACEhsKF0NIQVRfTUVNQkVSX1JPTEVfTUFOQUdFEAMy/AwKDlNoYXJpbmdTZXJ2aWNlEqoBChFTZXRDaGF0VmlzaWJpbGl0eRIkLnJlbGlhbnQudjEuU2V0Q2hhdFZpc2liaWxpdHlSZXF1ZXN0GiUucmVsaWFudC52MS5TZXRDaGF0VmlzaWJpbGl0eVJlc3BvbnNlIkiiuxhEOkIKDnNldF92aXNpYmlsaXR5EiQKBGNoYXQSB2NoYXRfaWQaE3Jlc3BvbnNlLmNoYXQudGl0bGUqCnZpc2liaWxpdHkSuwEKFFNldFByb2plY3RWaXNpYmlsaXR5EicucmVsaWFudC52MS5TZXRQcm9qZWN0VmlzaWJpbGl0eVJlcXVlc3QaKC5yZWxpYW50LnYxLlNldFByb2plY3RWaXNpYmlsaXR5UmVzcG9uc2UiUKK7GEw6SgoOc2V0X3Zpc2liaWxpdHkSLAoHcHJvamVjdBIKcHJvamVjdF9pZBoVcmVzcG9uc2UucHJvamVjdC5uYW1lKgp2aXNpYmlsaXR5EosBCg9MaXN0U2hhcmVkQ2hhdHMSIi5yZWxpYW50LnYxLkxpc3RTaGFyZWRDaGF0c1JlcXVlc3QaIy5yZWxpYW50LnYxLkxpc3RTaGFyZWRDaGF0c1Jlc3BvbnNlIi+QAgGiuxgoOiY6JHJlYWRzIG9ubHk6IGxpc3RzIHdoYXQgb3RoZXJzIHNoYXJlZBKUAQoSTGlzdFNoYXJlZFByb2plY3RzEiUucmVsaWFudC52MS5MaXN0U2hhcmVkUHJvamVjdHNSZXF1ZXN0GiYucmVsaWFudC52MS5MaXN0U2hhcmVkUHJvamVjdHNSZXNwb25zZSIvkAIBorsYKDomOiRyZWFkcyBvbmx5OiBsaXN0cyB3aGF0IG90aGVycyBzaGFyZWQSpwEKFExpc3RDaGF0c0dyYW50ZWRUb01lEicucmVsaWFudC52MS5MaXN0Q2hhdHNHcmFudGVkVG9NZVJlcXVlc3QaKC5yZWxpYW50LnYxLkxpc3RDaGF0c0dyYW50ZWRUb01lUmVzcG9uc2UiPJACAaK7GDU6MzoxcmVhZHMgb25seTogbGlzdHMgY2hhdHMgdGhlIGNhbGxlciB3YXMgaW52aXRlZCB0bxLfAQoXU2V0V29ya2Zsb3dEcmFmdFNoYXJpbmcSKi5yZWxpYW50LnYxLlNldFdvcmtmbG93RHJhZnRTaGFyaW5nUmVxdWVzdBorLnJlbGlhbnQudjEuU2V0V29ya2Zsb3dEcmFmdFNoYXJpbmdSZXNwb25zZSJrorsYZzplCg5zZXRfdmlzaWJpbGl0eRI6Cgh3b3JrZmxvdxIWcmVzcG9uc2Uud29ya2Zsb3cuc2x1ZxoWcmVzcG9uc2Uud29ya2Zsb3cubmFtZSoLd29ya2Zsb3dfaWQqCnZpc2liaWxpdHkSpgEKGExpc3RTaGFyZWRXb3JrZmxvd0RyYWZ0cxIrLnJlbGlhbnQudjEuTGlzdFNoYXJlZFdvcmtmbG93RHJhZnRzUmVxdWVzdBosLnJlbGlhbnQudjEuTGlzdFNoYXJlZFdvcmtmbG93RHJhZnRzUmVzcG9uc2UiL5ACAaK7GCg6JjokcmVhZHMgb25seTogbGlzdHMgd2hhdCBvdGhlcnMgc2hhcmVkEogBCg1TZXRDaGF0TWVtYmVyEiAucmVsaWFudC52MS5TZXRDaGF0TWVtYmVyUmVxdWVzdBohLnJlbGlhbnQudjEuU2V0Q2hhdE1lbWJlclJlc3BvbnNlIjKiuxguOiwKCnNldF9tZW1iZXISDwoEY2hhdBIHY2hhdF9pZCoHdXNlcl9pZCoEcm9sZRKOAQoQUmVtb3ZlQ2hhdE1lbWJlchIjLnJlbGlhbnQudjEuUmVtb3ZlQ2hhdE1lbWJlclJlcXVlc3QaJC5yZWxpYW50LnYxLlJlbW92ZUNoYXRNZW1iZXJSZXNwb25zZSIvorsYKzopCg1yZW1vdmVfbWVtYmVyEg8KBGNoYXQSB2NoYXRfaWQqB3VzZXJfaWQSiAEKD0xpc3RDaGF0TWVtYmVycxIiLnJlbGlhbnQudjEuTGlzdENoYXRNZW1iZXJzUmVxdWVzdBojLnJlbGlhbnQudjEuTGlzdENoYXRNZW1iZXJzUmVzcG9uc2UiLJACAaK7GCU6IzohcmVhZHMgb25seTogd2hvIG1heSBhY2Nlc3MgYSBjaGF0QjpaOGdpdGh1Yi5jb20vcmVsaWFudC1sYWJzL3JlbGlhbnQvZ2VuL3JlbGlhbnQvdjE7cmVsaWFudHYxYgZwcm90bzM", [file_buf_validate_validate, file_forge_v1_forge, file_google_protobuf_timestamp, file_reliant_v1_chat, file_reliant_v1_common, file_reliant_v1_project, file_reliant_v1_workflow]);
+  fileDesc("ChhyZWxpYW50L3YxL3NoYXJpbmcucHJvdG8SCnJlbGlhbnQudjEidAoYU2V0Q2hhdFZpc2liaWxpdHlSZXF1ZXN0EhgKB2NoYXRfaWQYASABKAlCB7pIBHICEAESPgoKdmlzaWJpbGl0eRgCIAEoDjIeLnJlbGlhbnQudjEuUmVzb3VyY2VWaXNpYmlsaXR5Qgq6SAeCAQQYARgCIkwKGVNldENoYXRWaXNpYmlsaXR5UmVzcG9uc2USHgoEY2hhdBgBIAEoCzIQLnJlbGlhbnQudjEuQ2hhdBIPCgdjaGFuZ2VkGAIgASgIInoKG1NldFByb2plY3RWaXNpYmlsaXR5UmVxdWVzdBIbCgpwcm9qZWN0X2lkGAEgASgJQge6SARyAhABEj4KCnZpc2liaWxpdHkYAiABKA4yHi5yZWxpYW50LnYxLlJlc291cmNlVmlzaWJpbGl0eUIKukgHggEEGAEYAiJVChxTZXRQcm9qZWN0VmlzaWJpbGl0eVJlc3BvbnNlEiQKB3Byb2plY3QYASABKAsyEy5yZWxpYW50LnYxLlByb2plY3QSDwoHY2hhbmdlZBgCIAEoCCLdAQoWTGlzdFNoYXJlZENoYXRzUmVxdWVzdBITCgZvcmdfaWQYASABKAlIAIgBARIXCgpwcm9qZWN0X2lkGAIgASgJSAGIAQESGAoFbGltaXQYAyABKAVCCbpIBhoEGGQoABIXCgZvZmZzZXQYBCABKAVCB7pIBBoCKAASFQoIYXBwX25hbWUYBSABKAlIAogBARIkCgtwcm9qZWN0X2lkcxgGIAMoCUIPukgMkgEJEMgBIgRyAhABQgkKB19vcmdfaWRCDQoLX3Byb2plY3RfaWRCCwoJX2FwcF9uYW1lIjoKF0xpc3RTaGFyZWRDaGF0c1Jlc3BvbnNlEh8KBWNoYXRzGAEgAygLMhAucmVsaWFudC52MS5DaGF0Im4KGUxpc3RTaGFyZWRQcm9qZWN0c1JlcXVlc3QSEwoGb3JnX2lkGAEgASgJSACIAQESGAoFbGltaXQYAiABKAVCCbpIBhoEGGQoABIXCgZvZmZzZXQYAyABKAVCB7pIBBoCKABCCQoHX29yZ19pZCJDChpMaXN0U2hhcmVkUHJvamVjdHNSZXNwb25zZRIlCghwcm9qZWN0cxgBIAMoCzITLnJlbGlhbnQudjEuUHJvamVjdCLSAgoTU2hhcmVkV29ya2Zsb3dEcmFmdBIKCgJpZBgBIAEoCRIMCgRzbHVnGAIgASgJEgwKBG5hbWUYAyABKAkSGAoLZGVzY3JpcHRpb24YBCABKAlIAIgBARIPCgd1c2VyX2lkGAUgASgJEg4KBm9yZ19pZBgGIAEoCRIvCgZzdGF0dXMYByABKA4yHy5yZWxpYW50LnYxLldvcmtmbG93RHJhZnRTdGF0dXMSMgoKdmlzaWJpbGl0eRgIIAEoDjIeLnJlbGlhbnQudjEuUmVzb3VyY2VWaXNpYmlsaXR5EhUKDXZpZXdlcl9hY2Nlc3MYCSABKAgSFgoJc2hhcmVkX2F0GAogASgJSAGIAQESEgoKdXBkYXRlZF9hdBgLIAEoCRISCgpkZWZpbml0aW9uGAwgASgJQg4KDF9kZXNjcmlwdGlvbkIMCgpfc2hhcmVkX2F0In4KHlNldFdvcmtmbG93RHJhZnRTaGFyaW5nUmVxdWVzdBIcCgt3b3JrZmxvd19pZBgBIAEoCUIHukgEcgIQARI+Cgp2aXNpYmlsaXR5GAIgASgOMh4ucmVsaWFudC52MS5SZXNvdXJjZVZpc2liaWxpdHlCCrpIB4IBBBgBGAIiZQofU2V0V29ya2Zsb3dEcmFmdFNoYXJpbmdSZXNwb25zZRIxCgh3b3JrZmxvdxgBIAEoCzIfLnJlbGlhbnQudjEuU2hhcmVkV29ya2Zsb3dEcmFmdBIPCgdjaGFuZ2VkGAIgASgIInQKH0xpc3RTaGFyZWRXb3JrZmxvd0RyYWZ0c1JlcXVlc3QSEwoGb3JnX2lkGAEgASgJSACIAQESGAoFbGltaXQYAiABKAVCCbpIBhoEGGQoABIXCgZvZmZzZXQYAyABKAVCB7pIBBoCKABCCQoHX29yZ19pZCJWCiBMaXN0U2hhcmVkV29ya2Zsb3dEcmFmdHNSZXNwb25zZRIyCgl3b3JrZmxvd3MYASADKAsyHy5yZWxpYW50LnYxLlNoYXJlZFdvcmtmbG93RHJhZnQiiwEKCkNoYXRNZW1iZXISDwoHdXNlcl9pZBgBIAEoCRIoCgRyb2xlGAIgASgOMhoucmVsaWFudC52MS5DaGF0TWVtYmVyUm9sZRISCgpncmFudGVkX2J5GAMgASgJEi4KCmNyZWF0ZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIoIBChRTZXRDaGF0TWVtYmVyUmVxdWVzdBIYCgdjaGF0X2lkGAEgASgJQge6SARyAhABEhgKB3VzZXJfaWQYAiABKAlCB7pIBHICEAESNgoEcm9sZRgDIAEoDjIaLnJlbGlhbnQudjEuQ2hhdE1lbWJlclJvbGVCDLpICYIBBhgBGAIYAyJQChVTZXRDaGF0TWVtYmVyUmVzcG9uc2USJgoGbWVtYmVyGAEgASgLMhYucmVsaWFudC52MS5DaGF0TWVtYmVyEg8KB2NoYW5nZWQYAiABKAgiTQoXUmVtb3ZlQ2hhdE1lbWJlclJlcXVlc3QSGAoHY2hhdF9pZBgBIAEoCUIHukgEcgIQARIYCgd1c2VyX2lkGAIgASgJQge6SARyAhABIisKGFJlbW92ZUNoYXRNZW1iZXJSZXNwb25zZRIPCgdjaGFuZ2VkGAEgASgIIjIKFkxpc3RDaGF0TWVtYmVyc1JlcXVlc3QSGAoHY2hhdF9pZBgBIAEoCUIHukgEcgIQASLSAQoXTGlzdENoYXRNZW1iZXJzUmVzcG9uc2USFQoNb3duZXJfdXNlcl9pZBgBIAEoCRInCgdtZW1iZXJzGAIgAygLMhYucmVsaWFudC52MS5DaGF0TWVtYmVyEhQKDG1lbWJlcl9jb3VudBgDIAEoBRIvCgtjYWxsZXJfcm9sZRgEIAEoDjIaLnJlbGlhbnQudjEuQ2hhdE1lbWJlclJvbGUSFgoOZ3JhbnRzX2VuYWJsZWQYBSABKAgSGAoQY2FsbGVyX2hhc19ncmFudBgGIAEoCCqGAQoOQ2hhdE1lbWJlclJvbGUSIAocQ0hBVF9NRU1CRVJfUk9MRV9VTlNQRUNJRklFRBAAEhkKFUNIQVRfTUVNQkVSX1JPTEVfVklFVxABEhoKFkNIQVRfTUVNQkVSX1JPTEVfUkVQTFkQAhIbChdDSEFUX01FTUJFUl9ST0xFX01BTkFHRRADMtgLCg5TaGFyaW5nU2VydmljZRKqAQoRU2V0Q2hhdFZpc2liaWxpdHkSJC5yZWxpYW50LnYxLlNldENoYXRWaXNpYmlsaXR5UmVxdWVzdBolLnJlbGlhbnQudjEuU2V0Q2hhdFZpc2liaWxpdHlSZXNwb25zZSJIorsYRDpCCg5zZXRfdmlzaWJpbGl0eRIkCgRjaGF0EgdjaGF0X2lkGhNyZXNwb25zZS5jaGF0LnRpdGxlKgp2aXNpYmlsaXR5ErsBChRTZXRQcm9qZWN0VmlzaWJpbGl0eRInLnJlbGlhbnQudjEuU2V0UHJvamVjdFZpc2liaWxpdHlSZXF1ZXN0GigucmVsaWFudC52MS5TZXRQcm9qZWN0VmlzaWJpbGl0eVJlc3BvbnNlIlCiuxhMOkoKDnNldF92aXNpYmlsaXR5EiwKB3Byb2plY3QSCnByb2plY3RfaWQaFXJlc3BvbnNlLnByb2plY3QubmFtZSoKdmlzaWJpbGl0eRKLAQoPTGlzdFNoYXJlZENoYXRzEiIucmVsaWFudC52MS5MaXN0U2hhcmVkQ2hhdHNSZXF1ZXN0GiMucmVsaWFudC52MS5MaXN0U2hhcmVkQ2hhdHNSZXNwb25zZSIvkAIBorsYKDomOiRyZWFkcyBvbmx5OiBsaXN0cyB3aGF0IG90aGVycyBzaGFyZWQSlAEKEkxpc3RTaGFyZWRQcm9qZWN0cxIlLnJlbGlhbnQudjEuTGlzdFNoYXJlZFByb2plY3RzUmVxdWVzdBomLnJlbGlhbnQudjEuTGlzdFNoYXJlZFByb2plY3RzUmVzcG9uc2UiL5ACAaK7GCg6JjokcmVhZHMgb25seTogbGlzdHMgd2hhdCBvdGhlcnMgc2hhcmVkEuIBChdTZXRXb3JrZmxvd0RyYWZ0U2hhcmluZxIqLnJlbGlhbnQudjEuU2V0V29ya2Zsb3dEcmFmdFNoYXJpbmdSZXF1ZXN0GisucmVsaWFudC52MS5TZXRXb3JrZmxvd0RyYWZ0U2hhcmluZ1Jlc3BvbnNlIm6IAgGiuxhnOmUKDnNldF92aXNpYmlsaXR5EjoKCHdvcmtmbG93EhZyZXNwb25zZS53b3JrZmxvdy5zbHVnGhZyZXNwb25zZS53b3JrZmxvdy5uYW1lKgt3b3JrZmxvd19pZCoKdmlzaWJpbGl0eRKpAQoYTGlzdFNoYXJlZFdvcmtmbG93RHJhZnRzEisucmVsaWFudC52MS5MaXN0U2hhcmVkV29ya2Zsb3dEcmFmdHNSZXF1ZXN0GiwucmVsaWFudC52MS5MaXN0U2hhcmVkV29ya2Zsb3dEcmFmdHNSZXNwb25zZSIyiAIBkAIBorsYKDomOiRyZWFkcyBvbmx5OiBsaXN0cyB3aGF0IG90aGVycyBzaGFyZWQSiAEKDVNldENoYXRNZW1iZXISIC5yZWxpYW50LnYxLlNldENoYXRNZW1iZXJSZXF1ZXN0GiEucmVsaWFudC52MS5TZXRDaGF0TWVtYmVyUmVzcG9uc2UiMqK7GC46LAoKc2V0X21lbWJlchIPCgRjaGF0EgdjaGF0X2lkKgd1c2VyX2lkKgRyb2xlEo4BChBSZW1vdmVDaGF0TWVtYmVyEiMucmVsaWFudC52MS5SZW1vdmVDaGF0TWVtYmVyUmVxdWVzdBokLnJlbGlhbnQudjEuUmVtb3ZlQ2hhdE1lbWJlclJlc3BvbnNlIi+iuxgrOikKDXJlbW92ZV9tZW1iZXISDwoEY2hhdBIHY2hhdF9pZCoHdXNlcl9pZBKIAQoPTGlzdENoYXRNZW1iZXJzEiIucmVsaWFudC52MS5MaXN0Q2hhdE1lbWJlcnNSZXF1ZXN0GiMucmVsaWFudC52MS5MaXN0Q2hhdE1lbWJlcnNSZXNwb25zZSIskAIBorsYJTojOiFyZWFkcyBvbmx5OiB3aG8gbWF5IGFjY2VzcyBhIGNoYXRCOlo4Z2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vcmVsaWFudC92MTtyZWxpYW50djFiBnByb3RvMw", [file_buf_validate_validate, file_forge_v1_forge, file_google_protobuf_timestamp, file_reliant_v1_chat, file_reliant_v1_common, file_reliant_v1_project, file_reliant_v1_workflow]);
 
 /**
  * @generated from message reliant.v1.SetChatVisibilityRequest
@@ -258,55 +258,6 @@ export const ListSharedProjectsResponseSchema: GenMessage<ListSharedProjectsResp
   messageDesc(file_reliant_v1_sharing, 7);
 
 /**
- * @generated from message reliant.v1.ListChatsGrantedToMeRequest
- */
-export type ListChatsGrantedToMeRequest = Message<"reliant.v1.ListChatsGrantedToMeRequest"> & {
-  /**
-   * The organization whose chats to list: one the caller is a live member of
-   * (PERMISSION_DENIED otherwise). Unset: the caller's default organization.
-   *
-   * @generated from field: optional string org_id = 1;
-   */
-  orgId?: string | undefined;
-
-  /**
-   * At most this many (default and cap 100).
-   *
-   * @generated from field: int32 limit = 2;
-   */
-  limit: number;
-
-  /**
-   * @generated from field: int32 offset = 3;
-   */
-  offset: number;
-};
-
-/**
- * Describes the message reliant.v1.ListChatsGrantedToMeRequest.
- * Use `create(ListChatsGrantedToMeRequestSchema)` to create a new message.
- */
-export const ListChatsGrantedToMeRequestSchema: GenMessage<ListChatsGrantedToMeRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_sharing, 8);
-
-/**
- * @generated from message reliant.v1.ListChatsGrantedToMeResponse
- */
-export type ListChatsGrantedToMeResponse = Message<"reliant.v1.ListChatsGrantedToMeResponse"> & {
-  /**
-   * @generated from field: repeated reliant.v1.Chat chats = 1;
-   */
-  chats: Chat[];
-};
-
-/**
- * Describes the message reliant.v1.ListChatsGrantedToMeResponse.
- * Use `create(ListChatsGrantedToMeResponseSchema)` to create a new message.
- */
-export const ListChatsGrantedToMeResponseSchema: GenMessage<ListChatsGrantedToMeResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_sharing, 9);
-
-/**
  * SharedWorkflowDraft is a saved workflow as sharing answers it: what a
  * teammate needs to read and fork it, and nothing of the owner's beyond it
  * (no source path on the owner's machine, no origin, no OCC version).
@@ -405,7 +356,7 @@ export type SharedWorkflowDraft = Message<"reliant.v1.SharedWorkflowDraft"> & {
  * Use `create(SharedWorkflowDraftSchema)` to create a new message.
  */
 export const SharedWorkflowDraftSchema: GenMessage<SharedWorkflowDraft> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_sharing, 10);
+  messageDesc(file_reliant_v1_sharing, 8);
 
 /**
  * @generated from message reliant.v1.SetWorkflowDraftSharingRequest
@@ -431,7 +382,7 @@ export type SetWorkflowDraftSharingRequest = Message<"reliant.v1.SetWorkflowDraf
  * Use `create(SetWorkflowDraftSharingRequestSchema)` to create a new message.
  */
 export const SetWorkflowDraftSharingRequestSchema: GenMessage<SetWorkflowDraftSharingRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_sharing, 11);
+  messageDesc(file_reliant_v1_sharing, 9);
 
 /**
  * @generated from message reliant.v1.SetWorkflowDraftSharingResponse
@@ -458,7 +409,7 @@ export type SetWorkflowDraftSharingResponse = Message<"reliant.v1.SetWorkflowDra
  * Use `create(SetWorkflowDraftSharingResponseSchema)` to create a new message.
  */
 export const SetWorkflowDraftSharingResponseSchema: GenMessage<SetWorkflowDraftSharingResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_sharing, 12);
+  messageDesc(file_reliant_v1_sharing, 10);
 
 /**
  * @generated from message reliant.v1.ListSharedWorkflowDraftsRequest
@@ -491,7 +442,7 @@ export type ListSharedWorkflowDraftsRequest = Message<"reliant.v1.ListSharedWork
  * Use `create(ListSharedWorkflowDraftsRequestSchema)` to create a new message.
  */
 export const ListSharedWorkflowDraftsRequestSchema: GenMessage<ListSharedWorkflowDraftsRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_sharing, 13);
+  messageDesc(file_reliant_v1_sharing, 11);
 
 /**
  * @generated from message reliant.v1.ListSharedWorkflowDraftsResponse
@@ -508,7 +459,7 @@ export type ListSharedWorkflowDraftsResponse = Message<"reliant.v1.ListSharedWor
  * Use `create(ListSharedWorkflowDraftsResponseSchema)` to create a new message.
  */
 export const ListSharedWorkflowDraftsResponseSchema: GenMessage<ListSharedWorkflowDraftsResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_sharing, 14);
+  messageDesc(file_reliant_v1_sharing, 12);
 
 /**
  * ChatMember is one person's grant on a chat.
@@ -546,7 +497,7 @@ export type ChatMember = Message<"reliant.v1.ChatMember"> & {
  * Use `create(ChatMemberSchema)` to create a new message.
  */
 export const ChatMemberSchema: GenMessage<ChatMember> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_sharing, 15);
+  messageDesc(file_reliant_v1_sharing, 13);
 
 /**
  * @generated from message reliant.v1.SetChatMemberRequest
@@ -575,7 +526,7 @@ export type SetChatMemberRequest = Message<"reliant.v1.SetChatMemberRequest"> & 
  * Use `create(SetChatMemberRequestSchema)` to create a new message.
  */
 export const SetChatMemberRequestSchema: GenMessage<SetChatMemberRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_sharing, 16);
+  messageDesc(file_reliant_v1_sharing, 14);
 
 /**
  * @generated from message reliant.v1.SetChatMemberResponse
@@ -601,7 +552,7 @@ export type SetChatMemberResponse = Message<"reliant.v1.SetChatMemberResponse"> 
  * Use `create(SetChatMemberResponseSchema)` to create a new message.
  */
 export const SetChatMemberResponseSchema: GenMessage<SetChatMemberResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_sharing, 17);
+  messageDesc(file_reliant_v1_sharing, 15);
 
 /**
  * @generated from message reliant.v1.RemoveChatMemberRequest
@@ -623,7 +574,7 @@ export type RemoveChatMemberRequest = Message<"reliant.v1.RemoveChatMemberReques
  * Use `create(RemoveChatMemberRequestSchema)` to create a new message.
  */
 export const RemoveChatMemberRequestSchema: GenMessage<RemoveChatMemberRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_sharing, 18);
+  messageDesc(file_reliant_v1_sharing, 16);
 
 /**
  * @generated from message reliant.v1.RemoveChatMemberResponse
@@ -642,7 +593,7 @@ export type RemoveChatMemberResponse = Message<"reliant.v1.RemoveChatMemberRespo
  * Use `create(RemoveChatMemberResponseSchema)` to create a new message.
  */
 export const RemoveChatMemberResponseSchema: GenMessage<RemoveChatMemberResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_sharing, 19);
+  messageDesc(file_reliant_v1_sharing, 17);
 
 /**
  * @generated from message reliant.v1.ListChatMembersRequest
@@ -659,7 +610,7 @@ export type ListChatMembersRequest = Message<"reliant.v1.ListChatMembersRequest"
  * Use `create(ListChatMembersRequestSchema)` to create a new message.
  */
 export const ListChatMembersRequestSchema: GenMessage<ListChatMembersRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_sharing, 20);
+  messageDesc(file_reliant_v1_sharing, 18);
 
 /**
  * @generated from message reliant.v1.ListChatMembersResponse
@@ -718,7 +669,7 @@ export type ListChatMembersResponse = Message<"reliant.v1.ListChatMembersRespons
  * Use `create(ListChatMembersResponseSchema)` to create a new message.
  */
 export const ListChatMembersResponseSchema: GenMessage<ListChatMembersResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_sharing, 21);
+  messageDesc(file_reliant_v1_sharing, 19);
 
 /**
  * ChatMemberRole is the level a person holds on a chat. Levels nest: each
@@ -845,23 +796,11 @@ export const SharingService: GenService<{
     output: typeof ListSharedProjectsResponseSchema;
   },
   /**
-   * ListChatsGrantedToMe lists the chats the caller was invited to (holds a
-   * grant on, at any level) in an organization they are a live member of, most
-   * recently active first: the "Shared with you" list. Never the caller's own
-   * and never an archived one. A chat also shared with the whole organization
-   * is listed here too, at the level of the grant. Each carries viewer_access
-   * and access_level, and leaves out what is the owner's alone (see
-   * Chat.viewer_access). Empty while chat collaboration is off
-   * (chat_collaboration.enabled).
+   * Deprecated: new clients don't offer sharing a saved workflow. To share
+   * one, export it (WorkflowService.ExportWorkflow) and commit the file to
+   * .reliant/workflows/ in a repository. It keeps working for clients that
+   * call it, until a future major version removes it.
    *
-   * @generated from rpc reliant.v1.SharingService.ListChatsGrantedToMe
-   */
-  listChatsGrantedToMe: {
-    methodKind: "unary";
-    input: typeof ListChatsGrantedToMeRequestSchema;
-    output: typeof ListChatsGrantedToMeResponseSchema;
-  },
-  /**
    * SetWorkflowDraftSharing shares a saved workflow (a workflow draft, in
    * the caller's workflow library) with its organization (ORG) or makes it
    * private again (PRIVATE), so a live member can publish one for the team to
@@ -877,6 +816,7 @@ export const SharingService: GenService<{
    * its owner's own pickers and shares nothing.
    *
    * @generated from rpc reliant.v1.SharingService.SetWorkflowDraftSharing
+   * @deprecated
    */
   setWorkflowDraftSharing: {
     methodKind: "unary";
@@ -884,6 +824,11 @@ export const SharingService: GenService<{
     output: typeof SetWorkflowDraftSharingResponseSchema;
   },
   /**
+   * Deprecated: new clients don't offer sharing a saved workflow. To share
+   * one, export it and commit the file to .reliant/workflows/, where
+   * WorkflowService.ListWorkflows lists it. It keeps working until a future
+   * major version removes it.
+   *
    * ListSharedWorkflowDrafts lists the saved workflows other members shared
    * with an organization the caller is a live member of, most recently
    * shared first: the team's shared workflow library. Never the caller's own
@@ -892,6 +837,7 @@ export const SharingService: GenService<{
    * forge:custom — SharedWorkflowDraft is a read of workflow_drafts shaped for viewers, not a table
    *
    * @generated from rpc reliant.v1.SharingService.ListSharedWorkflowDrafts
+   * @deprecated
    */
   listSharedWorkflowDrafts: {
     methodKind: "unary";

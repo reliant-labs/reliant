@@ -109,7 +109,7 @@ const PORTFOLIO: VulnPortfolio = {
 };
 const RELEASE = (app: string): ReleaseVulnerabilities =>
   ({
-    artifacts: [{ artifactName: `${app}-web`, sbomDigest: "sha256:abc", source: "image", format: "cyclonedx", generator: "syft", componentCount: 12, scanState: "scanned", lastScannedMs: null, scanError: "" }],
+    artifacts: [{ artifactName: `${app}-web`, sbomDigest: "sha256:abc", source: app === "blog" ? "published-site" : "image", format: "cyclonedx", generator: "syft", componentCount: 12, scanState: "scanned", lastScannedMs: null, scanError: "" }],
     coverage: { artifacts: 1, withSbom: 1, scanned: 1 },
   }) as unknown as ReleaseVulnerabilities;
 
@@ -181,6 +181,24 @@ describe("VulnerabilitiesBlendedPage", () => {
     expect(new Set(reads.portfolio.map((p) => [...p].sort().join(",")))).toEqual(new Set(["blog,shop"]));
   });
 
+  it("says beside no known vulnerabilities that a site's scripts were not checked, in the app it is true of", async () => {
+    const kept = { summary: { ...SUMMARY }, findings: { ...FINDINGS } };
+    Object.assign(SUMMARY, { shop: { environments: [env("shop", "v1.2.0", counts(0, 0))], database: null }, blog: { environments: [env("blog", "v0.9.0", counts(0, 0))], database: null } });
+    Object.assign(FINDINGS, { shop: [], blog: [] });
+    answers.clear();
+    try {
+      renderBlended(VulnerabilitiesBlendedPage, { kind: "vulnerabilities" }, "/forge/p/shop/security/vulnerabilities");
+      expect(await screen.findByTestId("vuln-none-known")).toHaveTextContent("jquery.min.js");
+      expect(screen.getByTestId("vuln-group-env-blog-prod")).toHaveTextContent("no known vulnerabilities · scripts copied into the site not checked");
+      expect(screen.getByTestId("vuln-group-env-shop-prod")).toHaveTextContent("no known vulnerabilities");
+      expect(screen.getByTestId("vuln-group-env-shop-prod")).not.toHaveTextContent("not checked");
+    } finally {
+      Object.assign(SUMMARY, kept.summary);
+      Object.assign(FINDINGS, kept.findings);
+      answers.clear();
+    }
+  });
+
   it("narrows to one app with ?only=, and names the app with nothing deployed without reading it", async () => {
     renderBlended(VulnerabilitiesBlendedPage, { kind: "vulnerabilities" }, "/forge/p/shop/security/vulnerabilities?only=blog");
     const list = await screen.findByTestId("vuln-list");
@@ -205,6 +223,8 @@ describe("SbomsBlendedPage", () => {
     const blog = screen.getByTestId("sbom-blog-blog-web");
     expect(within(shop).getByTestId("app-tag-shop")).toBeInTheDocument();
     expect(within(blog).getByTestId("app-tag-blog")).toBeInTheDocument();
+    expect(within(blog).getByTestId("sbom-site-scripts-blog-web")).toHaveTextContent("jquery.min.js");
+    expect(within(shop).queryByTestId("sbom-site-scripts-shop-web")).toBeNull();
     expect(within(blog).getByRole("link", { name: "v0.9.0" })).toHaveAttribute("href", "/forge/p/blog/releases/v0.9.0");
     // Its pill says it is not deployed (Console/severalProjects.tsx ProjectFilter): no notes line repeats it.
     expect(screen.getByTestId("project-filter-draft")).toHaveAccessibleDescription("Not deployed");

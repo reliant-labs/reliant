@@ -31,3 +31,20 @@ func TestTriggerProjectsMachineAndHistoricalLaunchNodeFailure(t *testing.T) {
 	require.Equal(t, pb.TriggerHealthStatus_TRIGGER_HEALTH_STATUS_DEGRADED, out.Health.Status)
 	require.Equal(t, "Node gate failed: [REDACTED: credential-bearing diagnostic omitted]", out.Health.LastFailureDetail)
 }
+
+// The detail of an alerting trigger that could not be connected is that, also
+// when an older run failed.
+func TestTriggerKeepsItsFailedAlertConnectionOverAnOlderRun(t *testing.T) {
+	repo := &MockRepository{ListRunNodeExecutionsFunc: func(context.Context, string, int) ([]*db.StepExecution, error) {
+		return []*db.StepExecution{{StepID: "gate", ErrorMessage: ptr.Of("build error")}}, nil
+	}}
+	svc := &Service{deps: Deps{Repo: repo, Projects: projectaccesstest.For(repo)}}
+	chatID := "launched-chat"
+	render := func(status string) *pb.TriggerHealth {
+		return svc.renderFirings(context.Background(), &core.Trigger{ID: "trigger", Enabled: true, Kind: core.TriggerKindWebhook, Config: json.RawMessage(`{"source":"alerting"}`)}, nil,
+			[]*core.TriggerEventWithRun{{Event: &core.TriggerEvent{Outcome: core.TriggerEventLaunched, RunStatus: core.TriggerRunFailed, ChatID: &chatID}}},
+			&core.TriggerRegistration{Provider: core.TriggerProviderAlerts, Status: status, StatusDetail: "Alerts may not be arriving."}).Health
+	}
+	require.Equal(t, "Alerts may not be arriving.", render(core.TriggerRegistrationError).LastFailureDetail)
+	require.Equal(t, "Node gate failed: build error", render(core.TriggerRegistrationActive).LastFailureDetail)
+}
