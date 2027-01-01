@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"time"
 
@@ -290,6 +291,12 @@ func (a *ExecuteToolsActivity) ensureBatchWorkspace(
 		out.blocked = threadWorkspaceRefusal(worktree, daemonplacement.MachineName(ctx, a.repo, checkout.daemonID), resp.Detail)
 		return out
 	}
+	if err == nil && resp.Status == toolexec.WorkspaceUnlinked && worktree != nil {
+		logging.WarnContext(ctx, "[ExecuteTools] Batch's workspace lost its git repository; its machine calls are refused",
+			"chatID", rtx.ChatID, "path", path, "mainCheckout", mainPath, "detail", resp.Detail)
+		out.blocked = unlinkedWorkspaceRefusal(worktree, daemonplacement.MachineName(ctx, a.repo, checkout.daemonID), resp.Detail, !threadBound)
+		return out
+	}
 	if err == nil && ranNowhere(resp, mainPath) {
 		logging.WarnContext(ctx, "[ExecuteTools] Batch's folder and the project's main checkout are missing; its machine calls are refused",
 			"chatID", rtx.ChatID, "path", path, "mainCheckout", mainPath, "answered", resp.Path, "detail", resp.Detail)
@@ -562,21 +569,47 @@ func workspaceNoticeText(n *toolexec.WorkspaceNotice) string {
 		}
 		fmt.Fprintf(&b, " Until then every call runs in %s.", n.RunningIn)
 	case toolexec.NoticeIncomplete:
-		fmt.Fprintf(&b, "[Workspace incomplete] %s %s%s is missing %s, which could not be recreated", subject, n.WorkspacePath, branch, checkoutNames(n.Checkouts))
+		fmt.Fprintf(&b, "[Workspace incomplete] %s %s%s ", subject, n.WorkspacePath, branch)
+		gone := slices.DeleteFunc(slices.Clone(n.Checkouts), func(rel string) bool { return slices.Contains(n.Unlinked, rel) })
+		if len(gone) > 0 {
+			fmt.Fprintf(&b, "is missing %s, which could not be recreated", checkoutNames(gone))
+		} else {
+			b.WriteString("has checkouts that do not work")
+		}
 		if n.Reason != "" {
 			fmt.Fprintf(&b, ": %s", strings.TrimSpace(n.Reason))
 		}
-		b.WriteString(". Calls still run in the workspace; anything in the missing checkouts is unavailable.")
+		b.WriteString(". Calls still run in the workspace")
+		if len(gone) > 0 {
+			b.WriteString("; anything in the missing checkouts is unavailable")
+		}
+		b.WriteString("." + unlinkedCheckoutsText(n.Unlinked))
 	case toolexec.NoticeRestored:
 		fmt.Fprintf(&b, "[Workspace restored] %s %s is available again, and calls run there again.", subject, n.WorkspacePath)
-		if n.PreviouslyRunningIn != "" {
+		if n.PreviouslyRunningIn != "" && n.PreviouslyRunningIn != n.WorkspacePath { // the same: it was only incomplete
 			fmt.Fprintf(&b, " Changes made while it was missing were made in %s and are not in this workspace.", n.PreviouslyRunningIn)
 		}
 	default:
 		return ""
 	}
+	if n.Kind == toolexec.NoticeRepaired && len(n.Unlinked) > 0 {
+		b.WriteString(unlinkedCheckoutsText(n.Unlinked))
+		if reason := strings.TrimSpace(n.Reason); reason != "" {
+			fmt.Fprintf(&b, " Reason: %s.", reason)
+		}
+	}
 	b.WriteString("\n\n")
 	return b.String()
+}
+
+// unlinkedCheckoutsText names the checkouts of a workspace that have lost
+// their git repository while others work; "" for none.
+func unlinkedCheckoutsText(rels []string) string {
+	if len(rels) == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" These checkouts have lost their git repository: %s. Their files are there, but every git command in them fails. "+
+		"Tell the user: if the project's folder was moved, they can choose the folder it is in now (Settings, Projects, \"%s\").", checkoutNames(rels), useFolderLabel)
 }
 
 // describeFallback says what the directory a call fell back to is: the

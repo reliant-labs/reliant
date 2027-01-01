@@ -209,6 +209,67 @@ func TestChatBranches_AMissingPrimaryFolderLeavesAttachedCallsRunning(t *testing
 	assert.Equal(t, f.apiDir, executor.requests[0].WorktreePath)
 }
 
+// unlinkedEnsure answers worktree.ensure as a machine does whose workspace at
+// path lost its git repository; every other folder is there.
+func unlinkedEnsure(path string) func(toolexec.WorkspaceEnsureRequest) (*toolexec.WorkspaceEnsureResponse, error) {
+	return func(req toolexec.WorkspaceEnsureRequest) (*toolexec.WorkspaceEnsureResponse, error) {
+		if req.Path == path {
+			return &toolexec.WorkspaceEnsureResponse{Status: toolexec.WorkspaceUnlinked, Path: path, Detail: "the project's repository /new/shop has no record of it"}, nil
+		}
+		return &toolexec.WorkspaceEnsureResponse{Status: toolexec.WorkspacePresent, Path: req.Path}, nil
+	}
+}
+
+// The project's folder was moved and the workspace could not be linked to it:
+// git would fail in every call, so none runs there, nor in the main checkout.
+func TestExecuteTools_NothingRunsInAWorkspaceThatLostItsRepository(t *testing.T) {
+	t.Parallel()
+	f := setupWorkspaceRecoveryFixture(t)
+	t.Cleanup(f.h.Cleanup)
+	executor := &daemonLikeExecutor{ensure: unlinkedEnsure(f.workspace)}
+
+	out := f.run(t, executor, bashCall("git status"), writeCall())
+	require.Len(t, out.ToolResults, 2)
+	for _, result := range out.ToolResults {
+		assert.True(t, result.GetIsError())
+		text := result.GetContent()
+		for _, want := range []string{"Nothing ran", f.workspace, "test-branch", "machine daemon-o", "/new/shop has no record of it", useFolderLabel, moveToMainMenuLabel} {
+			assert.Contains(t, text, want)
+		}
+		assert.NotContains(t, text, "wait_for_machine", "waiting does not bring the repository back")
+		assert.NotContains(t, text, "does not exist on", "the workspace's files are there")
+	}
+	assert.Empty(t, executor.requests)
+
+	executor.ensure = nil // linked again
+	out = f.run(t, executor, bashCall("git status"))
+	require.False(t, out.ToolResults[0].GetIsError(), out.ToolResults[0].GetContent())
+	assert.Equal(t, f.workspace, executor.requests[0].WorktreePath)
+}
+
+// An attached project's workspace that lost its repository refuses that
+// project's calls alone, and stays the chat's workspace of it.
+func TestChatBranches_AnAttachedWorkspaceThatLostItsRepositoryIsRefusedAlone(t *testing.T) {
+	t.Parallel()
+	f, machine := branchGroupChat(t)
+	wt := f.worktreeOf(t, f.api.ID, "feature", "feat/x", t.TempDir())
+	_, err := store.BindChatBranch(context.Background(), f.h.Repo().ORM(), f.chat, f.api.ID, wt.ID, "")
+	require.NoError(t, err)
+	executor := &daemonLikeExecutor{ensure: unlinkedEnsure(wt.Path)}
+
+	results := f.runAs(t, machine, executor, f.chat,
+		toolCall(tools.ToolView, `{"file_path":"a.go","project":"api"}`),
+		toolCall(tools.ToolView, `{"file_path":"a.go","project":"Test Project"}`))
+	assert.True(t, results[0].IsError)
+	assert.Contains(t, results[0].Content, "Nothing ran: the workspace \"feature\", "+wt.Path)
+	assert.Contains(t, results[0].Content, "has no record of it")
+	assert.NotContains(t, results[0].Content, moveToMainMenuLabel, "the chat's menu moves its own workspace only")
+	assert.False(t, results[1].IsError, results[1].Content)
+	require.Len(t, executor.requests, 1)
+	assert.Equal(t, f.primaryDir, executor.requests[0].WorktreePath)
+	assert.Equal(t, wt.ID, f.attachedBinding(t, f.api.ID), "the binding is kept")
+}
+
 func TestRanNowhere(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -272,6 +333,7 @@ func TestMissingFolderRefusal_NamesTheWebAppsLabels(t *testing.T) {
 	for file, label := range map[string]string{
 		"FileBrowser/ProjectCheckoutMissingPanel.tsx": "`" + cloneOntoLabel + " ${machine}`",
 		"FileBrowser/RightSidebar.tsx":                `label: "` + filesTabLabel + `"`,
+		"Settings/projects/ProjectMachines.tsx":       ">" + useFolderLabel + "</button>",
 		"Chat/WorkspaceRecoveryMenuItems.tsx":         moveToMainMenuLabel + "\n      </button>",
 	} {
 		source, err := os.ReadFile(filepath.Join("../../../../../frontends/web/src/components", file))

@@ -29,6 +29,8 @@ import (
 // to it then failed before running, with no way out. So:
 //
 //   - present: nothing to do (a stat per checkout).
+//   - present, but its repository was moved: link it to the repository again
+//     (cmd_worktree_relink.go), or say why it cannot be; git fails there.
 //   - missing, and a worktree reliant created: recreate it in place from its
 //     branch, one checkout per nested repo, with the same code that restores
 //     an archived workspace (recreateWorktree).
@@ -182,10 +184,11 @@ func (e *workspaceEnsurer) ensure(ctx context.Context, req toolexec.WorkspaceEns
 	}
 
 	checkouts := ensureCheckouts(req)
+	unlinked, unlinkedReason := relinkCheckouts(ctx, root, checkouts)
 	missing := missingCheckouts(root, checkouts)
 	rootOK := osutil.ValidateWorkingDir(root) == nil
 
-	if rootOK && len(missing) == 0 {
+	if rootOK && len(missing) == 0 && len(unlinked) == 0 {
 		// Back after a fallback or with its missing checkouts restored (a
 		// volume re-attached, the user rebuilt it): calls run here again, and
 		// whoever was moved elsewhere has to know.
@@ -226,9 +229,24 @@ func (e *workspaceEnsurer) ensure(ctx context.Context, req toolexec.WorkspaceEns
 				Branch:        req.Branch,
 				Checkouts:     checkoutRels(missing),
 				RestoredWork:  restored,
+				Unlinked:      checkoutRels(unlinked),
+				Reason:        unlinkedReason,
 				At:            now,
 			})
 			return toolexec.WorkspaceEnsureResponse{Status: toolexec.WorkspaceRepaired, Path: root, Notice: rec.noticeFor(req.Audience, now)}
+		}
+	}
+
+	if len(unlinked) > 0 {
+		if len(missing) > 0 {
+			unlinkedReason = reason + "; " + unlinkedReason
+		}
+		missing, reason = append(missing, unlinked...), unlinkedReason
+		if len(missing) == len(checkouts) {
+			// Its files are there, and git works in none of them.
+			logging.WarnContext(ctx, "worktree.ensure: workspace lost its git repository and could not be linked to the project's; calls run nowhere",
+				"path", root, "branch", req.Branch, "reason", reason)
+			return toolexec.WorkspaceEnsureResponse{Status: toolexec.WorkspaceUnlinked, Path: root, Detail: reason}
 		}
 	}
 
@@ -237,15 +255,22 @@ func (e *workspaceEnsurer) ensure(ctx context.Context, req toolexec.WorkspaceEns
 	// that survived.
 	if rootOK && len(missing) < len(checkouts) {
 		rels := checkoutRels(missing)
-		if prev := rec.notice; prev == nil || prev.Kind != toolexec.NoticeIncomplete || !slices.Equal(prev.Checkouts, rels) {
+		prev := rec.notice
+		news := prev == nil || prev.Kind != toolexec.NoticeIncomplete || !slices.Equal(prev.Checkouts, rels) || !slices.Equal(prev.Unlinked, checkoutRels(unlinked))
+		if news {
 			logging.WarnContext(ctx, "worktree.ensure: workspace is missing checkouts that could not be recreated",
-				"path", root, "branch", req.Branch, "missing", rels, "reason", reason)
+				"path", root, "branch", req.Branch, "missing", rels, "without_repository", checkoutRels(unlinked), "reason", reason)
+		}
+		// Files without git look like a working checkout: said on every
+		// batch, where a directory that is not there is said once.
+		if news || len(unlinked) > 0 {
 			rec.announce(toolexec.WorkspaceNotice{
 				Kind:          toolexec.NoticeIncomplete,
 				WorkspacePath: root,
 				RunningIn:     root,
 				Branch:        req.Branch,
 				Checkouts:     rels,
+				Unlinked:      checkoutRels(unlinked),
 				Reason:        reason,
 				At:            now,
 			})

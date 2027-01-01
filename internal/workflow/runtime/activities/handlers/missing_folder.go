@@ -30,6 +30,7 @@ const (
 	filesTabLabel       = "Files"
 	cloneOntoLabel      = "Clone it onto"
 	moveToMainMenuLabel = "Move to main checkout"
+	useFolderLabel      = "Add machine · use a folder"
 )
 
 // missingFolder is a folder calls could not run in, on the machine that
@@ -155,6 +156,26 @@ func threadWorkspaceRefusal(worktree *db.Worktree, machine, reason string) strin
 	}
 	fmt.Fprintf(&b, ". Stop calling tools that need the machine and report this to the agent that spawned you: it can spawn a new sub-agent in a new worktree, from branch `%s` if that still exists. "+
 		"Each call checks again, so yours run if the worktree comes back.", worktree.Branch)
+	return b.String()
+}
+
+// unlinkedWorkspaceRefusal answers every machine call in a workspace whose
+// files are there but whose git repository is not: the project's folder was
+// moved, and the machine could not link the workspace to where it is now.
+// chatsOwn says it is the chat's own workspace, which its menu can leave.
+func unlinkedWorkspaceRefusal(worktree *db.Worktree, machine, reason string, chatsOwn bool) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Nothing ran: the workspace %q, %s (branch `%s`) on %s, has lost its git repository", worktree.Name, worktree.Path, worktree.Branch, machine)
+	if reason = strings.TrimSuffix(strings.TrimSpace(reason), "."); reason != "" {
+		fmt.Fprintf(&b, ": %s", reason)
+	}
+	fmt.Fprintf(&b, ". The files in the workspace were left as they are. The user can put the project's folder back where it was, or, if it was moved, "+
+		"choose the folder it is in now (Settings, Projects, \"%s\")", useFolderLabel)
+	if chatsOwn {
+		fmt.Fprintf(&b, ", or choose \"%s\" in the chat's menu to work in the project's folder without this workspace", moveToMainMenuLabel)
+	}
+	b.WriteString(". Each call checks again. Until then, stop calling tools that need this workspace and do not work in another folder instead: " +
+		"tell the user exactly this, or the agent that spawned you if one did.")
 	return b.String()
 }
 

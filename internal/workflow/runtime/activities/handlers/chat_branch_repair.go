@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/reliant-labs/reliant/internal/daemonplacement"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -62,8 +63,8 @@ type branchRepair struct {
 	// when calls can run in it.
 	lost string
 	// blocked is why calls may not run in it yet (a clean-up the machine is
-	// still retiring); it passes by itself, so it never makes the binding
-	// replaceable.
+	// still retiring, a repository that was moved); the workspace itself is
+	// there, so it never makes the binding replaceable.
 	blocked string
 }
 
@@ -181,6 +182,12 @@ func (a *ExecuteToolsActivity) checkChatBranch(ctx context.Context, c branchChec
 		}
 	}
 	resp, err := ensureWorkspace(ctx, ensurer, c.userID, c.selector, req)
+	if err == nil && resp.Status == toolexec.WorkspaceUnlinked {
+		logging.WarnContext(ctx, "[ChatBranches] A branch workspace of the chat lost its git repository; its calls are refused",
+			"worktreeID", c.wt.ID, "path", c.wt.Path, "detail", resp.Detail)
+		machine := daemonplacement.MachineName(ctx, a.repo, ptrValue(c.wt.DaemonID))
+		return "", "", unlinkedWorkspaceRefusal(c.wt, machine, resp.Detail, false)
+	}
 	if blocked = retirementRefusal(c.wt.Path, req.Retire, resp, err); blocked != "" {
 		return "", "", blocked
 	}

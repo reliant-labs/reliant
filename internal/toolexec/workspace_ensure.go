@@ -107,6 +107,12 @@ const (
 	// WorkspaceBlocked: cleanup has not positively retired. No machine tools
 	// may run in this workspace (or silently fall back); retry safely later.
 	WorkspaceBlocked = "blocked"
+	// WorkspaceUnlinked: Path exists, but the repositories of its checkouts
+	// are gone from where they were (the project's folder was moved) and the
+	// project's could not take their place, so git fails in all of them (in
+	// some of them: WorkspaceIncomplete). Nothing was changed; Detail says why. No machine tools may run
+	// in it. A server that predates this status runs them, as it did before.
+	WorkspaceUnlinked = "unlinked"
 )
 
 // WorkspaceEnsureResponse is the daemon's answer.
@@ -148,7 +154,13 @@ type WorkspaceNotice struct {
 	// Checkouts names the checkouts (relative to WorkspacePath; "" is the
 	// root) that were recreated, or for NoticeIncomplete, that are missing.
 	Checkouts []string `json:"checkouts,omitempty"`
-	// Reason says why the workspace could not be recreated.
+	// Unlinked names the checkouts whose files are there but whose git
+	// repository is gone (WorkspaceUnlinked), while others work. For
+	// NoticeIncomplete they are in Checkouts too, which is all a server that
+	// predates this field reads; NoticeRepaired recreated Checkouts only.
+	Unlinked []string `json:"unlinked,omitempty"`
+	// Reason says why the workspace could not be recreated, or Unlinked not
+	// linked.
 	Reason string `json:"reason,omitempty"`
 	// RestoredWork (NoticeRepaired) says what the daemon put back from the
 	// capture it took when it reclaimed the idle workspace's disk

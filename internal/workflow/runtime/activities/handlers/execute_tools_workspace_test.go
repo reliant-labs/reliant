@@ -33,6 +33,42 @@ func TestWorkspaceNoticeText_FallbackToMainCheckout(t *testing.T) {
 	assert.Contains(t, text, "Until then every call runs in "+noticeProject+".")
 }
 
+// Checkouts without git are named as such, apart from those that are missing,
+// and also beside one that was recreated.
+func TestWorkspaceNoticeText_NamesCheckoutsThatLostTheirRepository(t *testing.T) {
+	t.Parallel()
+	const lost = "have lost their git repository: web. "
+	notice := toolexec.WorkspaceNotice{Kind: toolexec.NoticeIncomplete, WorkspacePath: noticeWorkspace, Checkouts: []string{"web"}, Unlinked: []string{"web"}, Reason: "no record of it"}
+
+	text := workspaceNoticeText(&notice)
+	assert.Contains(t, text, lost)
+	assert.Contains(t, text, "no record of it")
+	assert.Contains(t, text, useFolderLabel)
+	assert.NotContains(t, text, "missing")
+
+	notice.Checkouts = []string{"api", "web"}
+	text = workspaceNoticeText(&notice)
+	assert.Contains(t, text, "is missing api, which could not be recreated")
+	assert.Contains(t, text, lost)
+
+	notice.Kind, notice.Checkouts = toolexec.NoticeRepaired, []string{"api"}
+	text = workspaceNoticeText(&notice)
+	assert.Contains(t, text, "[Workspace recreated]")
+	assert.Contains(t, text, lost)
+	assert.Contains(t, text, "no record of it")
+
+	// Whole again: its calls ran there all along.
+	text = workspaceNoticeText(&toolexec.WorkspaceNotice{Kind: toolexec.NoticeRestored, WorkspacePath: noticeWorkspace, RunningIn: noticeWorkspace, PreviouslyRunningIn: noticeWorkspace})
+	assert.Contains(t, text, "available again")
+	assert.NotContains(t, text, "not in this workspace")
+
+	// A daemon that predates the field names missing checkouts only.
+	notice = toolexec.WorkspaceNotice{Kind: toolexec.NoticeIncomplete, WorkspacePath: noticeWorkspace, Checkouts: []string{"web"}}
+	text = workspaceNoticeText(&notice)
+	assert.Contains(t, text, "is missing web, which could not be recreated")
+	assert.NotContains(t, text, "git repository")
+}
+
 func TestWorkspaceNoticeText_RepairedNamesTheBranchAndWhatWasLost(t *testing.T) {
 	t.Parallel()
 

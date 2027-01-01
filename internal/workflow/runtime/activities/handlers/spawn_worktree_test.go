@@ -501,4 +501,12 @@ func TestEnsureBatchWorkspace_ThreadBoundWorktree(t *testing.T) {
 	assert.Contains(t, refusal, `"feature-x"`)
 	assert.Contains(t, refusal, "no longer exists")
 	assert.Contains(t, refusal, "the agent that spawned you")
+
+	// Its directory is there but lost its git repository: refused as well.
+	executor.ensure = unlinkedEnsure(wt.Path)
+	refusal = a.ensureBatchWorkspace(ctx, rtx, calls, runsAll, "").refusalFor(calls[0])
+	assert.Contains(t, refusal, `Nothing ran: the workspace "feature-x"`)
+	assert.Contains(t, refusal, "has no record of it")
+	assert.Contains(t, refusal, "the agent that spawned you")
+	assert.NotContains(t, refusal, moveToMainMenuLabel, "the chat's menu moves its own workspace only")
 }
