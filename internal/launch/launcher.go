@@ -268,6 +268,15 @@ func (l *Launcher) launch(ctx context.Context, ev Event, spec Spec) (*Result, er
 		}
 	}
 
+	// A run for an Engine end user has no machine. Said before the check below,
+	// whose flag such a caller may never have set.
+	if spec.EndUserID != nil {
+		if spec.DaemonID != "" || spec.MachinePool != nil {
+			return nil, errEndUserRunMachine()
+		}
+		spec.NoMachine = true
+	}
+
 	if spec.NoMachine && spec.DaemonID != "" {
 		return nil, &ValidationError{Reason: "no_machine and daemon_id are mutually exclusive: a run either has a machine or it does not"}
 	}
@@ -794,6 +803,12 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 	return result, err
 }
 
+// errEndUserRunMachine refuses a launch that names a machine for a chat with an
+// end user.
+func errEndUserRunMachine() error {
+	return &ValidationError{Kind: ValidationFailedPrecondition, Reason: "a run for an end user has no machine: omit daemon_id"}
+}
+
 // launchPending starts an existing PENDING chat: a branched chat's first send,
 // or the retry of a start that committed but never reached Temporal.
 //
@@ -890,6 +905,9 @@ func (l *Launcher) launchPending(ctx context.Context, ev Event, spec Spec, seed 
 	// one below, which ends no-machine in the same write.
 	if spec.NoMachine && !chat.NoMachine {
 		return nil, &ValidationError{Reason: "a branched chat runs on its worktree's machine, so it cannot start with no machine"}
+	}
+	if chat.EndUserID != nil && (spec.DaemonID != "" || spec.MachinePool != nil) {
+		return nil, errEndUserRunMachine()
 	}
 	noMachine := chat.NoMachine && spec.DaemonID == ""
 

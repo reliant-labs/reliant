@@ -70,7 +70,7 @@ const ALLOWED_ROUTE: Record<string, { why: string; texts: readonly string[] }> =
   },
   "lib/mobileRedirect.ts": {
     why: "Matchers: the desktop paths a phone is never handed off from. Each desktop path's mobile twin is built by lib/paths.",
-    texts: ["/auth", "/oauth", "/connections/oauth", "/onboarding", "/reset-password", "/verify-email", "/upgrade", "/claim", "/accept-invite", "/design-sandbox", "/forge", "/projects", "/apps", "/sites", "/connectors", "/usage", "/gtm"],
+    texts: ["/auth", "/oauth", "/connections/oauth", "/onboarding", "/reset-password", "/verify-email", "/upgrade", "/claim", "/accept-invite", "/design-sandbox", "/forge", "/projects", "/apps", "/sites", "/connectors", "/usage", "/gtm", "/tasks"],
   },
   "demoLayer/accountRoutes.ts": {
     why: "Matchers: the public demo's table of account routes, matched against each route's path to give it the demo's call to action instead (routes are never navigated to from here).",

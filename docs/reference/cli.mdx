@@ -8775,6 +8775,13 @@ Before asking for confirmation it shows what will be deleted: the env's id,
 project, control plane, deployments and bound custom domains. The control
 plane refuses to delete an env while a custom domain is bound to it.
 
+A control plane may ask for more before it deletes a PROTECTED env: an org owner
+or admin, signed in as themselves, with a one-time code it emails them. forge
+asks for that code here. With no terminal (or CI=1) it says where the code went
+and exits 9; re-run with the code on stdin, never in the command itself:
+
+  forge env delete prod --yes --code-stdin \< /secure/code
+
 Only hosted environments: for a local stack use `forge env down`, which never
 deletes anything on a control plane and which this command never uses.
 
@@ -8787,6 +8794,7 @@ reliant forge env delete <environment> | --id <environment-id> [flags]
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--code-stdin` | `bool` | - | Read the emailed one-time code for a protected environment from stdin (requires --yes) |
 | `--endpoint` | `string` | - | Control plane holding an env that is no longer declared under deploy/kcl/: one this project is bound to (.forge/hosted-projects.json) or Reliant cloud; https, or http to localhost only (default: the one this project is bound to) |
 | `--id` | `string` | - | Delete the hosted environment with this control-plane id (an env no longer declared under deploy/kcl/); a name given beside it must match |
 | `--keep-data` | `bool` | - | Keep the environment's managed databases (retained, still billed as storage) instead of destroying them |
@@ -11579,7 +11587,13 @@ which is how a secret is rotated (there is no separate rotate command).
 
 The VALUE is read from stdin, never from argv — an argv value would land
 in shell history and in the process table. Pipe it, or run it at a terminal:
-it prompts, reads with no echo, and ends the value at Ctrl-D:
+it prompts and reads with no echo. Enter submits; bracketed pastes keep their
+line breaks. For a terminal without bracketed paste support, use --multiline:
+Enter then adds a newline and Ctrl-D (or Ctrl-Z) submits. This mode is automatic
+on Windows or when the prompt is redirected. Use --multiline for any unmarked
+multi-line paste — read boundaries cannot distinguish it from typing:
+
+  forge secret set --env dev TLS_KEY --multiline
 
   printf '%s' "$TOKEN" | forge secret set --env dev STRIPE_SECRET_KEY
   forge secret set --env dev TLS_KEY --from-file ./key.pem
@@ -11599,6 +11613,7 @@ reliant forge env secret set --env <environment> <KEY> [flags]
 | `--env` | `string` | - | Environment whose secret store to act on (required; deploy/kcl/`<env>`/) |
 | `--from-file` | `string` | - | Read the value from a file instead of stdin |
 | `--kube-context` | `string` | - | Kube context to use (default: the env's declared cluster) |
+| `--multiline` | `bool` | - | Read terminal input until Ctrl-D or Ctrl-Z, keeping unmarked pasted newlines |
 | `--store` | `string` | - | Store kind to act on when two stores declare a name (hosted, openbao, gcpsm) |
 
 ---
@@ -21183,8 +21198,12 @@ The hint reads the verdict: roll_out (a treatment is better), stop (every
 treatment is worse), no_difference, keep_running (below the minimum sample, or
 windows still closing), wait (no one assigned yet), investigate (the
 sample-ratio check failed: assignment or its recording is broken, so no lift
-can be trusted) and relaunch (no success metric, no control to compare, or
-the run ended short of its minimum sample).
+can be trusted) and relaunch (no success metric, no control to compare, goal
+events that carry no unit id, or the run ended short of its minimum sample).
+An experiment whose goal events all lack the id of its unit (user, account or
+visitor) is inconclusive with reason outcome_missing_unit: it cannot be
+measured. outcome_events and outcome_events_without_unit count the goal events
+behind that; some without an id are normal.
 This is a fixed-horizon test: decide once, at the planned sample size, not at
 the first significant look.
 
@@ -21244,6 +21263,8 @@ JSON schema forge.obs.experiments/v1. --fields takes dotted paths of:
   experiments.metric.prop_value
   experiments.metric.window_hours
   experiments.mode
+  experiments.outcome_events
+  experiments.outcome_events_without_unit
   experiments.pending
   experiments.readout_end
   experiments.readout_end_reason
@@ -32022,7 +32043,13 @@ which is how a secret is rotated (there is no separate rotate command).
 
 The VALUE is read from stdin, never from argv — an argv value would land
 in shell history and in the process table. Pipe it, or run it at a terminal:
-it prompts, reads with no echo, and ends the value at Ctrl-D:
+it prompts and reads with no echo. Enter submits; bracketed pastes keep their
+line breaks. For a terminal without bracketed paste support, use --multiline:
+Enter then adds a newline and Ctrl-D (or Ctrl-Z) submits. This mode is automatic
+on Windows or when the prompt is redirected. Use --multiline for any unmarked
+multi-line paste — read boundaries cannot distinguish it from typing:
+
+  forge secret set --env dev TLS_KEY --multiline
 
   printf '%s' "$TOKEN" | forge secret set --env dev STRIPE_SECRET_KEY
   forge secret set --env dev TLS_KEY --from-file ./key.pem
@@ -32042,6 +32069,7 @@ reliant forge secret set --env <environment> <KEY> [flags]
 | `--env` | `string` | - | Environment whose secret store to act on (required; deploy/kcl/`<env>`/) |
 | `--from-file` | `string` | - | Read the value from a file instead of stdin |
 | `--kube-context` | `string` | - | Kube context to use (default: the env's declared cluster) |
+| `--multiline` | `bool` | - | Read terminal input until Ctrl-D or Ctrl-Z, keeping unmarked pasted newlines |
 | `--store` | `string` | - | Store kind to act on when two stores declare a name (hosted, openbao, gcpsm) |
 
 ---

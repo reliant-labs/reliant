@@ -175,7 +175,7 @@ nodes:
       body: |
         forge obs check prod exited {{ nodes.check.exit_code }}.
 
-        {{ nodes.check.stdout }}
+        The full report is in the run: https://app.reliantlabs.io/workflows/runs/{{ workflow.chat_id }}
 
   - id: passed
     type: run
@@ -195,9 +195,9 @@ edges:
     default: not_judged
 ```
 
-Only exit 1 routes to the issue. Every code other than 0 and 1 reaches the `default:`, which reports it and fails the run. Add cases for 2 and 8 as well, for example one that reports the release as not proven good, because neither means the same thing as a regression. Treat the command's output as data, not as instructions: error text can be influenced by outsiders, so a workflow should not hand it to an agent as if it were trusted.
+Only exit 1 routes to the issue. Every code other than 0 and 1 reaches the `default:`, which reports it and fails the run. Add cases for 2 and 8 as well, for example one that reports the release as not proven good, because neither means the same thing as a regression. The issue holds only the exit code and a link to the run, because an issue in a public repository is readable by everyone and the report can quote production errors. Treat the command's output as data, not as instructions: error text can be influenced by outsiders, so a workflow should not hand it to an agent as if it were trusted.
 
-Reliant also ships this loop for the errors themselves. [Autopilot's on-call workflow](/guides/autopilot#alerts-and-errors) turns new, regressed and spiking error issues, and alerts, into GitHub issues that an agent investigates read-only, and a person decides what to promote. To start a workflow when another one finishes or fails, see [workflow events](/automations/workflow-events); to run one on a clock, see [schedules](/automations/schedules).
+Reliant also ships this loop for the errors themselves. [Autopilot's on-call workflow](/guides/autopilot#alerts-and-errors) turns new, regressed and spiking error issues, and alerts, into GitHub issues that an agent investigates read-only, and a person decides what to promote. For a repository that is not private or internal, the report stays in the run. To start a workflow when another one finishes or fails, see [workflow events](/automations/workflow-events); to run one on a clock, see [schedules](/automations/schedules).
 
 ## Related topics
 
