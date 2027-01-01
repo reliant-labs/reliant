@@ -315,6 +315,7 @@ func TestMoveProjectOrgEndsThePreviousWebhookToken(t *testing.T) {
 	f.mvTrigger(pending, "p-move")
 	f.mvTrigger(idle, "p-move")
 	f.mvTrigger(stay, "p-stay")
+	f.exec(`UPDATE triggers SET webhook_token_hash = 'old'`)
 	f.exec(`UPDATE triggers SET webhook_token_hash = 'current', webhook_token_previous_hash = 'old', webhook_token_previous_until = now() + interval '1 minute'`)
 	stage(pending)
 	stage(stay)

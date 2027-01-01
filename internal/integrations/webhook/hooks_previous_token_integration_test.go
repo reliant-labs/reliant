@@ -191,3 +191,184 @@ func TestThePreviousAlertTokenOfAMovedProject(t *testing.T) {
 	require.NoError(t, alerting.Provision(ctx, oncall, true))
 	assert.Equal(t, http.StatusAccepted, post(third, "renewed-again"))
 }
+
+// previousRelease makes the writes of the release before the previous token
+// existed, which a rolling deploy runs beside this one. They name none of its
+// columns.
+type previousRelease struct {
+	id   string
+	exec func(query string, args ...any)
+}
+
+func (p previousRelease) replace(token string) {
+	p.exec(`UPDATE triggers SET webhook_token_hash = $2, webhook_token_pending_hash = NULL, webhook_token_pending_sealed = NULL, updated_at = NOW() WHERE id = $1`,
+		p.id, triggers.HashWebhookToken(token))
+}
+
+func (p previousRelease) stage(token string) {
+	p.exec(`UPDATE triggers SET webhook_token_pending_hash = $2, webhook_token_pending_sealed = 'sealed', updated_at = NOW() WHERE id = $1 AND webhook_token_pending_hash IS NULL`,
+		p.id, triggers.HashWebhookToken(token))
+}
+
+func (p previousRelease) promote(token string) {
+	p.exec(`UPDATE triggers SET webhook_token_hash = webhook_token_pending_hash, webhook_token_pending_hash = NULL, webhook_token_pending_sealed = NULL, updated_at = NOW()
+		WHERE id = $1 AND webhook_token_pending_hash = $2`, p.id, triggers.HashWebhookToken(token))
+}
+
+func (p previousRelease) enable(on bool) {
+	p.exec(`UPDATE triggers SET enabled = $2, paused_reason = NULL, updated_at = NOW() WHERE id = $1`, p.id, on)
+}
+
+func (p previousRelease) adopt() {
+	p.exec(`UPDATE triggers SET user_id = 'bob', enabled = false, paused_reason = NULL, webhook_token_hash = NULL, webhook_token_pending_hash = NULL,
+		webhook_token_pending_sealed = NULL, webhook_secret_sealed = NULL, updated_at = NOW() WHERE id = $1`, p.id)
+}
+
+func (p previousRelease) move(staysOn bool) {
+	p.exec(`UPDATE triggers SET org_id = 'globex', enabled = $2, paused_reason = NULL, connection_id = NULL, updated_at = NOW() WHERE id = $1`, p.id, staysOn)
+}
+
+// What ends the previous alert token ends it also when a server of the previous
+// release does it, which knows of no previous token: the database clears it.
+func TestThePreviousAlertTokenEndsWithThePreviousReleasesWrites(t *testing.T) {
+	f := newReceiptFixture(t)
+	orm := f.Repo.ORM()
+
+	// Each case starts after this release renewed "one" to "two".
+	for name, c := range map[string]struct {
+		write func(t *testing.T, old previousRelease, renew func(token string))
+		// ended and works are tokens the receiver refuses and accepts after it.
+		ended, works []string
+	}{
+		"nothing": {func(*testing.T, previousRelease, func(string)) {}, nil, []string{"one", "two"}},
+		"an edit that leaves it on": {func(_ *testing.T, old previousRelease, _ func(string)) {
+			old.exec(`UPDATE triggers SET name = name || '-edited', enabled = true, updated_at = NOW() WHERE id = $1`, old.id)
+		}, nil, []string{"one", "two"}},
+		"renewed again by this release, not yet handed over": {func(t *testing.T, old previousRelease, _ func(string)) {
+			_, err := store.StageTriggerWebhookPendingToken(t.Context(), orm, old.id, triggers.HashWebhookToken("three"), []byte("sealed"), true)
+			require.NoError(t, err)
+		}, nil, []string{"one", "two", "three"}},
+		"only its token replaced": {func(_ *testing.T, old previousRelease, _ func(string)) {
+			old.exec(`UPDATE triggers SET webhook_token_hash = $2 WHERE id = $1`, old.id, triggers.HashWebhookToken("three"))
+		}, []string{"one", "two"}, []string{"three"}},
+		"replaced": {func(_ *testing.T, old previousRelease, _ func(string)) {
+			old.replace("three")
+		}, []string{"one", "two"}, []string{"three"}},
+		"rotated, not yet handed over": {func(_ *testing.T, old previousRelease, _ func(string)) {
+			old.stage("three")
+		}, []string{"one"}, []string{"two", "three"}},
+		"rotated": {func(_ *testing.T, old previousRelease, _ func(string)) {
+			old.stage("three")
+			old.promote("three")
+		}, []string{"one", "two"}, []string{"three"}},
+		"rotated, this release hands it over": {func(t *testing.T, old previousRelease, _ func(string)) {
+			old.stage("three")
+			require.NoError(t, store.PromoteTriggerWebhookPendingToken(t.Context(), orm, old.id, triggers.HashWebhookToken("three")))
+		}, []string{"one", "two"}, []string{"three"}},
+		"a renewal it hands over": {func(t *testing.T, old previousRelease, _ func(string)) {
+			_, err := store.StageTriggerWebhookPendingToken(t.Context(), orm, old.id, triggers.HashWebhookToken("three"), []byte("sealed"), true)
+			require.NoError(t, err)
+			old.promote("three")
+		}, []string{"one", "two"}, []string{"three"}},
+		"a renewal it hands over, then a rotation and a renewal": {func(t *testing.T, old previousRelease, renew func(string)) {
+			_, err := store.StageTriggerWebhookPendingToken(t.Context(), orm, old.id, triggers.HashWebhookToken("three"), []byte("sealed"), true)
+			require.NoError(t, err)
+			old.promote("three")
+			old.stage("four")
+			require.NoError(t, store.PromoteTriggerWebhookPendingToken(t.Context(), orm, old.id, triggers.HashWebhookToken("four")))
+			assertPreviousToken(t, f, old.id, "")
+			renew("five")
+		}, []string{"one", "two", "three"}, []string{"four", "five"}},
+		"switched off and on": {func(_ *testing.T, old previousRelease, _ func(string)) {
+			old.enable(false)
+			old.enable(true)
+		}, []string{"one"}, []string{"two"}},
+		"switched off and on with a renewal pending": {func(t *testing.T, old previousRelease, _ func(string)) {
+			_, err := store.StageTriggerWebhookPendingToken(t.Context(), orm, old.id, triggers.HashWebhookToken("three"), []byte("sealed"), true)
+			require.NoError(t, err)
+			old.enable(false)
+			old.enable(true)
+			require.NoError(t, store.PromoteTriggerWebhookPendingToken(t.Context(), orm, old.id, triggers.HashWebhookToken("three")))
+		}, []string{"one", "two"}, []string{"three"}},
+		"adopted and switched on": {func(_ *testing.T, old previousRelease, _ func(string)) {
+			old.adopt()
+			old.enable(true)
+		}, []string{"one", "two"}, nil},
+		"another person's, still on": {func(_ *testing.T, old previousRelease, _ func(string)) {
+			old.exec(`UPDATE triggers SET user_id = 'bob' WHERE id = $1`, old.id)
+		}, []string{"one"}, []string{"two"}},
+		"another organization's, still on": {func(_ *testing.T, old previousRelease, _ func(string)) {
+			old.exec(`UPDATE triggers SET org_id = 'globex' WHERE id = $1`, old.id)
+		}, []string{"one"}, []string{"two"}},
+		"moved, still on": {func(_ *testing.T, old previousRelease, _ func(string)) {
+			old.move(true)
+		}, []string{"one"}, []string{"two"}},
+		"moved, then renewed": {func(_ *testing.T, old previousRelease, renew func(string)) {
+			old.move(true)
+			renew("three")
+		}, []string{"one", "two"}, []string{"three"}},
+		"moved and paused, then renewed twice": {func(t *testing.T, old previousRelease, renew func(string)) {
+			old.move(false)
+			old.enable(true)
+			renew("three")
+			assertPreviousToken(t, f, old.id, "")
+			renew("four")
+		}, []string{"one", "two"}, []string{"three", "four"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			id := strings.NewReplacer(" ", "-", ",", "", "'", "").Replace(name)
+			require.NoError(t, triggertest.Create(t.Context(), f.Repo, &core.Trigger{ID: id, Name: id, UserID: "alice", OrgID: ptr.Of("acme"),
+				ProjectID: "receipt-project", Kind: core.TriggerKindWebhook, Enabled: true, Workflow: "builtin://agent",
+				Config: json.RawMessage(`{"source":"alerting"}`), NoMachine: true, CreatedAt: f.now, UpdatedAt: f.now}))
+			renew := func(token string) {
+				t.Helper()
+				hash := triggers.HashWebhookToken(token)
+				staged, err := store.StageTriggerWebhookPendingToken(t.Context(), orm, id, hash, []byte("sealed"), true)
+				require.NoError(t, err)
+				require.True(t, staged)
+				require.NoError(t, store.PromoteTriggerWebhookPendingToken(t.Context(), orm, id, hash))
+			}
+			require.NoError(t, store.SetTriggerWebhookTokenHash(t.Context(), orm, id, triggers.HashWebhookToken("one")))
+			renew("two")
+			assertPreviousToken(t, f, id, "one")
+
+			c.write(t, previousRelease{id: id, exec: func(query string, args ...any) {
+				t.Helper()
+				res, err := f.SQL.ExecContext(t.Context(), query, args...)
+				require.NoError(t, err)
+				n, err := res.RowsAffected()
+				require.NoError(t, err)
+				require.EqualValues(t, 1, n, "the previous release's write found its row")
+			}}, renew)
+
+			post := func(token string) int {
+				r := httptest.NewRequest(http.MethodPost, "/hooks/"+id, strings.NewReader(`{"status":"firing"}`))
+				r.Header.Set("Authorization", "Bearer "+token)
+				r.Header.Set("Idempotency-Key", id+token)
+				w := httptest.NewRecorder()
+				f.mux.ServeHTTP(w, r)
+				return w.Code
+			}
+			for _, token := range c.ended {
+				assert.Equal(t, http.StatusNotFound, post(token), "token %s has ended", token)
+			}
+			for _, token := range c.works {
+				assert.Equal(t, http.StatusAccepted, post(token), "token %s works", token)
+			}
+		})
+	}
+}
+
+// assertPreviousToken checks the previous token stored for a trigger; "" is none.
+func assertPreviousToken(t *testing.T, f *receiptFixture, id, token string) {
+	t.Helper()
+	creds, err := store.GetTriggerWebhookCredentials(t.Context(), f.Repo.ORM(), id)
+	require.NoError(t, err)
+	if token == "" {
+		assert.Empty(t, creds.PreviousTokenHash)
+		assert.Nil(t, creds.PreviousTokenUntil)
+		return
+	}
+	assert.Equal(t, triggers.HashWebhookToken(token), creds.PreviousTokenHash)
+	assert.NotNil(t, creds.PreviousTokenUntil)
+}
