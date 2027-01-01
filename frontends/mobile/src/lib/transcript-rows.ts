@@ -1,9 +1,9 @@
 import { isLegacySpawnCompletion } from "@reliantlabs/app-core/legacy-activity";
 import { isSpawnTool } from "@reliantlabs/app-core/spawn-tool";
+import { isFoldableAgentMail } from "@reliantlabs/app-core/turn-work";
 import type { ChatState } from "@reliantlabs/sdk/client";
 
 import {
-  AgentMessageKind,
   ContentBlockType,
   DisplayStyle,
   MessageRole,
@@ -117,11 +117,7 @@ export function isRoutineAgentMail(message: Message): boolean {
   )
     return false;
   if (message.sender?.threadId) {
-    return ![
-      AgentMessageKind.FAILED,
-      AgentMessageKind.CANCELLED,
-      AgentMessageKind.WAIT_RESULT,
-    ].includes(message.sender.kind);
+    return isFoldableAgentMail(message.sender, false, false);
   }
   const [block] = message.contentBlocks;
   return (

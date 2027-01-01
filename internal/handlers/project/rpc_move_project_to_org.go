@@ -112,6 +112,12 @@ func (s *Service) MoveProjectToOrg(
 			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to assign the project its organization"))
 		}
 	}
+	// A hosted app stays in its org, so a project that owns one would leave
+	// it with no project. MoveProjectOrg checks again as it commits.
+	bearer := auth.BearerToken(req.Header().Get("Authorization"))
+	if err := s.refuseOwnedApps(ctx, bearer, from, projectID); err != nil {
+		return nil, err
+	}
 	move, _, err := s.deps.Ledger.InsertProjectOrgMove(ctx, &core.ProjectOrgMove{
 		ID:          uuid.NewString(),
 		ProjectID:   projectID,

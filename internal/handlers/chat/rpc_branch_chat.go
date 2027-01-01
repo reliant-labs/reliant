@@ -355,10 +355,13 @@ func (s *Service) BranchChat(
 		// transaction below. Without them the branch's first message ran on
 		// the preset's default tier, whatever the user had picked.
 		SelectedPresets: copyPresets(fromChat.SelectedPresets),
-		CreatedAt:       time.Now().UTC(),
-		UpdatedAt:       time.Now().UTC(),
-		LastActive:      time.Now().UTC(),
-		LastMessageAt:   sourceChat.LastMessageAt, // Inherit from source chat
+		// The branch's own first run is the person's, so launch_kind will not
+		// say where the inherited history came from: this does.
+		HistoryUnattended: sourceChat.CarriesUnattendedHistory() || fromChat.CarriesUnattendedHistory(),
+		CreatedAt:         time.Now().UTC(),
+		UpdatedAt:         time.Now().UTC(),
+		LastActive:        time.Now().UTC(),
+		LastMessageAt:     sourceChat.LastMessageAt, // Inherit from source chat
 	}
 
 	// Determine workflow name - inherit from source chat or use user's default
