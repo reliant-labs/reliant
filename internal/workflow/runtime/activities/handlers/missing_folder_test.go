@@ -6,16 +6,19 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/osutil"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
 
@@ -289,7 +292,8 @@ func TestDescribeMissingFolder_ReadsTheProjectsRecords(t *testing.T) {
 	require.NoError(t, reads.CreateProject(ctx, project))
 	for _, name := range []string{"box", "laptop", "empty"} {
 		id := name + "-" + f.user
-		require.NoError(t, reads.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: f.user, Name: name}))
+		_, err := store.UpsertDaemonIdentity(ctx, f.h.Repo().ORM(), core.DaemonIdentity{DaemonID: id, UserID: f.user, Name: name}, time.Now(), time.Now())
+		require.NoError(t, err)
 		if name != "empty" {
 			require.NoError(t, reads.UpsertProjectDaemon(ctx, project.ID, id, "/p/shop", nil))
 		}
