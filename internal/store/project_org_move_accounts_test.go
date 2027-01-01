@@ -297,6 +297,24 @@ func TestThreadFundingPersistsAcrossAccountDeletion(t *testing.T) {
 	assert.Equal(t, 0, f.count(`SELECT count(*) FROM thread_funding`), "it goes with its thread")
 }
 
+// The move pauses its triggers, which ends a renewed webhook token's
+// predecessor (WebhookPreviousTokenGrace): turning one back on in the target
+// org does not bring that back.
+func TestMoveProjectOrgEndsThePreviousWebhookToken(t *testing.T) {
+	f := newCredFixture(t)
+	ctx := context.Background()
+	for _, p := range []string{"move", "stay"} {
+		f.mvProject("p-" + p)
+		f.mvTrigger("t-"+p, "p-"+p)
+	}
+	f.exec(`UPDATE triggers SET webhook_token_previous_hash = 'old', webhook_token_previous_until = now() + interval '1 minute'`)
+	_, err := f.commit(ctx, core.ProjectOrgMoveCommit{MoveID: f.mvPrepared("p-move").ID})
+	require.NoError(t, err)
+	const kept = `SELECT count(*) FROM triggers WHERE id = $1 AND (webhook_token_previous_hash IS NOT NULL OR webhook_token_previous_until IS NOT NULL)`
+	assert.Equal(t, 0, f.count(kept, "t-move"))
+	assert.Equal(t, 1, f.count(kept, "t-stay"), "a trigger that did not move keeps it")
+}
+
 // The move re-stamps every moved trigger's unattended funding for the target
 // org, as if created there (org-provider-accounts §11.3): org_only when it
 // has two or more live members, any for a solo org and when the count is
