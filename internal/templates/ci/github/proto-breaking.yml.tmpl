@@ -1,0 +1,157 @@
+# yours: scaffolded once, never touched again — forge will not overwrite this file.
+# This CI workflow is a starting point you own — add jobs, secrets, and steps freely.
+# Deleting it sticks (.forge/scaffolded/); `forge project rescaffold <path>` re-creates it.
+# Source: internal/templates/ci/github/proto-breaking.yml.tmpl.
+#
+# Skipped on pushes to main — main is the baseline for compatibility.
+name: Proto Breaking Change Detection
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "proto/**"
+      - "buf.yaml"
+      - "buf.gen.yaml"
+
+permissions:
+  contents: {{.PermContents | default "read"}}
+
+# Cancel the run in progress on a pull request only — the same rule as every
+# forge workflow, so it stays right if this one ever runs on main, where a
+# newer push supersedes only the pending run (ci.yml says why).
+concurrency:
+  group: proto-breaking-${{"{{"}} github.ref {{"}}"}}
+  cancel-in-progress: ${{"{{"}} github.event_name == 'pull_request' {{"}}"}}
+
+jobs:
+  buf-breaking:
+    name: buf breaking
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The base branch's history, so the step below can ask whether it
+          # has any protos to compare against.
+          fetch-depth: 0
+      # There is nothing to break on the PR that INTRODUCES the first protos:
+      # buf fails with `Module "path: "proto"" had no .proto files` against a
+      # base that has none. That is not a breaking change, so the check passes
+      # with a notice instead of failing the first proto PR of every project.
+      - name: Check the base branch has protos
+        id: base
+        env:
+          BASE_REF: ${{"{{"}} github.base_ref {{"}}"}}
+        run: |
+          if git ls-tree -r --name-only "origin/${BASE_REF}" | grep -q '\.proto$'; then
+            echo "has_protos=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::origin/${BASE_REF} has no .proto files yet — nothing to check for breaking changes."
+            echo "has_protos=false" >> "$GITHUB_OUTPUT"
+          fi
+      # Breaking-change detection ONLY. buf-action's defaults also run lint
+      # and format, push to the BSR, and post a PR comment: lint and format
+      # are already gated (ci.yml's `buf lint`, pre-commit's `buf format`), a
+      # push needs BSR credentials this project may not have, and the comment
+      # needs a write-scoped token this read-only workflow does not have
+      # ("Resource not accessible by integration").
+      - uses: bufbuild/buf-action@v1
+        if: steps.base.outputs.has_protos == 'true'
+        with:
+          # Install buf; the directional check below filters only additive changes.
+          breaking: false
+          breaking_against: "https://github.com/${{"{{"}} github.repository {{"}}"}}.git#branch=${{"{{"}} github.base_ref {{"}}"}}"
+          lint: false
+          format: false
+          push: false
+          archive: false
+          pr_comment: false
+      - name: Check directional proto compatibility
+        if: steps.base.outputs.has_protos == 'true'
+        env:
+          BASE_REF: ${{"{{"}} github.base_ref {{"}}"}}
+        run: |
+          # Keep RPC_SAME_IDEMPOTENCY_LEVEL enabled in buf.yaml. Only an UNKNOWN
+          # baseline may gain a declaration; losing either shipped guarantee fails.
+          set -euo pipefail
+          rc=0
+          findings=$(buf breaking --against ".git#branch=origin/${BASE_REF}" --error-format json) || rc=$?
+          if [ "$rc" = 0 ]; then exit 0; fi
+          if [ "$rc" != 100 ]; then
+            printf '%s\n' "$findings" >&2
+            exit "$rc"
+          fi
+          printf '%s\n' "$findings" | jq -se '
+            length > 0 and all(.[];
+              .type == "RPC_SAME_IDEMPOTENCY_LEVEL" and
+              (.message | test("^RPC \"[^\"]+\" on service \"[^\"]+\" changed option \"idempotency_level\" from \"IDEMPOTENCY_UNKNOWN\" to \"(NO_SIDE_EFFECTS|IDEMPOTENT)\"\\.$")))
+          ' >/dev/null || { printf '%s\n' "$findings" >&2; exit 1; }
+{{- if .RPCCallsEnv}}
+{{- if .ForgeAtLeast "v1.65.0"}}
+
+  # buf says whether the protos still agree; this job says whether anyone still
+  # calls what the PR removes. It fails when {{.RPCCallsEnv}} received a call for a removed
+  # rpc in the last 14 days, and when the env's metrics cannot tell (they do
+  # not reach back far enough, or could not be read): neither is a pass. A PR
+  # that removes no rpc passes.
+  #
+  # Needs one repository secret: FORGE_OBS_TOKEN, a token with {{.TokenScopes}}
+  # (the one pgo-refresh.yml uses). Until it is set the job only says so, and
+  # so it does on a PR from a fork, which GitHub gives no secrets.
+  #   gh secret set FORGE_OBS_TOKEN
+  #
+  # To remove an rpc that is still called, say why in a commit on the branch;
+  # the reason and who pushed it are in the job summary:
+  #   git commit --allow-empty -m "chore: drop GetUser" --trailer "Override-Removed-RPCs: <reason>"
+  removed-rpcs:
+    name: removed rpcs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # forge reads the control-plane credential from this one variable.
+      FORGE_CONTROL_PLANE_TOKEN: ${{"{{"}} secrets.FORGE_OBS_TOKEN {{"}}"}}
+    steps:
+      - name: No FORGE_OBS_TOKEN, not checked
+        if: env.FORGE_CONTROL_PLANE_TOKEN == ''
+        run: echo "::notice::Not checked whether {{.RPCCallsEnv}} still receives calls for the rpcs this PR removes, because FORGE_OBS_TOKEN is not set (a PR from a fork never has it). Mint a token with {{.TokenScopes}} and run gh secret set FORGE_OBS_TOKEN."
+      - uses: actions/checkout@v4
+        if: env.FORGE_CONTROL_PLANE_TOKEN != ''
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        if: env.FORGE_CONTROL_PLANE_TOKEN != ''
+        with:
+          go-version-file: go.mod
+      - name: Install forge
+        if: env.FORGE_CONTROL_PLANE_TOKEN != ''
+{{installForgeRun 8}}
+      - name: Check {{.RPCCallsEnv}} no longer calls the removed rpcs
+        if: env.FORGE_CONTROL_PLANE_TOKEN != ''
+        env:
+          BASE_REF: ${{"{{"}} github.base_ref {{"}}"}}
+        run: |
+          set -euo pipefail
+          # An older forge (a pin moved back) has no such command. A forge that
+          # does not run at all fails here, and is no notice.
+          verbs=$(forge obs --help)
+          if ! grep -q '^  removed-rpcs ' <<<"$verbs"; then
+            echo "::notice::Not checked whether {{.RPCCallsEnv}} still receives calls for the rpcs this PR removes: forge obs removed-rpcs needs forge v1.65.0 or later, and this job installed an older one. Raise forge_version in forge.yaml."
+            exit 0
+          fi
+          args=(--base "origin/${BASE_REF}" --head HEAD)
+          reason=$(git log --format='%(trailers:key=Override-Removed-RPCs,valueonly)' "origin/${BASE_REF}..HEAD" | sed '/^$/d' | paste -sd ';' -)
+          if [ -n "$reason" ]; then
+            args+=("--override-removed-rpcs=$reason")
+          fi
+          rc=0
+          forge obs removed-rpcs {{.RPCCallsEnv}} "${args[@]}" | tee removed-rpcs.txt || rc=$?
+          {
+            echo "### forge obs removed-rpcs {{.RPCCallsEnv}}"
+            echo '```'
+            cat removed-rpcs.txt
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+{{- end}}
+{{- end}}

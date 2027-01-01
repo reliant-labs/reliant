@@ -1,0 +1,11 @@
+{
+  "name": "api",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js --port 4000",
+    "test": "jest"
+  },
+  "dependencies": {
+    "express": "^4"
+  }
+}

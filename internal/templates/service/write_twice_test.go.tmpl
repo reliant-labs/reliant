@@ -1,0 +1,48 @@
+{{- $m := index .Methods 0 -}}
+// yours: scaffolded once, never touched again — forge will not overwrite this file.
+// Delete it if the check does not fit: forge never writes it again.
+package {{.ServicePackage}}_test
+
+import (
+	"testing"
+{{- if not (connectV2 .)}}
+
+	"connectrpc.com/connect"
+{{- end}}
+
+	"github.com/reliant-labs/forge/pkg/tdd"
+{{range .RequestImports}}
+	{{.Alias}} "{{.Path}}"
+{{- end}}
+
+	{{.ServicePackage}} "{{.Module}}/internal/handlers/{{.ServiceImportPath}}"
+)
+
+// Test{{$m.Name | goName}}_WriteTwice: the proto declares {{$m.Name | goName}} idempotent, so the same call made
+// twice must leave the rows the first one left, and must not end in a server
+// fault. It skips while {{$m.Name | goName}} is forge's stub. Once you implement it, fill in
+// the request below: the test fails until the first call succeeds and writes.
+//
+// It sees this database only, not a second email or a second call to another
+// system. Depth: `forge skill load testing/write-twice`.
+func Test{{$m.Name | goName}}_WriteTwice(t *testing.T) {
+	t.Parallel()
+
+	db := {{.ServicePackage}}.NewMigratedTestDB(t)
+	svc := {{.ServicePackage}}.NewTest{{.TestHelperName}}(t, {{.ServicePackage}}.WithDB(db){{if .UnfilledDeps}}, {{.ServicePackage}}.WithPlaceholderDeps(){{end}})
+	ctx := {{.ServicePackage}}.AuthedContext(t) // UserID "test-user", role "admin"
+
+	// Insert the rows the call needs, with valid values and their parents:
+	//
+	//	g := seedplan.SeedGraph(t, db, "<table>") // github.com/reliant-labs/forge/pkg/seedplan
+	//
+	// and use their ids in the request: g.PK("<table>").
+	tdd.WriteTwice(t, db, func() error {
+{{- if connectV2 .}}
+		_, err := tdd.CallV2(ctx, svc.{{$m.Name | goName}}, &{{$m.InputRef}}{}, nil)
+{{- else}}
+		_, err := svc.{{$m.Name | goName}}(ctx, connect.NewRequest(&{{$m.InputRef}}{}))
+{{- end}}
+		return err
+	})
+}

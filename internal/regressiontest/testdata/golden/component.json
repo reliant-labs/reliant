@@ -1,0 +1,47 @@
+{
+  "issue_id": "c0ffee00-0000-4000-8000-000000000002",
+  "target": {
+    "kind": "component",
+    "package": "example.com/shop/internal/charge",
+    "function": "Service.Charge"
+  },
+  "failure": {
+    "origin": "example.com/shop/internal/charge.(*service).Charge",
+    "type": "runtime.errorString",
+    "match": "strong"
+  },
+  "inputs": [
+    {
+      "name": "orderID",
+      "value": "\"id-1\"",
+      "recorded": "placeholder"
+    },
+    {
+      "name": "cents",
+      "value": "0",
+      "recorded": "value"
+    },
+    {
+      "name": "at",
+      "value": "time.Time{}",
+      "recorded": "shape"
+    },
+    {
+      "name": "req.amount",
+      "value": "100000",
+      "recorded": "placeholder"
+    },
+    {
+      "name": "retryIDs",
+      "value": "slices.Repeat([]string{\"\"}, 3)",
+      "recorded": "shape"
+    }
+  ],
+  "failed_dependencies": [
+    {
+      "field": "Gateway",
+      "method": "Pay",
+      "class": "server"
+    }
+  ]
+}

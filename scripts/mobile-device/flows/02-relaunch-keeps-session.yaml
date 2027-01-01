@@ -1,0 +1,8 @@
+# Check 2: killing and relaunching the app keeps the session. Runs after
+# 01-sign-in, which leaves the app signed in.
+appId: ${APP_ID}
+---
+- runFlow: open-app.yaml
+# The session survived, and the broker still knows whose it is.
+- assertVisible: "Signed in as ${EMAIL}"
+- takeScreenshot: 02-relaunched-still-signed-in

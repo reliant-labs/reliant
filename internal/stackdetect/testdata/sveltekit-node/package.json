@@ -1,0 +1,12 @@
+{
+  "name": "app",
+  "scripts": {
+    "build": "vite build"
+  },
+  "devDependencies": {
+    "@sveltejs/kit": "^2",
+    "@sveltejs/adapter-node": "^5",
+    "svelte": "^5",
+    "vite": "^6"
+  }
+}

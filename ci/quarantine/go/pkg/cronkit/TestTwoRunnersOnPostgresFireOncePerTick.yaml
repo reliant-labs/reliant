@@ -1,0 +1,12 @@
+# Quarantined by the Tests flake sweep. Delete this file in the pull request
+# that deletes the test or rewrites it as a deterministic test.
+lang: go
+package: github.com/reliant-labs/forge/pkg/cronkit
+test: TestTwoRunnersOnPostgresFireOncePerTick
+issue: https://github.com/reliant-labs/forge/issues/4258
+reason: failed, then passed on the same tree
+signature: 07e3bc4d09fa033c
+quarantined_at: 2027-01-01T00:14:11Z
+expires_at: 2027-01-03T00:14:11Z
+commit: 0977bd05bfc36d634ea5341d377605230251ba77
+run: tests-run-29131
