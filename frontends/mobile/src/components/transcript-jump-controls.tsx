@@ -1,6 +1,7 @@
 import type { SFSymbol } from "expo-symbols";
 import { Pressable, StyleSheet, View } from "react-native";
 import { usePalette } from "../lib/theme";
+import { GlassCapsule } from "./glass-capsule";
 import { NativeIcon } from "./native-icon";
 
 export type TranscriptJumps = {
@@ -16,7 +17,12 @@ export function TranscriptJumpControls({
   canJumpToLastUserMessage,
   onJumpToBottom,
   onJumpToLastUserMessage,
-}: TranscriptJumps & { placement: "rail" | "inline" }) {
+  glassWidth,
+}: TranscriptJumps & {
+  placement: "rail" | "inline";
+  /** Set beside the app's own tab rail: the same glass, at the same width. */
+  glassWidth?: number;
+}) {
   const c = usePalette();
   const actions: { label: string; icon: SFSymbol; enabled: boolean; onPress: () => void }[] = [
     {
@@ -33,12 +39,15 @@ export function TranscriptJumpControls({
     },
   ];
 
+  const Capsule = glassWidth ? GlassCapsule : View;
   return (
-    <View
+    <Capsule
       style={[
         styles.capsule,
         placement === "rail" && styles.rail,
-        { backgroundColor: c.surface, borderColor: c.border },
+        glassWidth
+          ? { width: glassWidth, alignItems: "center", borderWidth: 0 }
+          : { backgroundColor: c.surface, borderColor: c.border },
       ]}
     >
       {(placement === "rail" ? actions : [...actions].reverse()).map(
@@ -59,7 +68,7 @@ export function TranscriptJumpControls({
           </Pressable>
         ),
       )}
-    </View>
+    </Capsule>
   );
 }
 

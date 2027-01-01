@@ -1,6 +1,6 @@
-import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
 import type { TopLevelDestination } from "@reliantlabs/app-core/navigation";
 import { Pressable, StyleSheet, View, useColorScheme } from "react-native";
+import { GlassCapsule } from "../components/glass-capsule";
 import { NativeIcon } from "../components/native-icon";
 import { usePalette } from "../lib/theme";
 import { tabs } from "./tabs";
@@ -12,8 +12,7 @@ export const SIDE_RAIL = { width: 48, margin: 24, inset: 84, androidWidth: 80 };
 
 /**
  * The iPhone Duo's unfolded display held upright, the one posture where UIKit
- * has no side placement for its tab bar. The material is the system's own
- * glass, which also follows Reduce Transparency.
+ * has no side placement for its tab bar.
  */
 export function SideRail({
   selected,
@@ -24,21 +23,8 @@ export function SideRail({
 }) {
   const c = usePalette();
   const dark = useColorScheme() === "dark";
-  const glass = isLiquidGlassAvailable();
-  const Surface = glass ? GlassView : View;
   return (
-    <Surface
-      testID="side-rail"
-      accessibilityRole="tabbar"
-      style={[
-        styles.rail,
-        !glass && {
-          backgroundColor: c.surface,
-          borderColor: c.border,
-          borderWidth: StyleSheet.hairlineWidth,
-        },
-      ]}
-    >
+    <GlassCapsule testID="side-rail" accessibilityRole="tabbar" style={styles.rail}>
       {tabs.map((tab) => {
         const active = tab.id === selected;
         return (
@@ -64,7 +50,7 @@ export function SideRail({
           </Pressable>
         );
       })}
-    </Surface>
+    </GlassCapsule>
   );
 }
 

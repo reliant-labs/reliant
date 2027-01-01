@@ -91,7 +91,7 @@ function routeScreen(pathname: string): Route | null {
 type Screen = "conversation" | "new" | "inbox" | "runs" | "run-detail" | "settings";
 
 // Centered in the side rail's gutter, above its four tabs.
-const JUMP_IN_RAIL = { right: 26, bottom: 252 };
+const JUMP_IN_RAIL = { right: 24, width: 48, bottom: 252 };
 
 export default function HomeScreen({
   pathname,
@@ -1301,7 +1301,11 @@ function Agents({
                   : { right: right + 5, bottom: bottom + 80 },
               ]}
             >
-              <TranscriptJumpControls placement="rail" {...transcriptJumps} />
+              <TranscriptJumpControls
+                placement="rail"
+                glassWidth={railInset ? JUMP_IN_RAIL.width : undefined}
+                {...transcriptJumps}
+              />
             </View>
           ) : null}
           {searching ? (

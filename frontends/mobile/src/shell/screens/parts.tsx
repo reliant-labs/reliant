@@ -24,8 +24,11 @@ export function Screen({
   children,
   refreshing = false,
   onRefresh,
+  wide = false,
 }: {
   children: ReactNode;
+  /** The tab lays its own columns out, so it takes more than a reading width. */
+  wide?: boolean;
   refreshing?: boolean;
   onRefresh?: () => void;
 }) {
@@ -51,7 +54,7 @@ export function Screen({
         },
       ]}
     >
-      <View style={styles.column}>{children}</View>
+      <View style={[styles.column, wide && styles.wideColumn]}>{children}</View>
     </ScrollView>
   );
 }
@@ -278,6 +281,7 @@ const styles = StyleSheet.create({
   // Aligned with the large title, not centered under it on a wide screen.
   content: { paddingTop: 8, alignItems: "flex-start" },
   column: { width: "100%", maxWidth: 640, gap: 20 },
+  wideColumn: { maxWidth: 1120 },
   section: { gap: 7 },
   sectionHeader: { paddingHorizontal: 16, gap: 1 },
   sectionTitle: { fontSize: 17, fontWeight: "600" },

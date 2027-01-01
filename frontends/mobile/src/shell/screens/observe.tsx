@@ -1,6 +1,6 @@
 import { navigation } from "@reliantlabs/app-core/navigation";
 import { useState, useSyncExternalStore } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { ForgeSelector } from "../../components/forge-selector";
 import { NativeIcon } from "../../components/native-icon";
 import { alertsBrowserUrl, listAlerts, type Alert } from "../../lib/alerts";
@@ -21,6 +21,8 @@ const capitalized = (word: string) => word.charAt(0).toUpperCase() + word.slice(
 const ALERTS = navigation.alerts.label;
 const ISSUES = capitalized(navigation.issues.records);
 const PROMOTIONS = `Recent ${navigation.releases.records}`;
+/** Alerts and issues sit side by side from this width, measured in default text. */
+const TWO_COLUMNS = 700;
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
 export function ObserveScreen() {
@@ -71,12 +73,16 @@ function Console({
   const promotions = useScopedRead(shown, (signal) => listOrganizationPromotions(org, signal));
   const refreshing = [alerts, issues, promotions].some((read) => read.loading && !!read.data);
   const name = org.name || org.id;
+  const { fontScale } = useWindowDimensions();
+  const [width, setWidth] = useState(0);
+  const sideBySide = width / Math.max(1, fontScale) >= TWO_COLUMNS;
   // Names only from what is already loaded: no request exists just to label a row.
   const environments = new Map(
     promotions.data?.promotions.map((p) => [p.environmentId, p.environment]),
   );
   return (
     <Screen
+      wide
       refreshing={refreshing}
       onRefresh={() => {
         alerts.refresh();
@@ -86,8 +92,19 @@ function Console({
     >
       <OrganizationControl session={session} />
       <Health alerts={alerts} issues={issues} organization={name} />
-      <Alerts org={org} read={alerts} environments={environments} />
-      <Issues org={org} read={issues} />
+      {/* One tree for both layouts: turning the phone never remounts a list. */}
+      <View
+        testID="observe-current"
+        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+        style={sideBySide ? styles.sideBySide : styles.stacked}
+      >
+        <View style={sideBySide && styles.half}>
+          <Alerts org={org} read={alerts} environments={environments} />
+        </View>
+        <View style={sideBySide && styles.half}>
+          <Issues org={org} read={issues} />
+        </View>
+      </View>
       <Promotions org={org} read={promotions} />
       <Section>
         <View style={styles.forge}>
@@ -342,6 +359,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   copy: { flex: 1, gap: 3 },
+  stacked: { gap: 20 },
+  sideBySide: { flexDirection: "row", alignItems: "flex-start", gap: 20 },
+  half: { flex: 1, minWidth: 0 },
   healthTitle: { fontSize: 20, fontWeight: "600" },
   meta: { fontSize: 13, lineHeight: 18 },
   forge: { marginTop: -16, paddingHorizontal: 16, paddingBottom: 8 },

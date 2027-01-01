@@ -20,6 +20,12 @@ jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ left: 0, right: 0, top: 0, bottom: 0 }),
 }));
 
+let mockFontScale = 1;
+jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
+  __esModule: true,
+  default: () => ({ width: 951, height: 669, scale: 3, fontScale: mockFontScale }),
+}));
+
 const alerts = jest.mocked(listAlerts);
 const issues = jest.mocked(listOrganizationIssues);
 const promotions = jest.mocked(listOrganizationPromotions);
@@ -105,6 +111,7 @@ const text = (tree: ReturnType<typeof create>) =>
     .join("\n");
 
 beforeEach(() => {
+  mockFontScale = 1;
   alerts.mockReset().mockImplementation(async (id) => (id === "a" ? [firing] : []));
   issues.mockReset().mockImplementation(async (org) => (org?.id === "a" ? issue : none));
   promotions
@@ -187,4 +194,32 @@ it("never claims all clear when something could not be checked", async () => {
   expect(text(tree)).toContain("Couldn’t check everything");
   expect(text(tree)).toContain("You don’t have access to alerts");
   await act(async () => tree.unmount());
+});
+
+it("puts alerts beside issues only when there is room, without reading again", async () => {
+  alerts.mockResolvedValue([firing]);
+  issues.mockResolvedValue(issue);
+  promotions.mockResolvedValue(ledger);
+  const tree = await render(shell(acme));
+  const current = () => tree.root.findAll((node) => node.props.testID === "observe-current")[0]!;
+  const direction = () => [current().props.style].flat()[0]?.flexDirection;
+  const layout = (width: number) =>
+    act(async () => current().props.onLayout({ nativeEvent: { layout: { width } } }));
+
+  // The Duo's cover and its unfolded display held upright.
+  await layout(553);
+  expect(direction()).toBeUndefined();
+  // Unfolded and turned: wide enough for two.
+  await layout(837);
+  expect(direction()).toBe("row");
+  await layout(434);
+  expect(direction()).toBeUndefined();
+  // Large text needs the whole width for each list.
+  mockFontScale = 1.6;
+  await act(async () => tree.update(ui(shell(acme))));
+  await layout(837);
+  expect(direction()).toBeUndefined();
+  expect(alerts).toHaveBeenCalledTimes(1);
+  expect(issues).toHaveBeenCalledTimes(1);
+  act(() => tree.unmount());
 });
