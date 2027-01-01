@@ -75,6 +75,20 @@ func TestAlertsConnectWhenTheRecordCannotBeKept(t *testing.T) {
 	assert.Equal(t, []string{"t1", "t2"}, rec.ids())
 }
 
+// Only the write of the record fails: what the person is told is how the
+// connection went, and nothing about the record.
+func TestAFailedRecordDoesNotChangeHowTheAlertConnectionWent(t *testing.T) {
+	a, rec, st := newAlertingFixture()
+	st.recordErr = errors.New("database is gone")
+	require.NoError(t, a.Provision(context.Background(), alertingTrigger("t1", true, time.Time{}), true))
+	assert.True(t, WebhookTokenMatches(st.hashes["t1"], rec.held["t1"].Token))
+
+	rec.upsertErr = errors.New("down")
+	err := a.Provision(context.Background(), alertingTrigger("t2", true, time.Time{}), true)
+	require.ErrorIs(t, err, rec.upsertErr)
+	assert.NotErrorIs(t, err, st.recordErr)
+}
+
 // A connection recorded as failed is repeated on every sweep until it works,
 // although its receiver is there and its trigger was changed a moment ago. One
 // that works is left alone.

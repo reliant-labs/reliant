@@ -81,9 +81,11 @@ type fakeAlertingStore struct {
 	// beforeStage runs before a staging write: another provision racing.
 	beforeStage func()
 	// failures is the sentence recorded for each trigger, "" for a connection
-	// that worked. connErr fails every read and write of them.
-	failures map[string]string
-	connErr  error
+	// that worked. connErr fails every read and write of them, recordErr only
+	// the write.
+	failures  map[string]string
+	connErr   error
+	recordErr error
 	// endsOld is the triggers a token was staged for that ends the old one.
 	endsOld map[string]bool
 }
@@ -93,7 +95,7 @@ func (s *fakeAlertingStore) AlertConnectionClock(context.Context) (time.Time, er
 }
 
 func (s *fakeAlertingStore) RecordAlertConnection(ctx context.Context, id string, _ time.Time, failure string) (core.AlertConnectionWrite, error) {
-	if err := errors.Join(s.connErr, ctx.Err()); err != nil {
+	if err := errors.Join(s.connErr, s.recordErr, ctx.Err()); err != nil {
 		return core.AlertConnectionWrite{}, err
 	}
 	s.failures[id] = failure
