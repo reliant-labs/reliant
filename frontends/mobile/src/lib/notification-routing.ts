@@ -1,3 +1,4 @@
+import { navigation } from "@reliantlabs/app-core/navigation";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 import { parseDestination } from "./destinations";
@@ -24,7 +25,8 @@ export function notificationTarget(data: unknown): NotificationTarget | null {
   // Workflow and GTM screens are not yet available on mobile; open the list
   // in the notification's org, not whichever org the user was viewing.
   if (
-    !/^\/inbox(?:\?projects=all)?$/.test(route) &&
+    route !== navigation.inbox.path &&
+    route !== `${navigation.inbox.path}?projects=all` &&
     !/^\/(?:gtm|workflows)(?:\/[A-Za-z0-9_-]{1,64}){0,5}$/.test(route)
   )
     return null;

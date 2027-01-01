@@ -3,6 +3,7 @@ package tools_daemon
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/clientversion"
@@ -77,6 +78,9 @@ func (s *Service) fleetLag() []observability.DaemonFleetLag {
 // a watched machine's health line; nil when the latest release or the build's
 // version is not known, or the build is a major behind. It never waits.
 func (s *Service) minorsBehind(build db.DaemonBuild) *int {
+	if !clientversion.ValidVersion(strings.TrimPrefix(strings.TrimSpace(build.Version), "v")) {
+		return nil
+	}
 	if s.deps.Releases == nil {
 		return nil
 	}
