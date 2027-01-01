@@ -11,6 +11,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/rctx"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 )
@@ -280,7 +281,8 @@ func resolveRunWhere(rctx *rctx.ToolContext, repo runCallerStore, caller *runCal
 		var own bool
 		if started != nil {
 			if own, err = startedByChat(rctx.Context, started, caller.chat.ID, chat.ID); err != nil {
-				resp := NewTextErrorResponse("Could not look up the run: " + err.Error())
+				logging.WarnContext(rctx.Context, "could not read whether the calling chat started the run", "chat_id", caller.chat.ID, "run_id", chat.ID, "error", err)
+				resp := NewTextErrorResponse("Could not look up the run: whether this chat started it could not be read; try again.")
 				return nil, &resp
 			}
 		}

@@ -20,6 +20,13 @@ import (
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 )
 
+// launchReadFails is the run tools' store whose launch-event read fails.
+type launchReadFails struct{ RepoWithChats }
+
+func (launchReadFails) GetTriggerEventByChat(context.Context, core.TriggerEventKind, string) (*core.TriggerEvent, error) {
+	return nil, errors.New("dial tcp db-host:5432: connection refused")
+}
+
 // In an end user's run list_runs and get_run answer with that end user's runs
 // only; a run with no end user is not narrowed.
 func TestRunTools_AnEndUsersRunReadsOnlyThatEndUsersRuns(t *testing.T) {
@@ -61,6 +68,14 @@ func TestRunTools_AnEndUsersRunReadsOnlyThatEndUsersRuns(t *testing.T) {
 		require.True(t, resp.IsError, resp.Content)
 		assert.Contains(t, resp.Content, "not found")
 	}
+
+	// A read of whether the calling chat started a run that fails is not
+	// quoted to the model.
+	failing := NewGetRunTool(launchReadFails{WithChats(repo)}, store.NewWorkflowExtStore(repo.ORM()))
+	unread := callRunTool(t, failing, callerRC(callerA, "tc-unread"), GetRunToolName, GetRunParams{RunID: own})
+	require.True(t, unread.IsError, unread.Content)
+	assert.Contains(t, unread.Content, "could not be read; try again")
+	assert.NotContains(t, unread.Content, "db-host")
 
 	// Nor can it message or stop another's run, though one owner has them all.
 	ctl := &fakeRunController{delivered: true}

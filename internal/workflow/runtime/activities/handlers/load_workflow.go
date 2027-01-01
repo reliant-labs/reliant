@@ -196,7 +196,10 @@ func (a *LoadWorkflowActivity) Execute(ctx context.Context, input LoadWorkflowIn
 		// root load then fails further on, since nothing says how the run was
 		// launched. A later load resolves refs alone.
 		if input.Root && input.ChatID != "" && a.repo != nil && !errors.Is(err, core.ErrChatNotFound) {
-			return nil, fmt.Errorf("load workflow %s: %w", input.WorkflowName, err)
+			// The cause can quote the database, and this error's words
+			// reach the chat.
+			logging.WarnContext(ctx, "could not read the run's chat", "chat_id", input.ChatID, "error", err)
+			return nil, svcerr.WithCause(errors.New("load workflow: could not read the run's chat"), err)
 		}
 		wfCtx = &workflowContext{}
 	}

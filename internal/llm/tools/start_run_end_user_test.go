@@ -127,3 +127,27 @@ func TestStartRun_PassesTheEndUserRunMarkOn(t *testing.T) {
 		assert.Equal(t, want, starter.calls()[0].EndUserRunOf, name)
 	}
 }
+
+// markReadFails answers the read of the calling run's depth and fails the read
+// of its mark, which asks for a workflow event first.
+type markReadFails struct{ launchRows }
+
+func (markReadFails) GetTriggerEventByChat(_ context.Context, kind core.TriggerEventKind, _ string) (*core.TriggerEvent, error) {
+	if kind == core.TriggerEventKindWorkflowEvent {
+		return nil, errors.New("dial tcp db-host:5432: connection refused")
+	}
+	return nil, core.ErrTriggerEventNotFound
+}
+
+// A run that cannot tell how it was launched starts nothing, and what the
+// model is answered does not quote the database.
+func TestStartRun_AMarkThatCannotBeReadSaysNothingOfTheDatabase(t *testing.T) {
+	t.Parallel()
+	starter := &fakeRunStarter{}
+	resp := callRunTool(t, NewStartRunTool(startRows{}, markReadFails{}, starter), callerRC("chat", "toolu_1"),
+		StartRunToolName, StartRunParams{Workflow: "builtin://agent", Message: "go"})
+	require.True(t, resp.IsError, resp.Content)
+	assert.Contains(t, resp.Content, "could not be read; try again")
+	assert.NotContains(t, resp.Content, "db-host")
+	assert.Empty(t, starter.calls())
+}

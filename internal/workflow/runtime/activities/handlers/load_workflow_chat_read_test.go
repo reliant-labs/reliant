@@ -4,9 +4,12 @@ package handlers
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/temporal"
@@ -14,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/dbconn"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
@@ -74,4 +78,34 @@ func TestLoadWorkflowActivity_ARootLoadWithNoChatID(t *testing.T) {
 	var app *temporal.ApplicationError
 	require.ErrorAs(t, err, &app)
 	assert.True(t, app.NonRetryable())
+}
+
+// spoken is what an activity's error says once the runtime writes it for
+// Temporal: the words of every layer errors.Unwrap reaches.
+func spoken(err error) string {
+	var said []string
+	for ; err != nil; err = errors.Unwrap(err) {
+		said = append(said, err.Error())
+	}
+	return strings.Join(said, "\n")
+}
+
+// A read that failed says what was not read and never what the database said,
+// and the runtime still knows the database did not answer.
+func TestAFailedReadDoesNotQuoteTheDatabase(t *testing.T) {
+	t.Parallel()
+	repo := db.NewTestRepo(t)
+	defer repo.Close()
+	down := &pgconn.PgError{Code: "57P01", Message: "terminating connection to db-host"}
+	load := NewLoadWorkflowActivity(failingChatReads{LoadWorkflowStore: catalogpintest.Repo(t, repo), err: down}, workspaceRowsOf(repo))
+	_, rootErr := load.Execute(context.Background(), LoadWorkflowInput{WorkflowName: "builtin://agent", ChatID: "chat-1", Root: true})
+
+	for name, err := range map[string]error{
+		"the root load's chat read": rootErr,
+		"the launch read of a step": fmt.Errorf("action node n: %w", launchReadError{cause: down}),
+	} {
+		require.ErrorIs(t, err, down, name)
+		assert.NotContains(t, spoken(err), "db-host", name)
+		assert.True(t, dbconn.Unavailable(err), name)
+	}
 }

@@ -62,7 +62,10 @@ func (launchReadError) Error() string {
 	return "could not read whether this run was started from an end user's run"
 }
 
-func (e launchReadError) Unwrap() error { return e.cause }
+// Unwrap keeps the cause for errors.Is and errors.As and out of the words: the
+// runtime writes an activity's error as what errors.Unwrap reaches, and the
+// cause can quote the database.
+func (e launchReadError) Unwrap() []error { return []error{e.cause} }
 
 // RetriedByIdentity keeps the runtime from reading the words around it
 // (runtime's retriedByIdentity).

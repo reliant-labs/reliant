@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
+	"github.com/reliant-labs/reliant/internal/llm/drivers/videogen"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/videojobs"
@@ -142,11 +143,17 @@ func TestMarkedChatToolsWhenTheReadFails(t *testing.T) {
 		Execute(createTestContext(t, "chat-1"), ReadAttachmentParams{AttachmentID: "a"})
 	require.NoError(t, err)
 	require.True(t, read.IsError)
-	assert.Contains(t, read.Content, down.Error())
+	assert.Contains(t, read.Content, "Failed to load attachment a")
 
 	video := &generateVideoTool{repo: &MockgenerateVideoStore{GetChatFunc: chat, GetAttachmentsForChatFunc: named}}
-	_, frameErr := video.loadImage(context.Background(), "chat-1", "a")
-	require.ErrorIs(t, frameErr, down)
+	for name, params := range map[string]GenerateVideoParams{
+		"start frame": {StartFrame: "a"},
+		"reference":   {ReferenceImages: []string{"a"}},
+	} {
+		_, answer := video.buildRequest(context.Background(), "chat-1", params, nil, videogen.ModelInfo{})
+		assert.Equal(t, "attachment a could not be read; try again", answer, name)
+		assert.NotContains(t, answer, down.Error(), name)
+	}
 
 	jobs := newFakeVideoJobs()
 	jobs.jobs["earlier"] = &videojobs.Job{ToolCallID: "earlier", UserID: "test-user", ChatID: "chat-1", AttachmentID: "a", State: videojobs.StateCompleted}

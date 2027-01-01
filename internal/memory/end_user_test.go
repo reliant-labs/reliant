@@ -2,9 +2,11 @@
 package memory_test
 
 import (
+	"errors"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/memory"
@@ -169,4 +171,20 @@ func TestNothingIsLearnedFromARunStartedFromAnEndUsersRun(t *testing.T) {
 	w.startedFromEndUserRun("c-started", "ada")
 
 	require.Equal(t, []string{"c-own-t"}, threadIDs(w.prepare("ada")))
+}
+
+// A memory read that cannot tell whether the chat has an end user fails, and
+// does not quote the database.
+func TestAnEndUserCheckThatCannotBeReadDoesNotQuoteTheDatabase(t *testing.T) {
+	w := appAccount(t)
+	w.chat("c", "app", "p", "o1", false)
+	// The check alone reads launch events.
+	w.exec(`ALTER TABLE trigger_events RENAME TO trigger_events_away`)
+
+	_, err := w.svc.ScopeFor(w.agent(), memory.ScopeRequest{ActorUserID: "app", ChatID: "c"})
+
+	require.Error(t, err)
+	for layer := err; layer != nil; layer = errors.Unwrap(layer) {
+		assert.NotContains(t, layer.Error(), "trigger_events")
+	}
 }

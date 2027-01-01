@@ -29,6 +29,8 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/reliant-labs/forge/pkg/svcerr"
+
 	"github.com/reliant-labs/reliant/internal/attachment"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -109,7 +111,11 @@ func (a *chatAttachments) Open(ctx context.Context, id string, maxBytes int64) (
 	// the chat's read.
 	named, err := a.store.GetAttachmentsForChat(ctx, a.chatID, []string{id})
 	if err != nil {
-		return nil, fmt.Errorf("read attachment %s for chat %s: %w", id, a.chatID, err)
+		// The cause can quote the database, and this error's words reach
+		// the step that asked.
+		logging.WarnContext(ctx, "[attachment] could not read whether the chat may take the file",
+			"chat_id", a.chatID, "attachment_id", id, "error", err)
+		return nil, svcerr.WithCause(errors.New("whether this chat may take the attachment could not be read; try again"), err)
 	}
 	if named[id] == nil {
 		return nil, httpaction.ErrAttachmentNotFound

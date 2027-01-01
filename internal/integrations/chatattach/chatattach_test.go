@@ -309,4 +309,7 @@ func TestMarkedChatOpenThatCannotBeReadIsAnError(t *testing.T) {
 
 	require.ErrorIs(t, err, store.namesErr)
 	assert.NotErrorIs(t, err, httpaction.ErrAttachmentNotFound)
+	for layer := err; layer != nil; layer = errors.Unwrap(layer) {
+		assert.NotContains(t, layer.Error(), "database is down", "the step is not told what the database said")
+	}
 }
