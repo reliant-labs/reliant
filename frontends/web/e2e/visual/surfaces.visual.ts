@@ -561,15 +561,15 @@ const SURFACES: Surface[] = [
     ready: (page) => page.getByText('shop.example.com', { exact: true }).first(),
   },
   {
-    // The project selector (Projects/ProjectSelector), as Switch project…
-    // opens it over the page: pinned, recent and all, with app chips of
-    // every link kind and an app with no code here. Desktop only: on a phone
-    // the one shell's nav leads to the mobile surface's own project list
-    // (/m/projects), so nothing there opens the selector yet.
+    // The scope switcher as Switch project… opens it over the page
+    // (Projects/SwitchProjectDialog): the projects, two of them pinned, and the
+    // one row for the app with no code here. Desktop only: on a phone the one
+    // shell's nav leads to the mobile surface's own project list
+    // (/m/projects), so nothing there opens the dialog yet.
     name: 'project-selector',
     path: '/',
     on: ['desktop'],
-    ready: (page) => page.getByTestId('project-selector-row-app:status-page'),
+    ready: (page) => page.getByTestId('scope-switcher').getByTestId('scope-apps'),
     act: async (page) => {
       // The home focuses its composer once it has rendered, and the selector
       // closes on losing focus (as project-switcher-several says): open it after.

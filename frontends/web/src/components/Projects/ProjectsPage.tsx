@@ -129,6 +129,7 @@ import { hasMadeSomething, nothingMadeYet, useWelcome } from "../Onboarding/welc
 import { ProjectShareStateButton, useShareProjectDialog } from "../Sharing/ProjectShareState";
 import { canShareProject } from "../Sharing/shareTargets";
 import { AppChip } from "./AppChip";
+import { scrollToAppsSection } from "./appsSection";
 import { BulkDeleteDialog } from "./BulkDeleteDialog";
 import { MergeProjectsDialog } from "./MergeProjectsDialog";
 import { RecentlyDeletedSection, SectionFoldHeading } from "./ProjectsFolds";
@@ -287,11 +288,11 @@ export function ProjectsBody() {
     setClosedByHand(foldOpen(id));
     if (asked) void navigate({ to: ".", search: unlinked, replace: true } as never);
   };
-  // The apps fold sits under every project: a link to it brings it into sight.
-  // Once it is open: before that, the page may be too short to scroll that far.
-  const showApps = asked === "apps" && sections.some((section) => section.id === "apps") && foldOpen("apps");
+  // The apps fold sits under every project: a link to it brings it into sight, once the page
+  // shows what that link says (its search, the fold open): before that the rows would move.
+  const showApps = asked === "apps" && query === (q ?? "") && sections.some((section) => section.id === "apps") && foldOpen("apps");
   useEffect(() => {
-    if (showApps) document.getElementById("projects-section-apps")?.scrollIntoView?.({ block: "start" });
+    if (showApps) scrollToAppsSection();
   }, [showApps]);
   const visible = useMemo(() => visibleRows(sections, foldOpen), [sections, foldOpen]);
   // Only an org owner or admin may cancel a deletion (control-plane roleDeleteApp).

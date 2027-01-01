@@ -32,6 +32,7 @@ import { idsOfScope, type ScopeLens, type ShellScope } from "@/lib/urlState/shel
 import { appRowKey, type ProjectCatalog, type ProjectCatalogRow } from "@/services/projects/catalog";
 
 import { consolePageOf, consolePath } from "../../Forge/Console/paths";
+import { scrollToAppsSection } from "../../Projects/appsSection";
 import { useSelectorCatalog, type ProjectSelection } from "../../Projects/ProjectSelector";
 import { navigateKeepingShellScope, navigateWithLens, navigateWithShellScope } from "../shellScopeNav";
 import { ALL_PROJECTS_PICK, scopeProjectsOf, sectionInAnotherApp, sectionsAppOf, useShellLastPick } from "../sidebar/shellProject";
@@ -143,6 +144,8 @@ export function useScopeActions(pathname: string, onPicked?: () => void): ScopeA
   const goApps = useCallback(
     (query: string) => {
       navigateKeepingShellScope(withSearch(projectsPath(), { browse: 1, section: "apps", q: query }));
+      // Picked again on the page it opens, the URL is the same and the page has nothing to react to.
+      scrollToAppsSection();
       done();
     },
     [done],

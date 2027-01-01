@@ -212,6 +212,17 @@ describe("apps no project contains", () => {
     expect(opened()).toEqual({ path: "/projects", search: { browse: 1, section: "apps", q: "sandbox" } });
   });
 
+  it("brings the apps back into sight when picked on the page it opens", () => {
+    const heading = document.body.appendChild(document.createElement("h2"));
+    heading.id = "projects-section-apps";
+    const scroll = vi.fn();
+    heading.scrollIntoView = scroll;
+    panel();
+    fireEvent.click(appsRow()!);
+    expect(scroll).toHaveBeenCalledWith({ block: "start" });
+    heading.remove();
+  });
+
   it("opens from a click too, and says one app as one", () => {
     panel();
     type("umami");

@@ -552,6 +552,25 @@ describe("a ?section=apps link (the scope switcher's apps row)", () => {
     expect(rowKeys()).toEqual(["shop", "notes", ...LIVE, ...UNDEPLOYED]);
   });
 
+  it("scrolls again for a link with another search, once the page shows it", () => {
+    state.search = { browse: 1, section: "apps" };
+    const { rerender } = render(<ProjectsBody />);
+    const rowsWhenScrolled: number[] = [];
+    vi.mocked(Element.prototype.scrollIntoView).mockClear().mockImplementation(() => rowsWhenScrolled.push(rowKeys().length));
+    state.search = { browse: 1, section: "apps", q: "spike" };
+    rerender(<ProjectsBody />);
+    expect(rowsWhenScrolled).toEqual([1]);
+    vi.mocked(Element.prototype.scrollIntoView).mockReset();
+  });
+
+  it("does not pull the page away from the search box while the person types", () => {
+    state.search = { browse: 1, section: "apps" };
+    render(<ProjectsBody />);
+    vi.mocked(Element.prototype.scrollIntoView).mockClear();
+    search("s");
+    expect(scrolledTo()).toEqual([]);
+  });
+
   it("is dropped by a click that closes the fold, so the same link applies again", () => {
     state.search = { browse: 1, section: "apps" };
     const { rerender } = render(<ProjectsBody />);
