@@ -1,4 +1,5 @@
 import type { AppleCredential } from "./apple";
+import { LOOPBACK } from "./cloud";
 import { HandoffError, type HandoffDeps } from "./handoff";
 
 // Supabase's dashboard requires an authority in this custom-scheme URL.
@@ -36,7 +37,8 @@ export function personConfig(): PersonConfig {
     throw new HandoffError("invalid", "Configure the public Supabase issuer and publishable key.");
   }
   if (
-    url.protocol !== "https:" ||
+    // A loopback test build signs in there and nowhere else, so it never holds a real token.
+    (LOOPBACK ? url.origin !== LOOPBACK : url.protocol !== "https:") ||
     url.username ||
     url.password ||
     url.search ||
