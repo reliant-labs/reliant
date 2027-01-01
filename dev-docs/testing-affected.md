@@ -167,7 +167,7 @@ plus the Jest files whose import closure contains it; a file only tsc sees (a
 type-only import, a screen no test imports) runs the type-check alone. Its
 manifest, lockfile, Jest, Babel, Metro, tsconfig and `app.json` files, its test
 setup, the shared packages' manifests, `.nvmrc`, an unclaimed path and a shared
-import the graph cannot resolve run the whole suite. Nothing else runs it.
+import the graph cannot resolve run the whole suite.
 
 The 30s test timeout replaces Jest's 5s, which a loaded host overruns. The
 blind spot is a Jest file that reads a repository file by path instead of
@@ -175,7 +175,9 @@ importing it: none does today.
 
 The whole suite is 91 files, 603 tests: 20s of Jest on a loaded 2027 Mac, 65s
 under a load average of 280; tsc 7s; the frozen install 6s with a warm pnpm
-store. No release gate step runs it: this lane is its gate.
+store. The release gate runs all of it on main (`test-mobile`, `task
+test:mobile`), so two changes that each pass here and break together stop the
+next release.
 
 ## The rule table
 

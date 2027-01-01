@@ -2,7 +2,7 @@ import { afterEach, expect, it, jest } from "@jest/globals";
 import { create as createMessage } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { act, create } from "react-test-renderer";
-import { FlatList, Modal, Text, TextInput, View } from "react-native";
+import { FlatList, Modal, StyleSheet, Text, TextInput, View } from "react-native";
 import { Action } from "../src/components/action";
 import { Conversation, type TranscriptNavigation } from "../src/components/conversation";
 import { WorkActivityFold, WorkActivityRow } from "../src/components/work-activity";
@@ -20,7 +20,6 @@ import {
   ChatAccessLevel,
   ChatSelectionSchema,
   ContentBlockType,
-  DisplayStyle,
   MessageRole,
   ToolCallStatus,
   type Chat,
@@ -542,7 +541,13 @@ it("keeps Queue disabled beside Pause until the draft has content", async () => 
   expect(button("Queue message for the agent’s next turn")!.props.disabled).toBe(true);
   await act(async () => tree.root.findByType(TextInput).props.onChangeText("Next thought"));
   expect(button("Queue message for the agent’s next turn")!.props.disabled).toBe(false);
-  expect(button("Pause agent")).toBeDefined();
+  // A filled circle beside Send, never a bare glyph.
+  const circles = button("Pause agent")!
+    .findAllByType(View)
+    .map((node) => StyleSheet.flatten(node.props.style))
+    .filter((style) => style?.borderRadius === 18);
+  expect(circles.length).toBeGreaterThan(0);
+  expect(circles.map((style) => style.backgroundColor)).not.toContain("transparent");
   await act(async () => button("Pause agent")!.props.onPress());
   expect(mockPause).toHaveBeenCalledWith({ chatId: "chat" });
   expect(tree.root.findByType(TextInput).props.value).toBe("Next thought");
@@ -689,24 +694,7 @@ it("shows owner spawn and independent roster, never to viewers, and handles term
   }
 });
 
-it("publishes transcript navigation, preserves the draft and stops following after a jump", async () => {
-  const original = mockState.messages;
-  mockState.messages = [
-    {
-      id: "user",
-      role: MessageRole.USER,
-      attachments: [],
-      contentBlocks: [{ type: ContentBlockType.TEXT, content: "Question" }],
-    },
-    ...original,
-    {
-      id: "hidden",
-      role: MessageRole.USER,
-      displayStyle: DisplayStyle.HIDDEN,
-      attachments: [],
-      contentBlocks: [{ type: ContentBlockType.TEXT, content: "hidden" }],
-    },
-  ] as typeof original;
+it("publishes the jump to bottom, preserves the draft and resumes following", async () => {
   let navigation: TranscriptNavigation | null = null;
   const onNavigation = jest.fn((_id: string, value: TranscriptNavigation | null) => {
     navigation = value;
@@ -722,50 +710,57 @@ it("publishes transcript navigation, preserves the draft and stops following aft
     );
   });
   const list = tree.root.findByType(FlatList);
-  const instance = list.instance as unknown as { scrollToIndex: jest.Mock; scrollToEnd: jest.Mock };
-  instance.scrollToIndex = jest.fn();
+  const instance = list.instance as unknown as { scrollToEnd: jest.Mock };
   instance.scrollToEnd = jest.fn();
   await act(async () => tree.root.findByType(TextInput).props.onChangeText("Draft"));
-  expect(navigation!.canJumpToLastUserMessage).toBe(true);
   expect(navigation!.canJumpToBottom).toBe(false);
   expect(
     tree.root.findAllByType(Text).some((node) => node.props.children === "Jump controls"),
   ).toBe(true);
-  act(() => navigation!.jumpToLastUserMessage());
-  expect(instance.scrollToIndex).toHaveBeenCalledWith({
-    index: 0,
-    animated: true,
-    viewPosition: 0,
+  act(() => {
+    list.props.onScrollBeginDrag();
+    list.props.onScroll({
+      nativeEvent: {
+        contentOffset: { y: 0 },
+        contentSize: { height: 1000 },
+        layoutMeasurement: { height: 300 },
+      },
+    });
   });
+  expect(navigation!.canJumpToBottom).toBe(true);
   act(() => list.props.onContentSizeChange());
   expect(instance.scrollToEnd).not.toHaveBeenCalled();
-  expect(navigation!.canJumpToBottom).toBe(true);
   act(() => navigation!.jumpToBottom());
-  expect(instance.scrollToEnd).toHaveBeenCalled();
+  expect(instance.scrollToEnd).toHaveBeenCalledTimes(1);
   expect(navigation!.canJumpToBottom).toBe(false);
+  act(() => list.props.onContentSizeChange());
+  expect(instance.scrollToEnd).toHaveBeenCalledTimes(2);
   expect(tree.root.findByType(TextInput).props.value).toBe("Draft");
   act(() => tree.unmount());
   expect(onNavigation).toHaveBeenLastCalledWith("chat", null);
+});
+
+it("offers no jump in a chat with no messages", async () => {
+  const original = mockState.messages;
+  mockState.messages = [];
+  const onNavigation = jest.fn();
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<Conversation chat={mockChat} onTranscriptNavigationChange={onNavigation} />);
+  });
+  expect(onNavigation).toHaveBeenLastCalledWith("chat", null);
+  act(() => tree.unmount());
   mockState.messages = original;
 });
 
 it("bounds unmeasured row retries and cancels them when jumping to bottom", async () => {
-  const original = mockState.messages;
-  mockState.messages = [
-    ...original,
-    {
-      id: "attachment-only",
-      role: MessageRole.USER,
-      attachments: [{ id: "a" }],
-      contentBlocks: [],
-    },
-  ] as unknown as typeof original;
   let navigation: TranscriptNavigation | null = null;
   let tree!: ReturnType<typeof create>;
   await act(async () => {
     tree = create(
       <Conversation
         chat={mockChat}
+        preservePositionOnResize
         onTranscriptNavigationChange={(_id, value) => {
           navigation = value;
         }}
@@ -773,47 +768,64 @@ it("bounds unmeasured row retries and cancels them when jumping to bottom", asyn
     );
   });
   jest.useFakeTimers();
-  const list = tree.root.findByType(FlatList);
-  const instance = list.instance as unknown as {
-    scrollToIndex: jest.Mock;
-    scrollToOffset: jest.Mock;
-    scrollToEnd: jest.Mock;
-  };
-  instance.scrollToIndex = jest.fn();
-  instance.scrollToOffset = jest.fn();
-  instance.scrollToEnd = jest.fn();
-  act(() => navigation!.jumpToLastUserMessage());
-  expect(instance.scrollToIndex).toHaveBeenCalledWith({
-    index: 2,
-    animated: true,
-    viewPosition: 0,
-  });
-  for (let i = 0; i < 7; i++) {
-    act(() => {
-      list.props.onScrollToIndexFailed({ index: 2, averageItemLength: 80 });
-      jest.advanceTimersByTime(100);
-    });
-  }
-  expect(instance.scrollToOffset).toHaveBeenCalledTimes(5);
-  expect(instance.scrollToIndex).toHaveBeenCalledTimes(6);
-  act(() => navigation!.jumpToLastUserMessage());
-  act(() => list.props.onScrollToIndexFailed({ index: 2, averageItemLength: 80 }));
-  act(() => navigation!.jumpToBottom());
-  act(() => jest.advanceTimersByTime(100));
-  expect(instance.scrollToIndex).toHaveBeenCalledTimes(7);
-  act(() =>
-    list.props.onScroll({
+  try {
+    const list = tree.root.findByType(FlatList);
+    const instance = list.instance as unknown as {
+      scrollToIndex: jest.Mock;
+      scrollToOffset: jest.Mock;
+      scrollToEnd: jest.Mock;
+    };
+    instance.scrollToIndex = jest.fn();
+    instance.scrollToOffset = jest.fn();
+    instance.scrollToEnd = jest.fn();
+    const scroll = (width: number, height: number, y: number) => ({
       nativeEvent: {
-        contentOffset: { y: 0 },
-        contentSize: { height: 1000 },
-        layoutMeasurement: { height: 300 },
+        layoutMeasurement: { width, height },
+        contentOffset: { y },
+        contentSize: { height: 1200 },
+        velocity: { y: 0 },
       },
-    }),
-  );
-  expect(navigation!.canJumpToBottom).toBe(true);
-  act(() => tree.unmount());
-  mockState.messages = original;
-  jest.useRealTimers();
+    });
+    // The row being read is not rendered when the display changes width, so the
+    // list has to seek it by index.
+    const loseRowInReflow = (from: number, to: number) => {
+      const cell = tree.root
+        .findAllByType(list.props.CellRendererComponent)
+        .find((node) => node.props.item.id === "reply")!
+        .findAllByType(View)[0];
+      cell.props.onLayout({
+        nativeEvent: { layout: { x: 0, y: 300, width: from - 32, height: 100 } },
+      });
+      list.props.onScrollBeginDrag();
+      list.props.onScrollEndDrag(scroll(from, 500, 325));
+      cell.props.ref(null);
+      list.props.onScroll(scroll(to, 500, 0));
+    };
+    act(() => loseRowInReflow(400, 650));
+    expect(instance.scrollToIndex).toHaveBeenLastCalledWith({
+      index: 1,
+      animated: false,
+      viewPosition: 0,
+    });
+    for (let i = 0; i < 7; i++) {
+      act(() => {
+        list.props.onScrollToIndexFailed({ index: 1, averageItemLength: 80 });
+        jest.advanceTimersByTime(100);
+      });
+    }
+    expect(instance.scrollToOffset).toHaveBeenCalledTimes(5);
+    expect(instance.scrollToIndex).toHaveBeenCalledTimes(6);
+    act(() => navigation!.jumpToBottom());
+    act(() => loseRowInReflow(650, 400));
+    expect(instance.scrollToIndex).toHaveBeenCalledTimes(7);
+    act(() => list.props.onScrollToIndexFailed({ index: 1, averageItemLength: 80 }));
+    act(() => navigation!.jumpToBottom());
+    act(() => jest.advanceTimersByTime(100));
+    expect(instance.scrollToIndex).toHaveBeenCalledTimes(7);
+  } finally {
+    act(() => tree.unmount());
+    jest.useRealTimers();
+  }
 });
 
 it("does not treat a resized viewport landing at the bottom as user scroll", async () => {

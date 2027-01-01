@@ -733,12 +733,10 @@ function Agents({
       : undefined;
   const transcriptJumps = useMemo(
     () =>
-      navigation && (navigation.canJumpToBottom || navigation.canJumpToLastUserMessage)
+      navigation
         ? {
             canJumpToBottom: navigation.canJumpToBottom,
-            canJumpToLastUserMessage: navigation.canJumpToLastUserMessage,
             onJumpToBottom: navigation.jumpToBottom,
-            onJumpToLastUserMessage: navigation.jumpToLastUserMessage,
           }
         : undefined,
     [navigation],
@@ -960,14 +958,6 @@ function Agents({
                     icon="square.and.pencil"
                     accessibilityLabel="New chat"
                     onPress={showNew}
-                  />
-                ) : null}
-                {useSystemGutter && !covered && transcriptJumps ? (
-                  <Stack.Toolbar.Button
-                    icon="text.bubble"
-                    accessibilityLabel="Scroll to last user message"
-                    disabled={!transcriptJumps.canJumpToLastUserMessage}
-                    onPress={transcriptJumps.onJumpToLastUserMessage}
                   />
                 ) : null}
                 {useSystemGutter && !covered && transcriptJumps ? (
@@ -1206,7 +1196,7 @@ function Agents({
                   transcriptJumpControls={
                     !duo && !covered && transcriptJumps ? (
                       <View style={styles.inlineJumps}>
-                        <TranscriptJumpControls placement="inline" {...transcriptJumps} />
+                        <TranscriptJumpControls {...transcriptJumps} />
                       </View>
                     ) : undefined
                   }
@@ -1253,7 +1243,7 @@ function Agents({
               testID="duo-transcript-rail"
               style={[styles.jumpRail, { right: right + 5, bottom: bottom + 80 }]}
             >
-              <TranscriptJumpControls placement="rail" {...transcriptJumps} />
+              <TranscriptJumpControls {...transcriptJumps} />
             </View>
           ) : null}
           {searching ? (

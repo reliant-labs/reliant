@@ -6885,7 +6885,9 @@ func getStringInput(inputs map[string]interface{}, key string, defaultVal string
 // humanizeRetryError extracts a clean, actionable error message from a retry exhaustion error.
 func humanizeRetryError(stepID string, err error) string {
 	errStr := err.Error()
-	lower := strings.ToLower(errStr)
+	// Matched without Temporal's frames: their event ids and worker identity
+	// (a pid, a host name) can hold a "403" or "dns" that says nothing.
+	lower := strings.ToLower(cleanTemporalError(errStr))
 
 	var hint string
 	switch {

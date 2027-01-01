@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Loader2,
   AlertCircle,
+  AlertTriangle,
   Eye,
   EyeOff,
   ArrowUp,
@@ -31,6 +32,7 @@ import {
   dirname,
   isPathRoot,
   joinPath,
+  pathColonWarning,
   pathCrumbs,
 } from "../../lib/pathUtils";
 
@@ -253,6 +255,9 @@ export function DirectoryPicker({
     }
     if (!path || !canUseNativeFolderDialog(selectedDaemonId, await fetchLocalDaemonId())) return;
     onSelect(path, selectedDaemonId);
+    // That dialog had no room for the warning the picker shows.
+    const warning = pathColonWarning(path);
+    if (warning) toast.warning(warning);
     if (closeOnSelect) onClose();
   };
 
@@ -261,6 +266,7 @@ export function DirectoryPicker({
   // Windows the top of the tree is `C:\`, and a "/" button there would
   // navigate to a path that does not exist.
   const crumbs = pathCrumbs(resolvedPath);
+  const colonWarning = pathColonWarning(resolvedPath);
 
   // Filter entries based on showHidden toggle, and sort: directories first, then alphabetically
   const filteredEntries = entries
@@ -515,6 +521,15 @@ export function DirectoryPicker({
         {resolvedPath && (
           <div className="truncate rounded-md border border-border/60 bg-background px-3 py-2 font-mono text-sm text-muted-foreground" title={resolvedPath}>
             {resolvedPath}
+          </div>
+        )}
+        {colonWarning && (
+          <div
+            role="status"
+            className="flex items-start gap-2 rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning-ink"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
+            <span>{colonWarning}</span>
           </div>
         )}
 
