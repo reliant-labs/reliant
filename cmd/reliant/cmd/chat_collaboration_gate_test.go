@@ -58,6 +58,22 @@ func TestChatCollaborationGateReachesTheSharingHandler(t *testing.T) {
 	}
 }
 
+// A chat may follow its project only with chat_follow.enabled, which no env
+// sets: once it has been on, no older release may run again.
+func TestChatFollowGateIsOffByDefault(t *testing.T) {
+	isolateServerAPIConfigEnv(t)
+	cmd, _, err := NewRootCmd().Find([]string{"server", "api"})
+	require.NoError(t, err)
+	api, err := config.LoadApiServerConfig(cmd)
+	require.NoError(t, err)
+	assert.False(t, api.GetChatFollow().GetEnabled())
+
+	t.Setenv("RELIANT_CHAT_FOLLOW_ENABLED", "true")
+	api, err = config.LoadApiServerConfig(cmd)
+	require.NoError(t, err)
+	assert.True(t, api.GetChatFollow().GetEnabled())
+}
+
 // Unset, as every env ships today, the API server's sharing handler gets the
 // gate off. The fast half of the test above: no KCL, just the load.
 func TestChatCollaborationGateIsOffByDefault(t *testing.T) {

@@ -269,12 +269,13 @@ const chatProjectIDsSQL = `
 SELECT id AS chat_id, project_id FROM chats WHERE id IN (?0)
 UNION ALL SELECT chat_id, project_id FROM chat_projects WHERE chat_id IN (?0)`
 
-// LockChatsForFollow locks, for a transaction that sets chats to follow their
-// project, their shared projects (LockSharedProjects) and then the chats in id
-// order. It returns every project id of each chat as it is under those locks,
-// and the shared projects it holds: a chat may follow only when all of its ids
-// are among them.
-func LockChatsForFollow(ctx context.Context, db orm.Context, chatIDs []string) (map[string][]string, []*core.Project, error) {
+// LockChatsForAccess locks, for a transaction that changes chats' access,
+// their shared projects (LockSharedProjects) and then the chats in id order,
+// before the first write: a change's org-feed row lock is never held while
+// another chat's row is waited for. It returns every project id of each chat
+// as it is under those locks, and the shared projects it holds: a chat may be
+// set to follow only when all of its ids are among them.
+func LockChatsForAccess(ctx context.Context, db orm.Context, chatIDs []string) (map[string][]string, []*core.Project, error) {
 	if len(chatIDs) == 0 {
 		return map[string][]string{}, nil, nil
 	}

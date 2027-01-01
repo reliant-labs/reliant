@@ -34,9 +34,13 @@ func newFollowFixture(t *testing.T) *followFixture {
 	f := &followFixture{t: t, Fixture: v, chat: v.PrivateChatID, other: v.ProjectID + "-other"}
 	f.exec(`INSERT INTO projects (id, user_id, name, path, org_id, created_at, updated_at, last_active)
 		VALUES (?, ?, 'other', '/home/owner/other', ?, NOW(), NOW(), NOW())`, f.other, f.OwnerID, viewertest.OrgID)
+	f.exec(`INSERT INTO worktrees (id, name, path, branch, base_branch, project_id, is_main, created_at, updated_at, last_active)
+		VALUES (?, 'main', '/home/owner/other', 'main', 'main', ?, TRUE, NOW(), NOW(), NOW())`, f.otherMain(), f.other)
 	f.follow(f.chat)
 	return f
 }
+
+func (f *followFixture) otherMain() string { return f.other + "-main" }
 
 func (f *followFixture) exec(q string, args ...any) {
 	f.t.Helper()
@@ -156,7 +160,7 @@ func TestMovingAFollowingChatMakesItPrivate(t *testing.T) {
 	f.share(f.other)
 
 	moved, err := store.MoveChatToProject(context.Background(), f.Repo.ORM(), store.ChatMove{
-		UserID: f.OwnerID, ChatID: f.chat, FromProjectID: f.ProjectID, ToProjectID: f.other,
+		UserID: f.OwnerID, ChatID: f.chat, FromProjectID: f.ProjectID, ToProjectID: f.other, WorktreeID: f.otherMain(),
 	})
 	require.NoError(t, err)
 	require.True(t, moved)
@@ -169,7 +173,7 @@ func TestMovingASharedChatKeepsItShared(t *testing.T) {
 	f := newFollowFixture(t)
 	f.exec(`UPDATE chats SET visibility = 'org' WHERE id = ?`, f.chat)
 	moved, err := store.MoveChatToProject(context.Background(), f.Repo.ORM(), store.ChatMove{
-		UserID: f.OwnerID, ChatID: f.chat, FromProjectID: f.ProjectID, ToProjectID: f.other,
+		UserID: f.OwnerID, ChatID: f.chat, FromProjectID: f.ProjectID, ToProjectID: f.other, WorktreeID: f.otherMain(),
 	})
 	require.NoError(t, err)
 	require.True(t, moved)
@@ -182,8 +186,8 @@ func TestAttachingAProjectToAFollowingChat(t *testing.T) {
 		setup func(f *followFixture)
 		want  string
 	}{
-		"a private project":       {func(*followFixture) {}, "private"},
-		"a shared project":        {func(f *followFixture) { f.share(f.other) }, "project"},
+		"a private project": {func(*followFixture) {}, "private"},
+		"a shared project":  {func(f *followFixture) { f.share(f.other) }, "project"},
 		"another org's shared one": {func(f *followFixture) {
 			f.exec(`UPDATE projects SET org_id = ?, visibility = 'org', shared_at = NOW() WHERE id = ?`, viewertest.OtherOrgID, f.other)
 		}, "private"},
@@ -228,4 +232,23 @@ func TestMergingProjects(t *testing.T) {
 			assert.Equal(t, "org", f.stored(f.ChatID), "a chat shared on its own stays shared")
 		})
 	}
+}
+
+// A project moving to another org also takes the following chats of other
+// projects it is attached to: their project stays, and they become private.
+func TestMovingAProjectsOrgMakesChatsThatAttachItPrivate(t *testing.T) {
+	f := newCredFixture(t)
+	f.mvProject("p-move")
+	f.mvProject("p-stay")
+	f.mvChat("c-attached", "p-stay")
+	f.exec(`INSERT INTO chat_projects (chat_id, project_id) VALUES ('c-attached', 'p-move')`)
+	f.exec(`UPDATE projects SET visibility = 'org', shared_at = NOW() WHERE id IN ('p-move', 'p-stay')`)
+	f.exec(`UPDATE chats SET visibility = 'project' WHERE id = 'c-attached'`)
+
+	move := f.mvPrepared("p-move")
+	_, err := f.commit(context.Background(), core.ProjectOrgMoveCommit{MoveID: move.ID})
+	require.NoError(t, err)
+
+	assert.Equal(t, 1, f.count(`SELECT count(*) FROM chats WHERE id = 'c-attached' AND visibility IS NULL`))
+	assert.Equal(t, 1, f.count(`SELECT count(*) FROM share_events WHERE resource_id = 'c-attached' AND action = 'moved'`))
 }

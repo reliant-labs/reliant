@@ -27,8 +27,9 @@ const (
 	VisibilityProject Visibility = "project"
 )
 
-// Valid reports whether v is a visibility the share rpcs may set.
-// VisibilityProject is not: nothing here sets it.
+// Valid reports whether v is a visibility SetChatVisibility and the other
+// share rpcs may set. VisibilityProject is not: it is set only by following
+// (ShareChange.Follow, NewChatVisibility), which needs the project shared.
 func (v Visibility) Valid() bool {
 	return v == VisibilityPrivate || v == VisibilityOrg
 }

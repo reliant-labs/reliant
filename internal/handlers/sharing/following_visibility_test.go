@@ -39,16 +39,15 @@ func TestSetChatVisibilityOnAFollowingChat(t *testing.T) {
 			project = "a shared project"
 		}
 		for name, tc := range map[string]struct {
-			admin       bool
-			to          pb.ResourceVisibility
-			want        string
-			refused     bool
-			notReadable bool
+			admin   bool
+			to      pb.ResourceVisibility
+			want    string
+			refused bool
 		}{
-			"the owner makes it private":   {to: private, want: "private"},
-			"the owner shares it":          {to: org, want: "org"},
-			"an admin makes it private":    {admin: true, to: private, want: "private"},
-			"an admin may never share it":  {admin: true, to: org, want: "project", refused: true},
+			"the owner makes it private":  {to: private, want: "private"},
+			"the owner shares it":         {to: org, want: "org"},
+			"an admin makes it private":   {admin: true, to: private, want: "private"},
+			"an admin may never share it": {admin: true, to: org, want: "project", refused: true},
 		} {
 			t.Run(name+", "+project, func(t *testing.T) {
 				svc, f := sharingFixture(t)

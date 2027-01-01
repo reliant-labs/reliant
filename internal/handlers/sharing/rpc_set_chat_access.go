@@ -72,19 +72,17 @@ func (s *Service) SetChatAccess(
 	var changed []string
 	if err := s.deps.Tx.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
 		changed = nil
-		if follow {
-			// Every lock and check before the first write: a project cannot
-			// stop being shared between the check and the commit.
-			projectIDs, shared, err := s.deps.Shares.LockChatsForFollow(ctx, ids)
-			if err != nil {
-				return err
-			}
-			for _, change := range changes {
-				if !authz.EveryProjectShared(&change.OrgID, projectIDs[change.ResourceID], shared) {
-					return svcerr.WithReason(svcerr.FailedPrecondition(
-						"a chat can follow its project only while that project, and every project attached to the chat, is shared with the organization"),
-						ReasonProjectPrivate)
-				}
+		// Every lock and check before the first write: a project cannot stop
+		// being shared between the check and the commit.
+		projectIDs, shared, err := s.deps.Shares.LockChatsForAccess(ctx, ids)
+		if err != nil {
+			return err
+		}
+		for _, change := range changes {
+			if follow && !authz.EveryProjectShared(&change.OrgID, projectIDs[change.ResourceID], shared) {
+				return svcerr.WithReason(svcerr.FailedPrecondition(
+					"a chat can follow its project only while that project, and every project attached to the chat, is shared with the organization"),
+					ReasonProjectPrivate)
 			}
 		}
 		for _, change := range changes {
