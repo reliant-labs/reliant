@@ -85,6 +85,10 @@ export interface ElectronAPI {
   // computer, and lib/localMachine.ts then never offers the native folder
   // dialog for a machine (it could be another computer's folder).
   getLocalDaemonId?: () => Promise<string | null>;
+  // Whether the server refuses this computer's sign-in, now and on every
+  // change. Optional: an older desktop build does not say.
+  isDaemonSignInRefused?: () => Promise<boolean>;
+  onDaemonSignInRefused?: (callback: (refused: boolean) => void) => () => void;
   openProjectDirectory: (path: string) => Promise<{ success: boolean; error?: string }>;
   openTerminal: (path: string) => Promise<{ success: boolean; error?: string }>;
   openExternal: (url: string) => Promise<void>;

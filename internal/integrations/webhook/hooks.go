@@ -249,9 +249,16 @@ func (h *HooksReceiver) authenticate(ctx context.Context, triggerID string, r *h
 
 	// A pending token is one handed to its sender whose promotion has not
 	// been stored yet (an alerting receiver's, triggers.Alerting.Provision):
-	// the sender holds it, so it opens the trigger too.
+	// the sender holds it, so it opens the trigger too. So does the one it held
+	// before, until the sender has taken up the new one, but only while Reliant
+	// still connects the trigger to that sender.
 	tokenMatches := func(token string) bool {
-		return triggers.WebhookTokenMatches(creds.TokenHash, token) || triggers.WebhookTokenMatches(creds.PendingTokenHash, token)
+		if triggers.WebhookTokenMatches(creds.TokenHash, token) || triggers.WebhookTokenMatches(creds.PendingTokenHash, token) {
+			return true
+		}
+		return trigger.Enabled && triggers.IsAlertingWebhook(trigger) &&
+			creds.PreviousTokenUntil != nil && h.now().Before(*creds.PreviousTokenUntil) &&
+			triggers.WebhookTokenMatches(creds.PreviousTokenHash, token)
 	}
 	if token := r.PathValue("token"); token != "" {
 		return trigger, cfg, tokenMatches(token), nil

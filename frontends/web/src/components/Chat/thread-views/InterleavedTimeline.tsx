@@ -13,6 +13,9 @@
  */
 
 import React, { useMemo, useCallback, useRef, useState, useEffect, memo } from "react";
+import { createThreadVisibilityCheck, transcriptEntries } from "@reliantlabs/app-core/transcript-entries";
+import { isPersonMessage } from "@reliantlabs/app-core/transcript-message";
+import { WEB_TRANSCRIPT_POLICY } from "@reliantlabs/app-core/transcript-policy";
 import { ContentBlockType, MessageRole, DisplayStyle, StreamingState } from "../../../gen/reliant/v1/chat_pb";
 import { acknowledgeScrollToMessage } from "../../../lib/scrollToMessage";
 import { END_THRESHOLD_PX, useTimelineVirtualizer, distanceFromStart } from "./useTimelineVirtualizer";
@@ -56,6 +59,7 @@ import {
   buildSimplifiedTimeline,
   createFoldKeys,
   createSegmentReader,
+  liveFoldIndex,
   type MessageSlice,
   type WorkItem,
 } from "./simplifiedTurns";
@@ -189,31 +193,12 @@ function timelineItemKey(item: TimelineItem): string {
 }
 
 /** When a timeline item happened, for placing timestamped events among them. */
-function timelineItemTime(item: TimelineItem): number | null {
-  const at =
-    item.type === "message" ? item.message.createdAt
-      : item.type === "error" ? item.error.timestamp
-        : item.type === "info" ? item.info.timestamp
-          : item.type === "run_output" ? item.runOutput.timestamp
-            : undefined;
-  if (!at) return null;
-  const ms = new Date(at).getTime();
-  return Number.isNaN(ms) ? null : ms;
-}
-
-/**
- * Where an event that happened at `time` goes: after the last item at or
- * before it — a message, or an event already placed. Anchoring on messages
- * alone put every event after the same message at that message's index, so
- * the later-inserted one landed first: two errors after one message rendered
- * newest first, and an info always ahead of an error it followed.
- */
-function insertionIndex(items: readonly TimelineItem[], time: number): number {
-  for (let i = items.length - 1; i >= 0; i--) {
-    const at = timelineItemTime(items[i]);
-    if (at !== null && at <= time) return i + 1;
-  }
-  return 0;
+function timelineItemTime(item: TimelineItem): string | undefined {
+  return item.type === "message" ? item.message.createdAt
+    : item.type === "error" ? item.error.timestamp
+      : item.type === "info" ? item.info.timestamp
+        : item.type === "run_output" ? item.runOutput.timestamp
+          : undefined;
 }
 
 /**
@@ -245,33 +230,8 @@ export interface ErrorGroup {
   errors: ErrorUpdate[];
 }
 
-/**
- * Whether a thread is currently on screen, given the thread filter.
- *
- * The main thread ships under three encodings — the chat id itself, "0", and
- * the empty string — and an absent thread means main. Extracted from the
- * timeline memo so error scoping and message scoping cannot drift, and so the
- * main-thread-id-equals-chat-id case can be pinned by a test.
- */
-export function createThreadVisibilityCheck(
-  chatId: string,
-  selectedThreads: Set<string> | null | undefined,
-): (thread: string | undefined) => boolean {
-  const showAll = !selectedThreads || selectedThreads.size === 0;
-  return (thread: string | undefined) => {
-    // Treat undefined/empty thread as main thread
-    const effectiveThread = thread || chatId;
-    if (showAll) return true;
-    if (selectedThreads?.has(effectiveThread)) return true;
-    const isMain =
-      effectiveThread === chatId || effectiveThread === "0" || effectiveThread === "";
-    const selectedMain =
-      selectedThreads?.has(chatId) ||
-      selectedThreads?.has("0") ||
-      selectedThreads?.has("");
-    return isMain && selectedMain;
-  };
-}
+/** Re-exported for the callers that scope rows to the thread filter. */
+export { createThreadVisibilityCheck };
 
 /**
  * The user-visible identity of a failure: what the row will actually say.
@@ -497,12 +457,7 @@ export function getToolRowSpacing(
 
 /** A person's own message: role USER, and not another agent's mail. */
 function isUserTurn(item: ToolRowSpacingItem | undefined): boolean {
-  return Boolean(
-    item?.type === "message" &&
-      item.message &&
-      item.message.role === MessageRole.USER &&
-      !isAgentMessage(item.message),
-  );
+  return Boolean(item?.type === "message" && item.message && isPersonMessage(item.message));
 }
 
 type TurnItem = ToolRowSpacingItem & {
@@ -868,30 +823,49 @@ export const InterleavedTimeline = memo(function InterleavedTimeline({
     const showAll = !selectedThreads || selectedThreads.size === 0;
     const isVisible = createThreadVisibilityCheck(chatId, selectedThreads);
 
-    const items: TimelineItem[] = [];
-    const seenThreads = new Set<string>();
-    const lastWorkflowByThread = new Map<string, string>();
-    const seenAssistantOnThread = new Set<string>();
+    // Error rows are scoped to the visible thread, exactly like messages.
+    // Without this an error was chat-global: a single "Paused: no machine is
+    // connected" from the main thread rendered inside EVERY thread of the chat,
+    // including spawns that started 12h later and never saw the outage.
+    //
+    // An error with no thread is a main-thread error, exactly like a message
+    // with no thread (see errorThread).
+    //
+    // Concurrent identical failures across SEVERAL visible threads collapse to
+    // one row carrying a count. They stay separate rows in the store and the
+    // database, where they really are separate events; this is derived render
+    // state only. See groupVisibleErrors.
+    const streamedOrigins = new Map(activeThreads.map((thread) => [thread.thread, thread.origin]));
+    const errorGroups = groupVisibleErrors(errorEvents, {
+      isVisible: (thread) => {
+        if (!isVisible(thread)) return false;
+        if (!thread) return true;
+        // A sub-agent's retry belongs in its own thread, even when detailed
+        // mode shows its ordinary messages inline. Prefer persisted origin.
+        const origin = displays.get(thread)?.origin ?? streamedOrigins.get(thread);
+        return !isSpawnOrigin(origin) || selectedThreads?.has(thread) === true;
+      },
+      collapseAcrossThreads: showAll || (selectedThreads?.size ?? 0) > 1,
+    });
 
     // Canonical order: per-thread ordinal, threads interleaved by clamped
     // time (lib/messageOrder). Raw createdAt is not trustworthy for ordering.
     const sorted = sortMessagesForDisplay(messages, chatId);
 
-    for (const msg of sorted) {
-      // TOOL-role messages carry only tool_result blocks; their content is
-      // joined into the assistant tool-call cards at read time (via the store's
-      // normalized tool-result index). Rendering them standalone would
-      // synthesize empty-input duplicate cards (see ChatContainer/ChatPresenter
-      // which filter the same way).
-      if (msg.role === MessageRole.TOOL) continue;
-
-      // Thread defaults to chatId (main thread) if not set
-      const thread = msg.thread || chatId;
-      if (!isVisible(thread)) continue;
-
-      // Get workflow display info for this thread
-      let display = displays.get(thread);
-      if (!display) {
+    // Which messages are listed, and where a thread starts or changes hands,
+    // is the transcript's rule, shared with native.
+    return transcriptEntries<Message, WorkflowDisplay, TimelineItem>(sorted, {
+      chatId,
+      policy: WEB_TRANSCRIPT_POLICY,
+      isVisible,
+      // In "preview" mode, spawn thread messages render inside the tool call instead
+      // Only skip when viewing all threads — if a spawn thread is explicitly selected, show its messages
+      // The simplified thread always previews: a sub-agent's whole transcript
+      // inline is exactly the noise that mode exists to fold away.
+      collapseSpawns: showAll && (simplified || getSpawnDisplayMode() === "preview"),
+      threadOf: (thread) => {
+        const known = displays.get(thread);
+        if (known) return known;
         // Thread exists but wasn't in workflow tree - create minimal display
         // Resolve name and spawn status from activeThreads streaming data
         const isMain = thread === chatId || thread === "0";
@@ -918,9 +892,9 @@ export const InterleavedTimeline = memo(function InterleavedTimeline({
           // the type and — worse — silently rendered an unclassifiable thread
           // as though it were a node thread. Every field below depends on an
           // origin we do not have.
-          continue;
+          return undefined;
         }
-        display = {
+        const display: WorkflowDisplay = {
           id: thread,
           thread,
           name: isMain ? "Main" : (resolvedName || "Thread"),
@@ -931,164 +905,38 @@ export const InterleavedTimeline = memo(function InterleavedTimeline({
           routerDecision: routerDec,
         };
         displays.set(thread, display);
-      }
-
-      // In "preview" mode, spawn thread messages render inside the tool call instead
-      // Only skip when viewing all threads — if a spawn thread is explicitly selected, show its messages
-      // The simplified thread always previews: a sub-agent's whole transcript
-      // inline is exactly the noise that mode exists to fold away.
-      const shouldCollapseSpawn =
-        display.isSpawn && (simplified || getSpawnDisplayMode() === "preview") && showAll;
-
-      if (shouldCollapseSpawn) continue;
-
-      // Thread start: first time seeing a non-main thread
-      let justStarted = false;
-      if (!display.isMain && !seenThreads.has(thread)) {
-        seenThreads.add(thread);
-        justStarted = true;
-
+        return display;
+      },
+      message: (message, _thread, workflow) => ({ type: "message", message, workflow }),
+      threadStart: (display) => {
         const parentDisplay = display.parentThread
           ? displays.get(display.parentThread)
           : displays.get(chatId);
-
-        items.push({
-          type: "thread-start",
-          workflow: display,
-          parentName: parentDisplay?.name || "Main",
-        });
-      }
-
-      // Handoff: workflow_id changed on same thread
-      const currentWorkflowId = msg.workflowId;
-      const lastWorkflowId = lastWorkflowByThread.get(thread);
-      const hasSeenAssistant = seenAssistantOnThread.has(thread);
-
-      // Show handoff if:
-      // - workflow changed
-      // - not just forked (fork already shows the workflow)
-      // - for non-main: only after we've seen assistant responses (skip setup user messages)
-      const isHandoff =
-        currentWorkflowId &&
-        lastWorkflowId &&
-        currentWorkflowId !== lastWorkflowId &&
-        !justStarted &&
-        (display.isMain || hasSeenAssistant);
-
-      if (isHandoff) {
-        const newWorkflow = byId.get(currentWorkflowId);
-        items.push({
-          type: "handoff",
-          toName: getWorkflowName(newWorkflow),
-          color: display.color,
-          key: `handoff-${msg.id}`,
-        });
-      }
-
-      // Track state
-      if (currentWorkflowId) {
-        lastWorkflowByThread.set(thread, currentWorkflowId);
-      }
-      if (msg.role === MessageRole.ASSISTANT) {
-        seenAssistantOnThread.add(thread);
-      }
-
-      // Skip hidden messages — these are for LLM context only, not shown to users.
-      if (msg.displayStyle === DisplayStyle.HIDDEN) continue;
-
-      // Skip assistant messages with no visible content — they render as zero-height
-      // rows, which the virtualizer measures and positions for nothing.
-      // Compaction and display_style messages have their own renderers and are always visible.
-      if (
-        msg.role === MessageRole.ASSISTANT &&
-        !msg.displayStyle &&
-        (!msg.attachments || msg.attachments.length === 0)
-      ) {
-        if (!msg.contentBlocks?.length) continue;
-        // Check if any block has actual visible content. An ask_user call
-        // always does: ChatMessage renders every one as its own card.
-        const hasVisibleContent = msg.contentBlocks.some(
-          (b) => Boolean(b.content || b.toolName || b.toolCallId || b.input),
-        );
-        if (!hasVisibleContent) continue;
-      }
-
-      // Add message
-      items.push({
-        type: "message",
-        message: msg,
-        workflow: display,
-      });
-    }
-
-    // Insert error events at correct positions based on timestamp.
-    //
-    // Scoped to the visible thread, exactly like messages above.
-    // Without this an error was chat-global: a single "Paused: no machine is
-    // connected" from the main thread rendered inside EVERY thread of the chat,
-    // including spawns that started 12h later and never saw the outage.
-    //
-    // An error with no thread is a main-thread error, exactly like a message
-    // with no thread (see errorThread).
-    //
-    // Concurrent identical failures across SEVERAL visible threads collapse to
-    // one row carrying a count. They stay separate rows in the store and the
-    // database, where they really are separate events; this is derived render
-    // state only. See groupVisibleErrors.
-    const streamedOrigins = new Map(activeThreads.map((thread) => [thread.thread, thread.origin]));
-    const errorGroups = groupVisibleErrors(errorEvents, {
-      isVisible: (thread) => {
-        if (!isVisible(thread)) return false;
-        if (!thread) return true;
-        // A sub-agent's retry belongs in its own thread, even when detailed
-        // mode shows its ordinary messages inline. Prefer persisted origin.
-        const origin = displays.get(thread)?.origin ?? streamedOrigins.get(thread);
-        return !isSpawnOrigin(origin) || selectedThreads?.has(thread) === true;
+        return { type: "thread-start", workflow: display, parentName: parentDisplay?.name || "Main" };
       },
-      collapseAcrossThreads: showAll || (selectedThreads?.size ?? 0) > 1,
+      handoff: (display, msg) => ({
+        type: "handoff",
+        toName: getWorkflowName(byId.get(msg.workflowId)),
+        color: display.color,
+        key: `handoff-${msg.id}`,
+      }),
+      timeOf: timelineItemTime,
+      hasOlderMessages,
+      events: [
+        // An error older than every loaded message happened somewhere in the
+        // history not loaded yet. Its place is among those messages, not
+        // stacked above the first one loaded: every such error used to pile up
+        // there. It stays in the store and takes its place once the
+        // scroll-back page holding that history loads
+        // (ListMessagesResponse.errors).
+        ...errorGroups.map((group) => ({
+          row: { type: "error" as const, error: group.error, errors: group.errors },
+          waitsForHistory: true,
+        })),
+        ...infoEvents.map((info) => ({ row: { type: "info" as const, info } })),
+        ...runOutputs.map((runOutput) => ({ row: { type: "run_output" as const, runOutput } })),
+      ],
     });
-
-    for (const group of errorGroups) {
-      const error = group.error;
-      const errorTime = new Date(error.timestamp).getTime();
-
-      const insertIdx = insertionIndex(items, errorTime);
-
-      // An error older than every loaded message happened somewhere in the
-      // history not loaded yet. Its place is among those messages, not stacked
-      // above the first one loaded: every such error used to pile up there.
-      // It stays in the store and takes its place once the scroll-back page
-      // holding that history loads (ListMessagesResponse.errors).
-      if (insertIdx === 0 && hasOlderMessages && items.length > 0) continue;
-
-      items.splice(insertIdx, 0, {
-        type: "error",
-        error,
-        errors: group.errors,
-      });
-    }
-
-    // Insert info events at correct positions based on timestamp
-    for (const info of infoEvents) {
-      const infoTime = new Date(info.timestamp).getTime();
-
-      items.splice(insertionIndex(items, infoTime), 0, {
-        type: "info",
-        info,
-      });
-    }
-
-    // Insert run outputs at correct positions based on timestamp
-    for (const runOutput of runOutputs) {
-      const runOutputTime = new Date(runOutput.timestamp).getTime();
-
-      items.splice(insertionIndex(items, runOutputTime), 0, {
-        type: "run_output",
-        runOutput,
-      });
-    }
-
-    return items;
   }, [messages, chatId, workflowExecution, selectedThreads, errorEvents, infoEvents, runOutputs, activeThreads, hasOlderMessages, simplified]);
 
   // Simplified mode folds each run of non-text work into one row (see
@@ -1119,11 +967,10 @@ export const InterleavedTimeline = memo(function InterleavedTimeline({
   // surfaced content renders inside it, so anything after it — the agent's
   // prose included — means the run is over. Its header shows live status and
   // an elapsed timer.
-  const liveWorkIndex = useMemo(() => {
-    if (!simplified || !isStreaming) return -1;
-    const last = timelineItems.length - 1;
-    return timelineItems[last]?.type === "work" ? last : -1;
-  }, [simplified, isStreaming, timelineItems]);
+  const liveWorkIndex = useMemo(
+    () => liveFoldIndex(timelineItems, simplified && isStreaming, (item) => item.type === "work"),
+    [simplified, isStreaming, timelineItems],
+  );
 
   // Per row, in one pass over the turns: which rows carry the actions row,
   // and the space above each.
@@ -1155,11 +1002,7 @@ export const InterleavedTimeline = memo(function InterleavedTimeline({
 
     for (let i = 0; i < timelineItems.length; i++) {
       const item = timelineItems[i];
-      if (
-        item.type === "message" &&
-        item.message.role === MessageRole.USER &&
-        !isAgentMessage(item.message)
-      ) {
+      if (item.type === "message" && isPersonMessage(item.message)) {
         currentUserIdx = i;
       }
       mapping.push(currentUserIdx);

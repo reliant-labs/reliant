@@ -1,26 +1,9 @@
-import { Slot, usePathname, useRouter } from "expo-router";
-import { useCallback } from "react";
-import { View } from "react-native";
-import HomeScreen from "../../src/workspace-screen";
+import { TAB_SHELL } from "../../src/shell/flag";
+import { PersistentWorkspace } from "../../src/shell/persistent-workspace";
+import { TabShell } from "../../src/shell/tab-shell";
 
-// One root Stack screen owns the visible shell and its native header. The Slot
-// only tracks route history; its children never mount another workspace.
+// Without the shell this layout is the workspace itself; with it, Agents is one
+// of four tabs and the workspace lives in (agents)/(home).
 export default function WorkspaceLayout() {
-  const pathname = usePathname();
-  const router = useRouter();
-  const navigate = useCallback(
-    (path: "/" | "/inbox" | "/workflows/runs" | `/workflows/runs/${string}` | `/c/${string}`) => {
-      router.push(path);
-    },
-    [router],
-  );
-  const replace = useCallback((path: "/") => router.replace(path), [router]);
-  return (
-    <>
-      <HomeScreen pathname={pathname} navigate={navigate} replace={replace} />
-      <View style={{ display: "none" }}>
-        <Slot />
-      </View>
-    </>
-  );
+  return TAB_SHELL ? <TabShell /> : <PersistentWorkspace />;
 }

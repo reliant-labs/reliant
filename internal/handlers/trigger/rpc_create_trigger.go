@@ -84,7 +84,7 @@ func (s *Service) CreateTrigger(
 		managed := s.managed(trigger)
 		cred, err = s.writeWebhookCredentials(ctx, trigger, def, !managed)
 		if err == nil && managed && trigger.Enabled {
-			err = s.provisionAlerting(ctx, trigger, s.createNotConnected(trigger))
+			err = s.provisionAlerting(ctx, trigger, false, s.createNotConnected(trigger))
 		}
 		if err != nil {
 			if delErr := s.deps.Triggers.RemoveTrigger(ctx, trigger.ID); delErr != nil {

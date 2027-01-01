@@ -5,6 +5,7 @@
  * Passes all data as props to ChatPresenter for rendering.
  */
 
+import { mergeStreamingMessages } from "@reliantlabs/app-core/transcript-message";
 import { useMemo, useCallback, useEffect } from "react";
 import { MessageRole } from "../../gen/reliant/v1/chat_pb";
 import { sendOnExistingChat } from "../../lib/chatSendRouting";
@@ -89,22 +90,10 @@ export function ChatContainer({
   // FIX 2: Merge streaming messages with store messages
   // This ensures buffered streaming content is immediately visible
   // Streaming messages are keyed by thread, so we merge by ID
-  const messages = useMemo(() => {
-    if (streamingMessages.length === 0) return storeMessages;
-
-    const msgs = [...storeMessages];
-    for (const streamingMsg of streamingMessages) {
-      const existingIdx = msgs.findIndex((m) => m.id === streamingMsg.id);
-      if (existingIdx >= 0) {
-        // Update existing streaming message in place
-        msgs[existingIdx] = streamingMsg;
-      } else {
-        // Add new streaming message
-        msgs.push(streamingMsg);
-      }
-    }
-    return msgs;
-  }, [storeMessages, streamingMessages]);
+  const messages = useMemo(
+    () => mergeStreamingMessages(storeMessages, streamingMessages),
+    [storeMessages, streamingMessages],
+  );
 
   const currentChat = useChat(chatId);
   // A viewer of a shared chat has no approvals to read or act on: the server

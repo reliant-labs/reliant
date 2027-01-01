@@ -19,6 +19,14 @@
     "./thread-activity": "./src/thread-activity.ts",
     "./turn-work": "./src/turn-work.ts",
     "./navigation": "./src/navigation.ts",
-    "./workflow-settings": "./src/workflow-settings.ts"
+    "./workflow-settings": "./src/workflow-settings.ts",
+    "./chat-search": "./src/chat-search.ts",
+    "./deploy-command": "./src/deploy-command.ts",
+    "./surfaced-tools": "./src/surfaced-tools.ts",
+    "./transcript-entries": "./src/transcript-entries.ts",
+    "./transcript-message": "./src/transcript-message.ts",
+    "./transcript-policy": "./src/transcript-policy.ts",
+    "./transcript-segments": "./src/transcript-segments.ts",
+    "./transcript-timeline": "./src/transcript-timeline.ts"
   }
 }

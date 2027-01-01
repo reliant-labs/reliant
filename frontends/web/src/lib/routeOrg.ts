@@ -1,6 +1,6 @@
 // Copyright (c) 2025 Reliant Labs
 
-import type { ParsedLocation } from "@tanstack/react-router";
+import type { ParsedLocation, RegisteredRouter } from "@tanstack/react-router";
 import { create } from "zustand";
 
 import { chooseActiveOrg, learnOrgSegments, useActiveOrgStore } from "@/store/activeOrgStore";
@@ -181,9 +181,13 @@ export function commitRouteOrgScope(scope: RouteOrgScope): void {
   if (useActiveOrgStore.getState().chosenId !== scope.org.id) chooseActiveOrg(scope.org.id);
 }
 
-interface RouterLike {
-  state?: { matches?: readonly MatchLike[]; location?: { pathname: string } };
-  invalidate?: () => Promise<unknown>;
+/**
+ * The app's router, with its own types, so that a field the library drops fails
+ * the type check here. Read from the global registry: importing routes.tsx
+ * would be a cycle. A test's stand-in may have no state yet.
+ */
+function registeredRouter(): RegisteredRouter | undefined {
+  return (globalThis as { __RELIANT_ROUTER?: RegisteredRouter }).__RELIANT_ROUTER;
 }
 
 /** Drop the previous account's scope synchronously; do not reroute until auth is installed. */
@@ -196,7 +200,7 @@ export function clearRouteOrgForAccountTransition(): void {
 
 /** Re-resolve even an unchanged URL using the new account's membership cache. */
 export function resolveRouteOrgAfterAccountTransition(): void {
-  const router = (globalThis as { __RELIANT_ROUTER?: RouterLike }).__RELIANT_ROUTER;
+  const router = registeredRouter();
   // An org page still on its way, its spinner not up yet, has moved no scope.
   const headingToOrg = router?.state?.location?.pathname.startsWith(ORG_PATH_PREFIX);
   if (getRouteOrgScope().kind !== "legacy" || headingToOrg) void router?.invalidate?.();
@@ -208,7 +212,7 @@ export function resolveRouteOrgAfterAccountTransition(): void {
  * (lib/orgArrivalNotice.ts).
  */
 function syncFromRouter(): void {
-  const router = (globalThis as { __RELIANT_ROUTER?: RouterLike }).__RELIANT_ROUTER;
+  const router = registeredRouter();
   if (!router?.state) return;
   const scope = routeOrgScopeOfMatches(router.state.matches);
   const chosenBefore = useActiveOrgStore.getState().chosenId;
@@ -241,7 +245,7 @@ export function presentRouteOrgScope(): void {
  * and while there is no answer yet.
  */
 export function settleRouteOrgScope(): void {
-  const router = (globalThis as { __RELIANT_ROUTER?: RouterLike }).__RELIANT_ROUTER;
+  const router = registeredRouter();
   if (!router?.state) return;
   const scope = routeOrgScopeOfMatches(router.state.matches);
   if (scope.kind !== "pending" && !sameScope(getRouteOrgScope(), scope)) syncFromRouter();

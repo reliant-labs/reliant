@@ -315,6 +315,9 @@ func (e *EventsReceiver) verifyWithConnection(ctx context.Context, provider Conn
 type routeAttempt struct {
 	receivedAt    time.Time
 	beforeTrigger func(context.Context) error
+	// moved reports whether the trigger's project has moved to another org
+	// since the delivery was received (store.TriggerMovedSince).
+	moved func(context.Context, *core.Trigger) (bool, error)
 }
 
 // route hands each event to every trigger it reaches.
@@ -427,7 +430,18 @@ func (e *EventsReceiver) recordFor(ctx context.Context, batch *triggers.Batch, p
 	if ok, err := e.policyAdmits(ctx, providerID, t); !ok {
 		return err
 	}
-	if _, err := e.opts.Intake.Accept(ctx, t, toInbound(providerID, t, ev), triggers.AcceptOptions{Batch: batch}); err != nil {
+	opts := triggers.AcceptOptions{Batch: batch}
+	// What an org's installation delivered before the move was the org's the
+	// project left, though the move turned the trigger on again since.
+	if cfg, err := triggers.IntegrationConfigFor(t); attempt != nil && err == nil && cfg.Installation != "" {
+		switch moved, err := attempt.moved(ctx, t); {
+		case err != nil:
+			return err
+		case moved:
+			opts.Skip = core.TriggerEventOrgMovedDetail
+		}
+	}
+	if _, err := e.opts.Intake.Accept(ctx, t, toInbound(providerID, t, ev), opts); err != nil {
 		return fmt.Errorf("trigger %s: %w", t.ID, err)
 	}
 	return nil

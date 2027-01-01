@@ -45,6 +45,37 @@ func newWebhookFixture(t *testing.T, filter string) (*fireFixture, *EventFirer, 
 	return f, NewEventFirer(NewStores(f.repo), launcher), NewIntake(NewStores(f.repo), starter, "test-queue"), starter
 }
 
+func TestInboundInstallationSnapshotAfterMoveAndPersonalRebindStartsNothing(t *testing.T) {
+	f, _, intake, starter := newWebhookFixture(t, "")
+	ctx := context.Background()
+	org := "org-before-move"
+	f.trigger.Kind = core.TriggerKindIntegration
+	f.trigger.OrgID = &org
+	f.trigger.Config = json.RawMessage(`{"integration":"github","events":["issues.*"],"installation":"42"}`)
+	require.NoError(t, triggertest.Update(ctx, f.repo, f.trigger))
+
+	// The receiver has read the installation-bound trigger. Before admission,
+	// the project moves and its owner switches the trigger to personal access.
+	// Keep the receiver's snapshot unchanged.
+	_, err := f.repo.ORM().Bun().NewRaw(`UPDATE triggers SET org_id = ?, config = ?::jsonb WHERE id = ?`,
+		"org-after-move", `{"integration":"github","events":["issues.*"]}`, f.trigger.ID).Exec(ctx)
+	require.NoError(t, err)
+	ev := inbound(f.trigger, "old-installation-delivery", map[string]any{"action": "opened"})
+	ev.Kind = core.TriggerEventKindIntegration
+	accepted, err := intake.Accept(ctx, f.trigger, ev, AcceptOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, core.TriggerEventSkipped, accepted.Outcome)
+	assert.Equal(t, core.TriggerEventOrgMovedDetail, accepted.Detail)
+	assert.Empty(t, starter.snapshot(), "a skipped admission must not start a fire")
+	assert.Zero(t, f.starter.startCount(), "the old installation's event must not launch a run")
+
+	events, _, err := store.ListTriggerEventsPage(ctx, f.repo.ORM(), core.TriggerEventFilters{UserID: f.trigger.UserID, TriggerID: f.trigger.ID, Limit: 10})
+	require.NoError(t, err)
+	require.Len(t, events, 1)
+	assert.Equal(t, core.TriggerEventSkipped, events[0].Event.Outcome)
+	assert.Nil(t, events[0].Event.ChatID)
+}
+
 func TestInboundDeliveryLaunchesOnceAndAdoptsTheReceiversRow(t *testing.T) {
 	f, firer, intake, starter := newWebhookFixture(t, "")
 	ctx := context.Background()

@@ -21,6 +21,7 @@ import (
 type dispatchedWrite struct {
 	step, id string
 	dispatch int32
+	parallel bool
 }
 
 // writeRun is a run whose action steps are answered by the test.
@@ -45,7 +46,7 @@ func newWriteRun(t *testing.T, source string, answer func(r *writeRun, step stri
 	r.subAgentFailureEnv = newSubAgentFailureEnv(t, env, r.input.ExecContext.Thread)
 	r.workflowYAMLs = map[string]string{"agent": source}
 	env.RegisterActivityWithOptions(func(ctx context.Context, in types.ActivityInput) (map[string]interface{}, error) {
-		w := dispatchedWrite{step: in.Runtime.StepID, id: in.Runtime.WriteID, dispatch: in.Runtime.WriteDispatch}
+		w := dispatchedWrite{step: in.Runtime.StepID, id: in.Runtime.WriteID, dispatch: in.Runtime.WriteDispatch, parallel: in.Runtime.InParallelLoop}
 		r.mu.Lock()
 		if activity.GetInfo(ctx).Attempt == 1 {
 			r.seen = append(r.seen, w)

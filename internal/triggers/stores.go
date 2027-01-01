@@ -111,8 +111,8 @@ func (s TriggerStores) SetTriggerWebhookTokenHash(ctx context.Context, id string
 	return s.triggers.SetTriggerWebhookTokenHash(ctx, id, hash)
 }
 
-func (s TriggerStores) StageTriggerWebhookPendingToken(ctx context.Context, id string, hash, sealed []byte) (bool, error) {
-	return s.triggers.StageTriggerWebhookPendingToken(ctx, id, hash, sealed)
+func (s TriggerStores) StageTriggerWebhookPendingToken(ctx context.Context, id string, hash, sealed []byte, keepPrevious bool) (bool, error) {
+	return s.triggers.StageTriggerWebhookPendingToken(ctx, id, hash, sealed, keepPrevious)
 }
 
 func (s TriggerStores) PromoteTriggerWebhookPendingToken(ctx context.Context, id string, hash []byte) error {

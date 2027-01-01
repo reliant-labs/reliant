@@ -362,9 +362,13 @@ UPDATE workflows SET org_id = ?1
 WHERE chat_id IN (SELECT c.id FROM chats c WHERE c.project_id = ?0)`
 
 	// moveProjectOrgTriggerSQL restamps one trigger, pauses it (when the
-	// move paused it) and clears an org-connection binding.
+	// move paused it) and clears an org-connection binding. The source org's
+	// alerts may still be sent with its old webhook tokens, so the move ends
+	// the previous one and lets no renewal keep the one it replaces
+	// (StageTriggerWebhookPendingToken), on or off.
 	moveProjectOrgTriggerSQL = `
-UPDATE triggers SET org_id = ?1, enabled = ?2, paused_reason = ?3, connection_id = ?4, updated_at = NOW()
+UPDATE triggers SET org_id = ?1, enabled = ?2, paused_reason = ?3, connection_id = ?4, updated_at = NOW(),
+	webhook_token_previous_hash = NULL, webhook_token_previous_until = NULL, webhook_token_pending_keeps_previous = FALSE
 WHERE id = ?0`
 )
 
@@ -634,6 +638,11 @@ func MoveProjectOrg(ctx context.Context, db orm.Context, c core.ProjectOrgMoveCo
 		return nil, fmt.Errorf("re-stamp the moved triggers' unattended funding: %w", err)
 	}
 
+	// Its groups are the source org's.
+	if _, err := db.Bun().NewRaw(`DELETE FROM project_group_members WHERE project_id = ?`, move.ProjectID).Exec(ctx); err != nil {
+		return nil, fmt.Errorf("take the project out of its groups: %w", err)
+	}
+
 	moved, err := TransitionProjectOrgMove(ctx, db, move.ID,
 		[]core.ProjectOrgMoveState{core.ProjectOrgMoveStatePrepared}, core.ProjectOrgMoveStateMoved, "", &counts)
 	if err != nil {
@@ -649,7 +658,8 @@ func MoveProjectOrg(ctx context.Context, db orm.Context, c core.ProjectOrgMoveCo
 // binding to an org connection is the source org's and is cleared, never
 // carried (§1.2); a personal connection is the owner's in every org and
 // stays. Each change is recorded in trigger_changes, as every trigger write
-// is.
+// is. An event still waiting that came through the source org's connection or
+// GitHub App installation is settled as skipped (skipMovedTriggerEvents).
 func moveProjectOrgTriggers(ctx context.Context, db orm.Context, move *core.ProjectOrgMove, counts *core.ProjectOrgMoveCounts) error {
 	// Locked before they are read, in id order: every other writer of a
 	// trigger's state (PauseTrigger, SetTriggerEnabled, a definition write)
@@ -672,7 +682,11 @@ func moveProjectOrgTriggers(ctx context.Context, db orm.Context, move *core.Proj
 		return err
 	}
 	to := move.ToOrgID
+	var throughSource []string
 	for _, t := range before {
+		if t.ConnectionID != nil && orgBound[*t.ConnectionID] || boundToOrgInstallation(t) {
+			throughSource = append(throughSource, t.ID)
+		}
 		after := *t
 		after.OrgID = &to
 		if t.Enabled {
@@ -701,6 +715,26 @@ func moveProjectOrgTriggers(ctx context.Context, db orm.Context, move *core.Proj
 		}
 	}
 	counts.Triggers = len(before)
+	return skipMovedTriggerEvents(ctx, db, throughSource)
+}
+
+// skipMovedTriggerEvents settles the events of triggerIDs that have not
+// launched yet: they came from the source org, and waiting for capacity (up to
+// a day) they would otherwise start a run in the target once the trigger is on
+// again. Conditional on pending, like SettlePendingTriggerEvent, so an event
+// whose launch won stays launched. A waiting event holds no capacity slot.
+func skipMovedTriggerEvents(ctx context.Context, db orm.Context, triggerIDs []string) error {
+	if len(triggerIDs) == 0 {
+		return nil
+	}
+	if _, err := db.Bun().NewUpdate().Model((*TriggerEvent)(nil)).
+		Set("outcome = ?", core.TriggerEventSkipped).
+		Set("outcome_detail = ?", core.TriggerEventOrgMovedDetail).
+		Where("trigger_id IN (?)", bun.List(triggerIDs)).
+		Where("outcome = ?", core.TriggerEventPending).
+		Exec(ctx); err != nil {
+		return fmt.Errorf("skip the moved triggers' waiting events: %w", err)
+	}
 	return nil
 }
 

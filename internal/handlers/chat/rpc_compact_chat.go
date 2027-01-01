@@ -58,6 +58,10 @@ func (s *Service) CompactChat(
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get chat"))
 	}
+	// Before the compaction is recorded (startCompaction).
+	if err := s.refuseWhileHeld(ctx, chat.ID); err != nil {
+		return nil, err
+	}
 	if err := s.settleCompaction(ctx, chat); err != nil {
 		return nil, err
 	}

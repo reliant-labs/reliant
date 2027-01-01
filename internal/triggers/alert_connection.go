@@ -57,9 +57,9 @@ func alertConnectionFailure(err error) string {
 // Provision connects t to its organization's alerts (connect) and records how
 // that went. A failure to record it changes nothing about the connection and is
 // only logged.
-func (a *Alerting) Provision(ctx context.Context, t *core.Trigger) error {
+func (a *Alerting) Provision(ctx context.Context, t *core.Trigger, keepPrevious bool) error {
 	started, clockErr := a.store.AlertConnectionClock(ctx)
-	err := a.connect(ctx, t)
+	err := a.connect(ctx, t, keepPrevious)
 	if clockErr != nil {
 		logging.WarnContext(ctx, "could not record a trigger's alert connection", "trigger_id", t.ID, "error", clockErr)
 		return err

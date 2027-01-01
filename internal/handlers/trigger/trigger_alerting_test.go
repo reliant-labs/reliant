@@ -37,19 +37,21 @@ nodes:
 type fakeAlerting struct {
 	mu          sync.Mutex
 	provisioned []string
+	kept        []bool // keepPrevious of each provision
 	retired     []string
 	err         error
 }
 
 func (f *fakeAlerting) Manages(t *core.Trigger) bool { return triggers.IsAlertingWebhook(t) }
 
-func (f *fakeAlerting) Provision(_ context.Context, t *core.Trigger) error {
+func (f *fakeAlerting) Provision(_ context.Context, t *core.Trigger, keepPrevious bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
 		return f.err
 	}
 	f.provisioned = append(f.provisioned, t.ID)
+	f.kept = append(f.kept, keepPrevious)
 	return nil
 }
 
@@ -185,4 +187,40 @@ func TestAdHocWebhookCannotNameASource(t *testing.T) {
 		}),
 	}))
 	require.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err), "%v", err)
+}
+
+// Only an edit of an automation that stays on lets the old token work a little
+// longer. Turning it on and rotating end it at once.
+func TestOnlyAnEditKeepsTheOldAlertToken(t *testing.T) {
+	t.Parallel()
+	env, fa := setupAlertingTest(t)
+	id := env.enableOncall(t).Results[0].Activation.GetId()
+	last := func(name string, want bool) {
+		t.Helper()
+		require.NotEmpty(t, fa.kept)
+		assert.Equal(t, want, fa.kept[len(fa.kept)-1], name)
+		fa.kept = nil
+	}
+	last("created", false)
+
+	edit := func(enabled bool) {
+		t.Helper()
+		got, err := env.svc.GetTrigger(env.ctx, connect.NewRequest(&reliantv1.GetTriggerRequest{Id: id}))
+		require.NoError(t, err)
+		_, err = env.update(t, got.Msg.Trigger, func(d *reliantv1.TriggerDefinition) { d.Enabled = &enabled })
+		require.NoError(t, err)
+	}
+	edit(true)
+	last("edited", true)
+	_, err := env.svc.RotateWebhookToken(env.ctx, connect.NewRequest(&reliantv1.RotateWebhookTokenRequest{Id: id}))
+	require.NoError(t, err)
+	last("rotated", false)
+	_, err = env.svc.SetTriggerEnabled(env.ctx, connect.NewRequest(&reliantv1.SetTriggerEnabledRequest{Id: id, Enabled: false}))
+	require.NoError(t, err)
+	_, err = env.svc.SetTriggerEnabled(env.ctx, connect.NewRequest(&reliantv1.SetTriggerEnabledRequest{Id: id, Enabled: true}))
+	require.NoError(t, err)
+	last("turned on", false)
+	edit(false)
+	edit(true)
+	last("turned on by an edit", false)
 }

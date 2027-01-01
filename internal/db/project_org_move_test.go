@@ -839,3 +839,57 @@ func TestListProjectOrgMoves(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, none)
 }
+
+// An event still waiting when the project moves is skipped, with the reason,
+// when it came through the source org's connection or GitHub App installation.
+// Everything else waits on: the owner's own connection, a trigger with none,
+// another project; and a launched event stays launched.
+func TestMoveProjectOrg_SkipsWaitingEventsOfTheSourceOrg(t *testing.T) {
+	f := newMoveFixture(t)
+	ctx := context.Background()
+	src := strp(moveSrc)
+	f.project("p-move", src)
+	f.project("p-stay", src)
+	f.exec(`INSERT INTO connections (id, owner_kind, user_id, org_id, integration_id, auth_kind, name, status)
+		VALUES ('conn-org', 'org', $1, $2, 'slack', 'api_key', 'Source bot', 'active'),
+		       ('conn-mine', 'user', $1, NULL, 'slack', 'api_key', 'Mine', 'active')`, moveOwner, moveSrc)
+	f.trigger("t-org-bound", "p-move", true, strp("conn-org"))
+	f.trigger("t-installation", "p-move", true, nil)
+	f.exec(`UPDATE triggers SET kind = 'integration', config = '{"integration":"github","events":["issues.*"],"installation":"42"}' WHERE id = 't-installation'`)
+	f.trigger("t-personal", "p-move", true, strp("conn-mine"))
+	f.trigger("t-unbound", "p-move", true, nil)
+	f.trigger("t-stay", "p-stay", true, strp("conn-org"))
+	event := func(triggerID string, outcome core.TriggerEventOutcome) string {
+		t.Helper()
+		id := "ev-" + triggerID + "-" + string(outcome)
+		created, err := store.InsertTriggerEventIfAbsent(ctx, f.repo.ORM(), &core.TriggerEvent{ID: id, TriggerID: &triggerID, UserID: moveOwner,
+			Kind: core.TriggerEventKindIntegration, DedupeKey: id, OccurredAt: time.Now().UTC(), Outcome: outcome})
+		require.NoError(t, err)
+		require.True(t, created)
+		return id
+	}
+	want := map[string]core.TriggerEventOutcome{
+		event("t-org-bound", core.TriggerEventPending):    core.TriggerEventSkipped,
+		event("t-installation", core.TriggerEventPending): core.TriggerEventSkipped,
+		event("t-org-bound", core.TriggerEventLaunched):   core.TriggerEventLaunched,
+		event("t-personal", core.TriggerEventPending):     core.TriggerEventPending,
+		event("t-unbound", core.TriggerEventPending):      core.TriggerEventPending,
+		event("t-stay", core.TriggerEventPending):         core.TriggerEventPending,
+	}
+
+	_, err := f.commit(ctx, core.ProjectOrgMoveCommit{MoveID: f.prepared("p-move").ID})
+	require.NoError(t, err)
+	for id, outcome := range want {
+		var got, detail string
+		require.NoError(t, f.raw.QueryRow(`SELECT outcome, outcome_detail FROM trigger_events WHERE id = $1`, id).Scan(&got, &detail))
+		assert.Equal(t, string(outcome), got, id)
+		if outcome == core.TriggerEventSkipped {
+			assert.Equal(t, core.TriggerEventOrgMovedDetail, detail, id)
+		} else {
+			assert.Empty(t, detail, id)
+		}
+	}
+	claimed, err := store.ClaimPendingTriggerEvent(ctx, f.repo.ORM(), "ev-t-installation-pending", nil, nil)
+	require.NoError(t, err)
+	assert.False(t, claimed, "no fire launches it any more")
+}

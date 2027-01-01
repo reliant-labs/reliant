@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { formatTurnWorkCounts, formatTurnWorkElapsed, formatTurnWorkHeadline, turnWorkElapsed, type TurnWorkCounts } from "@reliantlabs/app-core/turn-work";
+import { formatTurnWorkCounts, formatTurnWorkElapsed, formatTurnWorkHeadline, summarizeSteps, toolCountKey, toolStepState, turnWorkElapsed, type TurnWorkCountKey } from "@reliantlabs/app-core/turn-work";
+import { mobileTranscriptPolicy } from "@reliantlabs/app-core/transcript-policy";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import type { TurnWork } from "../lib/turn-work";
 import type { SFSymbol } from "expo-symbols";
@@ -97,61 +98,28 @@ export function workIsLive(work: TurnWork): boolean {
   );
 }
 
-type Category = "read" | "searched" | "web" | "ran" | "edited" | "planned" | "spawned" | "other";
-
-function category(name: string): Category {
-  const n = name.toLowerCase();
-  if (n === "websearch" || n === "fetch") return "web";
-  if (n.includes("/") || n.startsWith("mcp_")) return "other";
-  if (n === "agent" || n.includes("spawn") || n.includes("subagent") || n.includes("sub_agent"))
-    return "spawned";
-  if (["view", "read", "read_files"].includes(n)) return "read";
-  if (["write", "edit", "patch", "find_replace", "move_code"].includes(n)) return "edited";
-  if (["grep", "glob", "ls", "find_files", "diagnostics"].includes(n)) return "searched";
-  if (
-    [
-      "shell",
-      "shell_list",
-      "shell_output",
-      "shell_wait",
-      "wait_for_machine",
-      "shell_kill",
-      "run_command",
-      "worktree",
-    ].includes(n)
-  )
-    return "ran";
-  if (
-    ["create_plan", "update_plan", "get_plan", "update_task", "add_task", "list_tasks"].includes(n)
-  )
-    return "planned";
-  return "other";
-}
+// The headline's rule does not depend on who is reading.
+const policy = mobileTranscriptPolicy({ ownerDetails: false, viewer: false });
 
 function summary(work: TurnWork, live: boolean) {
-  const counts: TurnWorkCounts = { read: 0, searched: 0, web: 0, ran: 0, edited: 0, planned: 0, spawned: 0, other: 0 };
-  for (const tool of work.tools) counts[category(tool.name)]++;
-  const countText = formatTurnWorkCounts({ counts }, { messages: work.reports?.length });
-  const failed = work.tools.filter((item) =>
-    ["failed", "denied"].includes(item.status.toLowerCase()),
-  ).length;
-  const current =
-    [...work.tools].reverse().find((item) => liveStatuses.has(item.status.toLowerCase())) ??
-    work.tools[work.tools.length - 1];
-  const runningAgents = work.agents.filter((item) =>
-    liveStatuses.has(item.status.toLowerCase()),
-  ).length;
+  const steps = work.tools.map((tool) => ({
+    name: tool.name,
+    state: tool.state ?? toolStepState({ name: tool.name, status: tool.status.toLowerCase() }),
+  }));
+  const { counts, failed, spawnsRunning, current } = summarizeSteps(steps, {
+    policy,
+    childRunsRunning: work.agents.filter((item) => liveStatuses.has(item.status.toLowerCase())).length,
+  });
+  const step = current && work.tools[current.index];
   const headline = formatTurnWorkHeadline({
-    spawnsRunning: runningAgents,
-    current: current
-      ? liveStatuses.has(current.status.toLowerCase())
-        ? (current.liveLabel ?? activityStepLabel(current.name, undefined, "live"))
-        : (current.label ?? activityStepLabel(current.name, undefined, "done"))
+    spawnsRunning,
+    current: step
+      ? ((current.phase === "live" ? step.liveLabel : step.label) ?? activityStepLabel(step.name, undefined, current.phase))
       : undefined,
   }, { live });
   return {
     headline,
-    countText,
+    countText: formatTurnWorkCounts({ counts }, { messages: work.reports?.length }),
     failed: failed ? countLabel(failed, "failed step", "failed steps") : "",
   };
 }
@@ -350,7 +318,7 @@ function WorkSection({
   return <View style={styles.section}>{rows}</View>;
 }
 
-const stepIcons: Record<Category, SFSymbol> = {
+const stepIcons: Record<TurnWorkCountKey, SFSymbol> = {
   read: "doc.text",
   searched: "magnifyingglass",
   web: "globe",
@@ -390,7 +358,7 @@ function WorkItemRow({
         style={styles.step}
       >
         <NativeIcon
-          name={agent ? "person.2" : stepIcons[category(item.name)]}
+          name={agent ? "person.2" : stepIcons[toolCountKey(item.name)]}
           size={15}
           color={item.status === "failed" ? c.danger : c.quiet}
         />
