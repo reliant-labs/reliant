@@ -52,6 +52,9 @@ func TestWorkerStopsTakingWorkFirst(t *testing.T) {
 		// The machines' alerts (internal/machinemonitor): what a pass leaves,
 		// the next worker's judges again.
 		"machine_monitor",
+		// The task claim sweep (internal/worksweep): a claim a pass does
+		// not reach keeps its lease for the next worker's.
+		"work_claim_sweep",
 		// The deleted-project purge (internal/db/project_schedule.go).
 		"project_purge",
 		"project_app_deletions",

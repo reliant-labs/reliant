@@ -14,6 +14,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setRuntimeConfig } from "@/test/runtimeConfig";
 
 vi.mock("../../hooks/privacy-queries", () => ({
+  privacyConsentKnown: () => true,
+  subscribePrivacyConsentCleared: () => () => {},
   privacyConsent: () => ({ crashReportingEnabled: true, analyticsEnabled: true }),
   privacyWritesSettled: async () => {},
   subscribePrivacyConsent: () => () => {},

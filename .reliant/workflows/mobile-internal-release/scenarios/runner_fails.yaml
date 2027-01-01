@@ -1,0 +1,16 @@
+name: runner_fails
+description: Approval and a nonzero runner result do not report a successful upload.
+inputs:
+  platform: ios
+  mode: release
+  commit: "0123456789abcdef0123456789abcdef01234567"
+  build_number: "17"
+events:
+  - node: approve
+    output: {status: approved}
+  - node: run_release
+    output: {exit_code: 1, stderr: "Store upload did not complete"}
+expect:
+  outcome: failed
+  reached: [validate_inputs, approve, run_release, failed]
+  not_reached: [finished]

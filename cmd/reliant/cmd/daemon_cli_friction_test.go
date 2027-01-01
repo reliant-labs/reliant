@@ -13,6 +13,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	"github.com/reliant-labs/reliant/internal/toolexec/daemonstate"
 )
 
@@ -62,7 +63,7 @@ func TestReadLastLines_ShortFilesAndEdges(t *testing.T) {
 // TL-32: a token the gateway refuses because it is not a machine token said
 // only "(unauthenticated)", hiding the reason the gateway gave.
 func TestTokenRejectedError_NamesTheMissingScope(t *testing.T) {
-	conn := &connection{ServerURL: "https://api.example"}
+	conn := &cliconn.Connection{ServerURL: "https://api.example"}
 	err := tokenRejectedError(conn, connect.NewError(connect.CodeUnauthenticated, errors.New("token does not grant daemon:connect")))
 	require.Contains(t, err.Error(), "lacks the daemon:connect scope")
 	require.Contains(t, err.Error(), "without --token")

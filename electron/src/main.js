@@ -11,6 +11,7 @@ const {
   protocol,
   session,
   WebContentsView,
+  net: electronNet,
 } = require("electron");
 
 // NOTE: With HTTP/2 (TLS), connection limits are not a concern.
@@ -81,6 +82,7 @@ const {
   registerSchemePrivileges,
 } = require("./app-protocol");
 const { configScript, loadReleaseRendererConfig, resolveRendererConfig } = require("./runtime-config");
+const { changesOrigin, createChangesHandler } = require("./changes-snapshot");
 const oauthLoopback = require("./oauth-loopback");
 const forgeAuthModule = require("./forge-auth");
 const oauthProviderLogin = require("./oauth-provider-login");
@@ -2301,22 +2303,28 @@ ipcMain.handle("toggle-fullscreen", (event) => {
 // listening for) is deliberate: the previous design declared an
 // `onOAuthCallback` bridge in electron.d.ts that was NEVER implemented, so the
 // renderer's listener could not fire in any build that shipped.
-ipcMain.handle("oauth:start-redirect", async () => {
+ipcMain.handle("oauth:start-redirect", async (event) => {
   try {
+    // The PKCE verifier belongs to the initiating renderer, including when
+    // linking from a secondary worktree window. Never fall back to mainWindow.
+    const originWindow = BrowserWindow.fromWebContents(event.sender);
+    if (!originWindow || originWindow.isDestroyed()) {
+      return { success: false, error: "OAuth initiating window is closed" };
+    }
     const appOrigin = app.isPackaged ? APP_ORIGIN : DEV_URL;
     const { redirectUri } = await oauthLoopback.startOAuthRedirect(appOrigin, (callbackUrl) => {
-      if (!mainWindow || mainWindow.isDestroyed()) {
-        log.warn("[IPC] OAuth callback arrived with no window to deliver it to");
+      if (originWindow.isDestroyed()) {
+        log.warn("[IPC] OAuth callback arrived after its initiating window closed");
         return;
       }
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.show();
-      mainWindow.focus();
+      if (originWindow.isMinimized()) originWindow.restore();
+      originWindow.show();
+      originWindow.focus();
       log.info("[IPC] Delivering OAuth callback into the renderer");
-      mainWindow.loadURL(callbackUrl).catch((error) => {
+      originWindow.loadURL(callbackUrl).catch((error) => {
         log.error("[IPC] Failed to load OAuth callback route:", error);
       });
-    });
+    }, event.sender.id);
     return { success: true, redirectUri };
   } catch (error) {
     log.error("[IPC] Failed to start OAuth loopback listener:", error);
@@ -4102,15 +4110,22 @@ app.whenReady().then(async () => {
     // (runtime-config.js). backendManager is created below, before any
     // window loads; until then the environment alone supplies them.
     const releaseRendererConfig = loadReleaseRendererConfig();
+    const rendererConfig = () =>
+      resolveRendererConfig({
+        release: releaseRendererConfig,
+        status: backendManager ? backendManager.getStatus() : {},
+        env: process.env,
+      });
     registerAppProtocol(protocol, webRoot, log, {
-      configScript: () =>
-        configScript(
-          resolveRendererConfig({
-            release: releaseRendererConfig,
-            status: backendManager ? backendManager.getStatus() : {},
-            env: process.env,
-          })
-        ),
+      configScript: () => configScript(rendererConfig()),
+      // app://bundle/_forge/changes.json is fetched from this build's own web
+      // app (changes-snapshot.js). Until the backend manager has resolved the
+      // endpoints, which deployment that is is not known: no request.
+      changesHandler: createChangesHandler({
+        origin: () => (backendManager ? changesOrigin(releaseRendererConfig, rendererConfig()) : ""),
+        fetch: (url, init) => electronNet.fetch(url, init),
+        log,
+      }),
       // Forge sign-in only: app://bundle/_api/@reliant|@cp/* goes to the APIs
       // with the session cookie this process holds (forge-auth.js). The
       // proxy is built with the backend manager below; a request before
@@ -4122,6 +4137,14 @@ app.whenReady().then(async () => {
               : new Response("Starting", { status: 503, headers: { "content-type": "text/plain" } })
         : undefined,
     });
+    // Before the first window loads: the proxy serves only requests marked here.
+    if (desktopAuthProvider() === forgeAuthModule.AUTH_PROVIDER_FORGE) {
+      forgeAuthModule.markAppRequests({
+        session: session.defaultSession,
+        appOrigin: APP_ORIGIN,
+        isAppWindow: (id) => BrowserWindow.getAllWindows().some((w) => !w.isDestroyed() && w.webContents.id === id),
+      });
+    }
     log.info("[App] ✓ app:// protocol registered for", webRoot);
   }
 

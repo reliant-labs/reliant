@@ -200,6 +200,18 @@ describe("PendingProviderBanner — the pending-provider-copy change", () => {
     expect(evaluate).toHaveReturnedWith(expect.objectContaining({ reason: "no_unit" }));
   });
 
+  // The running experiment began without the desktop app (PendingProviderBanner).
+  it("gives the desktop app today's banner and never enrolls it", async () => {
+    vi.stubGlobal("electronAPI", {});
+    const { store, evaluate } = await rolledOutStore();
+    setChangesStoreForTests(store);
+    render(<PendingProviderBanner />);
+
+    expect(await screen.findByText(/connect your claude subscription/i)).toBeInTheDocument();
+    expect(screen.getByTestId("pending-provider-banner")).not.toHaveAttribute("data-change-variant");
+    expect(evaluate).not.toHaveBeenCalled();
+  });
+
   it("keeps the variant it showed when the snapshot changes under it", async () => {
     const { store } = await rolledOutStore();
     setChangesStoreForTests(store);

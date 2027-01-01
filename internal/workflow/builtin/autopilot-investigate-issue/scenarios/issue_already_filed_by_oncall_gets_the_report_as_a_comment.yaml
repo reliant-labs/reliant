@@ -4,6 +4,8 @@ description: >-
   added to it as a comment instead of filing a second issue.
 inputs: {"event": "issue.regressed", "event_project": "shop", "env": "prod", "issue_id": "0b0c6d7e-1f2a-4b3c-8d9e-0f1a2b3c4d5e", "release": "v1.5.0", "offer_fix": false}
 events:
+  - node: repo_info
+    output: {"is_error": false, "data": {"private": true, "visibility": "private"}}
   - node: gather
     black_box: true
     output: {"status": "read", "dir": "/w/ws/shop", "brief": "Reliant Cloud telemetry ... <platform_telemetry>\n{}\n</platform_telemetry>", "unread": [], "release": "v1.4.0", "previous_release": "v1.3.9", "trace_id": "0af7651916cd43dd8448eb211c80319c", "issue_status": "unresolved", "suspect_commits": []}

@@ -13,6 +13,148 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.100.0" description="December 31, 2026">
+### 18 new features, 26 fixes and 22 other changes
+
+Every pull request merged since v1.99.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **web: the Policies page reads what the Reliant gateway enforces** [#5525](https://github.com/reliant-labs/reliant/pull/5525)
+- **mobile: open chat detail routes in the persistent workspace** [#5543](https://github.com/reliant-labs/reliant/pull/5543)
+- **mobile: add scoped run detail read projection** [#5547](https://github.com/reliant-labs/reliant/pull/5547)
+- **mobile: show recent organization promotions** [#5546](https://github.com/reliant-labs/reliant/pull/5546)
+- **mobile: show scoped Run status on native detail links** [#5551](https://github.com/reliant-labs/reliant/pull/5551)
+- **mobile: prepare verified Forge app and environment reads** [#5550](https://github.com/reliant-labs/reliant/pull/5550)
+- **mobile: select Forge app and live environment in Settings** [#5552](https://github.com/reliant-labs/reliant/pull/5552)
+- **workflow: stop an unattended agent that repeats one tool call and gets the same result** [#5530](https://github.com/reliant-labs/reliant/pull/5530)
+- **mobile: open checked Run details from Runs rows** [#5553](https://github.com/reliant-labs/reliant/pull/5553)
+- **mobile: surface live agents in chat** [#5559](https://github.com/reliant-labs/reliant/pull/5559)
+- **workflows: a run step and the issue workflows' commands can run without a network** [#5557](https://github.com/reliant-labs/reliant/pull/5557)
+- **credsandbox: credentials: none hides more tools' sign-in files** [#5531](https://github.com/reliant-labs/reliant/pull/5531)
+- **workflow: cap what an agent may spend, run for or call, per run** [#5545](https://github.com/reliant-labs/reliant/pull/5545)
+- **surface native question timeline rows** [#5573](https://github.com/reliant-labs/reliant/pull/5573)
+- **mobile: add scoped Forge environment panels** [#5575](https://github.com/reliant-labs/reliant/pull/5575)
+- **chat: link pull requests opened from a chat's shell to the chat** [#5565](https://github.com/reliant-labs/reliant/pull/5565)
+- **mobile: match first-message mode and model availability** [#5580](https://github.com/reliant-labs/reliant/pull/5580)
+- **mobile: add native Sign in with Apple** [#5582](https://github.com/reliant-labs/reliant/pull/5582)
+
+#### Changed
+
+- **add optional mobile descriptor parity report** [#5549](https://github.com/reliant-labs/reliant/pull/5549)
+- **pin: forge@6b2dc17ee1b1 (newest full-green forge main)** [#5518](https://github.com/reliant-labs/reliant/pull/5518)
+- **config: rename the project configuration package to internal/projectconfig** [#5541](https://github.com/reliant-labs/reliant/pull/5541)
+- **workflow: count a scripted action's calls under a lock** [#5556](https://github.com/reliant-labs/reliant/pull/5556)
+- **chat: read each window of a chat's attachment history once** [#5516](https://github.com/reliant-labs/reliant/pull/5516)
+- **chat: remove the finished marking of old phone chats** [#5563](https://github.com/reliant-labs/reliant/pull/5563)
+- **workflow: give the compaction window test a minute** [#5568](https://github.com/reliant-labs/reliant/pull/5568)
+- **forge: bundle_kinds and approvals are recorded and block no promotion yet** [#5570](https://github.com/reliant-labs/reliant/pull/5570)
+- **mobile: cover late inbox response after org switch** [#5581](https://github.com/reliant-labs/reliant/pull/5581)
+- **ghshim: the shim's tests pass in a coverage build** [#5586](https://github.com/reliant-labs/reliant/pull/5586)
+- **worktree: guard Linux-only reclaim tests** [#5584](https://github.com/reliant-labs/reliant/pull/5584)
+- **config: move the generated configuration package to internal/config** [#5583](https://github.com/reliant-labs/reliant/pull/5583)
+- **grpc: the routes control-plane calls are internal/controlplaneroutes** [#5587](https://github.com/reliant-labs/reliant/pull/5587)
+- **cli: move preview-url to usercmd, apart from the server graph** [#5590](https://github.com/reliant-labs/reliant/pull/5590)
+- **grpc: move the activity principal and membership to internal/middleware** [#5593](https://github.com/reliant-labs/reliant/pull/5593)
+- **web: personal accounts geometry spec waits out a cold phone load** [#5594](https://github.com/reliant-labs/reliant/pull/5594)
+- **hosting: the alert for a managed database that is down** [#5355](https://github.com/reliant-labs/reliant/pull/5355)
+- **cli: move the server connection to cliconn, for commands outside cmd to share** [#5595](https://github.com/reliant-labs/reliant/pull/5595)
+- **cli: providers is in usercmd, apart from the server graph** [#5596](https://github.com/reliant-labs/reliant/pull/5596)
+- **quarantine flaky TestAWriteOutOfTimeIsSentOnceUntilSomeoneContinues (internal/workflow/runtime/activities)** [#5599](https://github.com/reliant-labs/reliant/pull/5599)
+- **cli: integrations is in usercmd, apart from the server graph** [#5600](https://github.com/reliant-labs/reliant/pull/5600)
+- **cli: project and worktree are in usercmd, apart from the server graph** [#5602](https://github.com/reliant-labs/reliant/pull/5602)
+
+#### Fixed
+
+- **db: a server start waits for a session connection instead of failing after one try** [#5529](https://github.com/reliant-labs/reliant/pull/5529)
+- **threads: a replaced message counts once** [#5513](https://github.com/reliant-labs/reliant/pull/5513)
+- **workflow: store a delegated save's step row without the message content** [#5509](https://github.com/reliant-labs/reliant/pull/5509)
+- **mobile: restore Duo transcript position from native layout events** [#5544](https://github.com/reliant-labs/reliant/pull/5544)
+- **chat: deleting a chat for good deletes the output of its background commands** [#5554](https://github.com/reliant-labs/reliant/pull/5554)
+- **automations: an agent's change connects alerts at once** [#5528](https://github.com/reliant-labs/reliant/pull/5528)
+- **match native chat snapshot window to mobile web** [#5558](https://github.com/reliant-labs/reliant/pull/5558)
+- **allow manual retry of disconnected chat stream** [#5560](https://github.com/reliant-labs/reliant/pull/5560)
+- **daemon: a daemon that starts in a sandbox leaves other daemons' command cgroups alone** [#5562](https://github.com/reliant-labs/reliant/pull/5562)
+- **mobile: stop worktree query events stalling chat** [#5564](https://github.com/reliant-labs/reliant/pull/5564)
+- **share activity timing across web and mobile** [#5561](https://github.com/reliant-labs/reliant/pull/5561)
+- **mobile: share web Activity tool-action wording** [#5569](https://github.com/reliant-labs/reliant/pull/5569)
+- **show native agent activity in roster** [#5566](https://github.com/reliant-labs/reliant/pull/5566)
+- **mobile: match web Activity fold boundaries and live tail** [#5567](https://github.com/reliant-labs/reliant/pull/5567)
+- **preserve interleaved native transcript order** [#5571](https://github.com/reliant-labs/reliant/pull/5571)
+- **daemon: a deleted chat's background commands are stopped** [#5521](https://github.com/reliant-labs/reliant/pull/5521)
+- **autopilot: remove personal data and credentials from what is sent to GitHub** [#5538](https://github.com/reliant-labs/reliant/pull/5538)
+- **auth: a token edit cannot add a mobile scope on a self-hosted server** [#5576](https://github.com/reliant-labs/reliant/pull/5576)
+- **mobile: surface waits in transcript order** [#5577](https://github.com/reliant-labs/reliant/pull/5577)
+- **mobile: scope and bound tool Activity previews** [#5579](https://github.com/reliant-labs/reliant/pull/5579)
+- **workflow: refuse a budget cap that would be ignored** [#5585](https://github.com/reliant-labs/reliant/pull/5585)
+- **autopilot: redact credential values that span lines** [#5588](https://github.com/reliant-labs/reliant/pull/5588)
+- **autopilot: do not write a runbook page that redaction cuts** [#5589](https://github.com/reliant-labs/reliant/pull/5589)
+- **chat: a branch opens and answers after its source chat is deleted** [#5592](https://github.com/reliant-labs/reliant/pull/5592)
+- **onboarding: connecting a repo keeps the machine's size** [#5597](https://github.com/reliant-labs/reliant/pull/5597)
+- **onboarding: make the machine before the repo step clones onto it** [#5601](https://github.com/reliant-labs/reliant/pull/5601)
+
+</Update>
+
+<Update label="v1.99.0" description="December 31, 2026">
+### 13 new features, 21 fixes and 10 other changes
+
+Every pull request merged since v1.98.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **credsandbox: credentials: none hides the Gemini, Cursor and Copilot CLI sign-ins** [#5482](https://github.com/reliant-labs/reliant/pull/5482)
+- **engine: which tools an end user's run has** [#5485](https://github.com/reliant-labs/reliant/pull/5485)
+- **mobile: match web organization switching** [#5499](https://github.com/reliant-labs/reliant/pull/5499)
+- **share chat list ordering across clients** [#5498](https://github.com/reliant-labs/reliant/pull/5498)
+- **integrations: reliant_cloud/vulnerability.list@1 reads vulnerability findings** [#5484](https://github.com/reliant-labs/reliant/pull/5484)
+- **mobile: filter recent chats by machine** [#5508](https://github.com/reliant-labs/reliant/pull/5508)
+- **mobile: model typed web destinations** [#5514](https://github.com/reliant-labs/reliant/pull/5514)
+- **share workspace grouping with native sidebar** [#5503](https://github.com/reliant-labs/reliant/pull/5503)
+- **mobile: show organization alerts in Settings** [#5517](https://github.com/reliant-labs/reliant/pull/5517)
+- **mobile: add scoped read-only organization issues request** [#5533](https://github.com/reliant-labs/reliant/pull/5533)
+- **mobile: route workspace destinations through persistent shell** [#5536](https://github.com/reliant-labs/reliant/pull/5536)
+- **mobile: show organization issues in Workspace Settings** [#5540](https://github.com/reliant-labs/reliant/pull/5540)
+- **chat: members see their own queued and undelivered messages** [#5534](https://github.com/reliant-labs/reliant/pull/5534)
+
+#### Changed
+
+- **web: no timer of an earlier voice call test runs out in a later one** [#5486](https://github.com/reliant-labs/reliant/pull/5486)
+- **observe: component logs go to the component's own logger, as forge scaffolds it** [#5488](https://github.com/reliant-labs/reliant/pull/5488)
+- **web: the unfinished sign-out push test loads the app once, not twice** [#5494](https://github.com/reliant-labs/reliant/pull/5494)
+- **forge: every difference from a new forge project is adopted, kept with a reason, or named open** [#5500](https://github.com/reliant-labs/reliant/pull/5500)
+- **share sidebar machine filter policy** [#5505](https://github.com/reliant-labs/reliant/pull/5505)
+- **share legacy activity completion rule** [#5502](https://github.com/reliant-labs/reliant/pull/5502)
+- **integrations: make the vulnerability list example a valid workflow** [#5520](https://github.com/reliant-labs/reliant/pull/5520)
+- **temporal: a test environment waits 30s for a slow activity, not the SDK's 3s** [#5524](https://github.com/reliant-labs/reliant/pull/5524)
+- **integrations: the ask-before-repeating example has no cycle** [#5532](https://github.com/reliant-labs/reliant/pull/5532)
+- **secret: bring back the test that a stored credential is hidden from the command** [#5535](https://github.com/reliant-labs/reliant/pull/5535)
+
+#### Fixed
+
+- **mobile: bound readiness response decoding** [#5487](https://github.com/reliant-labs/reliant/pull/5487)
+- **memory: a thread named in a call must be the chat's own** [#5489](https://github.com/reliant-labs/reliant/pull/5489)
+- **mobile: declare iOS export compliance** [#5492](https://github.com/reliant-labs/reliant/pull/5492)
+- **projects: deleting a project for good ends its open runs first** [#5491](https://github.com/reliant-labs/reliant/pull/5491)
+- **mobile: move question review into a sheet and recover chat status** [#5493](https://github.com/reliant-labs/reliant/pull/5493)
+- **runs: a run queued for its machine offers Stop, not Re-run** [#5497](https://github.com/reliant-labs/reliant/pull/5497)
+- **chat: an agent no longer works in a deleted project attached to its chat** [#5496](https://github.com/reliant-labs/reliant/pull/5496)
+- **workflow: an inline sub-workflow receives its node's args** [#5490](https://github.com/reliant-labs/reliant/pull/5490)
+- **select web tests for shared app core changes** [#5501](https://github.com/reliant-labs/reliant/pull/5501)
+- **web: a message that waits for its machine can be cancelled in the chat** [#5506](https://github.com/reliant-labs/reliant/pull/5506)
+- **connections: the connect card stays until it is answered, and connects from the Inbox** [#5504](https://github.com/reliant-labs/reliant/pull/5504)
+- **web: make sharing projects and groups something people can find** [#5512](https://github.com/reliant-labs/reliant/pull/5512)
+- **workflows: a write whose step was cut off is not sent again by itself** [#5507](https://github.com/reliant-labs/reliant/pull/5507)
+- **web: a check that was not determined on a rollback is not shown as passed** [#5519](https://github.com/reliant-labs/reliant/pull/5519)
+- **mobile: stabilize native toolbar registration** [#5522](https://github.com/reliant-labs/reliant/pull/5522)
+- **web: the Policies page offers Enforce only for rules the servers enforce** [#5510](https://github.com/reliant-labs/reliant/pull/5510)
+- **docs: make the reliant_cloud vulnerability.list example a valid workflow** [#5523](https://github.com/reliant-labs/reliant/pull/5523)
+- **approvals: read the list again after a failed decision, and roll back only what it set** [#5526](https://github.com/reliant-labs/reliant/pull/5526)
+- **mobile: preserve transcript position across Duo folds** [#5527](https://github.com/reliant-labs/reliant/pull/5527)
+- **chat: a chat's main agent is recognized by its thread, not by the thread's origin** [#5511](https://github.com/reliant-labs/reliant/pull/5511)
+- **preview: the delivery policy counts, so Reliant Cloud refuses what it names** [#5537](https://github.com/reliant-labs/reliant/pull/5537)
+
+</Update>
+
 <Update label="v1.98.0" description="December 30, 2026">
 ### 4 new features, 14 fixes and 10 other changes
 

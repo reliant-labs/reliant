@@ -82,9 +82,9 @@ type Messages interface {
 	// first typed message ever) once, durably, and reports whether this call
 	// did (user_first_message).
 	ClaimUserActivation(ctx context.Context, userID, chatID, messageID string) (bool, error)
-	// LatestHumanTurn is who took the chat's latest human turn and when, by
-	// the funding span's rule (store.LatestHumanTurnAuthor): "Continue without
-	// machine" starts a branch by itself only on the owner's turn.
+	// LatestHumanTurn is who took the chat's latest human turn and when
+	// (store.LatestHumanTurnAuthor): "Continue without machine" starts a
+	// branch by itself only on the owner's turn.
 	LatestHumanTurn(ctx context.Context, chatID string) (author string, at time.Time, stamped bool, err error)
 }
 
@@ -127,9 +127,11 @@ type durableState struct {
 }
 
 // TriggerReads reads the launch event of a chat, which a restart rebuilds its
-// WorkflowInput from (launch.LoadChatTrigger). store.TriggerEventExtStore
+// WorkflowInput from (launch.LoadChatTrigger), and whether the event a run is
+// started again from lost its chat (triggers.CheckReplayedEvent). store.TriggerEventExtStore
 // satisfies it.
 type TriggerReads interface {
+	TriggerEventChatDeleted(ctx context.Context, userID, eventID string) (bool, error)
 	GetTriggerEventByChatID(ctx context.Context, chatID string) (*core.TriggerEvent, error)
 }
 
@@ -379,24 +381,6 @@ type StepExecutions interface {
 // *orgs.Resolver satisfies it.
 type MemberDirectory interface {
 	Membership(ctx context.Context, userID, orgID string) (accesstokenclient.OrgMembership, bool, error)
-}
-
-// FundingLeases reads a chat's personal-funding question and lease
-// (chat_personal_funding). store.ChatPersonalFundingExtStore satisfies it.
-type FundingLeases interface {
-	GetChatPersonalFunding(ctx context.Context, chatID string) (*core.PersonalFunding, error)
-}
-
-// PersonPicks reads the provider the owner picked for a chat in the composer
-// (chat_person_picks), "" for none. store.ChatPersonPickExtStore satisfies it.
-type PersonPicks interface {
-	ChatPersonPickDriver(ctx context.Context, chatID, orgID string) (string, error)
-}
-
-// SettingsReader reads a person's user-level setting. rowreads.Reads
-// satisfies it.
-type SettingsReader interface {
-	GetSettingValue(ctx context.Context, userID, key string) (string, bool)
 }
 
 // DataConverter decodes what Temporal stores: a run's start input. The SDK's

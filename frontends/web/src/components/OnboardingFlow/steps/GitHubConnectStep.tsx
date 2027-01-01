@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { hasErrorReason } from "@/lib/errorReasons";
@@ -22,6 +22,8 @@ import type { GitRepo } from "@/services/controlPlane/git";
 import { RepoSelector } from "@/components/Projects/RepoSelector";
 import { cloudPathForRepo, repoNameFromUrl } from "@/lib/cloudProjectPath";
 import { addRepoProject } from "../addRepoProject";
+import { ensureCommitKey } from "../commitLaunchPlan";
+import { ensureMachineForClone } from "../machineForClone";
 
 // Entry to this step is gated by an existing GitHub credential (the
 // ProjectChoiceStep "Connect GitHub" button performs the OAuth handshake
@@ -50,10 +52,10 @@ export function GitHubConnectStep({ plan, updatePlan, returnTo }: StepProps) {
   const [phase, setPhase] = useState<Phase>("picker");
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState("");
-  // The commit point. This step reaches it having ALREADY needed a machine —
-  // it cloned into one — so its commit is usually a no-op that observes the
-  // running daemon. It still goes through the same function, because "usually"
-  // is not "always" and a second path to provisioning is how the two drift.
+  // The commit point. The clone needs a machine before this runs, so
+  // handleConfirm makes one first when there is none (ensureMachineForClone),
+  // under the same commit key: this then returns that commit rather than
+  // provisioning again.
   const { commit, runCommit, retry } = useCommitLaunchPlan(updatePlan);
 
   const [selectedRepo, setSelectedRepo] = useState<GitRepo | null>(null);
@@ -80,6 +82,15 @@ export function GitHubConnectStep({ plan, updatePlan, returnTo }: StepProps) {
     setPhase("confirm");
   };
 
+  // Starting a machine takes long enough for the person to go Back meanwhile.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
   const handleConfirm = async () => {
     if (!selectedRepo) return;
 
@@ -90,6 +101,12 @@ export function GitHubConnectStep({ plan, updatePlan, returnTo }: StepProps) {
     setCloning(true);
 
     try {
+      const committed = { ...plan, commitKey: await ensureCommitKey(plan, updatePlan) };
+      const daemonId = await ensureMachineForClone(committed, () => setStartingMachine(true));
+      // They left the step: don't clone, or finish onboarding, behind them.
+      if (!mounted.current) return;
+      setStartingMachine(false);
+
       // ONE server call adds the project: it starts the clone, creates the
       // project row, and records where the checkout will live. This used to
       // be four calls from here — CloneRepo, CreateProject,
@@ -101,6 +118,7 @@ export function GitHubConnectStep({ plan, updatePlan, returnTo }: StepProps) {
         branch: selectedBranch,
         path: projectPath,
         name: projectName,
+        daemonId,
       });
       const clonedPath = added.clonedPath;
 
@@ -142,7 +160,7 @@ export function GitHubConnectStep({ plan, updatePlan, returnTo }: StepProps) {
       // This path always shows the gate below, so the exit is always the
       // gate's job.
       await finalizeOnboardingSideEffects();
-      await runCommit(plan);
+      await runCommit(committed);
     } catch (err) {
       if (isMissingGitCredentialError(err)) {
         setConfirmCredentialMissing(true);
@@ -152,6 +170,7 @@ export function GitHubConnectStep({ plan, updatePlan, returnTo }: StepProps) {
         setError(describeOnboardingFailure(err, "We couldn't copy that repository. Try again."));
       }
     } finally {
+      setStartingMachine(false);
       setCloning(false);
     }
   };
@@ -159,6 +178,7 @@ export function GitHubConnectStep({ plan, updatePlan, returnTo }: StepProps) {
   // Local pending state: the clone now runs inside addRepoProject rather than
   // a React Query mutation, so there is no mutation.isPending to read.
   const [cloning, setCloning] = useState(false);
+  const [startingMachine, setStartingMachine] = useState(false);
 
   useEffect(() => {
     if (phase === "confirm" && confirmCredentialMissing) {
@@ -243,6 +263,7 @@ export function GitHubConnectStep({ plan, updatePlan, returnTo }: StepProps) {
             )}
             <button
               type="button"
+              disabled={cloning}
               onClick={() => {
                 setPhase("picker");
                 setSelectedRepo(null);
@@ -314,7 +335,7 @@ export function GitHubConnectStep({ plan, updatePlan, returnTo }: StepProps) {
                 : "bg-primary text-primary-foreground hover:bg-primary/90",
             )}
           >
-            {cloning ? "Cloning repository..." : "Clone and continue"}
+            {startingMachine ? "Starting your machine..." : cloning ? "Cloning repository..." : "Clone and continue"}
           </button>
         </div>
       )}

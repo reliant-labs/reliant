@@ -13,6 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/cliauth"
 	"github.com/reliant-labs/reliant/internal/toolexec/daemonstate"
@@ -39,7 +40,7 @@ func TestRegisterDaemonNonInteractiveNeverOpensBrowser(t *testing.T) {
 
 	cmd := &cobra.Command{}
 	cmd.SetOut(os.Stderr)
-	conn := &connection{ServerURL: "https://staging.reliantapi.com"}
+	conn := &cliconn.Connection{ServerURL: "https://staging.reliantapi.com"}
 
 	err := registerDaemon(context.Background(), cmd, conn, "", cliauth.Account{}, true)
 	if err == nil {
@@ -67,7 +68,7 @@ func TestResolveOrAwaitCredentials_IdlesAndPicksUpCredentials(t *testing.T) {
 	cmd := &cobra.Command{}
 	cmd.SetOut(os.Stderr)
 	const serverURL = "https://staging.reliantapi.com"
-	conn := &connection{ServerURL: serverURL}
+	conn := &cliconn.Connection{ServerURL: serverURL}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -150,7 +151,7 @@ func TestCredentialWaitSaysWhyItIsWaiting(t *testing.T) {
 	w := credentialWait{dataDir: dataDir, started: now}
 	cmd := &cobra.Command{}
 	cmd.SetOut(io.Discard)
-	if got := w.poll(context.Background(), cmd, &connection{ServerURL: server}, ""); got != nil {
+	if got := w.poll(context.Background(), cmd, &cliconn.Connection{ServerURL: server}, ""); got != nil {
 		t.Fatalf("poll returned %v for an expired credential", got)
 	}
 	state, err := daemonstate.Read(dataDir)

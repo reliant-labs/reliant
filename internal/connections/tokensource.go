@@ -356,7 +356,9 @@ func (s *TokenSource) refreshLocked(ctx context.Context, conn *core.Connection, 
 		return refreshed{}, err
 	}
 	var result refreshed
-	var permanent error
+	// permanent and transient leave the callback here, not as its error: an
+	// error rolls the lock's transaction back, and the event with it.
+	var permanent, transient error
 	err = s.store.WithOwnedSecretsLock(ctx, conn.Owner(), conn.ID, func(tx *connectionvault.SecretsTx) error {
 		secrets := tx.Secrets()
 		access := secrets[core.SecretFieldAccessToken]
@@ -442,8 +444,8 @@ func (s *TokenSource) refreshLocked(ctx context.Context, conn *core.Connection, 
 			// the caller retry. Only a class is logged: the provider's body
 			// could echo a credential.
 			slog.WarnContext(ctx, "connection token refresh failed", "connection_id", conn.ID, "class", refreshFailureClass(err))
-			_ = tx.AppendEvent(ctx, workerEvent(core.ConnectionEventRefreshFailed, conn.UserID))
-			return newError(CodeUnavailable, "token refresh for connection %q is temporarily unavailable", conn.Name)
+			transient = newError(CodeUnavailable, "token refresh for connection %q is temporarily unavailable", conn.Name)
+			return tx.AppendEvent(ctx, workerEvent(core.ConnectionEventRefreshFailed, conn.UserID))
 		}
 
 		nextAccess, err := s.vault.Seal(ctx, tenantOf(conn), []byte(next.Token.AccessToken), SecretAAD(conn.ID, core.SecretFieldAccessToken))
@@ -482,6 +484,13 @@ func (s *TokenSource) refreshLocked(ctx context.Context, conn *core.Connection, 
 		s.store2cache(conn.ID, result.gen, result.tok, expires)
 		return nil
 	})
+	if transient != nil {
+		// Retryable whether or not the event could be stored.
+		if err != nil {
+			slog.WarnContext(ctx, "recording a failed token refresh failed", "connection_id", conn.ID, "err", err)
+		}
+		return refreshed{}, transient
+	}
 	if err != nil {
 		return refreshed{}, err
 	}

@@ -54,6 +54,10 @@ describe("keyValueStoreStatus (a key-value store card's Status)", () => {
       label: "Suspended — billing",
       detail: "A cache resumes empty.",
     });
+    expect(keyValueStoreStatus(durable({ phase: ManagedKeyValueStorePhase.SUSPENDED, suspendReason: DeploySuspendReason.ORG_SUSPENDED }))).toMatchObject({
+      tone: "warning",
+      label: "Suspended — organization",
+    });
     // A server that reports no reason: the phase's own word.
     expect(keyValueStoreStatus(durable({ phase: ManagedKeyValueStorePhase.SUSPENDED })).label).toBe("Suspended");
   });

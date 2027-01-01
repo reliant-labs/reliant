@@ -855,6 +855,38 @@ func TestBackgroundStartNotRegisteredInTimeAfterItsShellEnded(t *testing.T) {
 	}
 }
 
+// What SIGKILL does not end may still run, and the start says that instead of
+// calling the command stopped.
+func TestBackgroundLateStartReportsWhatSurvivesSIGKILL(t *testing.T) {
+	endStartGateWaitAtOnce(t)
+	grace := KillGraceTimeout
+	KillGraceTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { KillGraceTimeout = grace })
+	m := survivingManager(t, filepath.Join(t.TempDir(), "journal"))
+	ready, release := newFIFO(t, "ready"), make(chan struct{})
+	proc, returned := startBlockedBeforeRegistration(t, m,
+		fmt.Sprintf("trap '' TERM; (%s) >/dev/null 2>&1 & %s; wait", newFIFO(t, "never").wait(), ready.signal()), release)
+	t.Cleanup(func() { _ = syscall.Kill(-proc.GetPID(), syscall.SIGKILL) })
+	ready.awaitSignal(t)
+	surviveSIGKILL(t)
+	awaitReturn(t, "the handoff", func() error {
+		procs, takeBack := m.HandOff(true)
+		require.Empty(t, procs)
+		takeBack()
+		return nil
+	})
+	close(release)
+	err := testkit.Receive(t, "the start to return", returned)
+	require.ErrorIs(t, err, ErrStoppedForUpdate)
+	require.ErrorIs(t, err, ErrSurvivedKill)
+	require.ErrorContains(t, err, "may still be running")
+	require.NotContains(t, err.Error(), "stopped this command")
+	require.True(t, proc.survivedKill.Load())
+	// Its end is written to the journal, whose directory goes when the test ends.
+	require.NoError(t, syscall.Kill(-proc.GetPID(), syscall.SIGKILL))
+	waitDone(t, proc)
+}
+
 // The stop of an unregistered process signals its group only while that is
 // provably the command's: once its pid is another process's, nothing is sent.
 func TestStopTooLateSparesALaterHolderOfThePid(t *testing.T) {

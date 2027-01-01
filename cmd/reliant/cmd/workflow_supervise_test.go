@@ -13,6 +13,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/execfollow"
@@ -137,7 +138,7 @@ func newSuperviseHarness(t *testing.T) *superviseHarness {
 	t.Cleanup(h.server.Close)
 
 	loginFor(t, h.server.URL, "rlat_test000000000000000000000000000")
-	t.Setenv(envServerURL, h.server.URL)
+	t.Setenv(cliconn.EnvServerURL, h.server.URL)
 	return h
 }
 
@@ -521,7 +522,7 @@ func TestWatchRendersBoundariesAndQuestion(t *testing.T) {
 	defer srv.Close()
 
 	loginFor(t, srv.URL, "rlat_test000000000000000000000000000")
-	t.Setenv(envServerURL, srv.URL)
+	t.Setenv(cliconn.EnvServerURL, srv.URL)
 
 	stdout, _, err := h.run(t, "", "workflow", "watch", "chat-1", "--interval", "10ms")
 	if err != nil {

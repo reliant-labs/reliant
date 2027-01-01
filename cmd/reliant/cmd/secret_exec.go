@@ -16,6 +16,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/auth"
@@ -57,26 +58,26 @@ var secretExecClient = func(cmd *cobra.Command) (reliantv1connect.SecretExecServ
 	if err != nil {
 		return nil, err
 	}
-	return reliantv1connect.NewSecretExecServiceClient(conn.httpClient(), conn.ServerURL), nil
+	return reliantv1connect.NewSecretExecServiceClient(conn.HTTPClient(), conn.ServerURL), nil
 }
 
 // secretExecConnection prefers this machine's signed-in daemon credential
 // (the --daemon-session one): only a credential bound to a machine is
 // accepted. Without one it falls back to RELIANT_TOKEN or the login, which
 // the server refuses with the reason unless it too is bound to a machine.
-func secretExecConnection(cmd *cobra.Command) (*connection, error) {
-	conn, err := resolveServer(cmd)
+func secretExecConnection(cmd *cobra.Command) (*cliconn.Connection, error) {
+	conn, err := cliconn.ResolveServer(cmd)
 	if err != nil {
 		return nil, err
 	}
-	if conn.envToken == "" {
+	if conn.EnvToken == "" {
 		if creds, err := auth.ReadDaemonCredentials(conn.ServerURL, ""); err == nil && creds != nil && strings.TrimSpace(creds.PAT) != "" &&
 			(creds.ExpiresAt == nil || creds.ExpiresAt.After(time.Now())) {
 			conn.Token, conn.TokenFrom = creds.PAT, "daemon-session (this machine's daemon credential)"
 			return conn, nil
 		}
 	}
-	return resolveConnection(cmd)
+	return cliconn.ResolveConnection(cmd)
 }
 
 type secretExecFlags struct {

@@ -12,7 +12,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
+const fs = require('node:fs');
 const http = require('node:http');
+const path = require('node:path');
 
 const {
   AUTH_PARTITION,
@@ -25,6 +27,7 @@ const {
   createApiProxy,
   isFromApp,
   isSessionId,
+  markAppRequests,
   newPkcePair,
   parseSetCookie,
   sessionCookieName,
@@ -367,15 +370,67 @@ test('upstreamFor maps the named APIs and never leaves the upstream', () => {
   assert.equal(upstreamFor(`${APP}/_api/@cp/x`, { reliant: API, cp: '' }), null, 'an unset upstream is not served');
 });
 
-test('isFromApp admits the app origin only, and no navigation', () => {
+test('isFromApp admits a request that names the app, and no other', () => {
   const h = (o) => new Headers(o);
-  assert.equal(isFromApp(h({ origin: APP, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors' }), APP), true);
-  assert.equal(isFromApp(h({}), APP), true);
-  assert.equal(isFromApp(h({ origin: 'https://evil.example' }), APP), false);
-  assert.equal(isFromApp(h({ origin: 'null' }), APP), false);
-  assert.equal(isFromApp(h({ 'sec-fetch-site': 'cross-site' }), APP), false);
-  assert.equal(isFromApp(h({ 'sec-fetch-site': 'same-site' }), APP), false);
-  assert.equal(isFromApp(h({ 'sec-fetch-mode': 'navigate' }), APP), false);
+  assert.equal(isFromApp(h({ origin: APP }), APP), true);
+  for (const other of [
+    {}, // what Electron hands the handler by itself, for any page
+    { 'sec-fetch-site': 'same-origin' },
+    { origin: 'null' },
+    { origin: 'https://evil.example' },
+    { origin: `${APP}.evil` },
+    { origin: `${APP}:1` },
+    { origin: `${APP}/` },
+  ]) {
+    assert.equal(isFromApp(h(other), APP), false, JSON.stringify(other));
+  }
+  assert.equal(isFromApp(h({ origin: '' }), ''), false);
+});
+
+test('markAppRequests marks what the top frame of an app window asks, and nothing else', () => {
+  let filter, listener;
+  const APP_WINDOW = 1;
+  markAppRequests({
+    session: { webRequest: { onBeforeSendHeaders: (f, l) => { filter = f; listener = l; } } },
+    appOrigin: APP,
+    isAppWindow: (id) => id === APP_WINDOW,
+  });
+  assert.deepEqual(filter, { urls: ['app://*/_api/*'] });
+  const top = { origin: APP, parent: null };
+  const sent = (details) => {
+    let out;
+    listener({ requestHeaders: { Accept: '*/*' }, resourceType: 'xhr', webContentsId: APP_WINDOW, frame: top, ...details }, (answer) => { out = answer.requestHeaders; });
+    return out;
+  };
+  assert.deepEqual(sent({}), { Accept: '*/*', Origin: APP });
+  assert.deepEqual(sent({ requestHeaders: { origin: 'https://evil.example' } }), { Origin: APP });
+  const gone = { get parent() { throw new Error('Render frame was disposed'); } };
+  for (const [name, details] of Object.entries({
+    'another page': { frame: { origin: 'https://evil.example', parent: null } },
+    "the app's page in another page's frame": { frame: { origin: APP, parent: { origin: 'https://evil.example' } } },
+    "a frame in the app's page": { frame: { origin: APP, parent: top } },
+    "the app's page outside the app's windows": { webContentsId: 2 },
+    'no frame (a worker)': { frame: null },
+    'no frame known': { frame: undefined },
+    'a frame that is gone': { frame: gone },
+    'a navigation': { resourceType: 'mainFrame' },
+    "a frame's load": { resourceType: 'subFrame' },
+  })) {
+    assert.deepEqual(sent({ ...details, requestHeaders: { Origin: APP, ORIGIN: APP, Accept: '*/*' } }), { Accept: '*/*' }, name);
+  }
+});
+
+test('nothing else in the app listens where markAppRequests does', () => {
+  // Electron keeps one such listener per session, so a second would silently
+  // replace it and every API call would be refused.
+  const src = path.join(__dirname, '..', 'src');
+  const uses = fs.readdirSync(src, { recursive: true })
+    .filter((f) => f.endsWith('.js'))
+    .flatMap((f) => (fs.readFileSync(path.join(src, f), 'utf8').match(/\.onBeforeSendHeaders\b/g) || []).map(() => f));
+  assert.deepEqual(uses, ['forge-auth.js']);
+  const main = fs.readFileSync(path.join(src, 'main.js'), 'utf8');
+  assert.match(main, /AUTH_PROVIDER_FORGE\) \{\s+forgeAuthModule\.markAppRequests\(/, 'only with forge sign-in');
+  assert.equal(main.split('markAppRequests').length, 2, 'installed once');
 });
 
 async function signedInProxy(upstreamFetch) {
@@ -424,6 +479,26 @@ test('the proxy attaches the session cookie, and drops what the renderer claims'
   assert.equal(Buffer.from(seen[0].init.body).toString(), '{}');
 });
 
+test('the control plane gets the app origin, and reliant-api gets none', async () => {
+  const { proxy, seen } = await signedInProxy(async () => json(200, {}));
+  const call = (path, init) => proxy(new Request(`${APP}/_api/${path}`, { headers: { origin: APP }, ...init }));
+  const post = { method: 'POST', body: '{}' };
+  await call('@cp/controlplane.v1.UserService/CompleteOnboarding', post);
+  await call('@cp/controlplane.v1.DeployService/ListApps?x=1');
+  await call('@reliant/auth/logout', post);
+  // The name decides, not where the upstream is or what the path says.
+  await call('@reliant/_api/@cp/x', post);
+  assert.deepEqual(
+    seen.map(({ url, init }) => [url, init.headers.get('origin')]),
+    [
+      [`${CP}/controlplane.v1.UserService/CompleteOnboarding`, APP],
+      [`${CP}/controlplane.v1.DeployService/ListApps?x=1`, APP],
+      [`${API}/auth/logout`, null],
+      [`${API}/_api/@cp/x`, null],
+    ],
+  );
+});
+
 test('the renderer never receives a Set-Cookie; a cleared session cookie signs the app out', async () => {
   const { proxy, cookies, changes, id, broker } = await signedInProxy(async (_url, _init, b) => {
     for (const s of b.sessions) b.sessions.delete(s);
@@ -450,12 +525,16 @@ test('a new session cookie from an in-window sign-in is kept here, not given to 
   assert.equal([...cookies.jar.values()][0].value, fresh);
 });
 
-test('a request from another origin is refused before it reaches the API', async () => {
+test('a request that is not proven to be the app\'s reaches no API', async () => {
   const { proxy, seen } = await signedInProxy(async () => json(200, {}));
-  const res = await proxy(new Request(`${APP}/_api/@reliant/reliant.v1.ApprovalService/Decide`, {
-    method: 'POST', headers: { origin: 'https://evil.example', 'content-type': 'text/plain' }, body: 'x',
-  }));
-  assert.equal(res.status, 403);
+  for (const api of ['@reliant/reliant.v1.ApprovalService/Decide', '@cp/controlplane.v1.UserService/CompleteOnboarding']) {
+    for (const headers of [{ origin: 'https://evil.example' }, {}]) {
+      for (const method of ['POST', 'GET']) {
+        const res = await proxy(new Request(`${APP}/_api/${api}`, { method, headers, body: method === 'POST' ? 'x' : undefined }));
+        assert.equal(res.status, 403, `${method} ${api} ${JSON.stringify(headers)}`);
+      }
+    }
+  }
   assert.equal(seen.length, 0);
 });
 
@@ -476,7 +555,7 @@ test('signed out, the proxy forwards no cookie at all, even one the renderer pla
     upstreams: { reliant: API }, auth, appOrigin: APP, logger: quiet,
     fetch: async (url, init) => { seen.push(init.headers); return json(401, { code: 'unauthenticated' }); },
   });
-  const res = await proxy(new Request(`${APP}/_api/@reliant/x`, { headers: { cookie: `${SECURE_COOKIE_NAME}=fs_planted` } }));
+  const res = await proxy(new Request(`${APP}/_api/@reliant/x`, { headers: { origin: APP, cookie: `${SECURE_COOKIE_NAME}=fs_planted` } }));
   assert.equal(res.status, 401);
   assert.equal(seen[0].get('cookie'), null);
 });

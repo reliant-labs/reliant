@@ -4,6 +4,7 @@ package personaldata
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -58,7 +59,7 @@ var credentialRules = []rule{
 	{[]string{"value", "Value", "VALUE"}, regexp.MustCompile(`(?i)(\b(?:name|key|header)\\*["']?\s*[:=]\s*\\*["']?` + credentialName + `\\*["']?\s*,?\s*\\*["']?value\\*["']?\s*[:=]\s*)` + flagValue), redactLiteral},
 	{[]string{"value", "Value", "VALUE"}, regexp.MustCompile(`(?i)(\bvalue\\*["']?\s*:\s*)(` + quotedValue + `)(?:\\*")?\s*,\s*\\*["'](?:name|key|header)\\*["']\s*:\s*\\*["']` + credentialName + `\\*["']`), redactLiteral},
 	{[]string{","}, regexp.MustCompile(`(?i)(["']` + credentialHeader + `\\*["']\s*,\s*)(` + quotedValue + `)`), redactHeaderArgument},
-	{[]string{"</"}, regexp.MustCompile(`(?i)(<(` + credentialName + `)>)([^<\s][^<\r\n]*)`), func(s string, m []int) (string, bool) {
+	{[]string{"</"}, regexp.MustCompile(`(?i)(<(` + credentialName + `)>)\s*([^<\s][^<]*)`), func(s string, m []int) (string, bool) {
 		if !strings.HasPrefix(s[m[1]:], "</"+group(s, m, 2)+">") || notASecret(group(s, m, 3)) {
 			return "", false
 		}
@@ -76,7 +77,7 @@ var credentialRules = []rule{
 
 	// A credential-named key and its value: password=x, "api_key": "x",
 	// Authorization: Bearer x, STRIPE_SECRET_KEY=x.
-	{[]string{"=", ":"}, regexp.MustCompile(`(?i)(` + credentialWords + `)(\\*["']?)(\s*)(:=|=>|[:=])(\s*)(\[\s*)?((?:(?:bearer|basic|digest|token|api-?key|key|ssws|negotiate|ntlm|aws4-hmac-sha256|signature|oauth)\s+)?)(` + quotedValue + `|[^\s"'` + "`" + `&,;<>|]+)`), redactKeyValue},
+	{[]string{"=", ":"}, regexp.MustCompile(`(?i)(` + credentialWords + `)(\\*["']?)(\s*)(:=|=>|[:=])(\s*)(\[\s*)?((?:(?:bearer|basic|digest|token|api-?key|key|ssws|negotiate|ntlm|aws4-hmac-sha256|signature|oauth)\s+)?)(\\*["']\[credential\]|` + quotedValue + `|[^\s"'` + "`" + `&,;<>|]+)`), redactKeyValue},
 
 	// A password with neither: "the password hunter2", a .netrc line, and an
 	// AWS secret key in a table.
@@ -201,6 +202,8 @@ var (
 	// template is a value filled in elsewhere: ${X}, $X, $(cmd), {{ x }},
 	// <token>, %s, or a placeholder.
 	template = regexp.MustCompile(`\$\{\{.*?\}\}|\$\{[^}]*\}|\$\([^)]*\)?|\{\{.*?\}\}|\{[\w.]*\}|\$[A-Za-z_]\w*(?:\.[A-Za-z_]+)*|<[^<>]*>|%\w+%|%[A-Za-z]|` + placeholder)
+	// templateDefault is the value in ${X:-value}, a literal.
+	templateDefault = regexp.MustCompile(`\$\{\w+:?[-=]([^}$][^}]*)`)
 	// openTemplate is one the end of the match cut: ${{ secrets.X }}.
 	openTemplate  = regexp.MustCompile(`^\$?\{+[A-Za-z_]*:?$|^\$$`)
 	placeholderAt = regexp.MustCompile(`^` + placeholder)
@@ -230,6 +233,10 @@ var (
 func notASecret(v string) bool {
 	if notASecretWord.MatchString(v) {
 		return true
+	}
+	if value := templateDefault.FindStringSubmatch(v); value != nil && !notASecretWord.MatchString(value[1]) &&
+		!pathValue.MatchString(value[1]) && (!measure.MatchString(value[1]) || digits(value[1]) >= 6) {
+		return false
 	}
 	v = v[len(scheme.FindString(v)):]
 	if openTemplate.MatchString(v) {
@@ -301,6 +308,21 @@ func redactKeyValue(s string, m []int) (string, bool) {
 	if m[2*6] >= 0 && placeholderAt.MatchString(s[m[2*6]:]) {
 		return "", false // already a placeholder
 	}
+	// An earlier redaction left this, with no closing quote when the value had
+	// none. The next quote is then another's, and the text up to it no value.
+	if raw != Credential && strings.HasSuffix(raw, Credential) && placeholderEndsValue(s, m[2*8], m[1]) {
+		return "", false
+	}
+	// Read the whole literal before applying exemptions: its first line may
+	// be "none" or a template while later lines contain a credential.
+	if from, _, after, closed := literalAt(s, m[2*8], len(s)); from > 0 &&
+		(!afterLiteral.MatchString(s[from:m[1]]) || opensLines(s, from-1)) {
+		if closed {
+			raw = s[m[2*8]:after]
+		} else {
+			raw = s[m[2*8]:]
+		}
+	}
 	tight := op == "=" && group(s, m, 3) == "" && group(s, m, 5) == ""
 	out, ok := replaceLiteral(raw, func(value string, quoted bool) bool {
 		switch {
@@ -324,6 +346,16 @@ func redactKeyValue(s string, m []int) (string, bool) {
 		}
 		return utf8.RuneCountInString(value) < 4 && !tight && (!hasDigit(value) || !hasLetter(value))
 	})
+	if ok && strings.ContainsAny(raw[:1], "\"'\\") {
+		// A quoted value may go on over lines, or have been cut off.
+		if from, to, after, closed := literalAt(s, m[2*8], len(s)); closed {
+			m[1] = after
+			return s[m[0]:from] + Credential + s[to:after], true
+		} else if from > 0 {
+			m[1] = len(s)
+			return s[m[0]:from] + Credential, true
+		}
+	}
 	if ok && tight && out == Credential {
 		// "password=ab,cd1" holds a comma, "password=ab,user=x" ends at one.
 		if more := valueRest.FindStringSubmatch(s[m[1]:min(len(s), m[1]+200)]); more != nil {
@@ -333,7 +365,59 @@ func redactKeyValue(s string, m []int) (string, bool) {
 	return s[m[0]:m[2*8]] + out, ok
 }
 
+// opensLines reports whether the quote at s[i], the last thing on its line,
+// opens a value on the lines after it, and does not close "password: ".
+func opensLines(s string, i int) bool {
+	before := s[max(0, i-maxStructure):i]
+	before = before[strings.LastIndexByte(before, '\n')+1:]
+	next, _, _ := strings.Cut(strings.TrimPrefix(s[i+1:min(len(s), i+maxStructure)], "\r"), "\n")
+	return next == "" && strings.Count(before, s[i:i+1])%2 == 0 && strings.TrimSpace(s[i+1:min(len(s), i+maxStructure)]) != ""
+}
+
+// placeholderEndsValue recognizes only a matching literal or code-span closer.
+// A line ending remains a boundary for an earlier, unterminated redaction.
+func placeholderEndsValue(s string, start, end int) bool {
+	if redactedEnd.MatchString(s[end:]) {
+		return true
+	}
+	if _, to, _, closed := literalAt(s, start, len(s)); closed && to == end {
+		return true
+	}
+	if end == len(s) || s[end] != '`' {
+		return false
+	}
+	// Markdown code spans close with the same number of backticks as opened
+	// them. Backticks inside the credential do not open a surrounding span.
+	width := 0
+	for i := strings.LastIndexByte(s[:start], '\n') + 1; i < start; {
+		if s[i] != '`' {
+			i++
+			continue
+		}
+		j := i + 1
+		for j < start && s[j] == '`' {
+			j++
+		}
+		slashes := 0
+		for k := i - 1; k >= 0 && s[k] == '\\'; k-- {
+			slashes++
+		}
+		if width > 0 {
+			if j-i == width {
+				width = 0
+			}
+		} else if slashes%2 == 0 {
+			width = j - i
+		}
+		i = j
+	}
+	closer := len(s[end:]) - len(strings.TrimLeft(s[end:], "`"))
+	return width > 0 && closer == width
+}
+
 var (
+	// redactedEnd is the end of the placeholder's line, with punctuation.
+	redactedEnd = regexp.MustCompile(`^[.,;:)}\]]*[ \t]*(?:[\r\n]|$)`)
 	headerStart = regexp.MustCompile(`(?i)(?:^|[\s"'])x-(?:[a-z]+-)*$`)
 	valueRest   = regexp.MustCompile(`^((?:[,&][^\s"'` + "`" + `,&;<>|=:()\[\]{}]+)+)(?:[\s"']|$)`)
 )
@@ -424,8 +508,8 @@ var dictStart = regexp.MustCompile(`^\{\s*["']`)
 const maxStructure = 4 << 10
 
 // redactStructure replaces every value in the list or object the match opens,
-// and keeps its keys. If no end is found within the scan bound, the uncertain
-// remainder is omitted.
+// and keeps its keys. If no end is found within the scan bound, or a quote in it
+// does not close, the uncertain remainder is omitted.
 func redactStructure(s string, m []int) (string, bool) {
 	name, inQuotes, open := group(s, m, 1), group(s, m, 2) != "", m[2*3]
 	if s[open] == '{' && !inQuotes && !dictStart.MatchString(s[open:min(len(s), open+40)]) {
@@ -433,9 +517,14 @@ func redactStructure(s string, m []int) (string, bool) {
 	}
 	end, depth := open, 0
 	for end < len(s) && end-open < maxStructure {
-		if _, _, after, ok := literalAt(s, end); ok {
+		from, _, after, ok := literalAt(s, end, maxStructure)
+		if ok {
 			end = after
 			continue
+		}
+		if from > 0 && (s[from-1] == '"' || !isAlnum(s[end-1])) { // not the one in "don't"
+			depth = -1 // a bracket after it may be in a value
+			break
 		}
 		switch s[end] {
 		case '[', '{':
@@ -448,6 +537,9 @@ func redactStructure(s string, m []int) (string, bool) {
 		}
 	}
 	if depth != 0 {
+		if isMention(s, m[0], open) {
+			return "", false
+		}
 		// The container's end is unknown. Resuming at a newline would
 		// expose later values whose only credential signal is this key.
 		m[1] = len(s)
@@ -459,7 +551,7 @@ func redactStructure(s string, m []int) (string, bool) {
 	var b strings.Builder
 	b.WriteString(s[m[0]:open])
 	for i := open; i < end; {
-		if from, to, after, ok := literalAt(s, i); ok && after <= end {
+		if from, to, after, ok := literalAt(s, i, maxStructure); ok && after <= end {
 			isKey := strings.HasPrefix(strings.TrimLeft(s[after:end], " \t\r\n"), ":")
 			if v := s[from:to]; isKey || v == "" || notASecret(v) || isCount(name, v) {
 				b.WriteString(s[i:after])
@@ -491,9 +583,53 @@ func redactStructure(s string, m []int) (string, bool) {
 	return b.String(), true
 }
 
+var (
+	mentionEnd   = regexp.MustCompile("^`[.,;:!?)]*(?:\\s|$)")
+	sentenceWord = regexp.MustCompile(`[A-Za-z]{2,}`)
+	// valueLine is no line of a sentence: it is quoted, an item or a fence, it
+	// is one word or words with commas between them, or it holds a literal.
+	valueLine      = regexp.MustCompile("^\\s*(?:[>|+*\\-]|```|~~~)|^\\s*[^\\s,]+(?:\\s*,\\s*[^\\s,]+)*[\\s,]*$|[\"\\[\\]{}]|(?:^|[^A-Za-z])'")
+	anyPlaceholder = regexp.MustCompile(placeholder)
+)
+
+// isMention reports whether the bracket at s[open] ends a code span in a
+// sentence about it: the log ends at `token: [`. The sentence starts before it,
+// and nothing up to the end of the next paragraph may be the values.
+func isMention(s string, start, open int) bool {
+	before := s[max(0, start-maxStructure):open]
+	before = before[strings.LastIndexByte(before, '\n')+1:]
+	rest := s[open+1 : min(len(s), open+maxStructure)]
+	if strings.Count(before, "`")%2 == 0 || strings.Contains(before, "``") || !mentionEnd.MatchString(rest) {
+		return false
+	}
+	if sentence := before[:strings.LastIndexByte(before, '`')]; len(sentenceWord.FindAllString(sentence, 2)) < 2 {
+		return false
+	}
+	rest = strings.TrimLeft(rest, "`.,;:!?)")
+	paragraphs, blank := 1, false
+	for i, line := range strings.Split(anyPlaceholder.ReplaceAllString(rest, "x"), "\n") {
+		if strings.TrimSpace(line) == "" {
+			blank = i > 0
+			continue
+		}
+		if blank {
+			if paragraphs++; paragraphs > 2 {
+				break
+			}
+			blank = false
+		}
+		if valueLine.MatchString(line) || slices.ContainsFunc(strings.Fields(line), func(word string) bool { return hasDigit(word) && hasLetter(word) }) {
+			return false
+		}
+	}
+	return true
+}
+
 // literalAt finds the string literal that starts at s[i], whose quotes may be
-// escaped (JSON inside JSON): s[from:to] is what it holds.
-func literalAt(s string, i int) (from, to, after int, ok bool) {
+// escaped (JSON inside JSON): s[from:to] is what it holds. One that does not
+// close within limit bytes has only a from. A limit of the whole text reads over
+// lines, a lower one does not.
+func literalAt(s string, i, limit int) (from, to, after int, ok bool) {
 	slashes := 0
 	for i+slashes < len(s) && s[i+slashes] == '\\' && slashes < 8 {
 		slashes++
@@ -503,7 +639,7 @@ func literalAt(s string, i int) (from, to, after int, ok bool) {
 		return 0, 0, 0, false
 	}
 	run := 0
-	for j := from; j < len(s) && s[j] != '\n' && j-from < maxStructure; j++ {
+	for j := from; j < len(s) && j-from < limit && (limit == len(s) || s[j] != '\n'); j++ {
 		if s[j] == '\\' {
 			run++
 			continue
@@ -513,18 +649,33 @@ func literalAt(s string, i int) (from, to, after int, ok bool) {
 		}
 		run = 0
 	}
-	return 0, 0, 0, false
+	return from, 0, 0, false
 }
 
 var (
 	yamlItem = regexp.MustCompile(`^([ \t]*(?:- +)?(?:([\w.\-]+)[ \t]*:[ \t]+)?)([^\s#]\S*)[ \t]*\r?$`)
 	// yamlReference are fields that say where a credential is.
 	yamlReference = regexp.MustCompile(`(?i)(?:name|ref|mode|path|file|version|type|id|at)$`)
+	// yamlSecret names what holds a credential, never the name of one, so a
+	// plain word under it is taken. "tokens:" and "secrets:" may list names.
+	yamlSecret = regexp.MustCompile(`^(?:[a-z][\w.\-]*[_.\-])?(?:pass(?:word|phrase|code)|passwd|pwd|(?:api|access|private|signing|encryption)[_-]?[kK]ey)s?$`)
 )
 
+// isYAMLSecret reports whether a plain word in the block under parent is a
+// credential: a list under api_keys, or password: x under credentials.
+func isYAMLSecret(parent, field, value string) bool {
+	if !wordValue.MatchString(value) || strings.ToUpper(value) == value || strings.HasSuffix(strings.TrimSuffix(strings.ToLower(parent), "s"), "secret") {
+		return false // or the name of a variable or of a stored secret
+	}
+	if field == "" || strings.EqualFold(field, "value") {
+		return yamlSecret.MatchString(parent)
+	}
+	return yamlSecret.MatchString(field)
+}
+
 // redactYAMLBlock takes the block of text under "password: |", and the values
-// under "api_keys:". Those are taken only with a digit in them, because a
-// markdown list looks the same.
+// under "api_keys:". Those are taken only with a digit in them, or when
+// isYAMLSecret, because a markdown list looks the same.
 func redactYAMLBlock(s string, m []int) (string, bool) {
 	indent := len(group(s, m, 1))
 	end := m[1]
@@ -564,7 +715,7 @@ func redactYAMLBlock(s string, m []int) (string, bool) {
 		}
 		if out, ok := replaceLiteral(item[3], func(value string, quoted bool) bool {
 			return yamlReference.MatchString(item[2]) || isCount(group(s, m, 2), value) ||
-				!quoted && (!hasDigit(value) || measure.MatchString(value) || codeValue.MatchString(value) || strings.ContainsAny(value, ":/`"))
+				!quoted && !isYAMLSecret(group(s, m, 2), item[2], value) && (!hasDigit(value) || measure.MatchString(value) || codeValue.MatchString(value) || strings.ContainsAny(value, ":/`"))
 		}); ok {
 			b.WriteString(item[1] + out)
 			changed = true

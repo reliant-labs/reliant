@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/threads"
 )
 
 // RepoWithChats is the repository as the tools' roles see it: forge's handle
@@ -31,6 +32,8 @@ type RepoWithChats struct {
 	// pub is where the question writes publish what they commit.
 	pub core.UpdatePublisher
 }
+
+var _ threads.BranchSources = RepoWithChats{}
 
 // WithChats wraps repo for a test that builds a tool's role itself, its
 // writes publishing through the test database's publisher (db.TestDB.Pub). Production
@@ -59,6 +62,17 @@ func (r RepoWithChats) GetChat(ctx context.Context, id string) (*db.Chat, error)
 // columns the chat view leaves out.
 func (r RepoWithChats) GetChatRow(ctx context.Context, id string) (*core.ChatRow, error) {
 	return store.GetChatRow(ctx, r.Client, id)
+}
+
+// GetTriggerEventByChatID reads the chat's launch event.
+func (r RepoWithChats) GetTriggerEventByChatID(ctx context.Context, chatID string) (*core.TriggerEvent, error) {
+	return store.GetTriggerEventByChatID(ctx, r.Client, chatID)
+}
+
+// PromptedFromOutside reports whether anything outside the chat's run has
+// prompted it since launch (store.PromptedFromOutside).
+func (r RepoWithChats) PromptedFromOutside(ctx context.Context, chatID, seedMessageID string) (bool, error) {
+	return store.PromptedFromOutside(ctx, r.Client, chatID, seedMessageID)
 }
 
 // ListPendingApprovalsByChat lists the chat's approvals that wait on a person.

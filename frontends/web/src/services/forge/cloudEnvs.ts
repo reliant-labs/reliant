@@ -237,6 +237,7 @@ export function suspendReasonOf(reason: DeploySuspendReason | undefined): string
   if (reason === DeploySuspendReason.NO_COMPUTE_PLAN) return "no_compute_plan";
   if (reason === DeploySuspendReason.BILLING_LAPSED) return "billing_lapsed";
   if (reason === DeploySuspendReason.CLAIMABLE_EXPIRED) return "claimable_expired";
+  if (reason === DeploySuspendReason.ORG_SUSPENDED) return "org_suspended";
   // Scale-to-zero: the platform holds it at zero because nothing used it. Still
   // observed SUSPENDED, so a client that predates the reason reads a stop.
   if (reason === DeploySuspendReason.SLEEPING) return "sleeping";

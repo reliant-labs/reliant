@@ -16,7 +16,6 @@ import { Code, createClient, type Client, type Transport } from "@connectrpc/con
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
-  GetMlMachinesResponseSchema,
   GetMlStackResponseSchema,
   ListMlFindingsResponseSchema,
   ListMlInferenceServicesResponseSchema,
@@ -25,7 +24,6 @@ import {
   MlComponentState,
   MlEarlyAccessService,
   MlFindingSeverity,
-  MlNodeHealth,
   MlReleaseVerdict,
   MlRunState,
 } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
@@ -50,7 +48,6 @@ function createShopTransport(options: ShopPackOptions = {}): Transport {
   });
 }
 import {
-  ML_BAD_DEVICE,
   ML_BAD_NODE,
   ML_H100,
   ML_IDLE_NODE,
@@ -104,38 +101,7 @@ describe("the demo's ML story", () => {
     await expect(org.requestOrgEntitlement({ orgId: DEMO_ORG, feature: "ml" })).rejects.toThrow(SHOP_READ_ONLY_MESSAGE);
   });
 
-  it("shows two clusters, an H100 pool with ONE bad node (Xid 79 on GPU-5), and an L4 pool with 2 idle GPUs", async () => {
-    const machines = await ml.getMlMachines(req);
-    expect(machines.clusters.map((c) => [c.clusterId, c.provider])).toEqual([
-      [ML_TRAIN_CLUSTER, "gke"],
-      [ML_SERVE_CLUSTER, "eks"],
-    ]);
-    const [h100, l4] = machines.pools;
-    expect(h100).toMatchObject({ clusterId: ML_TRAIN_CLUSTER, acceleratorProduct: ML_H100, acceleratorsTotal: 32 });
-    expect(h100.nodes).toHaveLength(4);
-    expect(h100.nodes.every((n) => n.acceleratorCount === 8 && n.sharing === "none" && n.driverVersion.startsWith("550."))).toBe(true);
-
-    const bad = machines.pools.flatMap((p) => p.nodes).filter((n) => n.health === MlNodeHealth.BAD);
-    expect(bad.map((n) => n.name)).toEqual([ML_BAD_NODE]);
-    expect(bad[0]).toMatchObject({ acceleratorsAllocatable: 7, cordoned: false });
-    expect(bad[0].flags.find((f) => f.kind === "xid")).toMatchObject({ code: "79", device: ML_BAD_DEVICE, message: "GPU has fallen off the bus" });
-
-    expect(l4).toMatchObject({ clusterId: ML_SERVE_CLUSTER, acceleratorProduct: "NVIDIA L4", acceleratorsIdle: 2 });
-    expect(l4.nodes.map((n) => n.name)).toContain(ML_IDLE_NODE);
-    expect(machines.pools.reduce((a, p) => a + p.nodes.reduce((b, n) => b + n.acceleratorsAllocated, 0), 0)).toBe(h100.acceleratorsAllocated + l4.acceleratorsAllocated);
-
-    for (const pool of machines.pools) {
-      expect(pool.utilization).toHaveLength(24);
-      const times = pool.utilization.map((p) => timestampMs(p.time!));
-      expect(times).toEqual([...times].sort((a, b) => a - b));
-      expect(pool.utilization.every((p) => p.utilizationPercent >= 0 && p.utilizationPercent <= 100 && p.utilizationPercent <= p.allocatedPercent + 1e-9)).toBe(true);
-    }
-  });
-
   it("narrows to one cluster", async () => {
-    const machines = await ml.getMlMachines({ ...req, clusterId: ML_SERVE_CLUSTER });
-    expect(machines.clusters.map((c) => c.clusterId)).toEqual([ML_SERVE_CLUSTER]);
-    expect(machines.pools.every((p) => p.clusterId === ML_SERVE_CLUSTER)).toBe(true);
     expect((await ml.getMlStack({ ...req, clusterId: ML_TRAIN_CLUSTER })).components.every((c) => c.clusterId === ML_TRAIN_CLUSTER)).toBe(true);
     expect((await ml.listMlFindings({ ...req, clusterId: ML_TRAIN_CLUSTER })).findings.map((f) => f.ruleId)).toEqual(["bad-accelerator", "shm-too-small", "dcgm-profiling-off"]);
   });
@@ -242,7 +208,6 @@ describe("the demo's ML story", () => {
 
   it("names only its own clusters and digests, tells nothing after now, and every answer survives the wire", async () => {
     const answers: [DescMessage, Message][] = [
-      [GetMlMachinesResponseSchema, await ml.getMlMachines(req)],
       [GetMlStackResponseSchema, await ml.getMlStack(req)],
       [ListMlFindingsResponseSchema, await ml.listMlFindings(req)],
       [ListMlRunsResponseSchema, await ml.listMlRuns(req)],
@@ -264,7 +229,7 @@ describe("the demo's ML story", () => {
 
   it("answers another org's or another app's read empty", async () => {
     const foreign = { orgId: "org-someone-else" };
-    expect((await ml.getMlMachines(foreign)).pools).toEqual([]);
+    expect((await ml.getMlStack(foreign)).components).toEqual([]);
     expect((await ml.listMlFindings(foreign)).findings).toEqual([]);
     expect((await org.getMyOrgEntitlements(foreign)).features).toEqual([]);
     expect((await ml.listMlRuns({ ...req, project: "not-shop" })).runs).toEqual([]);
@@ -276,7 +241,7 @@ describe("the demo's ML story", () => {
     const sample = createClient(MlEarlyAccessService, createShopTransport({ app: "sample_shop", org: null, idPrefix: "sample_" }));
     const { runs } = await sample.listMlRuns({ orgId: "org-anyones", project: "sample_shop" });
     expect(runs.every((r) => r.project === "sample_shop" && r.id.startsWith("sample_") && r.clusterId.startsWith("sample_"))).toBe(true);
-    const machines = await sample.getMlMachines({ orgId: "org-anyones", clusterId: `sample_${ML_TRAIN_CLUSTER}` });
-    expect(machines.clusters.map((c) => c.clusterId)).toEqual([`sample_${ML_TRAIN_CLUSTER}`]);
+    const { components } = await sample.getMlStack({ orgId: "org-anyones", clusterId: `sample_${ML_TRAIN_CLUSTER}` });
+    expect([...new Set(components.map((c) => c.clusterId))]).toEqual([`sample_${ML_TRAIN_CLUSTER}`]);
   });
 });

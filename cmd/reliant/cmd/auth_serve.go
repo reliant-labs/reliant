@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	"github.com/reliant-labs/reliant/internal/auth/oauthhelper"
 	"github.com/spf13/cobra"
 )
@@ -51,7 +52,7 @@ Example:
 }
 
 func runAuthServe(cmd *cobra.Command, port int) error {
-	origins, err := cliWebOrigins(cmd)
+	origins, err := cliconn.CLIWebOrigins(cmd)
 	if err != nil {
 		return err
 	}

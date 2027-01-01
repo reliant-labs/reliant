@@ -132,7 +132,7 @@ func TestRedact_EachKind(t *testing.T) {
 		{"private key cut short", "a " + pemBegin + "\nMIIx", "a [credential]"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := Redact(tc.in)
+			got := redactTwice(t, tc.in)
 			if got != tc.want {
 				t.Fatalf("Redact(%q)\n got %q\nwant %q", tc.in, got, tc.want)
 			}
@@ -204,7 +204,7 @@ func TestRedact_Survives(t *testing.T) {
 						continue
 					}
 					in := fmt.Sprintf(format, v)
-					if got := Redact(in); got != in {
+					if got := redactTwice(t, in); got != in {
 						t.Errorf("Redact(%q) = %q", in, got)
 					}
 				}
@@ -229,7 +229,7 @@ func TestRedact_RandomIDsSurvive(t *testing.T) {
 		at := time.Unix(r.Int63n(4e9), r.Int63n(1e9)).UTC().Format(time.RFC3339Nano)
 		in := fmt.Sprintf("Issue key: %s · %s (%s) commit `%s` trace %s, digest sha256:%s, %s at %s, id %d.",
 			h, uuid, strings.ToUpper(uuid), id(7+i%34), id(16), id(64), "issue-"+uuid, at, r.Int63())
-		if got := Redact(in); got != in {
+		if got := redactTwice(t, in); got != in {
 			t.Fatalf("Redact changed an id\n in  %s\n got %s", in, got)
 		}
 	}
@@ -267,7 +267,7 @@ func TestRedact_CoversForgesCredentialShapes(t *testing.T) {
 		if strings.Contains(forgeredact.Secrets(in), secret) {
 			t.Fatalf("forge/pkg/redact no longer takes %q from %q: this list is out of date", secret, in)
 		}
-		if got := Redact(in); strings.Contains(got, secret) || !strings.Contains(got, Credential) {
+		if got := redactTwice(t, in); strings.Contains(got, secret) || !strings.Contains(got, Credential) {
 			t.Errorf("Redact(%q) = %q", in, got)
 		}
 	}
@@ -287,10 +287,197 @@ func TestRedact_UnterminatedCredentialContainers(t *testing.T) {
 			if len(in) >= maxStructure {
 				t.Fatal("regression must exercise a container below the scan bound")
 			}
-			if got, want := Redact(in), "Evidence: "+tc.key+Credential; got != want {
+			if got, want := redactTwice(t, in), "Evidence: "+tc.key+Credential; got != want {
 				t.Errorf("Redact(%q) = %q, want %q", in, got, want)
 			}
 		})
+	}
+}
+
+func TestRedact_MultilineCredentialExemptions(t *testing.T) {
+	t.Parallel()
+	for _, quote := range []string{`"`, `'`, `\"`} {
+		for _, first := range []string{"none", "${PASSWORD}", "{{ password }}", ""} {
+			for _, closed := range []bool{false, true} {
+				in := "password=" + quote + first + "\nswordfish"
+				want := "password=" + quote + Credential
+				if closed {
+					in += quote + " n=1"
+					want += quote + " n=1"
+				}
+				if got := redactTwice(t, in); got != want {
+					t.Errorf("Redact(%q) = %q, want %q", in, got, want)
+				}
+			}
+		}
+		// Exemptions still apply when the entire multiline value is a template.
+		in := "password=" + quote + "${PASSWORD}\n${OTHER}" + quote
+		if got := redactTwice(t, in); got != in {
+			t.Errorf("Redact(%q) = %q, want unchanged", in, got)
+		}
+	}
+}
+
+// What an earlier redaction left is redacted again when an agent quotes it. The
+// value it replaced may have had no closing quote, and the text written after it
+// is no part of it.
+func TestRedact_TextAfterAPlaceholder(t *testing.T) {
+	t.Parallel()
+	for _, value := range []string{
+		"password=\"hunter2", "password: 'hunter2", "{\\\"password\\\": \\\"hunter2", "password=\"correct\nhorse", "X-Api-Key: \"k-1",
+		"\"api_key\": [\"k-1\", \"k-2", "\"credentials\": {\"a\": \"k-1", "password=\"hunter2\"", "password=hunter2",
+	} {
+		once := Redact(value)
+		if !strings.Contains(once, Credential) {
+			t.Fatalf("Redact(%q) = %q", value, once)
+		}
+		closing := `"`
+		if strings.HasSuffix(once, Credential) {
+			// Reattach only a matching closer; another quote is still part
+			// of the credential, not prose after an earlier redaction.
+			q := strings.LastIndexAny(once, `"'`)
+			if q >= 0 {
+				start := q
+				for start > 0 && once[start-1] == '\\' {
+					start--
+				}
+				closing = once[start : q+1]
+			}
+		}
+		for _, after := range []string{
+			"\nThe handler returned 500.\n\nIt \"restarted\", and it's up.", ".\nThe handler returned 500.", "` is in the log.\nThe handler returned 500.",
+			closing + ",\"n\":1}\nThe handler returned 500.",
+		} {
+			in := "`" + once + after
+			if got := redactTwice(t, in); got != in {
+				t.Errorf("Redact(%q)\n got %q", in, got)
+			}
+		}
+		// Every rule still reads it, after a closing code span.
+		if got, want := redactTwice(t, "`"+once+"` and token=k-9\nfrom jane@example.com, api_key: \"k-8\""), "`"+once+"` and token=[credential]\nfrom [email], api_key: \"[credential]\""; got != want {
+			t.Errorf("after %q\n got %q\nwant %q", once, got, want)
+		}
+	}
+	// With more of the value beside it, a placeholder is not all of it.
+	if got, want := redactTwice(t, "password=\"[credential] correct\nhorse\" n=1"), "password=\"[credential]\" n=1"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestRedact_PlaceholderLiteralBoundaries(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ in, want string }{
+		{`password="[credential]'hunter2" n=1`, `password="[credential]" n=1`},
+		{`password='[credential]"hunter2' n=1`, `password='[credential]' n=1`},
+		{`password="[credential]\"hunter2" n=1`, `password="[credential]" n=1`},
+		{`password='[credential]\'hunter2' n=1`, `password='[credential]' n=1`},
+		{`password=\"[credential]"hunter2\" n=1`, `password=\"[credential]\" n=1`},
+		{`password=\"[credential]\\\"hunter2\" n=1`, `password=\"[credential]\" n=1`},
+		{"password=\"[credential]`hunter2\" n=1", `password="[credential]" n=1`},
+		{"``password=\"[credential]`hunter2\"`` n=1", "``password=\"[credential]\"`` n=1"},
+		{"\\`password=\"[credential]`hunter2\" n=1", "\\`password=\"[credential]\" n=1"},
+		{"`example` password=\"[credential]`hunter2\" n=1", "`example` password=\"[credential]\" n=1"},
+		{"`password=\"[credential]` n=1", "`password=\"[credential]` n=1"},
+		{"``password=\"[credential]`` n=1", "``password=\"[credential]`` n=1"},
+	} {
+		if got := redactTwice(t, tc.in); got != tc.want {
+			t.Errorf("Redact(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestRedact_CredentialValuesOverLines(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, in, want string }{
+		{"quoted value", "password=\"correct\nhorse\" n=1", "password=\"[credential]\" n=1"},
+		{"quoted value, single quotes", "password: 'correct\n  horse'\nhost: x", "password: '[credential]'\nhost: x"},
+		{"quoted value, from the next line", "password=\"\ncorrect\nhorse\"\nn=1", "password=\"[credential]\"\nn=1"},
+		{"quoted value, escaped", "{\\\"password\\\": \\\"correct\nhorse\\\", \\\"n\\\": 1}", "{\\\"password\\\": \\\"[credential]\\\", \\\"n\\\": 1}"},
+		{"quoted value, cut short", "password=\"correct\nhorse", "password=\"[credential]"},
+		{"element", "<password>correct\nhorse</password> x", "<password>[credential]</password> x"},
+		{"element, on lines of its own", "<password>\n  correct\n</password>\nx", "<password>[credential]</password>\nx"},
+		{"list, a quote lost", "\"api_key\": [\"k-1, \"k-2\", \"swordfish\"]\nFAIL", "\"api_key\": [credential]"},
+		{"object, a quote lost", "\"credentials\": {\"prod\": \"k-1, \"dev\": \"swordfish\"}", "\"credentials\": [credential]"},
+		{"list, cut off after a bracket in a value", "\"api_key\": [\n  \"k-1\",\n  \"sword]fish", "\"api_key\": [credential]"},
+
+		{"a string that ends in a name", `log("password: ")` + "\nnext(\"x\")", `log("password: ")` + "\nnext(\"x\")"},
+		{"a placeholder in prose", "send <token> with it\nand <token> again", "send <token> with it\nand <token> again"},
+		{"an apostrophe in a list", "tokens: [don't retry] now", "tokens: [don't retry] now"},
+	} {
+		got := redactTwice(t, tc.in)
+		if got != tc.want {
+			t.Errorf("%s: Redact(%q)\n got %q\nwant %q", tc.name, tc.in, got, tc.want)
+		}
+		if again := Redact(got); again != got {
+			t.Errorf("%s: not idempotent: %q became %q", tc.name, got, again)
+		}
+	}
+}
+
+// A bracket that ends a code span in a sentence opens no list, but a list that
+// is quoted or fenced does.
+func TestRedact_CredentialContainerMention(t *testing.T) {
+	t.Parallel()
+	for _, in := range []string{
+		"The log ends at `token: [`, then nothing was written.\nThe worker had restarted.",
+		"The output stops at `\"api_key\": [`.\n\nThe handler didn't answer, and returned 500 to [email].\n\n- `a.go:12` is next",
+	} {
+		if got := redactTwice(t, in); got != in {
+			t.Errorf("Redact(%q) = %q, want no change", in, got)
+		}
+	}
+	for name, in := range map[string]string{
+		"fence":                     "The log ends here:\n```\n\"api_key\": [\n\"swordfish\",\n```\nswordfish",
+		"fence, on one line":        "The log ends at ```\"api_key\": [``` swordfish",
+		"quote":                     "> The log ends at\n> \"api_key\": [\n> \"swordfish\",",
+		"code font, alone":          "`api_key: [`\nswordfish horse",
+		"code font, values":         "The log ends at `api_key: [`\nswordfish",
+		"code font, quoted values":  "The log ends at `api_key: [`\n`\"swordfish\", \"horse\"`",
+		"code font, values in list": "The log ends at `api_key: [`:\n\n- swordfish\n- horse",
+		"code font, words in list":  "The log ends at `api_key: [` and goes on.\n\n- correct swordfish horse",
+		"code font, words quoted":   "The log ends at `api_key: [` and goes on.\n> correct swordfish horse",
+		"code font, then a fence":   "The log ends at `api_key: [` and goes on.\n\nThe rest of it:\n```\ncorrect swordfish horse",
+		"code font, value beside":   "The log ends at `api_key: [` swordfish",
+		"code font, values within":  "The log ends at `api_key: [\"swordfish\", `",
+		"code font, value in prose": "The log ends at `api_key: [` and the rest of the output is swordfish9 again",
+	} {
+		if got := redactTwice(t, in); strings.Contains(got, "swordfish") {
+			t.Errorf("%s: Redact(%q) = %q", name, in, got)
+		}
+	}
+}
+
+func TestRedact_TemplateDefaults(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"password=${DB_PASSWORD:-hunter2}":             "password=[credential]}",
+		`password: "${DB_PASSWORD:-hunter2}"`:          `password: "[credential]"`,
+		"password=${DB_PASSWORD:-}":                    "password=${DB_PASSWORD:-}",
+		"password=${DB_PASSWORD:-${OTHER}}":            "password=${DB_PASSWORD:-${OTHER}}",
+		"password=${DB_PASSWORD:-${OTHER:-hunter2}}":   "password=[credential]}}",
+		"token=${TOKEN:?required} max_tokens=${N:-64}": "token=${TOKEN:?required} max_tokens=${N:-64}",
+	} {
+		if got := redactTwice(t, in); got != want {
+			t.Errorf("Redact(%q)\n got %q\nwant %q", in, got, want)
+		}
+	}
+}
+
+func TestRedact_PlainWordsInYAML(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, in, want string }{
+		{"map", "credentials:\n  user: bob\n  password: swordfish\nhost: x", "credentials:\n  user: bob\n  password: [credential]\nhost: x"},
+		{"list", "api_keys:\n  - swordfish\n  - correct-horse\nhost: x", "api_keys:\n  - [credential]\n  - [credential]\nhost: x"},
+		{"value", "db_password:\n  value: swordfish", "db_password:\n  value: [credential]"},
+
+		{"a schema", "api_key:\n  in: header\n  name: Authorization\n  type: string", "api_key:\n  in: header\n  name: Authorization\n  type: string"},
+		{"names of secrets", "secrets:\n  - database-url\n  - app-token\n", "secrets:\n  - database-url\n  - app-token\n"},
+		{"names of variables", "passwords:\n  - DB_PASSWORD\n", "passwords:\n  - DB_PASSWORD\n"},
+		{"a markdown list", "Tokens:\n- refresh\n- access\n", "Tokens:\n- refresh\n- access\n"},
+	} {
+		if got := redactTwice(t, tc.in); got != tc.want {
+			t.Errorf("%s: Redact(%q)\n got %q\nwant %q", tc.name, tc.in, got, tc.want)
+		}
 	}
 }
 
@@ -305,7 +492,7 @@ func TestRedact_OversizedCredentialContainers(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			in := "Evidence: " + tc.key + tc.open + "\n" + strings.Repeat(tc.item, maxStructure/len(tc.item)+1) + tc.close + "\ntrailing text"
 			want := "Evidence: " + tc.key + Credential
-			if got := Redact(in); got != want {
+			if got := redactTwice(t, in); got != want {
 				t.Errorf("oversized container was not omitted: %q", got)
 			}
 		})
@@ -419,7 +606,7 @@ func TestRedact_LongInputStaysLinear(t *testing.T) {
 	for name, unit := range map[string]string{
 		"one long word": "a", "digits": "1", "dots": "1.", "colons": "a:", "ats": "a@", "dashes": "0-", "plus": "+1", "spaces": "phone ",
 		"quotes": `token="`, "key prefix": "password", "eyJ": "eyJ", "pem": pemBegin, "url": "a://b:", "percent": "%40",
-		"flags": "--password ", "short flags": "curl -u ", "lists": `"token":[`, "objects": `"token":{"a":`, "pem ends": pemEnd + "\n", "pem lines": "Ab3+\n", "yaml": "token:\n", "yaml block": "token: |\n ", "backslashes": `\`, "escaped quotes": `\"`,
+		"flags": "--password ", "short flags": "curl -u ", "lists": `"token":[`, "objects": `"token":{"a":`, "pem ends": pemEnd + "\n", "pem lines": "Ab3+\n", "yaml": "token:\n", "yaml block": "token: |\n ", "defaults": "${a:-", "mentions": "a log ends at `token: [` ", "open quotes": "token=\"\n", "elements": "<token>\n", "backslashes": `\`, "escaped quotes": `\"`,
 		"prose": "The handler returned 500 for jane@example.com from 203.0.113.7. ",
 	} {
 		t.Run(name, func(t *testing.T) {

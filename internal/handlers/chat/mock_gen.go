@@ -874,7 +874,7 @@ func (m *MockSpawns) GetStoppedSpawnAgentCalls() []MockSpawnsGetStoppedSpawnAgen
 var _ Spawns = (*MockSpawns)(nil)
 
 // forge:section MockTriggerReads
-// forge:hash=c7796a3417b611dbd108984d02dcef9aca3d175ba0ee7f399cd4e4d1189ed500
+// forge:hash=ab171f6f902b11f4bbd4d50c694841f30610664cc1579d803d2e74a4bb2502a2
 
 // MockTriggerReads is a test mock for the TriggerReads interface.
 //
@@ -885,7 +885,17 @@ var _ Spawns = (*MockSpawns)(nil)
 // canonical "MockTriggerReads.<Method>Func not set" error.
 type MockTriggerReads struct {
 	contractkit.Recorder
+	TriggerEventChatDeletedFunc func(context.Context, string, string) (bool, error)
 	GetTriggerEventByChatIDFunc func(context.Context, string) (*core.TriggerEvent, error)
+}
+
+// TriggerEventChatDeleted records the call and delegates to TriggerEventChatDeletedFunc when set.
+func (m *MockTriggerReads) TriggerEventChatDeleted(ctx context.Context, userID string, eventID string) (bool, error) {
+	m.Recorder.Record("TriggerEventChatDeleted", ctx, userID, eventID)
+	if m.TriggerEventChatDeletedFunc != nil {
+		return m.TriggerEventChatDeletedFunc(ctx, userID, eventID)
+	}
+	return false, contractkit.MockNotSet("MockTriggerReads", "TriggerEventChatDeleted")
 }
 
 // GetTriggerEventByChatID records the call and delegates to GetTriggerEventByChatIDFunc when set.
@@ -895,6 +905,28 @@ func (m *MockTriggerReads) GetTriggerEventByChatID(ctx context.Context, chatID s
 		return m.GetTriggerEventByChatIDFunc(ctx, chatID)
 	}
 	return nil, contractkit.MockNotSet("MockTriggerReads", "GetTriggerEventByChatID")
+}
+
+// MockTriggerReadsTriggerEventChatDeletedCall is one recorded call of MockTriggerReads.TriggerEventChatDeleted, one
+// field per parameter.
+type MockTriggerReadsTriggerEventChatDeletedCall struct {
+	Ctx     context.Context
+	UserID  string
+	EventID string
+}
+
+// TriggerEventChatDeletedCalls returns every recorded TriggerEventChatDeleted call, oldest first, with
+// its arguments typed. It reads the same log as Calls("TriggerEventChatDeleted").
+func (m *MockTriggerReads) TriggerEventChatDeletedCalls() []MockTriggerReadsTriggerEventChatDeletedCall {
+	var out []MockTriggerReadsTriggerEventChatDeletedCall
+	for _, c := range m.Recorder.Calls("TriggerEventChatDeleted") {
+		var r MockTriggerReadsTriggerEventChatDeletedCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.EventID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
 }
 
 // MockTriggerReadsGetTriggerEventByChatIDCall is one recorded call of MockTriggerReads.GetTriggerEventByChatID, one
@@ -6046,151 +6078,6 @@ func (m *MockMemberDirectory) MembershipCalls() []MockMemberDirectoryMembershipC
 
 // Compile-time check.
 var _ MemberDirectory = (*MockMemberDirectory)(nil)
-
-// forge:section MockFundingLeases
-// forge:hash=e8a4720e8d87a758fae86e71da093403da09d7137ba4916386e05be79755624e
-
-// MockFundingLeases is a test mock for the FundingLeases interface.
-//
-// The embedded contractkit.Recorder records every call so tests can
-// assert call counts and captured arguments; each method's <Method>Calls
-// returns its calls with every argument as a named, typed field. Set
-// XxxFunc fields to override per-method behaviour; unset methods return the
-// canonical "MockFundingLeases.<Method>Func not set" error.
-type MockFundingLeases struct {
-	contractkit.Recorder
-	GetChatPersonalFundingFunc func(context.Context, string) (*core.PersonalFunding, error)
-}
-
-// GetChatPersonalFunding records the call and delegates to GetChatPersonalFundingFunc when set.
-func (m *MockFundingLeases) GetChatPersonalFunding(ctx context.Context, chatID string) (*core.PersonalFunding, error) {
-	m.Recorder.Record("GetChatPersonalFunding", ctx, chatID)
-	if m.GetChatPersonalFundingFunc != nil {
-		return m.GetChatPersonalFundingFunc(ctx, chatID)
-	}
-	return nil, contractkit.MockNotSet("MockFundingLeases", "GetChatPersonalFunding")
-}
-
-// MockFundingLeasesGetChatPersonalFundingCall is one recorded call of MockFundingLeases.GetChatPersonalFunding, one
-// field per parameter.
-type MockFundingLeasesGetChatPersonalFundingCall struct {
-	Ctx    context.Context
-	ChatID string
-}
-
-// GetChatPersonalFundingCalls returns every recorded GetChatPersonalFunding call, oldest first, with
-// its arguments typed. It reads the same log as Calls("GetChatPersonalFunding").
-func (m *MockFundingLeases) GetChatPersonalFundingCalls() []MockFundingLeasesGetChatPersonalFundingCall {
-	var out []MockFundingLeasesGetChatPersonalFundingCall
-	for _, c := range m.Recorder.Calls("GetChatPersonalFunding") {
-		var r MockFundingLeasesGetChatPersonalFundingCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ChatID, _ = c.Args[1].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// Compile-time check.
-var _ FundingLeases = (*MockFundingLeases)(nil)
-
-// forge:section MockPersonPicks
-// forge:hash=be682ce6f8e9c0ed785aedfe1cde733887f3172e908f4ab874744b05126ec3ce
-
-// MockPersonPicks is a test mock for the PersonPicks interface.
-//
-// The embedded contractkit.Recorder records every call so tests can
-// assert call counts and captured arguments; each method's <Method>Calls
-// returns its calls with every argument as a named, typed field. Set
-// XxxFunc fields to override per-method behaviour; unset methods return the
-// canonical "MockPersonPicks.<Method>Func not set" error.
-type MockPersonPicks struct {
-	contractkit.Recorder
-	ChatPersonPickDriverFunc func(context.Context, string, string) (string, error)
-}
-
-// ChatPersonPickDriver records the call and delegates to ChatPersonPickDriverFunc when set.
-func (m *MockPersonPicks) ChatPersonPickDriver(ctx context.Context, chatID string, orgID string) (string, error) {
-	m.Recorder.Record("ChatPersonPickDriver", ctx, chatID, orgID)
-	if m.ChatPersonPickDriverFunc != nil {
-		return m.ChatPersonPickDriverFunc(ctx, chatID, orgID)
-	}
-	return "", contractkit.MockNotSet("MockPersonPicks", "ChatPersonPickDriver")
-}
-
-// MockPersonPicksChatPersonPickDriverCall is one recorded call of MockPersonPicks.ChatPersonPickDriver, one
-// field per parameter.
-type MockPersonPicksChatPersonPickDriverCall struct {
-	Ctx    context.Context
-	ChatID string
-	OrgID  string
-}
-
-// ChatPersonPickDriverCalls returns every recorded ChatPersonPickDriver call, oldest first, with
-// its arguments typed. It reads the same log as Calls("ChatPersonPickDriver").
-func (m *MockPersonPicks) ChatPersonPickDriverCalls() []MockPersonPicksChatPersonPickDriverCall {
-	var out []MockPersonPicksChatPersonPickDriverCall
-	for _, c := range m.Recorder.Calls("ChatPersonPickDriver") {
-		var r MockPersonPicksChatPersonPickDriverCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ChatID, _ = c.Args[1].(string)
-		r.OrgID, _ = c.Args[2].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// Compile-time check.
-var _ PersonPicks = (*MockPersonPicks)(nil)
-
-// forge:section MockSettingsReader
-// forge:hash=ce88862a8ebe6b22256f11f1d7f730755a1cb445d8cff67305b9a0654c83d93a
-
-// MockSettingsReader is a test mock for the SettingsReader interface.
-//
-// The embedded contractkit.Recorder records every call so tests can
-// assert call counts and captured arguments; each method's <Method>Calls
-// returns its calls with every argument as a named, typed field. Set
-// XxxFunc fields to override per-method behaviour; unset methods return the
-// canonical "MockSettingsReader.<Method>Func not set" error.
-type MockSettingsReader struct {
-	contractkit.Recorder
-	GetSettingValueFunc func(context.Context, string, string) (string, bool)
-}
-
-// GetSettingValue records the call and delegates to GetSettingValueFunc when set.
-func (m *MockSettingsReader) GetSettingValue(ctx context.Context, userID string, key string) (string, bool) {
-	m.Recorder.Record("GetSettingValue", ctx, userID, key)
-	if m.GetSettingValueFunc != nil {
-		return m.GetSettingValueFunc(ctx, userID, key)
-	}
-	return "", false
-}
-
-// MockSettingsReaderGetSettingValueCall is one recorded call of MockSettingsReader.GetSettingValue, one
-// field per parameter.
-type MockSettingsReaderGetSettingValueCall struct {
-	Ctx    context.Context
-	UserID string
-	Key    string
-}
-
-// GetSettingValueCalls returns every recorded GetSettingValue call, oldest first, with
-// its arguments typed. It reads the same log as Calls("GetSettingValue").
-func (m *MockSettingsReader) GetSettingValueCalls() []MockSettingsReaderGetSettingValueCall {
-	var out []MockSettingsReaderGetSettingValueCall
-	for _, c := range m.Recorder.Calls("GetSettingValue") {
-		var r MockSettingsReaderGetSettingValueCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.UserID, _ = c.Args[1].(string)
-		r.Key, _ = c.Args[2].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// Compile-time check.
-var _ SettingsReader = (*MockSettingsReader)(nil)
 
 // forge:section MockDataConverter
 // forge:hash=5f2074cc1d9527168794d96063125cc7aa82dec69fdf1c3d3b385a43dfd255c2

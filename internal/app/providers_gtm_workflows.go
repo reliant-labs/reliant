@@ -4,7 +4,10 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
@@ -15,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools/toolcatalog"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/triggers"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 	"github.com/reliant-labs/reliant/internal/workflowdrafts"
 )
@@ -77,6 +81,69 @@ func (c gtmWorkflowCatalog) Describe(ctx context.Context, orgID string, ids []st
 	return out, nil
 }
 
+// ListGTM decides each row once (authz.ReadWorkflowAccess, viewer reads on):
+// one the user may not read stays only when a campaign links it, without its
+// definition.
+func (c gtmWorkflowCatalog) ListGTM(ctx context.Context, orgID, userID string, linked []string, limit int) ([]gtmsvc.WorkflowSource, error) {
+	drafts, err := store.ListGTMWorkflowDrafts(ctx, c.db, orgID, userID, linked, limit)
+	if err != nil {
+		return nil, err
+	}
+	isLinked := make(map[string]bool, len(linked))
+	for _, id := range linked {
+		isLinked[id] = true
+	}
+	ctx = authz.WithViewerReads(ctx)
+	out := make([]gtmsvc.WorkflowSource, 0, len(drafts))
+	for _, d := range drafts {
+		src := gtmsvc.WorkflowSource{WorkflowInfo: workflowInfo(d)}
+		access, denied := authz.ReadWorkflowAccess(ctx, userID, d)
+		switch {
+		case denied == nil:
+			src.Definition, src.CallerOwns = d.Definition, access == authz.AccessOwner
+		case !isLinked[d.ID]:
+			continue
+		}
+		out = append(out, src)
+	}
+	return out, nil
+}
+
+// OfChat resolves the chat's workflow ref as a run does: among its owner's own
+// usable workflows (workflowref).
+func (c gtmWorkflowCatalog) OfChat(ctx context.Context, chatID string) (string, error) {
+	chat, err := store.GetChatRow(ctx, c.db, chatID)
+	switch {
+	case errors.Is(err, core.ErrChatNotFound):
+		return "", nil
+	case err != nil:
+		return "", err
+	}
+	slug := workflowref.ProjectSlug(ptr.From(chat.WorkflowName))
+	if slug == "" {
+		return "", nil
+	}
+	d, err := store.FindUsableWorkflowBySlug(ctx, c.db, chat.UserID, slug)
+	if err != nil || d == nil {
+		return "", err
+	}
+	return d.ID, nil
+}
+
+// CanOpenChat is the chat's own read decision (authz.ReadChatAccess, viewer
+// reads on): only its answer leaves here, never the chat.
+func (c gtmWorkflowCatalog) CanOpenChat(ctx context.Context, userID, chatID string) (bool, error) {
+	chat, err := store.GetChatRow(ctx, c.db, chatID)
+	switch {
+	case errors.Is(err, core.ErrChatNotFound):
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	_, denied := authz.ReadChatAccess(authz.WithViewerReads(ctx), userID, chat)
+	return denied == nil, nil
+}
+
 func workflowInfo(d *core.WorkflowDraft) gtmsvc.WorkflowInfo {
 	info := gtmsvc.WorkflowInfo{
 		ID:       d.ID,
@@ -126,18 +193,62 @@ func (t gtmTriggerStatus) ForWorkflows(ctx context.Context, orgID, viewerID stri
 		act := out[id]
 		act.Activations++
 		act.Enabled = act.Enabled || r.Enabled
+		// The run and the activation are named only for a reader of the
+		// activation: its owner, while a live member of the org.
+		mine := authz.CanReadTrigger(ctx, viewerID, &core.Trigger{ID: r.TriggerID, UserID: r.UserID, OrgID: &orgID})
+		trigger, err := gtmTrigger(r)
+		if err != nil {
+			return nil, err
+		}
+		if mine {
+			trigger.ID = r.TriggerID
+		}
+		act.Triggers = append(act.Triggers, trigger)
+		if r.CampaignID != "" && !slices.Contains(act.CampaignIDs, r.CampaignID) {
+			act.CampaignIDs = append(act.CampaignIDs, r.CampaignID)
+		}
 		if r.FiredAt != nil && (act.LastFiredAt == nil || r.FiredAt.After(*act.LastFiredAt)) {
 			fired := r.FiredAt.UTC()
 			act.LastFiredAt = &fired
 			act.LastRunState = gtmRunState(ptr.From(r.Outcome), ptr.From(r.RunStatus), ptr.From(r.RunOutcome))
 			act.LastRunChatID = ""
-			// The run is linked only for a reader of the activation: its
-			// owner, while a live member of the org.
-			if authz.CanReadTrigger(ctx, viewerID, &core.Trigger{ID: r.TriggerID, UserID: r.UserID, OrgID: &orgID}) {
+			if mine {
 				act.LastRunChatID = ptr.From(r.ChatID)
 			}
 		}
 		out[id] = act
+	}
+	return out, nil
+}
+
+// gtmTrigger is what starts the activation, on the schedule it runs on: the
+// owner's own over the declared one (core.Trigger.ScheduleConfig).
+func gtmTrigger(r store.WorkflowActivationFiring) (gtmsvc.WorkflowTrigger, error) {
+	out := gtmsvc.WorkflowTrigger{Kind: gtmsvc.WorkflowTriggerOther, Enabled: r.Enabled}
+	t := core.Trigger{ID: r.TriggerID, Kind: r.Kind, Config: r.Config}
+	switch r.Kind {
+	case core.TriggerKindSchedule:
+		if len(r.OwnSchedule) > 0 {
+			if err := json.Unmarshal(r.OwnSchedule, &t.OwnSchedule); err != nil {
+				return out, fmt.Errorf("trigger %s own schedule: %w", r.TriggerID, err)
+			}
+		}
+		cfg, err := t.ScheduleConfig()
+		if err != nil {
+			return out, fmt.Errorf("trigger %s config: %w", r.TriggerID, err)
+		}
+		out.Kind = gtmsvc.WorkflowTriggerSchedule
+		out.Schedule = &gtmsvc.WorkflowSchedule{Cron: cfg.Cron, Interval: cfg.Interval, Timezone: cfg.Timezone, Own: t.OwnSchedule != nil}
+	case core.TriggerKindIntegration:
+		cfg, err := triggers.IntegrationConfigFor(&t)
+		if err != nil {
+			return out, err
+		}
+		out.Kind, out.Integration, out.Events = gtmsvc.WorkflowTriggerIntegration, cfg.Integration, cfg.Events
+	case core.TriggerKindWebhook:
+		out.Kind = gtmsvc.WorkflowTriggerWebhook
+	case core.TriggerKindWorkflowEvent:
+		out.Kind = gtmsvc.WorkflowTriggerWorkflowEvent
 	}
 	return out, nil
 }
