@@ -128,6 +128,18 @@ describe("MoveProjectOrgDialog", () => {
     expect(mocks.select).toHaveBeenCalledWith("globex");
   });
 
+  it("names an owned app and will not move", async () => {
+    const user = userEvent.setup();
+    mocks.preview.mockResolvedValue({ ...busy, blockers: { ...busy.blockers, hostedApps: ["shop"] } });
+    renderDialog();
+    expect(await screen.findByText(/This project owns the app shop/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/to confirm/), "web");
+    // Stopping the chats would not help, so the button does not offer to.
+    expect(screen.getByRole("button", { name: "Move project" })).toBeDisabled();
+    expect(mocks.terminateChat).not.toHaveBeenCalled();
+    expect(mocks.move).not.toHaveBeenCalled();
+  });
+
   it("stops the running chats, then moves", async () => {
     const user = userEvent.setup();
     mocks.preview.mockResolvedValueOnce(busy).mockResolvedValue(idle);

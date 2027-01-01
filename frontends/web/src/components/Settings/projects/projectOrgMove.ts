@@ -35,9 +35,14 @@ export function isMoveSettled(state: ProjectOrgMoveState): boolean {
   );
 }
 
-/** Whether any running work refuses the move now. */
-export function hasBlockers(b: ProjectOrgMoveBlockers | undefined): boolean {
+/** Whether running work refuses the move now: what "Stop all" can clear. */
+export function hasRunningWork(b: ProjectOrgMoveBlockers | undefined): boolean {
   return !!b && (b.chatsTotal > 0 || b.liveRuns > 0 || b.backgroundProcesses > 0);
+}
+
+/** Whether anything refuses the move now: running work, or a hosted app the project owns. */
+export function hasBlockers(b: ProjectOrgMoveBlockers | undefined): boolean {
+  return hasRunningWork(b) || !!b?.hostedApps.length;
 }
 
 /** How a blocking chat's state reads in the list. */
@@ -65,11 +70,16 @@ function plural(n: number, one: string, many = `${one}s`): string {
 }
 
 /**
- * The running work, in one sentence: "2 chats and 1 background process are
- * still running." "" when nothing blocks.
+ * What refuses the move, the running work and the owned apps each in their
+ * own words. "" when nothing blocks.
  */
 export function blockerSentence(b: ProjectOrgMoveBlockers | undefined): string {
-  if (!b || !hasBlockers(b)) return "";
+  return [runningWorkSentence(b), ownedAppsSentence(b?.hostedApps ?? [])].filter(Boolean).join(" ");
+}
+
+/** "2 chats and 1 background process are still active." "" when nothing runs. */
+function runningWorkSentence(b: ProjectOrgMoveBlockers | undefined): string {
+  if (!b || !hasRunningWork(b)) return "";
   const parts: string[] = [];
   if (b.chatsTotal > 0) parts.push(plural(b.chatsTotal, "chat"));
   // Runs belong to chats; name them only when no chat accounts for them.
@@ -79,11 +89,23 @@ export function blockerSentence(b: ProjectOrgMoveBlockers | undefined): string {
   return `${parts.join(" and ")} ${total === 1 ? "is" : "are"} still active. A project moves only when nothing in it is running.`;
 }
 
+function ownedAppsSentence(apps: string[]): string {
+  if (apps.length === 0) return "";
+  const [what, them] = apps.length === 1 ? ["the app", "it"] : ["the apps", "them"];
+  return `This project owns ${what} ${apps.join(", ")}, which can't move with it. Give ${them} to another project, or delete ${them}, then move the project.`;
+}
+
 /**
  * What the move does, one sentence each, in the order a reader weighs them:
- * what goes, what stops, what is lost, what stays behind.
+ * what goes, what stops, what is lost, what stays behind. With `ownsApps` the
+ * move is refused for the project's apps, so nothing says one stays behind.
  */
-export function effectLines(e: ProjectOrgMoveEffects | undefined, fromName: string, toName: string): string[] {
+export function effectLines(
+  e: ProjectOrgMoveEffects | undefined,
+  fromName: string,
+  toName: string,
+  ownsApps = false,
+): string[] {
   if (!e) return [];
   const lines: string[] = [];
   lines.push(
@@ -113,7 +135,7 @@ export function effectLines(e: ProjectOrgMoveEffects | undefined, fromName: stri
   if (e.secretAccessToRevoke !== undefined && e.secretAccessToRevoke > 0) {
     lines.push(`${plural(e.secretAccessToRevoke, "secret-access entry", "secret-access entries")} of ${fromName} for this project ${e.secretAccessToRevoke === 1 ? "is" : "are"} revoked.`);
   }
-  if (e.forgeProjectName) {
+  if (e.forgeProjectName && !ownsApps) {
     // Control-plane says whether the source hosts a deployment of that name;
     // without its answer, say what happens if it does.
     const staying = e.hostedProjectsStaying.includes(e.forgeProjectName);

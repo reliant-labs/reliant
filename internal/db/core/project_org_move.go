@@ -125,6 +125,18 @@ func (b *ProjectOrgMoveBlockers) Empty() bool {
 	return b == nil || (b.ChatsTotal == 0 && b.LiveRuns == 0 && b.BackgroundProcesses == 0)
 }
 
+// OwnedHostedApp is one valid link of a project to a hosted app it owns
+// (project_hosted_apps, the project in the link's org), which refuses a move.
+// It carries the row as read, so a link found to be of a gone app is deleted
+// only while nothing has rewritten it.
+type OwnedHostedApp struct {
+	OrgID, ProjectID, AppName string
+	// HostedAppID is control-plane's app id; nil when the v1 route wrote
+	// the link.
+	HostedAppID *string
+	UpdatedAt   time.Time
+}
+
 // ProjectOrgMoveEffects is what moving a project would do (design §1.2), as
 // reliant can tell it: the preview's half that is not control-plane's.
 type ProjectOrgMoveEffects struct {

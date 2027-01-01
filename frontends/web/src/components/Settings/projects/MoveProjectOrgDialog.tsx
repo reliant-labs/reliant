@@ -43,6 +43,7 @@ import {
   blockerSentence,
   effectLines,
   hasBlockers,
+  hasRunningWork,
   isMoveSettled,
   movedSentence,
   moveTargets,
@@ -140,21 +141,21 @@ export function MoveProjectOrgDialog({ project, isOpen, onClose }: MoveProjectOr
   /** Stop every chat the preview lists, reading it again, until none blocks or the rounds run out. */
   async function stopBlockers(): Promise<boolean> {
     let current = preview;
-    for (let round = 0; round < STOP_ROUNDS && current && hasBlockers(current.blockers); round++) {
+    for (let round = 0; round < STOP_ROUNDS && current && hasRunningWork(current.blockers); round++) {
       const chats = current.blockers?.chats ?? [];
       if (chats.length === 0) break; // background processes alone: nothing here stops them
       await Promise.allSettled(chats.map((c) => cancelChat(c.chatId)));
       const next = await previewQuery.refetch();
       current = next.data ?? null;
     }
-    return !!current && !hasBlockers(current.blockers);
+    return !!current && !hasRunningWork(current.blockers);
   }
 
   async function handleMove() {
     if (!preview || !target) return;
     setError(null);
     try {
-      if (hasBlockers(preview.blockers)) {
+      if (hasRunningWork(preview.blockers)) {
         setPhase("stopping");
         if (!(await stopBlockers())) {
           setPhase("idle");
@@ -176,15 +177,19 @@ export function MoveProjectOrgDialog({ project, isOpen, onClose }: MoveProjectOr
     } catch (err) {
       logger.error("[MoveProjectOrg] move failed", err);
       setPhase("idle");
-      if (hasErrorReason(err, ["project_busy", "org_changed"])) void previewQuery.refetch();
+      if (hasErrorReason(err, ["project_busy", "org_changed", "owns_hosted_app"])) void previewQuery.refetch();
       setError(err instanceof Error && err.message ? err.message : "The project was not moved. Please try again.");
     }
   }
 
   const busy = phase !== "idle";
   const blocked = hasBlockers(preview?.blockers);
+  const running = hasRunningWork(preview?.blockers);
+  // Nothing here moves or deletes an app, so the button stays off until the
+  // project owns none.
+  const ownsApps = !!preview?.blockers?.hostedApps.length;
   const nameMatches = typedName.trim() === project.name.trim();
-  const lines = effectLines(preview?.effects, fromName, toName);
+  const lines = effectLines(preview?.effects, fromName, toName, ownsApps);
 
   return (
     <Modal open={isOpen} onClose={busy ? () => {} : onClose} title={`Move ${project.name} to another organization`} size="md">
@@ -311,7 +316,7 @@ export function MoveProjectOrgDialog({ project, isOpen, onClose }: MoveProjectOr
             <Button
               variant="danger"
               onClick={() => void handleMove()}
-              disabled={!preview || !nameMatches || busy}
+              disabled={!preview || !nameMatches || busy || ownsApps}
               leftIcon={busy ? <Loader2 className="h-3 w-3 animate-spin" /> : undefined}
               data-testid="move-project-org-confirm-button"
             >
@@ -319,7 +324,7 @@ export function MoveProjectOrgDialog({ project, isOpen, onClose }: MoveProjectOr
                 ? "Stopping…"
                 : phase === "moving"
                   ? "Moving…"
-                  : blocked
+                  : running && !ownsApps
                     ? "Stop all and move"
                     : "Move project"}
             </Button>

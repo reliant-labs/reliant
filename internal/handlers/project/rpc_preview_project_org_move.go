@@ -34,7 +34,7 @@ const (
 )
 
 // PreviewProjectOrgMove says what moving the project to req.ToOrgId would do
-// and what running work refuses it now (control-plane
+// and what running work and owned hosted apps refuse it now (control-plane
 // docs/design/org-project-move.md §2, §5). It writes nothing. The caller must
 // be allowed to make the move itself (authz.ProjectOrgMove), so the preview
 // never tells anyone about a project they could not move.
@@ -71,6 +71,12 @@ func (s *Service) PreviewProjectOrgMove(
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to read what the move would change"))
 	}
+	apps, err := s.readMoveApps(ctx, auth.BearerToken(req.Header().Get("Authorization")), from, projectID)
+	if err != nil {
+		return nil, err
+	}
+	blocked := projectMoveBlockersProto(blockers)
+	blocked.HostedApps = appNames(apps.owned)
 	out := projectMoveEffectsProto(effects)
 	if err := s.addControlPlaneEffects(ctx, userID, projectID, from, to, effects, out); err != nil {
 		return nil, err
@@ -78,7 +84,7 @@ func (s *Service) PreviewProjectOrgMove(
 	return connect.NewResponse(&pb.PreviewProjectOrgMoveResponse{
 		FromOrgId: from,
 		ToOrgId:   to,
-		Blockers:  projectMoveBlockersProto(blockers),
+		Blockers:  blocked,
 		Effects:   out,
 	}), nil
 }

@@ -31,6 +31,7 @@ func previewWithFacts(t *testing.T, facts project.MoveFacts) (*pb.ProjectOrgMove
 		},
 	}
 	storeLedger := &project.MockMoveLedger{
+		ProjectOwnedHostedAppsFunc: func(context.Context, string) ([]core.OwnedHostedApp, error) { return nil, nil },
 		ProjectOrgMoveBlockersFunc: func(context.Context, string) (*core.ProjectOrgMoveBlockers, error) {
 			return &core.ProjectOrgMoveBlockers{}, nil
 		},

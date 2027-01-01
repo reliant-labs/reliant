@@ -25,7 +25,8 @@ import (
 //
 // Every writer of a link takes LockOrgApp first, then (when it has a remote)
 // LockOrgRemote, then (when it creates a project) LockUserProjectNames, in
-// that order: LinkAppToProject and EnsureProjectForApp both do.
+// that order: LinkAppToProject and EnsureProjectForApp both do. Last, it
+// locks the project it links to (lockAppLinkTarget).
 
 // How a link was made (project_hosted_apps.linked_by).
 const (
@@ -398,7 +399,7 @@ func LinkAppToProject(ctx context.Context, db orm.Context, in LinkAppToProjectIn
 	in.Subpath = gitremote.NormalizeSubpath(in.Subpath)
 	var out LinkAppToProjectResult
 	err := db.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(ensureProjectAttempts).
-		WithRetryOn(orm.RetryOnSQLState("23505")), func(ctx context.Context) error {
+		WithRetryOn(orm.RetryOnSQLState("23505")).WithRetryOn(projectLeftOrg), func(ctx context.Context) error {
 		var err error
 		if out, err = linkAppToProject(ctx, db, in); err != nil {
 			return err
@@ -577,6 +578,9 @@ func chooseAppProject(candidates []ownRepoCandidate, in LinkAppToProjectInput) (
 // deleted any other under LockOrgApp; a link written meanwhile by a writer
 // that skipped the lock is replaced.
 func insertAppLink(ctx context.Context, db orm.Context, orgID, appName string, appID *string, projectID, by string, created bool) error {
+	if err := lockAppLinkTarget(ctx, db, orgID, projectID); err != nil {
+		return err
+	}
 	if _, err := db.Bun().NewRaw(`INSERT INTO project_hosted_apps (org_id, app_name, hosted_app_id, project_id, linked_by, created_project)
 VALUES (?0, ?1, ?2, ?3, ?4, ?5)
 ON CONFLICT (org_id, app_name) DO UPDATE SET hosted_app_id = EXCLUDED.hosted_app_id, project_id = EXCLUDED.project_id,
@@ -590,6 +594,9 @@ ON CONFLICT (org_id, app_name) DO UPDATE SET hosted_app_id = EXCLUDED.hosted_app
 // insertAppLinkIfAbsent writes the app's link (with no app id: the v1 route
 // has none) unless one stands, and reports whether it wrote it.
 func insertAppLinkIfAbsent(ctx context.Context, db orm.Context, orgID, appName, projectID, by string, created bool) (bool, error) {
+	if err := lockAppLinkTarget(ctx, db, orgID, projectID); err != nil {
+		return false, err
+	}
 	res, err := db.Bun().NewRaw(`INSERT INTO project_hosted_apps (org_id, app_name, project_id, linked_by, created_project)
 VALUES (?0, ?1, ?2, ?3, ?4) ON CONFLICT (org_id, app_name) DO NOTHING`,
 		orgID, appName, projectID, by, created).Exec(ctx)
@@ -601,6 +608,29 @@ VALUES (?0, ?1, ?2, ?3, ?4) ON CONFLICT (org_id, app_name) DO NOTHING`,
 		return false, fmt.Errorf("link the app to its project: %w", err)
 	}
 	return n > 0, nil
+}
+
+// errAppLinkProjectLeftOrg: the project chosen for an app left the app's org
+// before its link was written. The link's transaction runs again, and picks
+// among the projects then in the org.
+var errAppLinkProjectLeftOrg = errors.New("the project is no longer in the app's organization")
+
+func projectLeftOrg(err error) bool { return errors.Is(err, errAppLinkProjectLeftOrg) }
+
+// lockAppLinkTarget is what every writer of a link to projectID does first:
+// it locks the project FOR SHARE and checks it is still in orgID. An org move
+// holds that row FOR NO KEY UPDATE while it checks the project owns no app,
+// so either the move sees this link or this sees the moved project. ctx must
+// carry the link's transaction.
+func lockAppLinkTarget(ctx context.Context, db orm.Context, orgID, projectID string) error {
+	org, _, found, err := LockProjectOrgForShare(ctx, db, projectID)
+	if err != nil {
+		return err
+	}
+	if !found || org == nil || *org != orgID {
+		return errAppLinkProjectLeftOrg
+	}
+	return nil
 }
 
 // projectOwnRepoID is the project's own repository (ownRepoLateral); "" when

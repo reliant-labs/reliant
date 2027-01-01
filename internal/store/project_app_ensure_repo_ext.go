@@ -147,7 +147,7 @@ func EnsureProjectForApp(ctx context.Context, db orm.Context, in EnsureProjectFo
 	subpath := gitremote.NormalizeSubpath(in.Subpath)
 	var out EnsureProjectForAppResult
 	err := db.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(ensureProjectAttempts).
-		WithRetryOn(orm.RetryOnSQLState("23505")), func(ctx context.Context) error {
+		WithRetryOn(orm.RetryOnSQLState("23505")).WithRetryOn(projectLeftOrg), func(ctx context.Context) error {
 		out = EnsureProjectForAppResult{}
 		// The lock order every link writer keeps: the app, then the remote,
 		// then the owner's project names.
