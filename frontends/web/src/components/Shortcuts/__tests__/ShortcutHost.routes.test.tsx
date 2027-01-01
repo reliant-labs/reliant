@@ -638,7 +638,11 @@ describe("Cmd+L in the workspace", () => {
     return <p {...quoteSource("chat-1", "m1")} data-testid="message-text">An answer.</p>;
   }
 
-  beforeEach(() => write.mockClear());
+  beforeEach(() => {
+    write.mockClear();
+    // ModernApp brings the chat back with a handler of its own, in front of the host's.
+    workspace.onFocusChat = vi.fn();
+  });
   afterEach(() => window.getSelection()?.removeAllRanges());
 
   it("focuses the chat with nothing selected", async () => {

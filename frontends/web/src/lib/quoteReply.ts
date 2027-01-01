@@ -184,8 +184,9 @@ function inline(node: Node, reading: Reading): string {
   }
 }
 
+/** The code alone: CodeBlock's header and its "Show all" button are inside the Markdown's own <pre> too. */
 function codeBlock(pre: Element, { range }: Reading): string[] {
-  const walker = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT);
+  const walker = document.createTreeWalker(pre.querySelector("code") ?? pre, NodeFilter.SHOW_TEXT);
   let code = "";
   while (walker.nextNode()) code += textInRange(walker.currentNode as Text, range);
   code = code.replace(/\n$/, "");

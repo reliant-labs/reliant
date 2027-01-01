@@ -1,5 +1,6 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { LONG_CODE_BLOCK_LINES } from "../../components/Chat/CodeBlock";
 import { MarkdownRenderer } from "../../components/Chat/MarkdownRenderer";
 import { MessageQuote } from "../../components/Chat/MessageQuote";
 import { markdownOfSlice, quotableSelection, quoteMarkdown, quoteSource, splitQuotes, withQuote } from "../quoteReply";
@@ -69,6 +70,15 @@ describe("quotableSelection", () => {
     expect(quoted("Before\n\n```python\nfirst = 1\n```\n\nAfter", "Before", "After")).toBe(
       "Before\n\n```python\nfirst = 1\n```\n\nAfter",
     );
+  });
+
+  it("quotes a long code block without its Show all button", () => {
+    const lines = Array.from({ length: LONG_CODE_BLOCK_LINES + 1 }, (_, i) => `line ${i}`).join("\n");
+    const message = `Before\n\n\`\`\`\n${lines}\n\`\`\`\n\nAfter`;
+    const { container, getByRole } = render(answer(message));
+    expect(getByRole("button", { name: /^Show all/ })).toBeTruthy();
+    select(container, "Before", "After");
+    expect(quotableSelection()?.markdown).toBe(message);
   });
 
   it("keeps lists, and takes part of one item as a phrase", () => {
