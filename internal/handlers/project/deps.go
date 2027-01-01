@@ -139,6 +139,9 @@ type HostedAppLinks interface {
 	// ListProjectsCreatedForApps is which of projectIDs a deploy from a
 	// local folder made: no repository, no checkout, a placeholder path.
 	ListProjectsCreatedForApps(ctx context.Context, projectIDs []string) ([]string, error)
+	// AppsOnlyDeletedProjectsHold is which of names only projects of the
+	// org scheduled for deletion hold (ListProjectsWithApps).
+	AppsOnlyDeletedProjectsHold(ctx context.Context, orgID string, names []string) ([]string, error)
 }
 
 // ProjectConfigs seeds a new project's config record. store.ProjectConfigExtStore

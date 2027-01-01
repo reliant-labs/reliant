@@ -22,7 +22,7 @@ import type { ClaimSite } from "@/services/controlPlane/claim";
 
 import { isForgeAuth } from "@/lib/auth/forge-api";
 
-import { CLAIM_HINT_COPY, COMPUTE_COPY, FINISH_DECLINED_COPY, REFUSAL_COPY, REPLACE_ANONYMOUS_COPY } from "./claimCopy";
+import { CLAIM_HINT_COPY, COMPUTE_COPY, FINISH_DECLINED_COPY, FINISH_SUSPENDED_COPY, REFUSAL_COPY, REPLACE_ANONYMOUS_COPY } from "./claimCopy";
 import { ClaimIntoAccount } from "./ClaimIntoAccount";
 import { FreeSiteDialog } from "./FreeSiteDialog";
 import { ExistingAccount } from "./ExistingAccount";
@@ -77,7 +77,11 @@ export function ClaimPage() {
           />
         )}
 
-        {view.kind === "finish-declined" && (
+        {view.kind === "finish-declined" && view.reason === "org_suspended" && (
+          <Notice tone="warning" title={FINISH_SUSPENDED_COPY.title} body={FINISH_SUSPENDED_COPY.body} testId="claim-finish-suspended" />
+        )}
+
+        {view.kind === "finish-declined" && view.reason !== "org_suspended" && (
           <Notice
             tone="warning"
             title={FINISH_DECLINED_COPY.title}

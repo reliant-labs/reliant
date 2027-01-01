@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -77,6 +78,41 @@ func LockOrgApp(ctx context.Context, db orm.Context, orgID, appName string) erro
 		return fmt.Errorf("failed to lock the org's app: %w", err)
 	}
 	return nil
+}
+
+// AppsOnlyDeletedProjectsHold is which of names a project of orgID in its
+// delete window held, and no live project of the org holds. A deleted project
+// holds an app as its delete cascade reads it (recordProjectAppIntent): by a
+// valid owning link, by a forge.yaml in its OWN repository, or by its legacy
+// root name. A forge.yaml in a nested repository does not count: a parent
+// folder can name many apps, and deleting one person's folder must not hide
+// them from the org.
+func AppsOnlyDeletedProjectsHold(ctx context.Context, db orm.Context, orgID string, names []string) ([]string, error) {
+	if len(names) == 0 || orgID == "" {
+		return nil, nil
+	}
+	var deleted []string
+	if err := db.Bun().NewRaw(`
+		SELECT DISTINCT n FROM (
+			SELECT l.app_name AS n FROM project_hosted_apps l
+			  JOIN projects p ON p.id = l.project_id AND p.org_id = l.org_id
+			 WHERE l.org_id = ?0 AND p.delete_after IS NOT NULL AND l.app_name = ANY(?1)
+			UNION
+			SELECT a.forge_name FROM projects p `+ownRepoLateral+`
+			  JOIN repo_forge_apps a ON a.repo_id = o.id
+			 WHERE p.org_id = ?0 AND p.delete_after IS NOT NULL AND a.forge_name = ANY(?1)
+			UNION
+			SELECT btrim(p.forge_project_name) FROM projects p
+			 WHERE p.org_id = ?0 AND p.delete_after IS NOT NULL AND btrim(p.forge_project_name) = ANY(?1)
+			   AND `+legacyRootNameCounts+`
+		) x ORDER BY n`, orgID, pgdialect.Array(names)).Scan(ctx, &deleted); err != nil {
+		return nil, fmt.Errorf("read the apps deleted projects hold: %w", err)
+	}
+	live, err := AppsHeldByOtherLiveProjects(ctx, db, orgID, "", deleted)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(deleted, func(name string) bool { return slices.Contains(live, name) }), nil
 }
 
 // ListProjectHostedAppLinks is the valid links of projectIDs (the project is

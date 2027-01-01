@@ -779,6 +779,8 @@ func (c *ReliantClient) failure(attempt int, err error) ratelimit.Failure {
 			// marker-bearing error so the frontend can detect it across the
 			// Temporal serialization boundary (see ErrReliantManagedQuotaExhausted).
 			f.Err = wrapReliantManagedQuotaError(apierr)
+		case "managed_key_budget_spent":
+			f.Err = drivererrors.ErrManagedKeyBudgetSpent
 		case "org_policy_refused":
 			// An org policy's verdict: typed, so it pauses the turn with its
 			// reason instead of reading as a dead credential (orgpolicy.Refusal).
@@ -811,6 +813,11 @@ func shouldRetryReliantAPIError(apierr *openai.Error) (bool, string) {
 	// auth-text rule below, which would read "forbidden" as a bad key.
 	if orgPolicyRefusalReason(apierr) != "" {
 		return false, "org_policy_refused"
+	}
+
+	// The key's own budget, which no retry and no added credit raises.
+	if isManagedKeyBudgetSpent(apierr) {
+		return false, "managed_key_budget_spent"
 	}
 
 	if containsAny(errText,
@@ -920,10 +927,14 @@ func (c *ReliantClient) logReliantAPIError(attempts int, apierr *openai.Error, r
 
 // reliantAPIErrorIsExpected reports whether a failed request is a normal
 // outcome rather than a fault: one about to be retried, or a user whose
-// Reliant credit is spent (the chat shows the upgrade prompt). Those log at
+// Reliant credit (the chat shows the upgrade prompt) or key budget is spent. Those log at
 // WARN; at ERROR an empty wallet raised a production error issue per user.
 func reliantAPIErrorIsExpected(retry bool, reason string) bool {
-	return retry || reason == "reliant_managed_quota_exhausted" || reason == "org_policy_refused"
+	return retry || reason == "reliant_managed_quota_exhausted" || reason == "org_policy_refused" || reason == "managed_key_budget_spent"
+}
+
+func isManagedKeyBudgetSpent(apierr *openai.Error) bool {
+	return strings.EqualFold(strings.TrimSpace(apierr.Type), drivererrors.ManagedKeyBudgetType)
 }
 
 // orgPolicyRefusalReason is the org policy reason a gateway refusal names, or

@@ -13,6 +13,7 @@ import {
   WorkActorKind,
   WorkAssigneeKind,
   WorkClaimHolderKind,
+  WorkClaimRunState,
   WorkClaimState,
   WorkCommentSchema,
   WorkClaimSchema,
@@ -245,9 +246,9 @@ export function workWorld(): WorkWorld {
   const run = (workflowName: string, chatId = "shop-chat-cart-totals") => ({ holderKind: WorkClaimHolderKind.RUN, userId: ALEX, workflowName, runId: `root-of-${chatId}`, chatId, leaseUntil: tsAgo(-15 * MINUTE) });
   const claims = [
     claim("claim-233", "task-233", "build", 2 * DAY, { holderKind: WorkClaimHolderKind.PERSON, userId: JON }),
-    claim("claim-239", "task-239", "build", 34 * MINUTE, run("task-builder")),
-    claim("claim-214", "task-214", "fix", 12 * MINUTE, run("pr-fixer")),
-    claim("claim-241", "task-241", "build", 8 * MINUTE, run("task-builder")),
+    claim("claim-239", "task-239", "build", 34 * MINUTE, { ...run("task-builder"), runState: WorkClaimRunState.STOPPED }),
+    claim("claim-214", "task-214", "fix", 12 * MINUTE, { ...run("pr-fixer"), runState: WorkClaimRunState.WORKING }),
+    claim("claim-241", "task-241", "build", 8 * MINUTE, { ...run("task-builder"), runState: WorkClaimRunState.CHAT_WAITING_FOR_INPUT }),
     claim("claim-226", "task-226", "review", 4 * MINUTE, { ...run("pr-review"), runId: "", chatId: "", private: true }),
   ];
 

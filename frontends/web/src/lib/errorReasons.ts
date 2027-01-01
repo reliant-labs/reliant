@@ -150,6 +150,8 @@ export const ERROR_REASONS = [
   "observability_not_configured",
   /** The caller is not a member of the organization asked about. */
   "not_org_member",
+  /** The organization is suspended: nothing in it can be changed until that ends, and retrying does not help. PermissionDenied. */
+  "org_suspended",
   // ── reliant: moving a project to another org (handlers/project rpc_move_project_to_org.go) ──
   /** Running work in the project refuses the move; the preview names it. FailedPrecondition. */
   "project_busy",

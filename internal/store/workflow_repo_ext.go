@@ -163,6 +163,48 @@ func selectWorkflows(ctx context.Context, db orm.Context, apply func(*bun.Select
 	return out, nil
 }
 
+// RunInputState is a run's root row and whether its chat waits for a person.
+type RunInputState struct {
+	RunID      string `bun:"run_id"`
+	ChatID     string `bun:"chat_id"`
+	State      int32  `bun:"state"`
+	StopReason int32  `bun:"stop_reason"`
+	// ChatWaiting is true while some thread of the chat waits for an answer
+	// or an approval that can still be given.
+	ChatWaiting bool `bun:"chat_waiting"`
+}
+
+// listRunInputStatesSQL reads runs by id. A chat waits for what
+// pending_input_gates calls live: a blocking question or an approval whose
+// asking run has not ended. An async question blocks nothing, and neither
+// does a card that waits on no run (InformationalApprovalSQL, a capability
+// grant). The chat is an outer reference inside EXISTS, which Postgres pushes
+// into the view, so only that chat's pending rows are read.
+const listRunInputStatesSQL = `
+SELECT w.id AS run_id, w.chat_id, w.state, w.stop_reason,
+    EXISTS (
+        SELECT 1 FROM pending_input_gates g
+        LEFT JOIN approvals a ON g.kind = 'approval' AND a.id = g.id
+        WHERE g.chat_id = w.chat_id AND g.live
+          AND (a.id IS NULL OR NOT (` + InformationalApprovalSQL + `
+              OR COALESCE(a.metadata, '') LIKE '%"kind":"` + core.ApprovalKindPipelineCapabilityGrant + `"%'))
+    ) AS chat_waiting
+FROM workflows w
+WHERE w.id IN (?0)`
+
+// ListRunInputStates reads the runs of runIDs that exist, in one query. It
+// applies no access rule: the caller names only runs its viewer may read.
+func ListRunInputStates(ctx context.Context, db orm.Context, runIDs []string) ([]RunInputState, error) {
+	if len(runIDs) == 0 {
+		return nil, nil
+	}
+	var out []RunInputState
+	if err := db.Bun().NewRaw(listRunInputStatesSQL, bun.List(runIDs)).Scan(ctx, &out); err != nil {
+		return nil, fmt.Errorf("read run input states: %w", err)
+	}
+	return out, nil
+}
+
 // rootWorkflowStatusSQL is a chat's effective lifecycle: ACTIVE if ANY real
 // workflow (root or child) is active, STOPPED/PAUSED if any is paused and
 // none active, otherwise the newest root's own lifecycle. Every workflows row

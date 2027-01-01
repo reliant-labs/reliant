@@ -232,6 +232,24 @@ const (
 // AllClaimStates is every ClaimState.
 var AllClaimStates = []ClaimState{ClaimActive, ClaimDone, ClaimFailed, ClaimReleased, ClaimLapsed}
 
+// ClaimRunState is what the run holding an active claim is doing. "" is
+// unknown: a person's claim, an ended one, a run the actor may not read, or a
+// run whose row does not say.
+type ClaimRunState string
+
+// ClaimRunState values.
+const (
+	// ClaimRunWorking is a run that is going, or queued to.
+	ClaimRunWorking ClaimRunState = "working"
+	// ClaimRunChatWaitingForInput is a run that is going while some thread of
+	// its chat, not necessarily the one on the task, waits for a person's
+	// answer or approval.
+	ClaimRunChatWaitingForInput ClaimRunState = "chat_waiting_for_input"
+	// ClaimRunStopped is a run that is paused, or has ended and still holds
+	// the claim.
+	ClaimRunStopped ClaimRunState = "stopped"
+)
+
 // LinkKind is what a link points at.
 type LinkKind string
 
@@ -453,6 +471,8 @@ type Claim struct {
 	Fence   int64
 	State   ClaimState
 	Reason  string
+	// RunState is what the holding run was doing when this was read.
+	RunState ClaimRunState
 	// LeaseUntil is when a run's claim lapses unless renewed.
 	LeaseUntil *time.Time
 	CreatedAt  time.Time
@@ -877,7 +897,9 @@ type AddCommentInput struct {
 type ListCommentsInput struct {
 	TaskID string
 	GoalID string
-	Page   PageInput
+	// CommentID narrows the list to that one comment of the subject.
+	CommentID string
+	Page      PageInput
 }
 
 // CommentPage is a page of comments.

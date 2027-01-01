@@ -27,6 +27,7 @@
  *      the broker's cookie. To the renderer it is a first-party, same-origin
  *      API; it never sees the credential. Set-Cookie answers are applied to
  *      the partition, never passed on.
+ *      Only the app's own page is served (markAppRequests).
  *   4. The daemon's PAT is minted with that cookie, and the daemon respawns
  *      when the signed-in principal changes, both from GET /auth/session.
  *
@@ -65,6 +66,9 @@ const DEV_COOKIE_NAME = 'reliant_session';
 
 /** The named same-origin APIs the renderer calls, as the hosted origin serves them. */
 const API_PREFIX = '/_api/@';
+
+/** The control plane's name among them. */
+const CONTROL_PLANE_API = 'cp';
 
 /**
  * Which sign-in the renderer config selects. Anything but exactly "forge" is
@@ -877,6 +881,17 @@ const DROPPED_RESPONSE_HEADERS = new Set([
   'set-cookie', 'content-encoding', 'content-length', 'transfer-encoding', 'connection', 'keep-alive',
 ]);
 
+/** The API a proxied URL names: `cp` for `app://bundle/_api/@cp/x`, '' for any other URL. */
+function apiNameOf(requestUrl) {
+  let pathname;
+  try {
+    ({ pathname } = new URL(requestUrl));
+  } catch {
+    return '';
+  }
+  return pathname.startsWith(API_PREFIX) ? pathname.slice(API_PREFIX.length).split('/', 1)[0] : '';
+}
+
 /**
  * Where a proxied path goes: `/_api/@<name>/<rest>` → `<upstream of name>/<rest>`.
  * The upstream URL is built by concatenation and its origin re-checked, so no
@@ -919,26 +934,64 @@ function upstreamFor(requestUrl, upstreams) {
 }
 
 /**
- * Whether a request reaching the proxy came from the app's own pages. The
- * scheme is fetchable from any origin (corsEnabled), and CORS does not stop a
- * "simple" cross-origin POST from being SENT — so a page in a browser tab could
- * otherwise drive the session. Same-origin fetches only: a navigation or
- * another origin's request is refused.
+ * Marks the app's own API requests with the app's Origin, and takes any Origin
+ * off the others. Electron hands the app:// handler neither Origin nor
+ * Sec-Fetch-Site, and every page of the session can fetch the scheme, so the
+ * handler alone cannot tell who asks. Chromium knows the frame.
+ *
+ * The app's own request comes from the top frame of one of its windows, showing
+ * the app's origin. The origin alone is not enough: a page can hold the app's
+ * in a frame. Navigations, frames' loads and workers stay unmarked, and
+ * isFromApp refuses them: the app makes no API call that way.
+ *
+ * Electron keeps ONE onBeforeSendHeaders listener per session: a second one
+ * would replace this, and every API call would be refused
+ * (test/forge-auth.test.js allows one in src/).
+ *
+ * @param {{ session: { webRequest: object }, appOrigin: string,
+ *           isAppWindow: (webContentsId: number) => boolean }} opts session is the app windows' own
+ */
+function markAppRequests({ session, appOrigin, isAppWindow }) {
+  const scheme = appOrigin.split('//', 1)[0];
+  session.webRequest.onBeforeSendHeaders({ urls: [`${scheme}//*/_api/*`] }, (details, callback) => {
+    const requestHeaders = {};
+    for (const [name, value] of Object.entries(details.requestHeaders || {})) {
+      if (name.toLowerCase() !== 'origin') requestHeaders[name] = value;
+    }
+    if (isAppPage(details, appOrigin, isAppWindow)) requestHeaders.Origin = appOrigin;
+    callback({ requestHeaders });
+  });
+}
+
+function isAppPage({ frame, resourceType, webContentsId }, appOrigin, isAppWindow) {
+  if (!frame || resourceType === 'mainFrame' || resourceType === 'subFrame') return false;
+  try {
+    return frame.parent === null && frame.origin === appOrigin && isAppWindow(webContentsId);
+  } catch {
+    return false; // the frame is gone
+  }
+}
+
+/**
+ * Whether a request reaching the proxy came from the app's own pages: its
+ * Origin, which markAppRequests wrote, is the app's. CORS would not do: it does
+ * not stop another page's request from being SENT, and that alone could drive
+ * the session.
  */
 function isFromApp(headers, appOrigin) {
   const get = (h) => (headers && typeof headers.get === 'function' ? headers.get(h) : null);
-  const origin = get('origin');
-  if (origin && origin !== appOrigin) return false;
-  const site = get('sec-fetch-site');
-  if (site && site !== 'same-origin') return false;
-  const mode = get('sec-fetch-mode');
-  if (mode === 'navigate' || mode === 'nested-navigate') return false;
-  return true;
+  return Boolean(appOrigin) && get('origin') === appOrigin;
 }
 
 /**
  * The app:// handler for `/_api/@…`: forwards the request to its upstream
  * with the session cookie, returns the answer without its Set-Cookie.
+ *
+ * The control plane takes a session cookie only from a caller that names
+ * itself, and knows this app as its page origin (internal/auth
+ * reliant_session.go desktopAppOrigin there). So `@cp` gets that Origin, set
+ * here and never the renderer's. `@reliant` gets none: its sign-in routes
+ * accept a request without an Origin and refuse this one.
  *
  * @param {{ upstreams: Record<string, string>, auth: ForgeAuth, appOrigin: string,
  *           fetch?: typeof fetch, logger?: object }} opts
@@ -963,6 +1016,7 @@ function createApiProxy({ upstreams, auth, appOrigin, fetch: fetchImpl, logger }
     });
     const cookie = auth.cookie.header();
     if (cookie) headers.set('Cookie', cookie);
+    if (apiNameOf(request.url) === CONTROL_PLANE_API) headers.set('Origin', appOrigin);
 
     const method = request.method || 'GET';
     let body;
@@ -1014,6 +1068,7 @@ module.exports = {
   createApiProxy,
   isFromApp,
   isSessionId,
+  markAppRequests,
   newPkcePair,
   originOf,
   parseSetCookie,

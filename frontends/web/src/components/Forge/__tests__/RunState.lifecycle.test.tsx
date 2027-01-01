@@ -86,6 +86,14 @@ describe("environment controls", () => {
     expect(refusal.textContent).toContain("no active compute plan; to resume: subscribe");
   });
 
+  it.each(["running", "suspended"] as const)("offers neither Start nor Stop while the organization is suspended (declared %s)", (declared) => {
+    const suspended = status(declared, "suspended");
+    suspended.workloads[0].suspend_reason = "org_suspended";
+    wrap(<EnvLifecycleControls environmentId="env_1" envName="prod" status={suspended} />);
+    expect(screen.queryByTestId("env-action-start")).toBeNull();
+    expect(screen.queryByTestId("env-action-stop")).toBeNull();
+  });
+
   it("delete requires the typed name and states the data caveat", async () => {
     wrap(<EnvLifecycleControls environmentId="env_1" envName="prod" status={status("running")} />);
     await userEvent.click(screen.getByTestId("env-danger-menu"));

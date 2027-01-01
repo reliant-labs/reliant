@@ -4,8 +4,10 @@ package runtime
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
+	"sync"
 	"testing"
 	"time"
 
@@ -14,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/converter"
 	tlog "go.temporal.io/sdk/log"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
@@ -207,25 +210,142 @@ func TestLoopBudget_NoCallIsNotAnUnknownCost(t *testing.T) {
 	assert.True(t, m.Unmeasured)
 }
 
+// modelCall is the nth model call on a thread.
+type modelCall struct {
+	thread string
+	n      int
+}
+
+// holdCalls holds each key of after in flight until the workflow has charged
+// the call it names and acted on that, and that call until the key is in
+// flight, so that a test sets which calls are running when a budget is used up.
+func holdCalls(t *testing.T, e *canSpawnEnv, after map[modelCall]modelCall) {
+	t.Helper()
+	running, charged := map[modelCall]chan struct{}{}, map[modelCall]chan struct{}{}
+	for held, call := range after {
+		running[call], charged[call] = make(chan struct{}), make(chan struct{})
+		require.NotContains(t, after, call, "%v would wait for a call that is held itself", held)
+	}
+	over := make(chan struct{})
+	t.Cleanup(func() { close(over) })
+	wait := func(ch chan struct{}) {
+		select {
+		case <-ch:
+		case <-over:
+		}
+	}
+
+	var mu sync.Mutex
+	threads, done := map[string]string{}, map[string]int{}
+	e.env.SetOnActivityStartedListener(func(info *activity.Info, _ context.Context, args converter.EncodedValues) {
+		var input types.ActivityInput
+		if info.ActivityType.Name == callLLMActivityName && args.Get(&input) == nil {
+			mu.Lock()
+			defer mu.Unlock()
+			threads[info.ActivityID] = input.Runtime.Thread
+		}
+	})
+	// Runs before the workflow task the result starts, which ends before any
+	// later result is delivered.
+	e.env.SetOnActivityCompletedListener(func(info *activity.Info, _ converter.EncodedValue, _ error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if thread, ok := threads[info.ActivityID]; ok {
+			done[thread]++
+			if ch, ok := charged[modelCall{thread, done[thread]}]; ok {
+				close(ch)
+			}
+		}
+	})
+	e.onLLM = func(thread string, n int) {
+		if call, held := after[modelCall{thread, n}]; held {
+			close(running[call])
+			wait(charged[call])
+		} else if ch, ok := running[modelCall{thread, n}]; ok {
+			wait(ch)
+		}
+	}
+}
+
+func spawnTurnOf(toolCallIDs ...string) []scriptedToolCallsResponse {
+	var turn scriptedToolCallsResponse
+	for _, id := range toolCallIDs {
+		turn.toolCalls = append(turn.toolCalls, spawnToolCall(id, "research"))
+	}
+	return []scriptedToolCallsResponse{turn}
+}
+
 // A sub-agent's calls count towards the budget of the agent that started it,
-// and both stop once it is used up.
+// and all stop once it is used up. Nothing is interrupted and a loop takes a
+// turn before it looks, so each agent running then, or started by a turn that
+// was, still takes or finishes one turn.
 func TestLoopBudget_CountsSubAgents(t *testing.T) {
 	t.Parallel()
-	var suite temporaltest.WorkflowTestSuite
-	env := suite.NewTestWorkflowEnvironment()
-	e := newBudgetEnv(t, env)
-	chatID := "chat-budget-spawn"
+	const chatID = "chat-budget-spawn"
 	parent, child := "thread-"+chatID, canChildThread("tc-spawn")
-	e.scripts[parent] = []scriptedToolCallsResponse{{toolCalls: []map[string]interface{}{spawnToolCall("tc-spawn", "research")}}}
-	e.scripts[child] = repeatTurns("c", 10)
-	e.turnOutput = costs(0.1)
+	nested := func(id string) string { return DeterministicWorkflowID(child, id) }
 
-	env.ExecuteWorkflow(DynamicWorkflow, budgetInput(chatID, map[string]interface{}{"max_cost_usd": 0.5}))
+	// More sub-agents than one agent may run: the last two are refused.
+	var many []string
+	manyScripts, manyCalls := map[string][]scriptedToolCallsResponse{}, map[string]int{parent: 1}
+	for i := range types.DefaultMaxConcurrentSubAgents + 2 {
+		id := fmt.Sprintf("tc-%d", i)
+		many = append(many, id)
+		manyScripts[canChildThread(id)] = repeatTurns("m", 10)
+		if i < types.DefaultMaxConcurrentSubAgents {
+			manyCalls[canChildThread(id)] = 1
+		}
+	}
+	manyScripts[parent] = spawnTurnOf(many...)
 
-	budgetOutputs(t, env)
-	assert.Equal(t, 5, e.llmCalls[parent]+e.llmCalls[child], "0.50 is five calls, whoever makes them: %v", e.llmCalls)
-	assert.LessOrEqual(t, e.llmCalls[parent], 2)
-	assert.Equal(t, 1, e.enqueuedFor("tc-spawn"), "the sub-agent reported to its parent")
+	for name, tc := range map[string]struct {
+		budget  float64 // a call costs 0.10
+		scripts map[string][]scriptedToolCallsResponse
+		after   map[modelCall]modelCall
+		calls   map[string]int
+	}{
+		"no other call running when it is used up": {
+			budget:  0.5,
+			scripts: map[string][]scriptedToolCallsResponse{parent: spawnTurnOf("tc-spawn"), child: repeatTurns("c", 10)},
+			after:   map[modelCall]modelCall{{child, 1}: {parent, 2}},
+			calls:   map[string]int{parent: 2, child: 3},
+		},
+		"the parent's call running when it is used up": {
+			budget:  0.5,
+			scripts: map[string][]scriptedToolCallsResponse{parent: spawnTurnOf("tc-spawn"), child: repeatTurns("c", 10)},
+			after:   map[modelCall]modelCall{{parent, 2}: {child, 4}},
+			calls:   map[string]int{parent: 2, child: 4},
+		},
+		"used up by the turn that starts as many as may run": {
+			budget:  0.1,
+			scripts: manyScripts,
+			calls:   manyCalls,
+		},
+		"a sub-agent started by that turn starts its own": {
+			budget: 0.1,
+			scripts: map[string][]scriptedToolCallsResponse{
+				parent: spawnTurnOf("tc-spawn"), child: append(spawnTurnOf("tc-a", "tc-b"), repeatTurns("c", 10)...),
+				nested("tc-a"): repeatTurns("a", 10), nested("tc-b"): repeatTurns("b", 10),
+			},
+			calls: map[string]int{parent: 1, child: 1, nested("tc-a"): 1, nested("tc-b"): 1},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var suite temporaltest.WorkflowTestSuite
+			env := suite.NewTestWorkflowEnvironment()
+			e := newBudgetEnv(t, env)
+			e.scripts = tc.scripts
+			e.turnOutput = costs(0.1)
+			holdCalls(t, e, tc.after)
+
+			env.ExecuteWorkflow(DynamicWorkflow, budgetInput(chatID, map[string]interface{}{"max_cost_usd": tc.budget}))
+
+			assert.Equal(t, budgetReachedCost, budgetOutputs(t, env)["reached"])
+			assert.Equal(t, tc.calls, e.llmCalls)
+			assert.Len(t, e.enqueued, len(tc.calls)-1, "each sub-agent reported to its parent")
+		})
+	}
 }
 
 // What was used, and which budget a live sub-agent runs under, cross a
@@ -243,7 +363,12 @@ func TestLoopBudget_CrossesContinueAsNew(t *testing.T) {
 	e1.scripts[parent] = []scriptedToolCallsResponse{{toolCalls: []map[string]interface{}{spawnToolCall("tc-spawn", "research")}}}
 	e1.scripts[child] = repeatTurns("c", 10)
 	e1.turnOutput = costs(0.1)
+	// The parent has taken its last turn when the handoff is requested, so its
+	// successor waits for the sub-agent before it takes one.
+	holdCalls(t, e1, map[modelCall]modelCall{{child, 1}: {parent, 2}})
+	hold := e1.onLLM
 	e1.onLLM = func(thread string, n int) {
+		hold(thread, n)
 		if thread == child && n == 2 {
 			pressure.set(historyPressureSoft)
 		}

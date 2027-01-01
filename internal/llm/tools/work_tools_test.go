@@ -717,6 +717,70 @@ func TestWorkTools_CommentPagesLoseNoComment(t *testing.T) {
 	assert.Equal(t, want, got)
 }
 
+// A comment longer than a list shows is read whole by comment_id, a window at
+// a time from the offset the cut one names.
+func TestWorkTools_ALongCommentIsReadInFull(t *testing.T) {
+	t.Parallel()
+	w := newWorkWorld(t)
+	chatID := w.chat(workAlice)
+	task := w.task("handed over", work.CategoryReady, func(in *work.CreateTaskInput) { in.Description = "the description" })
+	// The longest a comment may be, of text JSON escapes heavily.
+	var b strings.Builder
+	for i := 0; b.Len() < 19_800; i++ {
+		fmt.Fprintf(&b, "step %d: \"a\"\n & more é\n", i)
+	}
+	body := strings.TrimSpace(b.String() + strings.Repeat("&", 20_000-len([]rune(b.String()))))
+	comment, err := w.svc.AddComment(w.ctx, w.person(workAlice), work.AddCommentInput{TaskID: task.ID, Body: body})
+	require.NoError(t, err)
+
+	listed := workOK[WorkTaskOutput](w, chatID, "", ToolGetWorkTask, map[string]any{"task": task.Number})
+	require.Len(t, listed.Comments, 1)
+	short := listed.Comments[0]
+	require.True(t, short.Cut)
+	require.Equal(t, comment.ID, short.ID)
+	require.Positive(t, short.NextTextOffset)
+	assert.Contains(t, short.Rest, comment.ID)
+	assert.Contains(t, short.Rest, fmt.Sprintf("text_offset %d", short.NextTextOffset))
+
+	// On from where the list stopped, to the end.
+	read := short.Body
+	offset, windows := short.NextTextOffset, 0
+	for offset > 0 {
+		windows++
+		require.Less(t, windows, 10, "every window moves on")
+		resp := w.run(chatID, "", ToolGetWorkTask, map[string]any{"task": task.Number, "comment_id": comment.ID, "text_offset": offset})
+		require.False(t, resp.IsError, resp.Content)
+		require.LessOrEqual(t, len(resp.Content), MaxOutputSize)
+		var out WorkTaskOutput
+		require.NoError(t, json.Unmarshal([]byte(resp.Content), &out), resp.Content)
+		require.Len(t, out.Comments, 1)
+		assert.Empty(t, out.Description)
+		assert.Equal(t, out.NextTextOffset, out.Comments[0].NextTextOffset)
+		assert.Equal(t, out.NextTextOffset > 0, out.Comments[0].Cut)
+		read += out.Comments[0].Body
+		offset = out.NextTextOffset
+	}
+	assert.Equal(t, body, read)
+
+	other := w.task("another", work.CategoryReady)
+	refused := w.refused(chatID, ToolGetWorkTask, map[string]any{"task": other.Number, "comment_id": comment.ID})
+	assert.Contains(t, refused, "has no comment", "a comment is read through its own task")
+	w.refused(chatID, ToolGetWorkTask, map[string]any{"task": task.Number, "comment_id": comment.ID, "comment_page_token": "first"})
+}
+
+// get_work_task says what an active claim's run is doing.
+func TestWorkTools_AClaimsRunState(t *testing.T) {
+	t.Parallel()
+	w := newWorkWorld(t)
+	chatID := w.chat(workAlice)
+	task := w.task("claimed", work.CategoryReady)
+	workOK[ClaimWorkTaskOutput](w, chatID, "", ToolClaimWorkTask, map[string]any{"task": task.Number, "role": "build"})
+
+	out := workOK[WorkTaskOutput](w, chatID, "", ToolGetWorkTask, map[string]any{"task": task.Number})
+	require.Len(t, out.Claims, 1)
+	assert.Equal(t, "working", out.Claims[0].RunState)
+}
+
 // With work off there is no work tool: not offered, loadable, searchable,
 // advertised or named by a tag, and no tool that is not gated is lost with
 // them. The chat's own plan tools are as they were.

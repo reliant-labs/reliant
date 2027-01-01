@@ -16,6 +16,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/observe"
 
+	"github.com/reliant-labs/reliant/internal/llm/drivererrors"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 )
 
@@ -173,6 +174,9 @@ func managedHTTPError(status int, header http.Header, raw []byte) *Error {
 		refusal := &orgpolicy.Refusal{Reason: reason, Detail: strings.TrimSpace(parsed.Error.Message)}
 		return &Error{Kind: KindPolicyRefused, Message: refusal.Message(), Refusal: refusal}
 	}
+	if parsed.Error.Type == drivererrors.ManagedKeyBudgetType {
+		return &Error{Kind: KindQuota, Message: drivererrors.ManagedKeyBudgetSummary}
+	}
 	if parsed.Error.Type == "insufficient_quota" || code == "insufficient_quota" || status == http.StatusPaymentRequired {
 		return &Error{Kind: KindQuota, Message: creditExhaustedMessage}
 	}
@@ -209,8 +213,8 @@ func (c *ManagedClient) Submit(ctx context.Context, request Request) (Job, error
 		if resp.StatusCode/100 != 2 {
 			classified := managedHTTPError(resp.StatusCode, resp.Header, raw)
 			status := resp.StatusCode
-			if classified.Message == creditExhaustedMessage || classified.Kind == KindPolicyRefused {
-				status = 0 // terminal: never retry an empty wallet or a policy's refusal
+			if classified.Message == creditExhaustedMessage || classified.Message == drivererrors.ManagedKeyBudgetSummary || classified.Kind == KindPolicyRefused {
+				status = 0 // terminal: never retry an empty wallet, a spent key budget or a policy's refusal
 			}
 			return Job{}, status, classified
 		}
