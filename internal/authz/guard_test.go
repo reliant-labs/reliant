@@ -253,6 +253,63 @@ func TestNoVisibilityReadsOutsideAuthz(t *testing.T) {
 	}
 }
 
+// followingVisibility names the files that may name a chat's "same as its
+// project" value. Every server must read it before anything writes it, so
+// today each is a declaration or a read. An entry that writes it is a
+// deliberate change.
+var followingVisibility = map[string]string{
+	"internal/db/core/visibility.go":     "declares it",
+	"internal/authz/authz.go":            "reads it: who sees a following chat",
+	"internal/store/project_schedule.go": "reads it: which listed chats need their project's sharing",
+}
+
+// TestOnlyReadsNameTheFollowingVisibility fails on a new use of
+// core.VisibilityProject, or of the stored value assigned in SQL, outside
+// followingVisibility.
+//
+// It reads every file itself (os.ReadFile), so Go's test cache sees each one.
+func TestOnlyReadsNameTheFollowingVisibility(t *testing.T) {
+	root := filepath.Join("..", "..")
+	named := regexp.MustCompile(`\bVisibilityProject\b|visibility\s*=\s*'project'`)
+	used := map[string]bool{}
+	for _, dir := range []string{"internal", "cmd", "pkg"} {
+		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return nil
+			}
+			src, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			if !named.Match(src) {
+				return nil
+			}
+			rel, _ := filepath.Rel(root, path)
+			rel = filepath.ToSlash(rel)
+			// viewertest seeds the row for tests; only _test.go files import it.
+			if rel == "internal/viewertest/viewertest.go" {
+				return nil
+			}
+			if _, ok := followingVisibility[rel]; !ok {
+				t.Errorf("%s names the following visibility: nothing may write it yet (followingVisibility)", rel)
+			}
+			used[rel] = true
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for file := range followingVisibility {
+		if !used[file] {
+			t.Errorf("followingVisibility[%q] matches nothing any more: remove it", file)
+		}
+	}
+}
+
 // shareGuard is what this head allows of sharing, pinned so a later change
 // to it is deliberate (org-sharing S3 widens each list as it adds the rpcs).
 var shareGuard = struct {

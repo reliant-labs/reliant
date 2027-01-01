@@ -35,6 +35,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -218,7 +219,7 @@ func (s *service) episodes(ctx context.Context, scope ReadScope, query string, s
 				}
 				if !scope.Personal() {
 					org, confined := scope.PersonalOrg()
-					ok = ok && confined && deref(chat.OrgID) == org && chat.Visibility == "org"
+					ok = ok && confined && deref(chat.OrgID) == org && authz.ChatVisibility(chat) == core.VisibilityOrg
 				}
 			}
 			readable[e.ChatID] = ok

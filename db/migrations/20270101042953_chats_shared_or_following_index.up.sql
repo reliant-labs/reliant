@@ -1,0 +1,13 @@
+-- forge:backward-compatible — a new partial index; no statement of the previous release changes meaning, and chats_shared_by_org, which its shared list reads, stays.
+-- Migration: chats_shared_or_following_index
+-- Created: 2027-01-01T04:29:53Z
+--
+-- ListSharedChats reads an org's chats that are shared ('org') or follow their
+-- project ('project'), most recently active first. chats_shared_by_org covers
+-- only the first, and the planner cannot use it for both.
+--
+-- CONCURRENTLY cannot run in a transaction block, so this is the only
+-- statement in the file. IF NOT EXISTS makes a retry after a failed build a
+-- no-op only when the index is valid; an INVALID leftover is dropped by hand
+-- (DROP INDEX CONCURRENTLY chats_shared_or_following_by_org) before the retry.
+CREATE INDEX CONCURRENTLY IF NOT EXISTS chats_shared_or_following_by_org ON public.chats (org_id, last_active DESC) WHERE visibility IN ('org', 'project');

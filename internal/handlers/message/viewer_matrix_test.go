@@ -27,6 +27,16 @@ func TestMessageServiceViewerMatrix(t *testing.T) {
 	viewertest.RunService(t, f, svc, "reliant.v1.MessageService", nil)
 }
 
+// The same matrix for a shared chat that is shared by following its project.
+func TestMessageServiceViewerMatrixForAFollowingChat(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	t.Cleanup(cleanup)
+	f := viewertest.New(t, repo)
+	f.FollowProject(t)
+	svc := NewTestMessage(t, WithMessageDeps(Deps{Repo: rowreads.WithRepo(repo), Chats: store.NewChatExtStore(repo.ORM()), Senders: &MockSenders{}}))
+	viewertest.RunService(t, f, svc, "reliant.v1.MessageService", nil)
+}
+
 // A viewer's GetMessage leaves the tool result out, as ListMessages does.
 func TestGetMessageElidesResultsForAViewer(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)

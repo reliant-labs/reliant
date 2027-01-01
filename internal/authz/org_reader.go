@@ -28,7 +28,8 @@ const (
 //
 // It reads exactly what every live member of orgID may read of a chat
 // without a grant (denyRead's shared half): a chat of orgID its owner shared
-// with its org (visibility 'org'), as a VIEWER, never more. A private chat is
+// with its org, or one that follows a project shared with it (chatVisibility),
+// as a VIEWER, never more. A private chat is
 // never read, whoever owns it and whatever its chat_members say, and a chat
 // of any other org (or of none) never is. The Access is AccessViewer when
 // allowed, so the caller shapes its answer for a viewer (Access.Viewer); it

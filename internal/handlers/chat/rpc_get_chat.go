@@ -40,7 +40,7 @@ func (s *Service) GetChat(
 	// A viewer reads the chat, never the owner's composer, workspace or run
 	// recovery: no selection read, no Temporal describe.
 	if access.Viewer() {
-		out := chatproto.ForMember(chatToProto(chat), access.Role())
+		out := chatproto.ForMember(chatToProto(chat), access.Role(), authz.ChatProjectShared(chat))
 		// A member who may write here follows the run (chat-collaboration.md
 		// §11.1): a wait is named by its reason code, never by the owner's
 		// provider or its limits.

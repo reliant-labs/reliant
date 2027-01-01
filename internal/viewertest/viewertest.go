@@ -144,6 +144,16 @@ func New(t *testing.T, repo *db.TestDB) *Fixture {
 	return f
 }
 
+// FollowProject restores the fixture's shared chat to the same access by the
+// other route: "the same as its project", which is shared. A viewer must be
+// answered exactly as for a chat shared on its own (Matrix).
+func (f *Fixture) FollowProject(t *testing.T) {
+	t.Helper()
+	if _, err := f.Repo.ORM().Bun().NewRaw(`UPDATE chats SET visibility = 'project', shared_at = NULL WHERE id = ?`, f.ChatID).Exec(context.Background()); err != nil {
+		t.Fatalf("viewertest: follow the project: %v", err)
+	}
+}
+
 // Context is a request context for userID: what the API listener's edge
 // installs (the user, the org membership, a person's app session).
 func (f *Fixture) Context(userID string) context.Context {

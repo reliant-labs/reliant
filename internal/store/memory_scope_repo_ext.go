@@ -24,7 +24,9 @@ import (
 type MemoryChatContext struct {
 	ChatID string
 	// SeenOnlyByOwner is true while no one but the chat's owner can read it:
-	// not shared with its org, and no chat_members grant on it. Personal
+	// its visibility is NULL (private), and it has no chat_members grant. Any
+	// other value counts as seen by others, one this build does not know
+	// included, and so does a chat that follows a private project. Personal
 	// memory is read only in such a chat (MEMORY_DESIGN.md §3.2 rule 1).
 	SeenOnlyByOwner bool
 	// ProjectIDs are the chat's projects: its own and every chat_projects row.
@@ -37,7 +39,7 @@ func GetMemoryChatContext(ctx context.Context, db orm.Context, chatID string) (*
 	out := &MemoryChatContext{}
 	var projects orm.StringArray
 	err := db.QueryRow(ctx, `SELECT c.id,
-  (c.visibility IS DISTINCT FROM 'org' AND NOT EXISTS (SELECT 1 FROM chat_members cm WHERE cm.chat_id = c.id)),
+  (c.visibility IS NULL AND NOT EXISTS (SELECT 1 FROM chat_members cm WHERE cm.chat_id = c.id)),
   ARRAY(SELECT p FROM (SELECT c.project_id AS p UNION SELECT cp.project_id FROM chat_projects cp WHERE cp.chat_id = c.id) x
         WHERE p IS NOT NULL AND p <> '' ORDER BY p)
 FROM chats c WHERE c.id = $1`, chatID).Scan(&out.ChatID, &out.SeenOnlyByOwner, &projects)

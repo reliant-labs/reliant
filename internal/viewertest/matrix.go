@@ -39,6 +39,9 @@ func (v Viewer) String() string {
 // as code. Answered is exactly the read sites that serve viewers
 // (authz.WithViewerReads, internal/authz shareGuard.viewerReadSites); every
 // other rpc gives a viewer exactly what it gives an outsider.
+//
+// The rows hold however the chat is shared: on its own, or following its
+// project (Fixture.FollowProject).
 var Matrix = map[string]Viewer{
 	// The transcript, its run and its plan: the read-only chat.
 	"reliant.v1.ChatService/GetChat":               Answered,

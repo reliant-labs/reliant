@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect/pgdialect"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
@@ -474,29 +475,91 @@ func SweepOrphanedProjectRows(ctx context.Context, db orm.Context, batch int) (i
 	return total, nil
 }
 
-// projectScheduledForDeletion reports whether projectID is scheduled for
-// deletion: a by-id chat read marks the chat with it (core.Chat.
-// ProjectDeleted), so internal/authz hides a deleted project's chats from
-// whoever holds their ids. A project that is gone reads as not scheduled;
-// its chats go with it.
-func projectScheduledForDeletion(ctx context.Context, db orm.Context, projectID string) (bool, error) {
-	if projectID == "" {
-		return false, nil
-	}
-	var scheduled []bool
-	if err := db.Bun().NewRaw(`SELECT delete_after IS NOT NULL FROM projects WHERE id = ?0`, projectID).
-		Scan(ctx, &scheduled); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return false, fmt.Errorf("read the chat's project: %w", err)
-	}
-	return len(scheduled) == 1 && scheduled[0], nil
+// chatProject is what a chat's project says about who sees the chat. The zero
+// value is a project that is private, has no org and is not being deleted: what
+// a project that is gone reads as (its chats go with it).
+type chatProject struct {
+	// deleted: the project is scheduled for deletion, so internal/authz hides
+	// its chats from whoever holds their ids (core.Chat.ProjectDeleted).
+	deleted bool
+	// visibility and orgID are who the project is shared with, which a chat
+	// that follows it is read by (core.Chat.ProjectVisibility, ProjectOrgID).
+	visibility core.Visibility
+	orgID      *string
 }
 
-// withProjectDeleted marks chat with its project's deletion state.
-func withProjectDeleted(ctx context.Context, db orm.Context, chat *core.Chat) (*core.Chat, error) {
-	deleted, err := projectScheduledForDeletion(ctx, db, chat.ProjectID)
+// readChatProjects reads the chatProject of each of projectIDs that exists, in
+// one statement.
+func readChatProjects(ctx context.Context, db orm.Context, projectIDs []string) (map[string]chatProject, error) {
+	if len(projectIDs) == 0 {
+		return nil, nil
+	}
+	var rows []struct {
+		ID         string  `bun:"id"`
+		Deleted    bool    `bun:"deleted"`
+		Visibility *string `bun:"visibility"`
+		OrgID      *string `bun:"org_id"`
+	}
+	if err := db.Bun().NewRaw(`SELECT id, delete_after IS NOT NULL AS deleted, visibility, org_id FROM projects WHERE id = ANY(?0::text[])`,
+		pgdialect.Array(projectIDs)).Scan(ctx, &rows); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("read the chat's project: %w", err)
+	}
+	out := make(map[string]chatProject, len(rows))
+	for _, r := range rows {
+		out[r.ID] = chatProject{deleted: r.Deleted, visibility: visibilityOf(r.Visibility), orgID: r.OrgID}
+	}
+	return out, nil
+}
+
+// readChatProject is readChatProjects for one chat's project.
+func readChatProject(ctx context.Context, db orm.Context, projectID string) (chatProject, error) {
+	if projectID == "" {
+		return chatProject{}, nil
+	}
+	projects, err := readChatProjects(ctx, db, []string{projectID})
+	return projects[projectID], err
+}
+
+// withChatProject marks chat, read by id, with its project's deletion state
+// and sharing.
+func withChatProject(ctx context.Context, db orm.Context, chat *core.Chat) (*core.Chat, error) {
+	p, err := readChatProject(ctx, db, chat.ProjectID)
 	if err != nil {
 		return nil, err
 	}
-	chat.ProjectDeleted = deleted
+	chat.ProjectDeleted, chat.ProjectVisibility, chat.ProjectOrgID = p.deleted, p.visibility, p.orgID
 	return chat, nil
 }
+
+// withChatProjects is withChatProject over a list, in one statement, for the
+// chats of chats that want picks (nil: every one). A list leaves a deleted
+// project's chats out itself, so this adds only what is read of a live one.
+// A chat it skips reads as if its project were private.
+func withChatProjects(ctx context.Context, db orm.Context, chats []*core.Chat, want func(*core.Chat) bool) ([]*core.Chat, error) {
+	var picked []*core.Chat
+	var ids []string
+	seen := map[string]bool{}
+	for _, c := range chats {
+		if c.ProjectID == "" || (want != nil && !want(c)) {
+			continue
+		}
+		picked = append(picked, c)
+		if !seen[c.ProjectID] {
+			seen[c.ProjectID] = true
+			ids = append(ids, c.ProjectID)
+		}
+	}
+	projects, err := readChatProjects(ctx, db, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range picked {
+		p := projects[c.ProjectID]
+		c.ProjectDeleted, c.ProjectVisibility, c.ProjectOrgID = p.deleted, p.visibility, p.orgID
+	}
+	return chats, nil
+}
+
+// followsProject picks the chats whose own visibility is read from their
+// project's: the only ones an owner's list needs the project of.
+func followsProject(c *core.Chat) bool { return c.Visibility == core.VisibilityProject }
