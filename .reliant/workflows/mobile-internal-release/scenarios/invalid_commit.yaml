@@ -1,0 +1,12 @@
+name: invalid_commit
+description: A hostile or invalid source input stops before any runner command or approval.
+inputs:
+  platform: ios
+  mode: release
+  commit: "main'; false; #"
+  build_number: "17"
+events: []
+expect:
+  outcome: failed
+  completed: [invalid]
+  not_reached: [approve, run_release, finished]
