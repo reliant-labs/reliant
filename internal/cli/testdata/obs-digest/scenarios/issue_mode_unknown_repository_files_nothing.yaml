@@ -1,0 +1,49 @@
+description: 'With publish issue, a repository whose visibility is unknown gets nothing: the report is the run''s output, and the run ends failed so it reaches the Inbox.'
+inputs:
+  repository: acme/shop
+  publish: issue
+events:
+- node: digest
+  output:
+    exit_code: 1
+    stdout: '{"schema":"forge.obs.digest/v1","ok":false,"exit_code":1,"health":"regressed","reasons":["1 new issue","1 regressed issue"],"new_issues":[{"id":"ISS-new1","service":"worker","title":"nil map | `write`","status":"new","events":12,"first_seen":"2026-10-22T11:41:00Z","first_version":"v2"}],"regressed_issues":[{"id":"ISS-7f3a","service":"api","title":"boom","status":"regressed","events":42,"culprit":"store.Exec"}],"open_issues":[]}'
+    stderr: ''
+- node: report
+  output:
+    exit_code: 1
+    stdout: '# Health: prod
+
+
+      **Regressed**'
+    stderr: ''
+- node: repo_info
+  output:
+    is_error: false
+    data:
+      private: true
+      default_branch: main
+expect:
+  outcome: failed
+  completed:
+  - kept
+  - kept_attention
+  not_reached:
+  - find
+  - file_issues
+  - update_digest
+  - create_digest
+  - wt
+  - publish_health
+  - health_pr
+  - not_filed
+  - done
+  node_outputs:
+    audience:
+      visibility: unknown
+      may_file: false
+  messages:
+    kept:
+      content_contains:
+      - Nothing was filed on GitHub
+      - '# Health: prod'
+      - allow_public

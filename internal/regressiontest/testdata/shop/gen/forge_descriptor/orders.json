@@ -1,0 +1,19 @@
+{
+  "services": [
+    {
+      "Name": "OrdersService",
+      "Package": "services.orders.v1",
+      "Methods": [
+        {"Name": "PlaceOrder", "InputType": "PlaceOrderRequest", "OutputType": "PlaceOrderResponse"},
+        {"Name": "WatchOrders", "InputType": "PlaceOrderRequest", "OutputType": "PlaceOrderResponse", "ServerStreaming": true}
+      ]
+    },
+    {
+      "Name": "RefundsService",
+      "Package": "services.refunds.v1",
+      "Methods": [
+        {"Name": "Refund", "InputType": "PlaceOrderRequest", "OutputType": "PlaceOrderResponse"}
+      ]
+    }
+  ]
+}

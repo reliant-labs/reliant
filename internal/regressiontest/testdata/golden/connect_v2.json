@@ -1,0 +1,117 @@
+{
+  "issue_id": "sfp1-8b04d1f39a77c012",
+  "target": {
+    "kind": "rpc",
+    "package": "example.com/shop/internal/handlers/refunds",
+    "function": "Service.Refund",
+    "procedure": "/services.refunds.v1.RefundsService/Refund"
+  },
+  "failure": {
+    "match": "none"
+  },
+  "inputs": [
+    {
+      "name": "customer_id",
+      "value": "",
+      "recorded": "nothing"
+    },
+    {
+      "name": "note",
+      "value": "",
+      "recorded": "nothing"
+    },
+    {
+      "name": "receipt",
+      "value": "",
+      "recorded": "nothing"
+    },
+    {
+      "name": "amount",
+      "value": "",
+      "recorded": "nothing"
+    },
+    {
+      "name": "quantity",
+      "value": "",
+      "recorded": "nothing"
+    },
+    {
+      "name": "discount",
+      "value": "",
+      "recorded": "nothing"
+    },
+    {
+      "name": "gift",
+      "value": "",
+      "recorded": "nothing"
+    },
+    {
+      "name": "status",
+      "value": "",
+      "recorded": "nothing"
+    },
+    {
+      "name": "coupon_id",
+      "value": "",
+      "recorded": "nothing"
+    },
+    {
+      "name": "previous_status",
+      "value": "",
+      "recorded": "nothing"
+    },
+    {
+      "name": "items",
+      "value": "",
+      "recorded": "nothing"
+    },
+    {
+      "name": "tags",
+      "value": "",
+      "recorded": "nothing"
+    },
+    {
+      "name": "labels",
+      "value": "",
+      "recorded": "nothing"
+    },
+    {
+      "name": "address",
+      "value": "",
+      "recorded": "nothing"
+    },
+    {
+      "name": "deliver_at",
+      "value": "",
+      "recorded": "nothing"
+    },
+    {
+      "name": "card_id",
+      "value": "",
+      "recorded": "nothing"
+    },
+    {
+      "name": "voucher_cents",
+      "value": "",
+      "recorded": "nothing"
+    },
+    {
+      "name": "referrer_id",
+      "value": "",
+      "recorded": "nothing"
+    }
+  ],
+  "failed_dependencies": [
+    {
+      "field": "Gateway",
+      "method": "Pay",
+      "class": "user"
+    }
+  ],
+  "unfilled_deps": [
+    {
+      "field": "Vault",
+      "type": "*refunds.Vault"
+    }
+  ]
+}
