@@ -62,10 +62,13 @@ export function Screen({
 export function Section({
   title,
   detail,
+  scope,
   children,
 }: {
   title?: string;
   detail?: string;
+  /** Read out with the heading, not shown: the organization the section covers. */
+  scope?: string;
   children: ReactNode;
 }) {
   const c = usePalette();
@@ -75,7 +78,7 @@ export function Section({
         <View
           accessible
           accessibilityRole="header"
-          accessibilityLabel={[title, detail].filter(Boolean).join(", ")}
+          accessibilityLabel={[title, detail, scope].filter(Boolean).join(", ")}
           style={styles.sectionHeader}
         >
           <Text style={[styles.sectionTitle, { color: c.ink }]}>{title}</Text>

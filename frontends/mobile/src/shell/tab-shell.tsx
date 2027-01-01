@@ -69,6 +69,8 @@ export function TabShell() {
             hidden={rail}
             disableHiddenAnimation
             backBehavior="initialRoute"
+            // Material otherwise names only the selected tab when there are four.
+            labelVisibilityMode="labeled"
             tintColor={c.action}
             // iOS draws its own glass; only Material takes the app's surfaces.
             backgroundColor={android ? c.rail : undefined}

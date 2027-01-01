@@ -1,5 +1,6 @@
 import type { TopLevelDestination } from "@reliantlabs/app-core/navigation";
 import { useColorScheme } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { NavigationRail } from "../../modules/navigation-rail";
 import { usePalette } from "../lib/theme";
 import { tabs } from "./tabs";
@@ -15,10 +16,12 @@ export function SideRail({
   onSelect: (id: TopLevelDestination) => void;
 }) {
   const c = usePalette();
+  // Material pads the rail past a camera cutout itself, so the cutout is extra width.
+  const { left } = useSafeAreaInsets();
   return (
     <NavigationRail
       testID="side-rail"
-      style={{ width: SIDE_RAIL.androidWidth }}
+      style={{ width: SIDE_RAIL.androidWidth + left }}
       dark={useColorScheme() === "dark"}
       items={tabs.map((tab) => ({ id: tab.id, label: tab.tabLabel }))}
       selected={selected}

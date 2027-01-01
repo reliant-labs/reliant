@@ -1056,7 +1056,17 @@ function Agents({
     // content takes insets, so the drawer spans the full height without
     // placing an interactive element under the status bar or cover camera.
     <SafeAreaView
-      edges={nativeHeader ? [] : undefined}
+      // An Android tab sits above the bar and beside the rail, which already
+      // cover those insets; the window insets would be added a second time.
+      edges={
+        nativeHeader
+          ? []
+          : shell
+            ? shell.leadingInset
+              ? ["top", "right"]
+              : ["top", "left", "right"]
+            : undefined
+      }
       style={[styles.root, { backgroundColor: c.background }]}
       {...edgeSwipe}
     >
