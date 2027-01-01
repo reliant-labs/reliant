@@ -81,7 +81,9 @@ function IssueList({ org }: { org: Organization }) {
               ? "Your session is unavailable."
               : error === "not-configured"
                 ? "Issues aren't configured for this organization."
-                : "Issues unavailable. Check your connection and try again."}
+                : error === "not-set-up"
+                  ? "No issues yet. They show up here once you deploy an app with Reliant."
+                  : "Issues unavailable. Check your connection and try again."}
         </Text>
       ) : null}
       {(error || loading) && page ? (

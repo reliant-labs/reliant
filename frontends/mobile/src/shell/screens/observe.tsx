@@ -71,6 +71,13 @@ function Console({
   const alerts = useScopedRead(shown, (signal) => listAlerts(org.id, signal));
   const issues = useScopedRead(shown, (signal) => listOrganizationIssues(org, signal));
   const promotions = useScopedRead(shown, (signal) => listOrganizationPromotions(org, signal));
+  // Nothing was ever deployed or reported here: one answer, not three empty lists.
+  const empty =
+    issues.error === "not-set-up" &&
+    !alerts.error &&
+    alerts.data?.length === 0 &&
+    !promotions.error &&
+    promotions.data?.promotions.length === 0;
   const refreshing = [alerts, issues, promotions].some((read) => read.loading && !!read.data);
   const name = org.name || org.id;
   const { fontScale } = useWindowDimensions();
@@ -92,20 +99,28 @@ function Console({
     >
       <OrganizationControl session={session} />
       <Health alerts={alerts} issues={issues} organization={name} />
-      {/* One tree for both layouts: turning the phone never remounts a list. */}
-      <View
-        testID="observe-current"
-        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-        style={sideBySide ? styles.sideBySide : styles.stacked}
-      >
-        <View style={sideBySide && styles.half}>
-          <Alerts org={org} read={alerts} environments={environments} />
-        </View>
-        <View style={sideBySide && styles.half}>
-          <Issues org={org} read={issues} />
-        </View>
-      </View>
-      <Promotions org={org} read={promotions} />
+      {empty ? (
+        <Section>
+          <WebRow title="Open apps on the web" url={webOrgUrl(org.id, "/projects?show=apps")} />
+        </Section>
+      ) : (
+        <>
+          {/* One tree for both layouts: turning the phone never remounts a list. */}
+          <View
+            testID="observe-current"
+            onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+            style={sideBySide ? styles.sideBySide : styles.stacked}
+          >
+            <View style={sideBySide && styles.half}>
+              <Alerts org={org} read={alerts} environments={environments} />
+            </View>
+            <View style={sideBySide && styles.half}>
+              <Issues org={org} read={issues} />
+            </View>
+          </View>
+          <Promotions org={org} read={promotions} />
+        </>
+      )}
       <Section>
         <View style={styles.forge}>
           <ForgeSelector
@@ -140,10 +155,11 @@ function Health({
     issues.data?.issues.filter((issue) => issue.status !== "resolved" && issue.status !== "ignored")
       .length ?? 0;
   const more = !!issues.data?.hasMore;
+  const notSetUp = issues.error === "not-set-up";
   const unchecked = [
     (alerts.error || !alerts.data) && ALERTS.toLowerCase(),
     // With more pages than were read, none open here is not none open.
-    (issues.error || !issues.data || (more && !open)) && ISSUES.toLowerCase(),
+    !notSetUp && (issues.error || !issues.data || (more && !open)) && ISSUES.toLowerCase(),
   ].filter(Boolean);
   const checking = alerts.loading || issues.loading;
   const found = [
@@ -152,20 +168,26 @@ function Health({
   ].filter(Boolean);
   // "All clear" is a claim, so it needs both reads to have just succeeded.
   const clear = !found.length && !unchecked.length;
-  const tone = found.length ? c.danger : clear ? c.success : c.attention;
+  // Not "All clear" either: nothing here is being watched yet.
+  const idle = clear && notSetUp && !pending;
+  const tone = found.length ? c.danger : idle ? c.quiet : clear ? c.success : c.attention;
   const title = found.length
     ? found.join(" · ")
-    : clear
-      ? pending
-        ? `Nothing firing · ${pending} pending`
-        : "All clear"
-      : checking
-        ? "Checking…"
-        : "Couldn’t check everything";
+    : idle
+      ? "Nothing to monitor yet"
+      : clear
+        ? pending
+          ? `Nothing firing · ${pending} pending`
+          : "All clear"
+        : checking
+          ? "Checking…"
+          : "Couldn’t check everything";
   const at = alerts.checkedAt && issues.checkedAt ? issues.checkedAt : undefined;
   const detail = [
     unchecked.length && !checking ? `Couldn’t check ${unchecked.join(" or ")}.` : "",
-    `Current ${ALERTS.toLowerCase()} and the last 24 hours of ${ISSUES.toLowerCase()}, all environments.`,
+    idle
+      ? "Alerts and issues show up here once an app you deploy with Reliant starts reporting."
+      : `Current ${ALERTS.toLowerCase()} and the last 24 hours of ${ISSUES.toLowerCase()}, all environments.`,
     at ? `Checked ${clockTime(at)}.` : "",
   ]
     .filter(Boolean)
@@ -181,9 +203,11 @@ function Health({
         name={
           found.length
             ? "exclamationmark.triangle.fill"
-            : clear
-              ? "checkmark.circle.fill"
-              : "questionmark.circle"
+            : idle
+              ? "square.stack.3d.up"
+              : clear
+                ? "checkmark.circle.fill"
+                : "questionmark.circle"
         }
         size={28}
         color={tone}
@@ -200,6 +224,7 @@ function problem(error: ControlPlaneReadError["kind"], subject: string): string 
   if (error === "denied") return `You don’t have access to ${subject} for this organization.`;
   if (error === "unauthenticated" || error === "session-changed")
     return "Your session is unavailable.";
+  if (error === "not-set-up") return `No ${subject} yet`;
   if (error === "not-configured") return "Alerting isn’t set up for this organization.";
   return `Couldn’t load ${subject}. Pull down to try again.`;
 }

@@ -195,6 +195,33 @@ it("never claims all clear when something could not be checked", async () => {
   await act(async () => tree.unmount());
 });
 
+it("shows one calm answer for an organization with nothing deployed", async () => {
+  issues.mockRejectedValue(new ControlPlaneReadError("not-set-up"));
+  const tree = await render(shell(beta));
+  expect(text(tree)).toContain("Nothing to monitor yet");
+  expect(text(tree)).not.toMatch(/Couldn’t|All clear|No firing|Nothing was promoted/);
+  await act(async () => tree.unmount());
+});
+
+it("still shows alerts, promotions and failures before issues are set up", async () => {
+  issues.mockRejectedValue(new ControlPlaneReadError("not-set-up"));
+  const tree = await render(shell(acme));
+  expect(text(tree)).toContain("1 alert firing");
+  expect(text(tree)).toContain("No issues yet");
+  expect(text(tree)).toContain("v1 · Production");
+  await act(async () => tree.unmount());
+
+  promotions.mockRejectedValue(new ControlPlaneReadError("unavailable"));
+  const failed = await render(shell(beta));
+  expect(text(failed)).toContain("Couldn’t load promotions");
+  await act(async () => failed.unmount());
+
+  alerts.mockRejectedValue(new ControlPlaneReadError("unavailable"));
+  const unchecked = await render(shell(beta));
+  expect(text(unchecked)).toContain("Couldn’t check everything");
+  await act(async () => unchecked.unmount());
+});
+
 it("puts alerts beside issues only when there is room, without reading again", async () => {
   alerts.mockResolvedValue([firing]);
   issues.mockResolvedValue(issue);
