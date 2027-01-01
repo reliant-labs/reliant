@@ -86,6 +86,8 @@ type fakeAlertingStore struct {
 	failures  map[string]string
 	connErr   error
 	recordErr error
+	// endsOld is the triggers a token was staged for that ends the old one.
+	endsOld map[string]bool
 }
 
 func (s *fakeAlertingStore) AlertConnectionClock(context.Context) (time.Time, error) {
@@ -112,10 +114,13 @@ func (s *fakeAlertingStore) ListFailedAlertConnections(context.Context) ([]strin
 	return ids, s.connErr
 }
 
-func (s *fakeAlertingStore) StageTriggerWebhookPendingToken(_ context.Context, id string, h, sealed []byte) (bool, error) {
+func (s *fakeAlertingStore) StageTriggerWebhookPendingToken(_ context.Context, id string, h, sealed []byte, keepPrevious bool) (bool, error) {
 	if s.beforeStage != nil {
 		s.beforeStage()
 		s.beforeStage = nil
+	}
+	if !keepPrevious {
+		s.endsOld[id] = true
 	}
 	if s.pending[id] != nil {
 		return false, nil
@@ -192,10 +197,10 @@ func alertingTrigger(id string, enabled bool, updated time.Time) *core.Trigger {
 func newAlertingFixture() (*Alerting, *fakeReceivers, *fakeAlertingStore) {
 	rec := &fakeReceivers{held: map[string]controlplane.AutopilotReceiver{}}
 	st := &fakeAlertingStore{hashes: map[string][]byte{}, pending: map[string][]byte{}, pendingSealed: map[string][]byte{},
-		failures: map[string]string{},
-		listed:   &rec.calls,
-		project:  &core.Project{ID: "p", ForgeProjectName: ptr.Of("shop"), RemoteURL: ptr.Of("git@github.com:acme/shop.git")},
-		repos:    []*core.Repo{{RemoteURL: ptr.Of("git@github.com:acme/shop.git")}, {RemoteURL: ptr.Of("https://github.com/acme/infra")}, {}},
+		failures: map[string]string{}, endsOld: map[string]bool{},
+		listed:  &rec.calls,
+		project: &core.Project{ID: "p", ForgeProjectName: ptr.Of("shop"), RemoteURL: ptr.Of("git@github.com:acme/shop.git")},
+		repos:   []*core.Repo{{RemoteURL: ptr.Of("git@github.com:acme/shop.git")}, {RemoteURL: ptr.Of("https://github.com/acme/infra")}, {}},
 	}
 	a := NewAlerting(AlertingDeps{Receivers: rec, Store: st, Sealer: fakeSealer{}, Locker: fakeAlertingLocker{held: &st.locked},
 		PublicURL: "https://api.example.com/"})
@@ -214,7 +219,7 @@ func TestIsAlertingWebhook(t *testing.T) {
 // project's scope, and stores the hash of exactly that token.
 func TestProvisionHandsTheTokenToTheControlPlaneAndStoresItsHash(t *testing.T) {
 	a, rec, st := newAlertingFixture()
-	require.NoError(t, a.Provision(context.Background(), alertingTrigger("t1", true, time.Time{})))
+	require.NoError(t, a.Provision(context.Background(), alertingTrigger("t1", true, time.Time{}), true))
 	got := rec.held["t1"]
 	assert.Equal(t, "u-t1", got.UserID)
 	assert.Equal(t, "https://api.example.com/hooks/t1", got.URL, "no token in the URL")
@@ -225,7 +230,7 @@ func TestProvisionHandsTheTokenToTheControlPlaneAndStoresItsHash(t *testing.T) {
 
 	declared := alertingTrigger("t2", true, time.Time{})
 	declared.Config = []byte(`{"source":"alerting","severities":["critical","warning"]}`)
-	require.NoError(t, a.Provision(context.Background(), declared))
+	require.NoError(t, a.Provision(context.Background(), declared, true))
 	assert.Equal(t, []string{"critical", "warning"}, rec.held["t2"].Severities, "the declared severities")
 }
 
@@ -272,7 +277,7 @@ func TestARefusedProvisionKeepsTheCurrentToken(t *testing.T) {
 	a, rec, st := newAlertingFixture()
 	rec.upsertErr = errors.New("down")
 	st.hashes["t1"] = []byte("current")
-	require.Error(t, a.Provision(context.Background(), alertingTrigger("t1", true, time.Time{})))
+	require.Error(t, a.Provision(context.Background(), alertingTrigger("t1", true, time.Time{}), true))
 	assert.Equal(t, []byte("current"), st.hashes["t1"])
 }
 
@@ -324,20 +329,20 @@ func TestARetryWhoseHandoverFailsKeepsTheHeldTokenAccepted(t *testing.T) {
 	st.hashes["t"] = HashWebhookToken("whk_a")
 
 	st.promoteFails = 1
-	require.Error(t, a.Provision(ctx, tr))
+	require.Error(t, a.Provision(ctx, tr, true))
 	b := rec.held["t"].Token
 	require.NotEqual(t, "whk_a", b)
 	require.True(t, st.opens("t", b))
 
 	rec.upsertErr = errors.New("dial tcp 10.0.0.7:443: connection refused")
 	for range 3 {
-		require.Error(t, a.Provision(ctx, tr))
+		require.Error(t, a.Provision(ctx, tr, true))
 		assert.Equal(t, b, rec.held["t"].Token, "the control plane was not changed")
 		assert.True(t, st.opens("t", b), "the token the control plane holds is still accepted")
 	}
 
 	rec.upsertErr = nil
-	require.NoError(t, a.Provision(ctx, tr))
+	require.NoError(t, a.Provision(ctx, tr, true))
 	assert.Equal(t, b, rec.held["t"].Token, "the completing retry hands over that same token")
 	assert.True(t, WebhookTokenMatches(st.hashes["t"], b))
 	assert.Empty(t, st.pending)
@@ -356,22 +361,22 @@ func TestARetryAfterAFailedFirstHandoverKeepsTheHeldTokenAccepted(t *testing.T) 
 	st.hashes["t"] = HashWebhookToken("whk_a")
 
 	rec.upsertErr = errors.New("down")
-	require.Error(t, a.Provision(ctx, tr))
+	require.Error(t, a.Provision(ctx, tr, true))
 	staged := st.pending["t"]
 	require.NotNil(t, staged)
 	assert.True(t, st.opens("t", "whk_a"), "the control plane's token is still the current one")
 
-	require.Error(t, a.Provision(ctx, tr))
+	require.Error(t, a.Provision(ctx, tr, true))
 	assert.Equal(t, staged, st.pending["t"], "a retry stages no third token")
 	assert.True(t, st.opens("t", "whk_a"))
 
 	rec.upsertErr, rec.appliedErr = nil, errors.New("context deadline exceeded")
-	require.Error(t, a.Provision(ctx, tr))
+	require.Error(t, a.Provision(ctx, tr, true))
 	assert.True(t, WebhookTokenMatches(staged, rec.held["t"].Token), "applied with the pending token")
 	assert.True(t, st.opens("t", rec.held["t"].Token), "and it is accepted")
 
 	rec.appliedErr = nil
-	require.NoError(t, a.Provision(ctx, tr))
+	require.NoError(t, a.Provision(ctx, tr, true))
 	assert.True(t, WebhookTokenMatches(st.hashes["t"], rec.held["t"].Token))
 	assert.Equal(t, staged, st.hashes["t"])
 	assert.Empty(t, st.pending)
@@ -391,7 +396,7 @@ func TestAProvisionThatLosesTheStagingRaceHandsOverTheWinnersToken(t *testing.T)
 		require.NoError(t, err)
 		st.pending["t"], st.pendingSealed["t"] = winnerHash, sealed
 	}
-	require.NoError(t, a.Provision(ctx, tr))
+	require.NoError(t, a.Provision(ctx, tr, true))
 	assert.Equal(t, winner, rec.held["t"].Token)
 	assert.Equal(t, winnerHash, st.hashes["t"])
 }
@@ -406,7 +411,7 @@ func TestAPendingTokenThatCannotBeOpenedIsKept(t *testing.T) {
 	st.pending["t"], st.pendingSealed["t"] = HashWebhookToken("whk_b"), []byte("sealed")
 	a.sealer = fakeSealer{openErr: errors.New("vault: key unavailable")}
 
-	require.Error(t, a.Provision(ctx, tr))
+	require.Error(t, a.Provision(ctx, tr, true))
 	assert.NotContains(t, rec.calls, "upsert:t")
 	assert.True(t, st.opens("t", "whk_a"))
 	assert.True(t, st.opens("t", "whk_b"))
@@ -430,7 +435,7 @@ func TestProvisionFailuresAreWhatThePersonEnablingIsTold(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			a, rec, _ := newAlertingFixture()
 			rec.upsertErr = c.err
-			err := a.Provision(context.Background(), alertingTrigger("t1", true, time.Time{}))
+			err := a.Provision(context.Background(), alertingTrigger("t1", true, time.Time{}), true)
 			require.Error(t, err)
 			assert.Equal(t, c.code, svcerr.Code(err))
 			assert.Equal(t, c.msg, svcerr.ToConnect(err).Message())
@@ -493,4 +498,35 @@ func TestAlertingWebhookRendersItsSeverities(t *testing.T) {
 	require.NoError(t, sourceToProto(tr, &out))
 	assert.Equal(t, "alerting", out.GetWebhook().GetSource())
 	assert.Equal(t, []string{"critical", "warning"}, out.GetWebhook().GetSeverities())
+}
+
+// A rotation ends the old token also when it hands over a token an earlier
+// renewal left pending; a renewal never undoes that.
+func TestARotationEndsTheOldTokenWhatWasPending(t *testing.T) {
+	ctx := context.Background()
+	a, rec, st := newAlertingFixture()
+	tr := alertingTrigger("t", true, time.Time{})
+	rec.upsertErr = errors.New("down")
+	require.Error(t, a.Provision(ctx, tr, true))
+	pending := st.pending["t"]
+	require.NotEmpty(t, pending)
+	require.False(t, st.endsOld["t"])
+
+	require.Error(t, a.Provision(ctx, tr, false))
+	assert.Equal(t, pending, st.pending["t"], "the same token is handed over")
+	assert.True(t, st.endsOld["t"])
+}
+
+// The sweep renews a connection that is there; one that is missing was off, or
+// never made, and its old token ends.
+func TestSweepKeepsTheOldTokenOnlyOfAConnectionThatIsThere(t *testing.T) {
+	a, rec, st := newAlertingFixture()
+	old := a.now().Add(-time.Hour)
+	renewed := alertingTrigger("renewed", true, old)
+	renewed.Config = []byte(`{"source":"alerting","severities":["warning"]}`)
+	rec.held["renewed"] = controlplane.AutopilotReceiver{Severities: []string{"critical"}}
+	st.activations = []*core.Trigger{renewed, alertingTrigger("missing", true, old)}
+	_, err := a.Sweep(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, map[string]bool{"missing": true}, st.endsOld)
 }

@@ -383,7 +383,7 @@ func (s *Service) RotateWebhookToken(
 		// trigger has no receiver to give it to: its token is simply
 		// replaced, and the next enable provisions a fresh one anyway.
 		if trigger.Enabled {
-			err = s.provisionAlerting(ctx, trigger, s.updateNotConnected)
+			err = s.provisionAlerting(ctx, trigger, false, s.updateNotConnected)
 		} else {
 			_, err = s.issueWebhookToken(ctx, trigger.ID)
 		}

@@ -53,8 +53,8 @@ func setupTestApprovalService(t *testing.T) (*Service, *db.TestDB) {
 	t.Helper()
 
 	repo := db.NewTestRepo(t)
-	// The harness stubs Signals: these tests resolve approvals no run waits on.
-	service := NewTestApproval(t, WithApprovalDeps(Deps{Repo: rowreads.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM())}))
+	// These tests resolve approvals no run waits on, in a chat that is not held.
+	service := NewTestApproval(t, WithApprovalDeps(Deps{Repo: rowreads.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Signals: &MockSignaler{RefuseWhileHeldFunc: func(context.Context, string) error { return nil }}}))
 	return service, repo
 }
 

@@ -535,11 +535,15 @@ const (
 // the hash of a token handed to its sender and not yet promoted to TokenHash
 // (nil when none is in flight); the receiver accepts either.
 // PendingTokenSealed is that token, vault-sealed, for the retry that hands
-// the same one over again.
+// the same one over again. PreviousTokenHash is the token TokenHash replaced,
+// nil when it ended with that; its sender may still hold it until
+// PreviousTokenUntil.
 type TriggerWebhookCredentials struct {
 	TokenHash          []byte
 	PendingTokenHash   []byte
 	PendingTokenSealed []byte
+	PreviousTokenHash  []byte
+	PreviousTokenUntil *time.Time
 	SecretSealed       []byte
 }
 

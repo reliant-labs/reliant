@@ -12,6 +12,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -136,6 +137,40 @@ func TestHooksPendingTokenIsAccepted(t *testing.T) {
 	assert.Equal(t, http.StatusAccepted, rec.Code, "the current token still opens it")
 	assert.Equal(t, http.StatusNotFound, env.post("/hooks/trig-1", `{}`, map[string]string{"Authorization": "Bearer whk_other"}).Code)
 	assert.Len(t, env.intake.all(), 3)
+}
+
+// The token an alerting webhook's sender held before opens the trigger until it
+// runs out, and only while the trigger is on and still Reliant's to connect.
+func TestHooksPreviousAlertTokenIsAcceptedForAWhile(t *testing.T) {
+	n := 0
+	post := func(env *hooksEnv, token string) int {
+		n++
+		return env.post("/hooks/trig-1", `{}`, map[string]string{"Authorization": "Bearer " + token, "Idempotency-Key": strconv.Itoa(n)}).Code
+	}
+	withPrevious := func(cfg core.WebhookConfig) *hooksEnv {
+		env := newHooksEnv(t, cfg, "")
+		until := env.now.Add(time.Minute)
+		creds := env.store.creds["trig-1"]
+		creds.PreviousTokenHash, creds.PreviousTokenUntil = triggers.HashWebhookToken("whk_previous"), &until
+		return env
+	}
+	alerting := core.WebhookConfig{Source: core.WebhookSourceAlerting}
+
+	env := withPrevious(alerting)
+	assert.Equal(t, http.StatusAccepted, post(env, "whk_previous"))
+	assert.Equal(t, http.StatusAccepted, post(env, hookToken))
+	assert.Equal(t, http.StatusNotFound, post(env, "whk_other"))
+	env.now = env.now.Add(time.Minute)
+	assert.Equal(t, http.StatusNotFound, post(env, "whk_previous"), "it has run out")
+	assert.Equal(t, http.StatusAccepted, post(env, hookToken))
+
+	env = withPrevious(alerting)
+	env.trigger.Enabled = false
+	assert.Equal(t, http.StatusNotFound, post(env, "whk_previous"), "switched off")
+	assert.Equal(t, http.StatusNotFound, post(withPrevious(core.WebhookConfig{}), "whk_previous"), "a webhook the user connects")
+	env = withPrevious(alerting)
+	env.store.creds["trig-1"].PreviousTokenUntil = nil
+	assert.Equal(t, http.StatusNotFound, post(env, "whk_previous"), "no end stored")
 }
 
 func TestHooksRejectsWrongOrMissingCredentials(t *testing.T) {

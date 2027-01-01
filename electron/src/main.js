@@ -1597,6 +1597,12 @@ ipcMain.handle("daemon:is-connected", () => {
   return backendManager ? backendManager.isDaemonConnected() : false;
 });
 
+// Whether the server refuses this computer's sign-in. Asked on mount for the
+// same reason as daemon:is-connected.
+ipcMain.handle("daemon:is-sign-in-refused", () => {
+  return backendManager ? backendManager.isSignInRefused() : false;
+});
+
 ipcMain.handle("daemon:get-local-id", (event) => {
   // Like the find-bar IPC, accept only a window's own webContents, never an
   // embedded browser. Also require its main frame and the configured app
@@ -4217,6 +4223,14 @@ app.whenReady().then(async () => {
     BrowserWindow.getAllWindows().forEach((window) => {
       if (!window.isDestroyed()) {
         window.webContents.send("daemon-connected", { stream });
+      }
+    });
+  });
+
+  backendManager.onSignInRefusedChange((refused) => {
+    BrowserWindow.getAllWindows().forEach((window) => {
+      if (!window.isDestroyed()) {
+        window.webContents.send("daemon-sign-in-refused", refused);
       }
     });
   });
