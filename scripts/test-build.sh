@@ -71,11 +71,12 @@ if [ -n "$exclude" ]; then
     all=$(comm -23 <(printf '%s\n' "$all") <(sort -u "$exclude")); fi
 fi
 
-# Test files behind a build constraint of tags joined by && (`e2e`,
-# `linux && cleanup_acceptance`): their packages compile under its custom
-# tags. linux (on a Linux host), unix and a negated tag hold in the default
-# build already. Left to the release gate: a constraint with || or
-# parentheses, and one naming another OS, an architecture, cgo or race.
+# Test files behind a build constraint of tags joined by && (`e2e`, `linux &&
+# cleanup_acceptance`): their packages compile under its custom tags. linux
+# (on a Linux host), unix and a negated tag hold in the default build already
+# (the host's own OS negated never does). Left to the release gate: a
+# constraint with || or parentheses, and one naming another OS, an
+# architecture, cgo or race.
 skip='^(!linux|!unix|darwin|windows|freebsd|openbsd|netbsd|android|ios|js|wasip1|amd64|arm64|386|arm|wasm|ignore|tools|cgo|race)$'
 tagged=$(git ls-files -z -- '*_test.go' | xargs -0 -r grep -H -m1 -E '^//go:build ' 2>/dev/null |
   awk -v skip="$skip" -v goos="$(go env GOOS)" '
@@ -85,7 +86,7 @@ tagged=$(git ls-files -z -- '*_test.go' | xargs -0 -r grep -H -m1 -E '^//go:buil
       if (expr !~ /^!?[A-Za-z0-9_.]+( && !?[A-Za-z0-9_.]+)*$/) next
       n = split(expr, term, / && /); tags = ""
       for (k = 1; k <= n; k++) {
-        if (term[k] ~ skip || (term[k] == "linux" && goos != "linux")) next
+        if (term[k] ~ skip || term[k] == "!" goos || (term[k] == "linux" && goos != "linux")) next
         if (term[k] ~ /^!/ || term[k] == "linux" || term[k] == "unix") continue
         tags = tags (tags == "" ? "" : ",") term[k]
       }

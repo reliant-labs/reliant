@@ -52,6 +52,7 @@ func TestTestBuild(t *testing.T) {
 		{name: "two custom tags compile error", broken: "twotags", only: only(""), wantErr: true},
 		{name: "a constraint this OS never satisfies is left alone", broken: "otheros", only: only("")},
 		{name: "a linux && tag file is left alone off Linux", broken: "compound", goos: "darwin", only: only("")},
+		{name: "a file the host OS negates is left alone", broken: "nothost", goos: "darwin", only: only("")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -72,8 +73,9 @@ func TestTestBuild(t *testing.T) {
 				"compound": "linux && compoundtag",
 				"twotags":  "onetag && othertag && !race",
 				"otheros":  "!linux && fixturetag",
+				"nothost":  "!darwin && fixturetag",
 			}
-			pkgs := []string{"plain", "external", "tagged", "compound", "twotags", "otheros"}
+			pkgs := []string{"plain", "external", "tagged", "compound", "twotags", "otheros", "nothost"}
 			for _, pkg := range pkgs {
 				header := "package " + pkg
 				if pkg == "external" {
