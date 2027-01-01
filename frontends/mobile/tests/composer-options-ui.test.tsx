@@ -3,6 +3,8 @@ import { Modal, Text } from "react-native";
 import { act, create } from "react-test-renderer";
 import type { Chat } from "../src/gen/reliant/v1/chat_pb";
 import { ComposerOptions } from "../src/components/composer-options";
+import { create as createMessage } from "@bufbuild/protobuf";
+import { InputSchema } from "../src/gen/reliant/v1/workflow_v2_pb";
 
 jest.mock("react-native-safe-area-context", () => ({
   SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children,
@@ -43,6 +45,17 @@ jest.mock("@tanstack/react-query", () => ({
         ? { data: { presets: [{ name: "reviewer", tag: "agent", description: "Review changes" }] } }
         : mockModelsQuery,
 }));
+
+it("shows Extra settings in the existing sheet with saved values", async () => {
+  const count = createMessage(InputSchema, { type: "number", config: { case: "numberInput", value: {} } });
+  let tree!: ReturnType<typeof create>;
+  await act(async () => { tree = create(<ComposerOptions chat={{ projectId: "p", workflowName: "w", selection: { params: { count: 7 } } } as unknown as Chat} disabled={false} selected={null} params={{}} selectedPresets={{}} onOptionsChange={jest.fn()} onSelect={jest.fn()} scalarInputs={{ count }} scalarDraft={{}} onScalarChange={jest.fn()} />); });
+  await act(async () => tree.root.findByProps({ accessibilityLabel: "Chat options" }).props.onPress());
+  await act(async () => tree.root.findByProps({ accessibilityLabel: "Extra settings, " }).props.onPress());
+  expect(tree.root.findByProps({ accessibilityLabel: "count" }).props.value).toBe("7");
+  expect(tree.root.findAllByProps({ accessibilityLabel: "Clear count override" })).toHaveLength(0);
+  act(() => tree.unmount());
+});
 
 it("opens current settings in one tap and updates their values", async () => {
   const change = jest.fn();
@@ -148,7 +161,7 @@ it("navigates bounded options pages and preserves selection payloads", async () 
   await act(async () =>
     tree.root.findAllByProps({ accessibilityRole: "radio" })[0].props.onPress(),
   );
-  expect(change).toHaveBeenCalledWith({ mode: "plan" }, { "": "reviewer" }, false);
+  expect(change).toHaveBeenCalledWith({ mode: "plan" }, { "": "reviewer" }, false, ["mode"]);
   await act(async () =>
     tree.root.findByProps({ accessibilityLabel: "Model, Agent decides" }).props.onPress(),
   );
