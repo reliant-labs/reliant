@@ -11,6 +11,8 @@
  *             same section in a member's app (the console's route names one)
  *   project   one project on its own: its chats, or the same console section
  *             in its app (pickTarget)
+ *   apps      not a scope: the Projects page's apps without a project, the
+ *             scope left as it is
  *   zoom      one project INSIDE the lens: the lens kept as the way back up
  *   combine   add a project to the projects in view (a choice of several)
  *   zoom out  one level up: a project in a lens → the lens → all projects
@@ -23,15 +25,16 @@ import { useCallback, useMemo } from "react";
 import { useChatProjectFilter, useChatProjectFilterStore } from "@/hooks/useChatProjectFilter";
 import { useProjectGroups } from "@/hooks/project-group-queries";
 import { chatShellRouteOf } from "@/lib/chatRoute";
-import { homePath, projectChatsPath } from "@/lib/paths";
+import { homePath, projectChatsPath, projectsPath, withSearch } from "@/lib/paths";
 import { resolveLens, type ScopeGroup } from "@/lib/projectGroups";
 import { useShellScopeStore } from "@/lib/urlState/shellScopeStore";
 import { idsOfScope, type ScopeLens, type ShellScope } from "@/lib/urlState/shellScope";
-import { appRowKey, type AppOnlyCatalogRow, type ProjectCatalog, type ProjectCatalogRow } from "@/services/projects/catalog";
+import { appRowKey, type ProjectCatalog, type ProjectCatalogRow } from "@/services/projects/catalog";
 
 import { consolePageOf, consolePath } from "../../Forge/Console/paths";
+import { scrollToAppsSection } from "../../Projects/appsSection";
 import { useSelectorCatalog, type ProjectSelection } from "../../Projects/ProjectSelector";
-import { navigateWithLens, navigateWithShellScope } from "../shellScopeNav";
+import { navigateKeepingShellScope, navigateWithLens, navigateWithShellScope } from "../shellScopeNav";
 import { ALL_PROJECTS_PICK, scopeProjectsOf, sectionInAnotherApp, sectionsAppOf, useShellLastPick } from "../sidebar/shellProject";
 
 /** Where picking `selection` goes from `pathname`, and the key it becomes. */
@@ -88,8 +91,8 @@ export interface ScopeActions {
   goAll: () => void;
   goLens: (lens: ScopeLens) => void;
   goProject: (row: ProjectCatalogRow) => void;
-  /** An app with no code here: its console. */
-  goApp: (row: AppOnlyCatalogRow) => void;
+  /** The apps no project contains: the Projects page's fold of them, searched for `query`. */
+  goApps: (query: string) => void;
   /** One project inside the lens on screen (the breadcrumb's Project segment, the nav's scope section). */
   zoomInto: (row: ProjectCatalogRow, to?: string) => void;
   /** Add `row` to the projects in view (⇧↵). */
@@ -138,15 +141,14 @@ export function useScopeActions(pathname: string, onPicked?: () => void): ScopeA
     [pathname, setLastPick, done],
   );
 
-  const goApp = useCallback(
-    (row: AppOnlyCatalogRow) => {
-      const { key, href } = pickTarget({ kind: "app", app: row.app }, pathname);
-      useChatProjectFilterStore.getState().setMany([]);
-      setLastPick(key);
-      navigateWithShellScope(undefined, { to: href });
+  const goApps = useCallback(
+    (query: string) => {
+      navigateKeepingShellScope(withSearch(projectsPath(), { browse: 1, section: "apps", q: query }));
+      // Picked again on the page it opens, the URL is the same and the page has nothing to react to.
+      scrollToAppsSection();
       done();
     },
-    [pathname, setLastPick, done],
+    [done],
   );
 
   const zoomInto = useCallback(
@@ -189,7 +191,7 @@ export function useScopeActions(pathname: string, onPicked?: () => void): ScopeA
     return false;
   }, [now, goAll, done]);
 
-  return useMemo(() => ({ goAll, goLens, goProject, goApp, zoomInto, combine, zoomOut }), [goAll, goLens, goProject, goApp, zoomInto, combine, zoomOut]);
+  return useMemo(() => ({ goAll, goLens, goProject, goApps, zoomInto, combine, zoomOut }), [goAll, goLens, goProject, goApps, zoomInto, combine, zoomOut]);
 }
 
 /** The groups as the switcher lists them, by name; [] until they load. */
