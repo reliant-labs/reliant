@@ -219,8 +219,9 @@ export function usdInputValue(nanos: bigint): string {
   return frac === 0n ? `${whole}` : `${whole}.${frac.toString().padStart(2, "0")}`;
 }
 
+/** A cap with no period set counts per month (SpendCap.period). */
 export const PERIOD_LABELS: Record<SpendPeriod, string> = {
-  [SpendPeriod.UNSPECIFIED]: "period",
+  [SpendPeriod.UNSPECIFIED]: "month",
   [SpendPeriod.DAY]: "day",
   [SpendPeriod.MONTH]: "month",
 };
@@ -284,12 +285,12 @@ const ENUM_WORDS: Record<string, string> = {
   CHAT_MODE_FLOOR_NO_AUTO: "no auto mode",
 };
 
-const PERIOD_WORDS: Record<string, string> = { SPEND_PERIOD_DAY: "day", SPEND_PERIOD_MONTH: "month" };
+const PERIOD_WORDS: Record<string, string> = { SPEND_PERIOD_UNSPECIFIED: "month", SPEND_PERIOD_DAY: "day", SPEND_PERIOD_MONTH: "month" };
 
 function capWords(cap: Record<string, unknown>): string | null {
   if (!("usd_nanos" in cap) && !("period" in cap)) return null;
   const nanos = BigInt(String(cap.usd_nanos ?? "0"));
-  const period = PERIOD_WORDS[String(cap.period)] ?? "period";
+  const period = PERIOD_WORDS[String(cap.period ?? "SPEND_PERIOD_UNSPECIFIED")] ?? "period";
   return `${formatUsdNanos(nanos)} a ${period}`;
 }
 

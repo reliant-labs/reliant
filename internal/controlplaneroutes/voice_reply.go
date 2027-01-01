@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
 )
@@ -33,7 +34,7 @@ type VoiceReplier interface {
 // It accepts only the short-lived internal-service JWT, never a user's
 // credential: control-plane authenticated the person and names them. The org is
 // checked here, so a call draws on an org's accounts only for its member.
-func NewVoiceReplyHandler(replies VoiceReplier, members OrgMembership, secret string) http.Handler {
+func NewVoiceReplyHandler(replies VoiceReplier, members OrgMembership, keys *auth.InternalServiceKeys) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != http.MethodPost {
@@ -41,7 +42,7 @@ func NewVoiceReplyHandler(replies VoiceReplier, members OrgMembership, secret st
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		if secret == "" || replies == nil || members == nil || !validHostedRedeemBearer(r.Header.Get("Authorization"), secret) {
+		if replies == nil || members == nil || !keys.ValidBearer(r.Context(), r.Header.Get("Authorization")) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}

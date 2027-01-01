@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/secretexec"
 )
 
@@ -13,7 +14,7 @@ import (
 // redeem route it accepts only the short-lived internal-service JWT, never a
 // user JWT or API key; an absent shared secret or store leaves it closed.
 // Every denial is the same 403, and nothing of the request is logged.
-func NewSecretExecRedeemHandler(store secretexec.Store, secret string) http.Handler {
+func NewSecretExecRedeemHandler(store secretexec.Store, keys *auth.InternalServiceKeys) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != http.MethodPost {
@@ -21,7 +22,7 @@ func NewSecretExecRedeemHandler(store secretexec.Store, secret string) http.Hand
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		if secret == "" || store == nil || !validHostedRedeemBearer(r.Header.Get("Authorization"), secret) {
+		if store == nil || !keys.ValidBearer(r.Context(), r.Header.Get("Authorization")) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}

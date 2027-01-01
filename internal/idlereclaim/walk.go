@@ -16,8 +16,8 @@ import (
 const KeepFile = ".keep"
 
 // maxScanEntries bounds one directory's walk. A directory too large to walk
-// whole is unmeasured, and an unmeasured directory is held.
-const maxScanEntries = 500_000
+// whole is unmeasured, and an unmeasured directory is held. A var for tests.
+var maxScanEntries = 500_000
 
 // buildOutputs are the directory names that are a JavaScript build's output
 // when they sit beside a package.json; "target" is Cargo's beside a
@@ -63,6 +63,8 @@ type dirScan struct {
 	Targets []string
 	// GitRoots are the git working trees found, sorted.
 	GitRoots []gitRoot
+	// QueryRecord names the first forge query record found (isQueryRecord).
+	QueryRecord string
 }
 
 // without is s less the targets and git roots inside any of dirs.
@@ -155,6 +157,9 @@ func scanDir(ctx context.Context, dir string) dirScan {
 			if d.Name() == ".git" && info.Mode().IsRegular() {
 				s.GitRoots = append(s.GitRoots, gitRoot{Path: filepath.Dir(p), Linked: true})
 			}
+			if s.QueryRecord == "" && isQueryRecord(p, info) {
+				s.QueryRecord = rel
+			}
 			return nil
 		}
 		if devKnown {
@@ -222,6 +227,18 @@ func gitDirActivity(gitDir string) time.Time {
 		}
 	}
 	return newest
+}
+
+// isQueryRecord reports whether the file at p is a local record `forge db
+// query` wrote (<checkout>/.forge/audit/<env>.jsonl). Git ignores it, so no
+// git state shows it. An empty file records nothing; any other file by that
+// name counts, and is never opened.
+func isQueryRecord(p string, info fs.FileInfo) bool {
+	dir := filepath.Dir(p)
+	if filepath.Ext(p) != ".jsonl" || filepath.Base(dir) != "audit" || filepath.Base(filepath.Dir(dir)) != ".forge" {
+		return false
+	}
+	return !info.Mode().IsRegular() || info.Size() > 0
 }
 
 // isBuildOutput reports whether the directory p, named name, is a build's

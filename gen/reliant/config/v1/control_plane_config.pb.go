@@ -56,8 +56,15 @@ type ControlPlaneConfig struct {
 	// shorter than 32 bytes), no assertion is sent and the fetch is exactly as
 	// it was; a control plane that requires the assertion then refuses it.
 	GitUserTokenCallerSecret string `protobuf:"bytes,4,opt,name=git_user_token_caller_secret,json=gitUserTokenCallerSecret,proto3" json:"git_user_token_caller_secret,omitempty"`
-	unknownFields            protoimpl.UnknownFields
-	sizeCache                protoimpl.SizeCache
+	// A second value the api-server accepts when it verifies an
+	// internal-service call, so that the secret can be changed without an
+	// interruption. It never signs: signing uses internal_service_secret alone.
+	// Unset, only internal_service_secret is accepted. While it is set, a value
+	// under 32 bytes or with white space around it, this one or
+	// internal_service_secret, is a boot error.
+	InternalServiceSecretSecondary string `protobuf:"bytes,5,opt,name=internal_service_secret_secondary,json=internalServiceSecretSecondary,proto3" json:"internal_service_secret_secondary,omitempty"`
+	unknownFields                  protoimpl.UnknownFields
+	sizeCache                      protoimpl.SizeCache
 }
 
 func (x *ControlPlaneConfig) Reset() {
@@ -118,11 +125,18 @@ func (x *ControlPlaneConfig) GetGitUserTokenCallerSecret() string {
 	return ""
 }
 
+func (x *ControlPlaneConfig) GetInternalServiceSecretSecondary() string {
+	if x != nil {
+		return x.InternalServiceSecretSecondary
+	}
+	return ""
+}
+
 var File_reliant_config_v1_control_plane_config_proto protoreflect.FileDescriptor
 
 const file_reliant_config_v1_control_plane_config_proto_rawDesc = "" +
 	"\n" +
-	",reliant/config/v1/control_plane_config.proto\x12\x11reliant.config.v1\x1a\x14forge/v1/forge.proto\"\xc0\x05\n" +
+	",reliant/config/v1/control_plane_config.proto\x12\x11reliant.config.v1\x1a\x14forge/v1/forge.proto\"\xc1\a\n" +
 	"\x12ControlPlaneConfig\x12b\n" +
 	"\x03url\x18\x01 \x01(\tBP\x82\xce\x18L\n" +
 	"\x19RELIANT_CONTROL_PLANE_URL*/Control-plane base URL; unset means self-hostedR\x03url\x12\xac\x01\n" +
@@ -131,7 +145,9 @@ const file_reliant_config_v1_control_plane_config_proto_rawDesc = "" +
 	"\x14managed_keys_per_org\x18\x03 \x01(\bB\x83\x01\x82\xce\x18\x7f\n" +
 	"*RELIANT_CONTROL_PLANE_MANAGED_KEYS_PER_ORG*QMint the managed Reliant key per (person, org), so each org's chats bill that orgR\x11managedKeysPerOrg\x12\xde\x01\n" +
 	"\x1cgit_user_token_caller_secret\x18\x04 \x01(\tB\x9d\x01\x82\xce\x18\x98\x01\n" +
-	"\x1cGIT_USER_TOKEN_CALLER_SECRET*tApi-server and worker: signs the caller assertion on a git user-token fetch from the control plane; unset sends none0\x01P\x01R\x18gitUserTokenCallerSecretB@Z>github.com/reliant-labs/reliant/gen/reliant/config/v1;configv1b\x06proto3"
+	"\x1cGIT_USER_TOKEN_CALLER_SECRET*tApi-server and worker: signs the caller assertion on a git user-token fetch from the control plane; unset sends none0\x01P\x01R\x18gitUserTokenCallerSecret\x12\xfe\x01\n" +
+	"!internal_service_secret_secondary\x18\x05 \x01(\tB\xb2\x01\x82\xce\x18\xad\x01\n" +
+	"!INTERNAL_SERVICE_SECRET_SECONDARY*\x83\x01A second value accepted when verifying internal-service calls. Never used to sign. Unset: only internal_service_secret is accepted.0\x01P\x01R\x1einternalServiceSecretSecondaryB@Z>github.com/reliant-labs/reliant/gen/reliant/config/v1;configv1b\x06proto3"
 
 var (
 	file_reliant_config_v1_control_plane_config_proto_rawDescOnce sync.Once

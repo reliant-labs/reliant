@@ -1,5 +1,5 @@
 // /auth/social/callback?id=…&token=… with forge sign-in: where the identity
-// provider sends the browser back after Google or GitHub (forge pkg/devidp
+// provider sends the browser back after Google, GitHub or Apple (forge pkg/devidp
 // HandleSocialStart). It receives no authorization code, only a handle the
 // broker checks against the sign-in THIS browser started (a binding cookie),
 // so the page is public and posts the pair straight back
