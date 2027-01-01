@@ -1,0 +1,36 @@
+// Copyright (c) 2027 Reliant Labs
+
+package memory_test
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/reliant-labs/reliant/internal/authz"
+	"github.com/reliant-labs/reliant/internal/memory"
+	"github.com/reliant-labs/reliant/internal/store"
+)
+
+// A person named on a private project (project_members) reads its team memory,
+// as one sharing an org-shared project does, and changes none of it.
+func TestPersonNamedOnAProjectReadsItsTeamMemory(t *testing.T) {
+	w := newWorld(t)
+	for _, u := range []string{"ada", "bob", "cat"} {
+		w.orgs.set("o1", u, "member")
+	}
+	w.project("p", "ada", "o1", false, "")
+	fact := w.fact(fact{scope: "project", owner: "ada", project: "p", subject: "Deploys go out on Tuesdays", author: "user"})
+	person := authz.WithGrants(w.person(), store.NewGrants(w.env.ORM))
+
+	require.Empty(t, w.list(person, "bob", "p"))
+	w.exec(`INSERT INTO project_members (project_id, user_id, granted_by) VALUES ('p', 'bob', 'ada')`)
+	require.Equal(t, []string{"Deploys go out on Tuesdays"}, w.list(person, "bob", "p"))
+	require.Equal(t, []string{"Deploys go out on Tuesdays"}, w.list(person, "bob", ""))
+	require.Empty(t, w.list(person, "cat", "p"), "not named")
+
+	for _, action := range []memory.ReviseAction{memory.ReviseConfirm, memory.ReviseRetire, memory.ReviseApprove} {
+		_, err := w.svc.Revise(person, memory.ReviseRequest{ActorUserID: "bob", ID: fact, Action: action, ByPerson: true})
+		require.Error(t, err, "%s", action)
+	}
+}

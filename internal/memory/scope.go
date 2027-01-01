@@ -149,8 +149,10 @@ func (s *service) readableProjects(ctx context.Context, actor string, ids []stri
 	if err != nil {
 		return nil, err
 	}
-	// Each project decided once; a viewer of a shared one reads its team
-	// memory, which the store's predicate shapes (never a personal fact).
+	// Each project decided once; a viewer of a shared one, or a person named
+	// on it, reads its team memory, which the store's predicate shapes (never
+	// a personal fact).
+	ctx = authz.PrefetchProjectGrants(ctx, actor, rows)
 	out := make([]*core.Project, 0, len(rows))
 	for _, p := range rows {
 		if _, err := authz.ReadProjectAccess(ctx, actor, p); err == nil {
@@ -277,8 +279,8 @@ func (s *service) projectGrant(ctx context.Context, g *memscope.Grant, projectID
 
 // ownSurfacesGrant is the actor reading their own memory with no chat (the
 // Memory page, a run acting for its owner): every personal fact, every
-// project they can read (their own and those shared with their orgs), and
-// their orgs' facts. Their orgs are the ones membership names (membershipOrgs)
+// project they can read (their own, those shared with their orgs and those
+// they were named on), and their orgs' facts. Their orgs are the ones membership names (membershipOrgs)
 // and those of what they own, each kept only while they are a live member.
 func (s *service) ownSurfacesGrant(ctx context.Context, g *memscope.Grant) ([]*core.Project, error) {
 	own, err := store.ListProjects(ctx, s.deps.DB, core.ProjectFilters{UserID: g.Actor, All: true})

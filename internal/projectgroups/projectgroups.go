@@ -234,7 +234,7 @@ func (r Resolver) TagCounts(ctx context.Context, userID, orgID string) ([]TagCou
 // project in the owner's shape, one shared with the org in a viewer's. A
 // project the caller may not read, or one scheduled for deletion, is absent.
 func readableProjects(ctx context.Context, userID string, projects []*core.Project) map[string]Member {
-	viewing := authz.WithViewerReads(ctx)
+	viewing := authz.PrefetchProjectGrants(authz.WithViewerReads(ctx), userID, projects)
 	out := make(map[string]Member, len(projects))
 	for _, p := range projects {
 		if p == nil || p.SystemGeneralChat {

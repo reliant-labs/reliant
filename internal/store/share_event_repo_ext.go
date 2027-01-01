@@ -156,10 +156,11 @@ func ListShareEvents(ctx context.Context, db orm.Context, kind core.ShareKind, r
 	return out, nil
 }
 
-// ListSharedChats lists the chats of f.OrgID shared with the org, most
-// recently active first, leaving out f.ViewerUserID's own (those are in their
-// own list) and archived chats: those their owners shared, and those that
-// follow a project shared with the org (whereChatSharedWithOrg). It is a
+// ListSharedChats lists the chats of f.OrgID shared with the org or with
+// f.ViewerUserID, most recently active first, leaving out f.ViewerUserID's own
+// (those are in their own list) and archived chats: those their owners shared,
+// those that follow a project shared with the org, and those that follow a
+// project the viewer was named on (whereChatShared). It is a
 // visibility predicate, not a decision: the caller still passes each row
 // through authz (a viewer must be a live member of the org). Every row carries
 // its project's sharing. An empty org or viewer lists nothing.
@@ -174,17 +175,32 @@ func ListSharedChats(ctx context.Context, db orm.Context, f core.SharedChatFilte
 	return withChatProjects(ctx, db, chatsFromView(rows), nil)
 }
 
-// whereChatSharedWithOrg keeps the chats of orgID that its members read
-// without a grant: shared by their owner, or following a project shared with
-// that org. The list's org_id predicate is what makes the two orgs one.
+// whereChatShared keeps the chats of orgID that viewerUserID may read without
+// a grant on the chat itself: shared by their owner, following a project
+// shared with that org, or following a project of that org the viewer was named
+// on. The list's org_id predicate is what makes the chat's org and the
+// project's one.
 //
 // The IN stands beside the rule, not in it: it is the predicate of
 // chats_shared_or_following_by_org, which the planner must be able to prove.
-func whereChatSharedWithOrg(orgID string) orm.QueryOption {
+func whereChatShared(orgID, viewerUserID string) orm.QueryOption {
 	return func(q *bun.SelectQuery) {
-		q.Where("? IN ('org', 'project')", bun.Ident(ChatsWithActivityFieldVisibility)).
-			Where("(? = 'org' OR EXISTS (SELECT 1 FROM projects sp WHERE sp.id = ? AND sp.org_id = ? AND sp.visibility = 'org'))",
-				bun.Ident(ChatsWithActivityFieldVisibility), bun.Ident(ChatsWithActivityFieldProjectID), orgID)
+		visibility := bun.Ident(ChatsWithActivityFieldVisibility)
+		project := bun.Ident(ChatsWithActivityFieldProjectID)
+		q.Where("? IN ('org', 'project')", visibility).
+			Where(`(? = 'org' OR EXISTS (SELECT 1 FROM projects sp WHERE sp.id = ? AND sp.org_id = ? AND (sp.visibility = 'org'
+				OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = sp.id AND pm.user_id = ?))))`,
+				visibility, project, orgID, viewerUserID)
+	}
+}
+
+// whereProjectShared keeps the projects viewerUserID may read as a viewer:
+// shared with their org, or naming them. The list's org_id predicate bounds
+// both. The named ids are an array so that each arm has its own index
+// (projects_shared_by_org, the primary key).
+func whereProjectShared(viewerUserID string) orm.QueryOption {
+	return func(q *bun.SelectQuery) {
+		q.Where("(visibility = 'org' OR id = ANY(ARRAY(SELECT project_id FROM project_members WHERE user_id = ?)))", viewerUserID)
 	}
 }
 
@@ -196,7 +212,7 @@ func sharedChatsOptions(f core.SharedChatFilters) []orm.QueryOption {
 	}
 	opts := []orm.QueryOption{
 		orm.WhereEq(ChatsWithActivityFieldOrgID, f.OrgID),
-		whereChatSharedWithOrg(f.OrgID),
+		whereChatShared(f.OrgID, f.ViewerUserID),
 		orm.WhereNotEq(ChatsWithActivityFieldUserID, f.ViewerUserID),
 		orm.WhereNotEq(ChatsWithActivityFieldState, core.ChatStateArchived),
 		whereProjectLive(ChatsWithActivityFieldProjectID),
@@ -218,27 +234,15 @@ func sharedChatsOptions(f core.SharedChatFilters) []orm.QueryOption {
 }
 
 // ListSharedProjects lists the projects of f.OrgID their owners shared with
-// the org, most recently active first, leaving out f.ViewerUserID's own. Like
+// the org or named f.ViewerUserID on, most recently active first, leaving out
+// f.ViewerUserID's own. Like
 // ListSharedChats it is a visibility predicate; the caller decides each row
 // through authz. An empty org or viewer lists nothing.
 func ListSharedProjects(ctx context.Context, db orm.Context, f core.SharedProjectFilters) ([]*core.Project, error) {
 	if f.OrgID == "" || f.ViewerUserID == "" {
 		return []*core.Project{}, nil
 	}
-	limit := f.Limit
-	if limit <= 0 {
-		limit = 100
-	}
-	rows, err := ListProject(ctx, db,
-		orm.WhereEq(ProjectFieldOrgID, f.OrgID),
-		orm.WhereEq(ProjectFieldVisibility, string(core.VisibilityOrg)),
-		orm.WhereNotEq(ProjectFieldUserID, f.ViewerUserID),
-		orm.WhereIsNull(ProjectFieldDeleteAfter),
-		orm.WhereIsNull(ProjectFieldKind), // never an Engine app project
-		orm.WithOrderBy(ProjectFieldLastActive, orm.Desc),
-		orm.WithOrderBy(ProjectFieldID, orm.Asc),
-		orm.WithLimit(limit),
-		orm.WithOffset(f.Offset))
+	rows, err := ListProject(ctx, db, sharedProjectsOptions(f)...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list shared projects: %w", err)
 	}
@@ -249,10 +253,29 @@ func ListSharedProjects(ctx context.Context, db orm.Context, f core.SharedProjec
 	return out, nil
 }
 
+// sharedProjectsOptions is ListSharedProjects' query.
+func sharedProjectsOptions(f core.SharedProjectFilters) []orm.QueryOption {
+	limit := f.Limit
+	if limit <= 0 {
+		limit = 100
+	}
+	return []orm.QueryOption{
+		orm.WhereEq(ProjectFieldOrgID, f.OrgID),
+		whereProjectShared(f.ViewerUserID),
+		orm.WhereNotEq(ProjectFieldUserID, f.ViewerUserID),
+		orm.WhereIsNull(ProjectFieldDeleteAfter),
+		orm.WhereIsNull(ProjectFieldKind), // never an Engine app project
+		orm.WithOrderBy(ProjectFieldLastActive, orm.Desc),
+		orm.WithOrderBy(ProjectFieldID, orm.Asc),
+		orm.WithLimit(limit),
+		orm.WithOffset(f.Offset),
+	}
+}
+
 // ProjectCandidates selects the projects of one org a viewer may be able to
-// read, for a caller that decides each one through authz: the viewer's own
-// and those shared with the org (visibility 'org'), never one scheduled for
-// deletion. OrgID "" (a deployment without orgs) selects the viewer's own
+// read, for a caller that decides each one through authz: the viewer's own,
+// those shared with the org (visibility 'org') and those naming the viewer,
+// never one scheduled for deletion. OrgID "" (a deployment without orgs) selects the viewer's own
 // projects that have no org.
 type ProjectCandidates struct {
 	OrgID        string
@@ -278,7 +301,8 @@ func ListTaggedProjectCandidates(ctx context.Context, db orm.Context, f ProjectC
 	} else {
 		q = q.Where("org_id = ?", f.OrgID).
 			WhereGroup(" AND ", func(sq *bun.SelectQuery) *bun.SelectQuery {
-				return sq.Where("user_id = ?", f.ViewerUserID).WhereOr("visibility = ?", string(core.VisibilityOrg))
+				return sq.Where("user_id = ?", f.ViewerUserID).WhereOr("visibility = ?", string(core.VisibilityOrg)).
+					WhereOr("id = ANY(ARRAY(SELECT project_id FROM project_members WHERE user_id = ?))", f.ViewerUserID)
 			})
 	}
 	if len(f.AnyTag) > 0 {

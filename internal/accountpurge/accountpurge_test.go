@@ -1016,3 +1016,29 @@ func TestPurge_KeepsAMembersWordsAndForgetsTheirName(t *testing.T) {
 		t.Errorf("latest turn after the purge: (%q, %v, %v), want the purged member's", author, stamped, err)
 	}
 }
+
+// The people named on the user's projects, and the user's name on another
+// person's, go with the account; the rest of that project's stay.
+func TestPurge_RemovesProjectMembers(t *testing.T) {
+	repo, rawDB, cleanup := db.SetupTestDBWithRawDB(t)
+	defer cleanup()
+	purger := purgetest.New(t, repo)
+	const victim, bystander = "user-named-gone", "user-named-kept"
+	for _, u := range []string{victim, bystander} {
+		mustExec(t, rawDB, `INSERT INTO projects (id, name, path, user_id, is_git_repo, created_at, updated_at, last_active)
+			VALUES ('proj-' || $1, 'p', '/p/' || $1, $1, true, now(), now(), now())`, u)
+	}
+	for _, row := range [][2]string{{"proj-" + victim, bystander}, {"proj-" + bystander, victim}, {"proj-" + bystander, "someone-else"}} {
+		mustExec(t, rawDB, `INSERT INTO project_members (project_id, user_id, granted_by) VALUES ($1, $2, 'o')`, row[0], row[1])
+	}
+	if _, err := purger.Purge(context.Background(), victim); err != nil {
+		t.Fatalf("Purge: %v", err)
+	}
+	var left string
+	if err := rawDB.QueryRow(`SELECT coalesce(string_agg(project_id || ':' || user_id, ',' ORDER BY user_id), '') FROM project_members`).Scan(&left); err != nil {
+		t.Fatal(err)
+	}
+	if want := "proj-" + bystander + ":someone-else"; left != want {
+		t.Errorf("project_members after the purge = %q, want %q", left, want)
+	}
+}
