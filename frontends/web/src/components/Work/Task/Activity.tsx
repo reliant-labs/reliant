@@ -188,7 +188,8 @@ function Mark({ sentence }: { sentence: Sentence }) {
     case "linked":
       return <Link2 className={icon} />;
     case "working":
-      return <LiveSpinner />;
+      // Still: a past entry must not read as work going on now.
+      return <LiveSpinner className="animate-none" />;
     case "done":
       return <Check className={icon} />;
     case "failed":

@@ -11,21 +11,22 @@ import { CircleDashed, UserRound } from "lucide-react";
 import Button from "@/components/forge-ui/button";
 import EmptyState from "@/components/forge-ui/empty_state";
 import Link from "@/components/forge-ui/link";
-import { WorkActorKind, WorkClaimHolderKind, WorkLaneCategory, type WorkClaim, type WorkTask } from "@/gen/reliant/v1/work_pb";
+import { WorkActorKind, WorkClaimHolderKind, WorkClaimOutcome, WorkLaneCategory, type WorkClaim, type WorkTask } from "@/gen/reliant/v1/work_pb";
 import { useListWorkTasksInfinite } from "@/hooks/work-service-hooks_gen";
-import { tasksPath } from "@/lib/paths";
+import { runPath, tasksPath } from "@/lib/paths";
 
 import { useTaskFilter, withFilter } from "../shared/filter";
-import { AgentAvatar, AssigneeMark, LiveSpinner, PersonAvatar, PriorityIcon } from "../shared/icons";
-import { dateOf, elapsed, OPEN_CATEGORIES, roleWords } from "../shared/model";
+import { AgentAvatar, AssigneeMark, PersonAvatar, PriorityIcon, RunIcon } from "../shared/icons";
+import { dateOf, elapsed, OPEN_CATEGORIES, RUN_SENTENCE, roleWords, runState, taskNumber, type RunState } from "../shared/model";
 import { useWho, type Who } from "../shared/people";
 import { LIVE, useTags } from "../shared/queries";
 import { useWorkScope } from "../shared/scope";
 import { useWorkSearch } from "../shared/search";
 import { useTasks, type TaskWhere } from "../shared/tasks";
 import { TasksFrame } from "../shared/TasksFrame";
-import { FOCUS_RING, LoadError, Loading, RowList, Section, TagChips, TaskTitleLink } from "../shared/ui";
+import { FOCUS_RING, LoadError, Loading, RowList, Section, TagChips, TaskTitleLink, WriteError } from "../shared/ui";
 import { useWorkOrgId, WorkShell } from "../shared/WorkShell";
+import { useWorkWrite } from "../shared/writes";
 import { ProposalReview } from "./ProposalReview";
 import { AlsoWaiting, WaitingOnYou } from "./WaitingSection";
 
@@ -132,16 +133,14 @@ function Now() {
           ) : claimed.q.isError && !claimed.q.data ? (
             <LoadError title="Couldn't read what is being worked on" onRetry={() => void claimed.q.refetch()} />
           ) : claimed.total > 0 ? (
-            <Section title="Being worked on" count={claimed.total} testId="work-claimed">
-              <RowList>
-                {claimed.tasks.flatMap((task) => task.activeClaims.map((claim) => <ClaimRow key={claim.id} task={task} claim={claim} who={who} />))}
-              </RowList>
-              {claimed.q.hasNextPage && (
-                <Button variant="ghost" size="sm" className="mt-2" onClick={() => void claimed.q.fetchNextPage()} loading={claimed.q.isFetchingNextPage}>
-                  Show more
-                </Button>
-              )}
-            </Section>
+            <Claimed
+              orgId={orgId}
+              who={who}
+              tasks={claimed.tasks}
+              hasMore={claimed.q.hasNextPage}
+              loadingMore={claimed.q.isFetchingNextPage}
+              onMore={() => void claimed.q.fetchNextPage()}
+            />
           ) : null}
 
           {ready.q.isPending ? (
@@ -167,23 +166,109 @@ function Now() {
   );
 }
 
-function ClaimRow({ task, claim, who }: { task: WorkTask; claim: WorkClaim; who: Who }) {
+/**
+ * The claimed tasks, those whose run isn't moving apart from those being worked
+ * on. The server can't page them by run state, so the split and its counts are
+ * of the rows read so far.
+ */
+function Claimed({
+  orgId,
+  who,
+  tasks,
+  hasMore,
+  loadingMore,
+  onMore,
+}: {
+  orgId: string;
+  who: Who;
+  tasks: WorkTask[];
+  hasMore: boolean;
+  loadingMore: boolean;
+  onMore: () => void;
+}) {
+  const claims = tasks.flatMap((task) => task.activeClaims.map((claim) => ({ task, claim })));
+  const going = claims.filter(({ claim }) => runState(claim) === "going");
+  const held = claims.filter(({ claim }) => runState(claim) !== "going");
+  const hint = hasMore ? "Counts cover loaded tasks" : undefined;
+  const rows = (list: typeof claims) => (
+    <RowList>
+      {list.map(({ task, claim }) => (
+        <ClaimRow key={claim.id} orgId={orgId} task={task} claim={claim} who={who} />
+      ))}
+    </RowList>
+  );
+  return (
+    <>
+      {held.length > 0 && (
+        <Section title="Stopped or waiting" count={new Set(held.map(({ task }) => task.id)).size} hint={hint} testId="work-held">
+          {rows(held)}
+        </Section>
+      )}
+      {(going.length > 0 || hasMore) && (
+        <Section title="Being worked on" count={new Set(going.map(({ task }) => task.id)).size} hint={hint} testId="work-claimed">
+          {going.length > 0 && rows(going)}
+          {hasMore && (
+            <Button variant="ghost" size="sm" className="mt-2" onClick={onMore} loading={loadingMore}>
+              Show more
+            </Button>
+          )}
+        </Section>
+      )}
+    </>
+  );
+}
+
+const HELD_DOING: Record<Exclude<RunState, "going">, string> = { waiting: "Waiting", stopped: "Stopped" };
+
+function ClaimRow({ orgId, task, claim, who }: { orgId: string; task: WorkTask; claim: WorkClaim; who: Who }) {
   const person = claim.holderKind === WorkClaimHolderKind.PERSON;
   const holder = person ? who.personName(claim.userId) : claim.private ? "Private run" : who.agentName(claim.workflowName);
   const role = roleWords(claim.role);
+  const state = runState(claim);
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 sm:flex-nowrap sm:px-4">
-      {person ? <UserRound className="size-3.5 shrink-0 text-info" aria-hidden="true" /> : <LiveSpinner />}
-      <TaskTitleLink task={task} className="min-w-0 flex-1 max-sm:basis-[calc(100%-2rem)]" />
-      <div className="flex shrink-0 items-center gap-3 text-ui text-foreground max-sm:ml-6 max-sm:text-meta">
-        <span className="sm:w-20">{role.doing}</span>
-        <span className="flex min-w-0 items-center gap-2 sm:w-36">
-          {person ? <PersonAvatar name={who.personInitialName(claim.userId)} /> : <AgentAvatar />}
-          <span className="truncate">{holder}</span>
-        </span>
-        <span className="text-right tabular-nums text-muted-foreground sm:w-16">{elapsed(dateOf(claim.createdAt))}</span>
+    <li className="px-3 py-2 sm:px-4">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:flex-nowrap">
+        {person ? <UserRound className="size-3.5 shrink-0 text-info" aria-hidden="true" /> : <RunIcon state={state} />}
+        <TaskTitleLink task={task} className="min-w-0 flex-1 max-sm:basis-[calc(100%-2rem)]" />
+        <div className="flex shrink-0 items-center gap-3 text-ui text-foreground max-sm:ml-6 max-sm:text-meta">
+          <span className="sm:w-20">{state === "going" ? role.doing : HELD_DOING[state]}</span>
+          <span className="flex min-w-0 items-center gap-2 sm:w-36">
+            {person ? <PersonAvatar name={who.personInitialName(claim.userId)} /> : <AgentAvatar />}
+            <span className="truncate">{holder}</span>
+          </span>
+          {/* Not for a held run: beside "Stopped" the claim's age reads as since when. */}
+          <span className="text-right tabular-nums text-muted-foreground sm:w-16">{state === "going" && elapsed(dateOf(claim.createdAt))}</span>
+        </div>
       </div>
+      {state !== "going" && <HeldRun orgId={orgId} task={task} claim={claim} state={state} />}
     </li>
+  );
+}
+
+/** Under a claim whose run isn't moving: why, and the ways on. */
+function HeldRun({ orgId, task, claim, state }: { orgId: string; task: WorkTask; claim: WorkClaim; state: Exclude<RunState, "going"> }) {
+  const { run, error, clearError, busy } = useWorkWrite();
+  const release = () =>
+    void run((m) => m.finishWorkClaim({ orgId, claimId: claim.id, outcome: WorkClaimOutcome.RELEASED }), {
+      gone: `The work on ${taskNumber(task)} had already ended, so nothing changed.`,
+    });
+  return (
+    <div className="ml-6 mt-1 space-y-1">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted-foreground">
+        <p className="min-w-0 break-words">{RUN_SENTENCE[state]}</p>
+        {!claim.private && claim.chatId && (
+          <Link href={runPath(claim.chatId)} className={`text-primary-ink hover:underline ${FOCUS_RING}`} aria-label={`Open run for ${taskNumber(task)}`}>
+            Open run
+          </Link>
+        )}
+        {state === "stopped" && (
+          <Button variant="outline" size="xs" onClick={release} disabled={busy} aria-label={`Take it off this run: ${taskNumber(task)}`}>
+            Take it off this run
+          </Button>
+        )}
+      </div>
+      <WriteError message={error} onDismiss={clearError} />
+    </div>
   );
 }
 

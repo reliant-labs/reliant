@@ -18,7 +18,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=ff4dd7d6a6fada0123f6973559e14df6996623aae945bf3832cc717f6cfe085f
+// forge:hash=85dbc07448d081ab5613cb6cf345b784dcb3c282956f80f9ae62ee84c3bd06a6
 
 // MockService is a test mock for the Service interface.
 //
@@ -34,6 +34,7 @@ type MockService struct {
 	RecordLLMCallUsageFunc       func(context.Context, store.LLMCallUsageRecord) (bool, error)
 	PruneLLMCallUsageFunc        func(context.Context, time.Time) (int64, error)
 	FoldInsightsFunc             func(context.Context) (int64, error)
+	FreezeContributionsFunc      func(context.Context, time.Time) (int, error)
 	PruneLLMUsagePurgeFencesFunc func(context.Context, time.Time) (int64, error)
 }
 
@@ -80,6 +81,15 @@ func (m *MockService) FoldInsights(ctx context.Context) (int64, error) {
 		return m.FoldInsightsFunc(ctx)
 	}
 	return 0, contractkit.MockNotSet("MockService", "FoldInsights")
+}
+
+// FreezeContributions records the call and delegates to FreezeContributionsFunc when set.
+func (m *MockService) FreezeContributions(ctx context.Context, now time.Time) (int, error) {
+	m.Recorder.Record("FreezeContributions", ctx, now)
+	if m.FreezeContributionsFunc != nil {
+		return m.FreezeContributionsFunc(ctx, now)
+	}
+	return 0, contractkit.MockNotSet("MockService", "FreezeContributions")
 }
 
 // PruneLLMUsagePurgeFences records the call and delegates to PruneLLMUsagePurgeFencesFunc when set.
@@ -189,6 +199,26 @@ func (m *MockService) FoldInsightsCalls() []MockServiceFoldInsightsCall {
 	return out
 }
 
+// MockServiceFreezeContributionsCall is one recorded call of MockService.FreezeContributions, one
+// field per parameter.
+type MockServiceFreezeContributionsCall struct {
+	Ctx context.Context
+	Now time.Time
+}
+
+// FreezeContributionsCalls returns every recorded FreezeContributions call, oldest first, with
+// its arguments typed. It reads the same log as Calls("FreezeContributions").
+func (m *MockService) FreezeContributionsCalls() []MockServiceFreezeContributionsCall {
+	var out []MockServiceFreezeContributionsCall
+	for _, c := range m.Recorder.Calls("FreezeContributions") {
+		var r MockServiceFreezeContributionsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Now, _ = c.Args[1].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockServicePruneLLMUsagePurgeFencesCall is one recorded call of MockService.PruneLLMUsagePurgeFences, one
 // field per parameter.
 type MockServicePruneLLMUsagePurgeFencesCall struct {
@@ -213,7 +243,7 @@ func (m *MockService) PruneLLMUsagePurgeFencesCalls() []MockServicePruneLLMUsage
 var _ Service = (*MockService)(nil)
 
 // forge:section MockLedger
-// forge:hash=8c0724236f985e61089efc1ee10826c93fb6c283ddd76b8e108c3a0c194276dc
+// forge:hash=592d81b9026101bdf4d293c92730d95d9ae0e4c58005c81bc333ac1986089065
 
 // MockLedger is a test mock for the Ledger interface.
 //
@@ -225,7 +255,7 @@ var _ Service = (*MockService)(nil)
 type MockLedger struct {
 	contractkit.Recorder
 	RecordLLMCallUsageFunc           func(context.Context, store.LLMCallUsageRecord) (bool, error)
-	PruneLLMCallUsageFunc            func(context.Context, time.Time, int) (int64, error)
+	PruneLLMCallUsageFunc            func(context.Context, time.Time, int) (store.LLMUsagePruned, error)
 	PruneLLMUsagePurgeFencesFunc     func(context.Context, time.Time) (int64, error)
 	FoldLLMCallUsageIntoInsightsFunc func(context.Context, int) (int64, error)
 }
@@ -240,12 +270,12 @@ func (m *MockLedger) RecordLLMCallUsage(ctx context.Context, rec store.LLMCallUs
 }
 
 // PruneLLMCallUsage records the call and delegates to PruneLLMCallUsageFunc when set.
-func (m *MockLedger) PruneLLMCallUsage(ctx context.Context, cutoff time.Time, batch int) (int64, error) {
+func (m *MockLedger) PruneLLMCallUsage(ctx context.Context, cutoff time.Time, batch int) (store.LLMUsagePruned, error) {
 	m.Recorder.Record("PruneLLMCallUsage", ctx, cutoff, batch)
 	if m.PruneLLMCallUsageFunc != nil {
 		return m.PruneLLMCallUsageFunc(ctx, cutoff, batch)
 	}
-	return 0, contractkit.MockNotSet("MockLedger", "PruneLLMCallUsage")
+	return *new(store.LLMUsagePruned), contractkit.MockNotSet("MockLedger", "PruneLLMCallUsage")
 }
 
 // PruneLLMUsagePurgeFences records the call and delegates to PruneLLMUsagePurgeFencesFunc when set.
@@ -459,6 +489,153 @@ func (m *MockToolLedger) FoldToolCallUsageIntoInsightsCalls() []MockToolLedgerFo
 
 // Compile-time check.
 var _ ToolLedger = (*MockToolLedger)(nil)
+
+// forge:section MockContributions
+// forge:hash=1fcd7fdef19424fcc917e7406c479f80527b7141bb9c9f90d7ba9cbe7cadf895
+
+// MockContributions is a test mock for the Contributions interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockContributions.<Method>Func not set" error.
+type MockContributions struct {
+	contractkit.Recorder
+	ListPRLinksToRecordFunc       func(context.Context, time.Time, string, int) ([]string, error)
+	RecordChangeContributionFunc  func(context.Context, string) error
+	ListContributionsToFreezeFunc func(context.Context, time.Time, string, int) ([]string, error)
+	FreezeContributionCostFunc    func(context.Context, string, time.Time) error
+}
+
+// ListPRLinksToRecord records the call and delegates to ListPRLinksToRecordFunc when set.
+func (m *MockContributions) ListPRLinksToRecord(ctx context.Context, settled time.Time, afterID string, limit int) ([]string, error) {
+	m.Recorder.Record("ListPRLinksToRecord", ctx, settled, afterID, limit)
+	if m.ListPRLinksToRecordFunc != nil {
+		return m.ListPRLinksToRecordFunc(ctx, settled, afterID, limit)
+	}
+	return nil, contractkit.MockNotSet("MockContributions", "ListPRLinksToRecord")
+}
+
+// RecordChangeContribution records the call and delegates to RecordChangeContributionFunc when set.
+func (m *MockContributions) RecordChangeContribution(ctx context.Context, linkID string) error {
+	m.Recorder.Record("RecordChangeContribution", ctx, linkID)
+	if m.RecordChangeContributionFunc != nil {
+		return m.RecordChangeContributionFunc(ctx, linkID)
+	}
+	return contractkit.MockNotSet("MockContributions", "RecordChangeContribution")
+}
+
+// ListContributionsToFreeze records the call and delegates to ListContributionsToFreezeFunc when set.
+func (m *MockContributions) ListContributionsToFreeze(ctx context.Context, through time.Time, afterID string, limit int) ([]string, error) {
+	m.Recorder.Record("ListContributionsToFreeze", ctx, through, afterID, limit)
+	if m.ListContributionsToFreezeFunc != nil {
+		return m.ListContributionsToFreezeFunc(ctx, through, afterID, limit)
+	}
+	return nil, contractkit.MockNotSet("MockContributions", "ListContributionsToFreeze")
+}
+
+// FreezeContributionCost records the call and delegates to FreezeContributionCostFunc when set.
+func (m *MockContributions) FreezeContributionCost(ctx context.Context, id string, through time.Time) error {
+	m.Recorder.Record("FreezeContributionCost", ctx, id, through)
+	if m.FreezeContributionCostFunc != nil {
+		return m.FreezeContributionCostFunc(ctx, id, through)
+	}
+	return contractkit.MockNotSet("MockContributions", "FreezeContributionCost")
+}
+
+// MockContributionsListPRLinksToRecordCall is one recorded call of MockContributions.ListPRLinksToRecord, one
+// field per parameter.
+type MockContributionsListPRLinksToRecordCall struct {
+	Ctx     context.Context
+	Settled time.Time
+	AfterID string
+	Limit   int
+}
+
+// ListPRLinksToRecordCalls returns every recorded ListPRLinksToRecord call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListPRLinksToRecord").
+func (m *MockContributions) ListPRLinksToRecordCalls() []MockContributionsListPRLinksToRecordCall {
+	var out []MockContributionsListPRLinksToRecordCall
+	for _, c := range m.Recorder.Calls("ListPRLinksToRecord") {
+		var r MockContributionsListPRLinksToRecordCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Settled, _ = c.Args[1].(time.Time)
+		r.AfterID, _ = c.Args[2].(string)
+		r.Limit, _ = c.Args[3].(int)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockContributionsRecordChangeContributionCall is one recorded call of MockContributions.RecordChangeContribution, one
+// field per parameter.
+type MockContributionsRecordChangeContributionCall struct {
+	Ctx    context.Context
+	LinkID string
+}
+
+// RecordChangeContributionCalls returns every recorded RecordChangeContribution call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecordChangeContribution").
+func (m *MockContributions) RecordChangeContributionCalls() []MockContributionsRecordChangeContributionCall {
+	var out []MockContributionsRecordChangeContributionCall
+	for _, c := range m.Recorder.Calls("RecordChangeContribution") {
+		var r MockContributionsRecordChangeContributionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.LinkID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockContributionsListContributionsToFreezeCall is one recorded call of MockContributions.ListContributionsToFreeze, one
+// field per parameter.
+type MockContributionsListContributionsToFreezeCall struct {
+	Ctx     context.Context
+	Through time.Time
+	AfterID string
+	Limit   int
+}
+
+// ListContributionsToFreezeCalls returns every recorded ListContributionsToFreeze call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListContributionsToFreeze").
+func (m *MockContributions) ListContributionsToFreezeCalls() []MockContributionsListContributionsToFreezeCall {
+	var out []MockContributionsListContributionsToFreezeCall
+	for _, c := range m.Recorder.Calls("ListContributionsToFreeze") {
+		var r MockContributionsListContributionsToFreezeCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Through, _ = c.Args[1].(time.Time)
+		r.AfterID, _ = c.Args[2].(string)
+		r.Limit, _ = c.Args[3].(int)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockContributionsFreezeContributionCostCall is one recorded call of MockContributions.FreezeContributionCost, one
+// field per parameter.
+type MockContributionsFreezeContributionCostCall struct {
+	Ctx     context.Context
+	ID      string
+	Through time.Time
+}
+
+// FreezeContributionCostCalls returns every recorded FreezeContributionCost call, oldest first, with
+// its arguments typed. It reads the same log as Calls("FreezeContributionCost").
+func (m *MockContributions) FreezeContributionCostCalls() []MockContributionsFreezeContributionCostCall {
+	var out []MockContributionsFreezeContributionCostCall
+	for _, c := range m.Recorder.Calls("FreezeContributionCost") {
+		var r MockContributionsFreezeContributionCostCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		r.Through, _ = c.Args[2].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ Contributions = (*MockContributions)(nil)
 
 // forge:section MockTxRunner
 // forge:hash=1a9a9ed41b954ef2ab28e8326f76baa309a556ade16a586f99462bed4c992c21
