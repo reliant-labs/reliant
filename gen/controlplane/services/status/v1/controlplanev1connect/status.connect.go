@@ -33,12 +33,17 @@
 //     unpublished; once published (its words and times are public), what
 //     publishing needs (below).
 //   - PublishStatusUpdate, SetComponentOverride, HideStatusUpdate:
-//     status:publish (which implies status:write), AND a person's browser
-//     session of the console or the Reliant app. A CLI login, any token (a
-//     person's token held by an agent included), a reliant identity bearer
-//     token and a request carrying `Reliant-Acting-For-User` are refused:
-//     PermissionDenied, reason "console_session_required". Public words are
-//     published only by a person (owner decision 4).
+//     status:publish (which implies status:write), AND either a person's
+//     browser session of the console or the Reliant app, or a personal access
+//     token that person created there with status:publish, for an agent to
+//     publish with. The person must still hold status:publish. An org
+//     automation token, a CLI login, a reliant identity bearer token, a
+//     request carrying `Reliant-Acting-For-User` and a personal token that
+//     was not created to publish are refused: PermissionDenied, reason
+//     "console_session_required" ("scope_missing" for a personal token
+//     without the scope).
+//   - PublishStatusPage, UnpublishStatusPage: status:publish AND a person's
+//     browser session. No token.
 //
 // LIFECYCLE. CreateStatusIncident makes a draft incident with its first update
 // as a draft; nothing is public. Publishing an incident's first update makes
@@ -69,7 +74,7 @@
 //
 // MAINTENANCE WINDOWS. A window is planned downtime of some components, from
 // starts_at to ends_at. ScheduleMaintenance makes it with a DRAFT first update
-// (step SCHEDULED); nothing is public until a person publishes that update
+// (step SCHEDULED); nothing is public until that update is published
 // (PublishStatusUpdate with maintenance_id), which publishes the window.
 // Its updates are drafted, discarded, published and hidden by the same rpcs
 // as an incident's, naming maintenance_id instead of incident_id (exactly one
@@ -89,8 +94,8 @@
 // console's view (GetStatusPage) and PreviewStatusPage, the exact files the
 // publisher would write. Making it public is live state a person changes,
 // never declared, so a rollback never flips it: PublishStatusPage and
-// UnpublishStatusPage, status:publish AND a person's browser session (as
-// publishing words), each naming expected_revision (0 for a page never
+// UnpublishStatusPage, status:publish AND a person's browser session (no
+// token), each naming expected_revision (0 for a page never
 // published). Publishing needs the environment to declare a page now, the
 // org's billing past its one free public page (FailedPrecondition, reason
 // "status_page_limit", the billing link in x-forge-error-action-url and the
@@ -220,16 +225,15 @@ type StatusServiceClient interface {
 	// PublishStatusUpdate publishes a draft update, optionally with its text
 	// edited first. The first published update makes the incident (or the
 	// window) public; a RESOLVED one resolves an incident. Publishing a
-	// window with silence_alerts silences its alerts. A person in a browser
-	// session only.
+	// window with silence_alerts silences its alerts. Who may: the service's
+	// header.
 	PublishStatusUpdate(context.Context, *connect.Request[v1.PublishStatusUpdateRequest]) (*connect.Response[v1.PublishStatusUpdateResponse], error)
 	// SetComponentOverride sets (or, with state UNSPECIFIED, clears) a
 	// person's override of a component's state on an incident. A component the
-	// incident does not list yet is added to it. A person in a browser session
-	// only.
+	// incident does not list yet is added to it. Needs what publishing does.
 	SetComponentOverride(context.Context, *connect.Request[v1.SetComponentOverrideRequest]) (*connect.Response[v1.SetComponentOverrideResponse], error)
 	// HideStatusUpdate hides a published update from the page, with a reason.
-	// The update stays in the ledger. A person in a browser session only.
+	// The update stays in the ledger. Needs what publishing does.
 	HideStatusUpdate(context.Context, *connect.Request[v1.HideStatusUpdateRequest]) (*connect.Response[v1.HideStatusUpdateResponse], error)
 	// ListStatusMaintenance lists an environment's maintenance windows, newest
 	// start first: those not completed and not cancelled (drafts included),
@@ -238,15 +242,14 @@ type StatusServiceClient interface {
 	// forge:custom — membership- and scope-checked read.
 	ListStatusMaintenance(context.Context, *connect.Request[v1.ListStatusMaintenanceRequest]) (*connect.Response[v1.ListStatusMaintenanceResponse], error)
 	// ScheduleMaintenance drafts a maintenance window and its first update
-	// (step SCHEDULED). Nothing is public until a person publishes that
-	// update.
+	// (step SCHEDULED). Nothing is public until that update is published.
 	//
 	// forge:custom — writes the audit event beside the rows and checks the scope.
 	ScheduleMaintenance(context.Context, *connect.Request[v1.ScheduleMaintenanceRequest]) (*connect.Response[v1.ScheduleMaintenanceResponse], error)
 	// UpdateMaintenance changes a window's title, times, components or
 	// silence_alerts (each optional). Ending early is ends_at = now;
 	// extending, a later ends_at. A published window needs what publishing
-	// does: a person in a browser session with status:publish.
+	// does.
 	UpdateMaintenance(context.Context, *connect.Request[v1.UpdateMaintenanceRequest]) (*connect.Response[v1.UpdateMaintenanceResponse], error)
 	// CancelMaintenance cancels a window that has not started; the page stops
 	// showing it and its silence is expired. A started window is ended
@@ -519,16 +522,15 @@ type StatusServiceHandler interface {
 	// PublishStatusUpdate publishes a draft update, optionally with its text
 	// edited first. The first published update makes the incident (or the
 	// window) public; a RESOLVED one resolves an incident. Publishing a
-	// window with silence_alerts silences its alerts. A person in a browser
-	// session only.
+	// window with silence_alerts silences its alerts. Who may: the service's
+	// header.
 	PublishStatusUpdate(context.Context, *connect.Request[v1.PublishStatusUpdateRequest]) (*connect.Response[v1.PublishStatusUpdateResponse], error)
 	// SetComponentOverride sets (or, with state UNSPECIFIED, clears) a
 	// person's override of a component's state on an incident. A component the
-	// incident does not list yet is added to it. A person in a browser session
-	// only.
+	// incident does not list yet is added to it. Needs what publishing does.
 	SetComponentOverride(context.Context, *connect.Request[v1.SetComponentOverrideRequest]) (*connect.Response[v1.SetComponentOverrideResponse], error)
 	// HideStatusUpdate hides a published update from the page, with a reason.
-	// The update stays in the ledger. A person in a browser session only.
+	// The update stays in the ledger. Needs what publishing does.
 	HideStatusUpdate(context.Context, *connect.Request[v1.HideStatusUpdateRequest]) (*connect.Response[v1.HideStatusUpdateResponse], error)
 	// ListStatusMaintenance lists an environment's maintenance windows, newest
 	// start first: those not completed and not cancelled (drafts included),
@@ -537,15 +539,14 @@ type StatusServiceHandler interface {
 	// forge:custom — membership- and scope-checked read.
 	ListStatusMaintenance(context.Context, *connect.Request[v1.ListStatusMaintenanceRequest]) (*connect.Response[v1.ListStatusMaintenanceResponse], error)
 	// ScheduleMaintenance drafts a maintenance window and its first update
-	// (step SCHEDULED). Nothing is public until a person publishes that
-	// update.
+	// (step SCHEDULED). Nothing is public until that update is published.
 	//
 	// forge:custom — writes the audit event beside the rows and checks the scope.
 	ScheduleMaintenance(context.Context, *connect.Request[v1.ScheduleMaintenanceRequest]) (*connect.Response[v1.ScheduleMaintenanceResponse], error)
 	// UpdateMaintenance changes a window's title, times, components or
 	// silence_alerts (each optional). Ending early is ends_at = now;
 	// extending, a later ends_at. A published window needs what publishing
-	// does: a person in a browser session with status:publish.
+	// does.
 	UpdateMaintenance(context.Context, *connect.Request[v1.UpdateMaintenanceRequest]) (*connect.Response[v1.UpdateMaintenanceResponse], error)
 	// CancelMaintenance cancels a window that has not started; the page stops
 	// showing it and its silence is expired. A started window is ended
