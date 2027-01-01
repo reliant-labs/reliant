@@ -4,7 +4,7 @@
  * beside its text (its metadata) is in neither, so the card can't need it.
  */
 import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { create } from "@bufbuild/protobuf";
 import { foldToolResultMessage, type ToolResultsByCallId } from "@reliantlabs/sdk/client";
@@ -33,6 +33,9 @@ vi.mock("../BranchToWorktreeModal", () => ({ BranchToWorktreeModal: () => null }
 vi.mock("../BranchToExistingWorktreeModal", () => ({ BranchToExistingWorktreeModal: () => null }));
 vi.mock("../CodeContextPill", () => ({ CodeContextPill: () => null }));
 
+import { setTransport } from "@/lib/connect";
+import { mockTransport } from "@/lib/test-utils";
+import { emptyChatPullReads } from "@/test/chatPullReads";
 import { ContentBlockType, MessageRole, MessageSchema, StreamingState, type Message } from "@/gen/reliant/v1/chat_pb";
 import { ChatMessage } from "../ChatMessage";
 import { closeAutomationDialog, useAutomationDialogStore } from "../../Automations/dialog/openAutomationDialog";
@@ -62,7 +65,10 @@ const input = JSON.stringify({
 beforeEach(() => {
   state.viewer = false;
   closeAutomationDialog();
+  // The tool row reads the chat's execution tree.
+  setTransport(mockTransport({ ...emptyChatPullReads() }));
 });
+afterEach(() => setTransport(null));
 
 describe("draft_automation in the transcript", () => {
   it("shows the draft as a card whose button opens the dialog prefilled", () => {
