@@ -13687,6 +13687,10 @@
               "kind": "enum",
               "type_name": "reliant.v1.UsageLimitWaitReason",
               "optional": true
+            },
+            {
+              "name": "history_unattended",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ChatErrorUpdate": [
@@ -66994,6 +66998,11 @@
             {
               "name": "background_processes",
               "kind": "int32"
+            },
+            {
+              "name": "hosted_apps",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.ProjectOrgMoveCounts": [
@@ -77829,6 +77838,10 @@
               "kind": "enum",
               "type_name": "reliant.v1.UsageLimitWaitReason",
               "optional": true
+            },
+            {
+              "name": "history_unattended",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ChatMember": [
@@ -108446,6 +108459,17 @@
       ],
       "providers": [
         "Vault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Llmusage",
+      "field": "Contributions",
+      "interface": "github.com/reliant-labs/reliant/internal/llmusage.Contributions",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     },

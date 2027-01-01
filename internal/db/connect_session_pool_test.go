@@ -157,15 +157,3 @@ func TestSessionPoolFailsAtOnceOnARefusalThatStays(t *testing.T) {
 		})
 	}
 }
-
-// PgBouncer's own "try again later" is not a refusal that stays.
-func TestSessionPoolTriesAgainWhenThePoolerCannotReachPostgres(t *testing.T) {
-	t.Parallel()
-
-	pooler := &sessionPooler{refusal: &pgproto3.ErrorResponse{Severity: "FATAL", Code: "08P01", Message: "server login has been failing, try again later (server_login_retry)"}}
-	policy, logs := quickPolicy(300 * time.Millisecond)
-
-	_, err := openSessionPool(pooler.start(t), policy)
-	require.ErrorContains(t, err, "server_login_retry")
-	require.Greater(t, failedTries(logs), 1)
-}

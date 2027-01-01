@@ -27,6 +27,7 @@
  */
 
 import { isLegacySpawnCompletion } from "@reliantlabs/app-core/legacy-activity";
+import { isFoldableAgentMail } from "@reliantlabs/app-core/turn-work";
 import type { Message } from "../../../gen/reliant/v1/chat_pb";
 import { AgentMessageKind, ContentBlockType, DisplayStyle, MessageRole } from "../../../gen/reliant/v1/chat_pb";
 import { getProcessedMessage } from "../../../lib/messageProcessor";
@@ -206,12 +207,10 @@ export function isRoutineActivityMessage(message: ActivityMessage): boolean {
  */
 export function isFoldableActivityMessage(message: ActivityMessage): boolean {
   if (isRoutineActivityMessage(message)) return true;
-  if (!message.sender?.threadId) return false;
-  if (message.displayStyle === DisplayStyle.WARNING || (message.attachments?.length ?? 0) > 0) return false;
-  return (
-    message.sender.kind !== AgentMessageKind.FAILED &&
-    message.sender.kind !== AgentMessageKind.CANCELLED &&
-    message.sender.kind !== AgentMessageKind.WAIT_RESULT
+  return isFoldableAgentMail(
+    message.sender,
+    message.displayStyle === DisplayStyle.WARNING,
+    (message.attachments?.length ?? 0) > 0,
   );
 }
 
