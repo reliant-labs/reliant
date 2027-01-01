@@ -91,8 +91,9 @@ export function draftFromToolCall(input: unknown): AutomationDraft | undefined {
   });
 }
 
+/** Reliant's own tool, by its exact name: another MCP server's is mcp__<server>__draft_automation. */
 export function isDraftAutomationTool(name: string): boolean {
-  return name.toLowerCase() === "draft_automation" || name.toLowerCase().endsWith("__draft_automation");
+  return name === "draft_automation";
 }
 
 interface DraftAutomationCardProps {
@@ -135,7 +136,7 @@ export const DraftAutomationCard = memo(DraftAutomationCardComponent);
 
 /** The tool-content router's entry, for surfaces that render tool content. */
 function DraftAutomationToolRendererComponent({ ctx }: ToolContentProps) {
-  if (!ctx.result || ctx.result.is_error || ctx.result.elided) return null;
+  if (ctx.viewer || !ctx.result || ctx.result.is_error) return null;
   return <DraftAutomationCard chatId={ctx.chatId} input={ctx.input} />;
 }
 

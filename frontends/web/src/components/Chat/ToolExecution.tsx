@@ -850,6 +850,7 @@ function ToolExecutionComponent({
     isPreparing,
     hasFailed,
     onSelectThread,
+    viewer: isViewer,
   };
 
   // The content area's body: the renderer once every elided body is here,

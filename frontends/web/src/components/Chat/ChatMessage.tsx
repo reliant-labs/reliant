@@ -654,7 +654,7 @@ function ChatMessageComponent({
         exec.call.name === "ask_user" ||
         isRequestMachineTool(exec.call.name) ||
         (isWaitForTool(exec.call.name) && !exec.result?.is_error) ||
-        (isDraftAutomationTool(exec.call.name) && !!exec.result && !exec.result.is_error),
+        (!isViewer && isDraftAutomationTool(exec.call.name) && !!exec.result && !exec.result.is_error),
     ),
   );
   // A prose slice without the chrome is text alone: no actions, timestamp or

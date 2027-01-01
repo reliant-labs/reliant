@@ -37,11 +37,11 @@ import { ContentBlockType, MessageRole, MessageSchema, StreamingState, type Mess
 import { ChatMessage } from "../ChatMessage";
 import { closeAutomationDialog, useAutomationDialogStore } from "../../Automations/dialog/openAutomationDialog";
 
-function show(input: string, result: { content: string; isError?: boolean } | null) {
+function show(input: string, result: { content: string; isError?: boolean } | null, toolName = "draft_automation") {
   const message = (role: MessageRole, block: object) =>
     create(MessageSchema, {
       id: `msg-${role}`, chatId: "chat-1", thread: "chat-1", role, streamingState: StreamingState.COMPLETE,
-      contentBlocks: [{ id: `block-${role}`, index: 0, toolCallId: "call-1", toolName: "draft_automation", ...block }],
+      contentBlocks: [{ id: `block-${role}`, index: 0, toolCallId: "call-1", toolName, ...block }],
     }) as Message;
   const results: ToolResultsByCallId = {};
   if (result) foldToolResultMessage(message(MessageRole.TOOL, { type: ContentBlockType.TOOL_RESULT, ...result }), results);
@@ -80,6 +80,11 @@ describe("draft_automation in the transcript", () => {
     ["refused", { content: "The draft is not valid yet: when: bad cron.", isError: true }],
   ])("shows no card for a draft that is %s", (_name, result) => {
     show(input, result);
+    expect(screen.queryByTestId("draft-automation-card")).toBeNull();
+  });
+
+  it("shows no card for another server's tool of that name", () => {
+    show(input, { content: "Drafted." }, "mcp__other__draft_automation");
     expect(screen.queryByTestId("draft-automation-card")).toBeNull();
   });
 

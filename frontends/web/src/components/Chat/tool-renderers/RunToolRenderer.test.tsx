@@ -56,13 +56,13 @@ describe("RunToolRenderer", () => {
           isExecuting: false,
           result: {
             name: "start_run",
-            content: "Started run chat-77. It is running now, detached from you",
+            content: "Started run 11111111-2222-4333-8444-555555555577. It is running now, detached from you",
           },
         })}
       />,
     );
     const link = await screen.findByRole("link", { name: /Open run/ });
-    expect(link).toHaveAttribute("href", "/workflows/runs/chat-77");
+    expect(link).toHaveAttribute("href", "/workflows/runs/11111111-2222-4333-8444-555555555577");
     expect(screen.getByText("Fix flake")).toBeInTheDocument();
   });
 
@@ -74,7 +74,7 @@ describe("RunToolRenderer", () => {
           isExecuting: false,
           result: {
             name: "start_run",
-            content: "This start was already done: the run is chat-77 (this call attached to it; nothing new was started).",
+            content: "This start was already done: the run is 11111111-2222-4333-8444-555555555577 (this call attached to it; nothing new was started).",
           },
         })}
       />,
@@ -83,8 +83,8 @@ describe("RunToolRenderer", () => {
   });
 
   it("get_run links the run it read, from its input before the result arrives", async () => {
-    renderWithRouter(<RunToolRenderer ctx={ctx({ toolName: "get_run", input: { run_id: "chat-5" } })} />);
-    expect(await screen.findByRole("link", { name: /Open run/ })).toHaveAttribute("href", "/workflows/runs/chat-5");
+    renderWithRouter(<RunToolRenderer ctx={ctx({ toolName: "get_run", input: { run_id: "55555555-2222-4333-8444-555555555555" } })} />);
+    expect(await screen.findByRole("link", { name: /Open run/ })).toHaveAttribute("href", "/workflows/runs/55555555-2222-4333-8444-555555555555");
   });
 
   it("get_run shows the run's title and state from the result", async () => {
@@ -92,18 +92,36 @@ describe("RunToolRenderer", () => {
       <RunToolRenderer
         ctx={ctx({
           toolName: "get_run",
-          input: { run_id: "chat-5" },
+          input: { run_id: "55555555-2222-4333-8444-555555555555" },
           isCompleted: true,
           isExecuting: false,
           result: {
             name: "get_run",
-            content: "Run chat-5: Nightly\nState: failed\n",
+            content: "Run 55555555-2222-4333-8444-555555555555: Nightly\nState: failed\n",
           },
         })}
       />,
     );
     expect(await screen.findByText("Nightly")).toBeInTheDocument();
     expect(screen.getByText("failed")).toBeInTheDocument();
+  });
+
+  const started = "Started run 11111111-2222-4333-8444-555555555577. It is running now, detached from you";
+  it.each([
+    ["another server's tool of that name", { toolName: "mcp__other__start_run" }, started],
+    ["another server's get_run", { toolName: "mcp__other__get_run", input: { run_id: "55555555-2222-4333-8444-555555555555" } }, "ok"],
+    ["a sentence in the middle of the text", {}, `It said: ${started}`],
+    ["an id that is no run id", {}, "Started run ../../settings. It is running now"],
+    ["a viewer of a shared chat", { viewer: true }, started],
+    ["a viewer, for get_run", { viewer: true, toolName: "get_run", input: { run_id: "55555555-2222-4333-8444-555555555555" } }, undefined],
+  ] as const)("links no run from %s", async (_name, overrides, content) => {
+    renderWithRouter(
+      <RunToolRenderer
+        ctx={ctx({ isCompleted: true, isExecuting: false, ...(content ? { result: { name: "start_run", content } } : {}), ...overrides })}
+      />,
+    );
+    expect(await screen.findByTestId("run-tool-renderer")).toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
   it("a failed start shows the error and no link", async () => {
@@ -124,7 +142,7 @@ describe("RunToolRenderer", () => {
 
 describe("ToolContentArea routing for run tools", () => {
   it.each(["start_run", "get_run", "mcp__reliant__start_run"])("routes %s to the run renderer", async (toolName) => {
-    renderWithRouter(<ToolContentArea ctx={ctx({ toolName, input: { run_id: "chat-5" } })} />);
+    renderWithRouter(<ToolContentArea ctx={ctx({ toolName, input: { run_id: "55555555-2222-4333-8444-555555555555" } })} />);
     expect(await screen.findByTestId("run-tool-renderer")).toBeInTheDocument();
   });
 

@@ -28,15 +28,35 @@ interface RunToolResult {
   state?: string;
 }
 
-/** What a start_run or get_run result's text says of the run (internal/llm/tools/start_run.go, get_run.go). */
-export function runToolResult(content: string | undefined): RunToolResult {
-  const started = /^Started run ([\w-]+)\. /.exec(content ?? "");
-  if (started) return { runId: started[1] };
-  const attached = /^This start was already done: the run is ([\w-]+) /.exec(content ?? "");
-  if (attached) return { runId: attached[1], alreadyStarted: true };
-  const read = /^Run ([\w-]+): (.*)\nState: (\w+)\n/.exec(content ?? "");
-  if (read) return { runId: read[1], title: read[2] === "(untitled)" ? undefined : read[2], state: read[3] };
+const RUN_ID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const STARTED = new RegExp(`^Started run (${RUN_ID})\\. `);
+const ATTACHED = new RegExp(`^This start was already done: the run is (${RUN_ID}) `);
+const READ = new RegExp(`^Run (${RUN_ID}): (.*)\\nState: (\\w+)\\n`);
+const ONLY_RUN_ID = new RegExp(`^${RUN_ID}$`);
+
+/**
+ * What a result's text says of the run (internal/llm/tools/start_run.go,
+ * get_run.go). Read by the tools' exact names: another MCP server's tool is
+ * mcp__<server>__start_run, and its text says nothing about Reliant's runs.
+ */
+export function runToolResult(toolName: string, content: string | undefined): RunToolResult {
+  const said = content ?? "";
+  if (toolName === "start_run") {
+    const started = STARTED.exec(said);
+    if (started) return { runId: started[1] };
+    const attached = ATTACHED.exec(said);
+    if (attached) return { runId: attached[1], alreadyStarted: true };
+  } else if (toolName === "get_run") {
+    const read = READ.exec(said);
+    if (read) return { runId: read[1], title: read[2] === "(untitled)" ? undefined : read[2], state: read[3] };
+  }
   return {};
+}
+
+/** The run a get_run call asked about, when that is a run id. */
+function askedRunId(toolName: string, input: unknown): string | undefined {
+  const id = toolName === "get_run" ? stringField(input, "run_id") : undefined;
+  return id && ONLY_RUN_ID.test(id) ? id : undefined;
 }
 
 function stringField(input: unknown, key: string): string | undefined {
@@ -49,9 +69,10 @@ function RunToolRendererComponent({ ctx }: ToolContentProps) {
   const { input, result } = ctx;
   const isStart = ctx.toolName.toLowerCase().endsWith("start_run");
   const isError = result?.is_error ?? false;
-  const run = isError ? {} : runToolResult(result?.content);
+  const run = isError ? {} : runToolResult(ctx.toolName, result?.content);
 
-  const runId = run.runId || (isStart ? undefined : stringField(input, "run_id"));
+  // The run is the owner's: a viewer of their shared chat can't open it.
+  const runId = ctx.viewer ? undefined : run.runId || askedRunId(ctx.toolName, input);
   const title = run.title || stringField(input, "title");
   const workflow = stringField(input, "workflow");
 

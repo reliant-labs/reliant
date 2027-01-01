@@ -99,9 +99,9 @@
     }
   ],
   "read": {
-    "run_id": "target",
+    "run_id": "55555555-2222-4333-8444-555555555555",
     "title": "Nightly: audit",
     "state": "running",
-    "text_start": "Run target: Nightly: audit\nState: running\n"
+    "text_start": "Run 55555555-2222-4333-8444-555555555555: Nightly: audit\nState: running\n"
   }
 }

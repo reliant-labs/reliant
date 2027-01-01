@@ -40,6 +40,8 @@ export interface ToolRenderContext {
   isPreparing: boolean;
   hasFailed: boolean;
   onSelectThread?: (threadId: string | null) => void;
+  /** The reader is a viewer of another member's shared chat. */
+  viewer?: boolean;
 }
 
 export interface ToolResultData {

@@ -28,13 +28,13 @@ describe("the chat's cards read what the tools write", () => {
   });
 
   it.each(corpus.started.map((c) => [c.already_started, c] as const))("start_run, already started: %s", (already, { run_id, text }) => {
-    const run = runToolResult(text);
+    const run = runToolResult("start_run", text);
     expect(run.runId).toBe(run_id);
     expect(Boolean(run.alreadyStarted)).toBe(already);
   });
 
   it("get_run", () => {
     const { run_id: runId, title, state, text_start } = corpus.read;
-    expect(runToolResult(`${text_start}Workflow: x\n`)).toEqual({ runId, title, state });
+    expect(runToolResult("get_run", `${text_start}Workflow: x\n`)).toEqual({ runId, title, state });
   });
 });
