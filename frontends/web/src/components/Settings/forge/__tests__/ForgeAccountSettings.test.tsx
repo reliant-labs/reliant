@@ -68,6 +68,7 @@ function anAccount(overrides: Partial<Account> = {}): Account {
     social: [
       { type: "github", label: "GitHub", connected: true },
       { type: "google", label: "Google", connected: false },
+      { type: "apple", label: "Apple", connected: false },
     ],
     passkeys: [{ id: "pk1", name: "Laptop" }],
     sessions: [
@@ -101,6 +102,7 @@ describe("ForgeAccountSettings", () => {
     expect(within(connected).getByText("ada-gh")).toBeInTheDocument();
     expect(within(connected).getByRole("button", { name: "Disconnect GitHub" })).toBeInTheDocument();
     expect(within(connected).getByRole("button", { name: "Connect Google" })).toBeInTheDocument();
+    expect(within(connected).getByRole("button", { name: "Connect Apple" })).toBeInTheDocument();
 
     expect(within(screen.getByTestId("forge-account-passkeys")).getByText("Laptop")).toBeInTheDocument();
 

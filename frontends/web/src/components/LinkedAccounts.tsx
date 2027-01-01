@@ -7,7 +7,7 @@ import { ForgeLinkedAccounts } from './Settings/forge/ForgeLinkedAccounts'
 
 type Provider = SocialProvider
 
-// forge's login broker (AUTH_PROVIDER "forge") connects GitHub and Google
+// forge's login broker (AUTH_PROVIDER "forge") connects GitHub, Google and Apple
 // itself (/auth/account/links/*); Supabase mode is unchanged below.
 export function LinkedAccounts() {
   return isForgeAuth() ? <ForgeLinkedAccounts /> : <SupabaseLinkedAccounts />
