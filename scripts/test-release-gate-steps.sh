@@ -8,7 +8,9 @@
 #   - test-go says no test ran when the pinned forge does not build;
 #   - webbuild's task (Taskfile.yml build:web:verify, run by the real task
 #     binary) builds after a failed lint, and skips verify-bundle, saying so,
-#     after a failed build.
+#     after a failed build;
+#   - test-mobile is installed and run by the part that has it, and its task
+#     runs Jest after a failed type-check.
 # git, jq, node and task are real; forge, pnpm, the gate's task, go and npm
 # are stubs that log what they were asked to run.
 set -uo pipefail
@@ -19,7 +21,8 @@ check() { if [ "$2" = "$3" ]; then echo "ok: $1"; else echo "FAIL: $1 (got '$2',
 REAL_TASK="$(command -v task)" || { echo "FAIL: task is not installed"; exit 1; }
 
 mkdir "$T/bin"
-# The gate's tasks (generate:check, build:web:verify, test:web, test:electron):
+# The gate's tasks (generate:check, build:web:verify, test:web, test:electron,
+# test:mobile):
 # logged; a task named in RG_TEST_TASK_FAIL fails.
 cat >"$T/bin/task" <<'EOF'
 #!/usr/bin/env bash
@@ -80,7 +83,7 @@ chmod +x "$R/scripts/forge.sh"
 # none_run's lane claim.
 cp "$SRC/test-capture.sh" "$R/scripts/"
 echo "forge_version: v0.0.0-test" >"$R/forge.yaml"
-for d in frontends/web electron tools/protoc-gen-es; do
+for d in frontends/web frontends/mobile electron tools/protoc-gen-es; do
   mkdir -p "$R/$d"; echo '{"name": "x"}' >"$R/$d/package.json"; echo "lockfileVersion: '9.0'" >"$R/$d/pnpm-lock.yaml"
 done
 git -C "$R" add -A; git -C "$R" commit -q -m init
@@ -129,6 +132,18 @@ check "after two failed installs, every frontend was tried" "$(gate npm3 generat
 check "and each step names the install it needs" "$(result npm3 generate)|$(result npm3 test-electron)" "PASS|UNJUDGED: npm install of electron failed"
 check "the UNJUDGED step's line names its log, as control-plane's rc.sh reads it" \
   "$(grep -cE '^release-gate: webbuild UNJUDGED \(rc 3; /[^)]+/webbuild\.log\)' "$T/npm.out")" 1
+
+echo "-- test-mobile: its part, and only a run with it, installs the native app"
+check "a run without test-mobile does not install frontends/mobile" "$(ran npm 'pnpm frontends/mobile')$(ran npm3 'pnpm frontends/mobile')" 00
+check "the web part lists it" "$(cd "$R" && bash scripts/release-gate.sh steps --part web | grep -cx test-mobile)" 1
+check "a green test-mobile passes" "$(gate mobile test-mobile)$(result mobile test-mobile)" 0PASS
+check "it installed the app and ran its task" "$(ran mobile 'pnpm frontends/mobile')$(ran mobile 'task test:mobile')" 11
+check "a red test:mobile fails the run" "$(gate mobilered test-mobile RG_TEST_TASK_FAIL=test:mobile)$(result mobilered test-mobile)" 1FAIL
+check "a failed install makes test-mobile UNJUDGED, and it does not run" \
+  "$(gate mobilenpm test-mobile RG_TEST_PNPM_FAIL=frontends/mobile)|$(result mobilenpm test-mobile)|$(ran mobilenpm 'task test:mobile')" \
+  "1|UNJUDGED: npm install of frontends/mobile failed|0"
+check "recorded, the npm step's re-entry still sees the run's steps" \
+  "$(gate mobilerec test-mobile FORGE_TESTS=)$(ran mobilerec 'pnpm frontends/mobile')$(ran mobilerec 'capture test-mobile')" 011
 
 echo "-- recorded: each none lane re-enters the script (_step) and still sees the run's log directory"
 # main red #2005: the re-entry had no \$L, so generate, webbuild and
@@ -183,5 +198,28 @@ check "a failed lint still builds and verifies, and fails" "$([ "$(webtask wlint
 check "a failed build skips verify-bundle, and fails" "$([ "$(webtask wbuild 'RG_TEST_NPM_FAIL=lint build')" != 0 ] && echo red)|$(cat "$T/wbuild.log")" \
   "red|$(printf '%s\n' 'npm run lint NODE_ENV=' 'npm run build NODE_ENV=production')"
 check "it says verify-bundle was skipped, and why" "$(grep -c '^build:web:verify: skipped: verify-bundle because the build failed$' "$T/wbuild.out")" 1
+
+echo "-- test:mobile (the real task): Jest runs after a failed type-check"
+mkdir -p "$W/frontends/mobile"
+# `pnpm exec <tool> ...`: logged; a tool named in RG_TEST_EXEC_FAIL fails.
+cat >"$W/wbin/pnpm" <<'EOF'
+#!/usr/bin/env bash
+echo "pnpm $*" >>"$RG_TEST_LOG"
+case " ${RG_TEST_EXEC_FAIL:-} " in *" $2 "*) exit 1 ;; esac
+EOF
+chmod +x "$W/wbin/pnpm"
+# mobiletask <case> [VAR=value...]: as webtask; SLOT= so it queues for nothing.
+mobiletask() {
+  local c=$1; shift
+  : >"$RG_TEST_LOG"
+  (cd "$W" && env PATH="$W/wbin:$PATH" "$@" "$REAL_TASK" test:mobile SLOT=) >"$T/$c.out" 2>&1
+  local rc=$?
+  cp "$RG_TEST_LOG" "$T/$c.log"
+  echo "$rc"
+}
+want_mobile="$(printf '%s\n' 'pnpm exec tsc --noEmit' 'pnpm exec jest --ci --no-watchman --testTimeout=30000')"
+check "green: the type-check, then every Jest file" "$(mobiletask mok)|$(cat "$T/mok.log")" "0|$want_mobile"
+check "a failed type-check still runs Jest, and fails" "$([ "$(mobiletask mtsc RG_TEST_EXEC_FAIL=tsc)" != 0 ] && echo red)|$(cat "$T/mtsc.log")" "red|$want_mobile"
+check "a failed Jest run fails" "$([ "$(mobiletask mjest RG_TEST_EXEC_FAIL=jest)" != 0 ] && echo red)" red
 
 [ "$fails" = 0 ] && echo "PASS: release-gate steps run every check after a failure" || { echo "$fails check(s) failed"; exit 1; }

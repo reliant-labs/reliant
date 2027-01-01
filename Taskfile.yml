@@ -556,6 +556,21 @@ tasks:
     cmds:
       - pnpm --silent test
 
+  test:mobile:
+    # The whole native suite, the release gate's test-mobile step. The merge
+    # tier runs only the Jest files a diff reaches (`task test:affected
+    # LANES=mobile`), with the same per-test timeout (tools/test-affected's
+    # mobileTestTimeout). Jest runs even when the type-check fails, so one run
+    # names both. Needs `pnpm install --frozen-lockfile` in frontends/mobile.
+    desc: Type-check the native app and run every Jest file (frontends/mobile)
+    dir: frontends/mobile
+    cmds:
+      - |
+        rc=0
+        {{.SLOT}} pnpm exec tsc --noEmit || rc=1
+        {{.SLOT}} pnpm exec jest --ci --no-watchman --testTimeout=30000 || rc=1
+        exit $rc
+
   frontends:
     # forge's scaffold task, with forge's body: runs SCRIPT in every frontend
     # `forge project frontends` lists (the inventory `forge ci gate` uses),
