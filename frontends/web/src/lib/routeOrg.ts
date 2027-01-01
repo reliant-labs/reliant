@@ -44,12 +44,11 @@ import { announceOrgArrival } from "./orgArrivalNotice";
  *            membership list that failed: nothing is named, and implicit
  *            requests are refused rather than sent with the previous org.
  *
- * A SLOW resolution commits twice. After its pending time (1 s) the router
- * commits the page early, to show the layout's pendingComponent, and it runs
- * its commit hooks for that commit only: the answer later lands in the
- * committed matches with no hook. So the early commit is `pending`, and the
- * layout settles the scope when it renders the answer (settleRouteOrgScope,
- * orgRoutes.tsx).
+ * A SLOW resolution shows the page twice. After its pending time (1 s) the
+ * router puts the layout's pendingComponent on screen with no commit hook, so
+ * the spinner moves the scope itself, to `pending` (presentRouteOrgScope). The
+ * layout settles it when it renders the answer (settleRouteOrgScope), whether
+ * or not a hook ran by then (orgRoutes.tsx).
  *
  * Entering a member org also updates the tab's org (the mirror code outside
  * the org tree reads): written here, at commit, and never by a load that might
@@ -59,6 +58,7 @@ import { announceOrgArrival } from "./orgArrivalNotice";
 
 /** The org layout's path, and so its route id, in every tree that mounts it. */
 export const ORG_ROUTE_ID = "/o/$org";
+const ORG_PATH_PREFIX = ORG_ROUTE_ID.slice(0, ORG_ROUTE_ID.indexOf("$"));
 
 /** An org a route resolved: the id requests name, and the slug its URLs carry. */
 export interface RouteOrg {
@@ -182,7 +182,7 @@ export function commitRouteOrgScope(scope: RouteOrgScope): void {
 }
 
 interface RouterLike {
-  state?: { matches?: readonly MatchLike[]; pendingMatches?: readonly MatchLike[]; location?: { pathname: string } };
+  state?: { matches?: readonly MatchLike[]; location?: { pathname: string } };
   invalidate?: () => Promise<unknown>;
 }
 
@@ -197,8 +197,9 @@ export function clearRouteOrgForAccountTransition(): void {
 /** Re-resolve even an unchanged URL using the new account's membership cache. */
 export function resolveRouteOrgAfterAccountTransition(): void {
   const router = (globalThis as { __RELIANT_ROUTER?: RouterLike }).__RELIANT_ROUTER;
-  const pendingOrg = router?.state?.pendingMatches?.some((match) => match.routeId === ORG_ROUTE_ID);
-  if (getRouteOrgScope().kind !== "legacy" || pendingOrg) void router?.invalidate?.();
+  // An org page still on its way, its spinner not up yet, has moved no scope.
+  const headingToOrg = router?.state?.location?.pathname.startsWith(ORG_PATH_PREFIX);
+  if (getRouteOrgScope().kind !== "legacy" || headingToOrg) void router?.invalidate?.();
 }
 
 /**
@@ -227,6 +228,11 @@ export const routeOrgScopeHooks = {
   onEnter: syncFromRouter,
   onStay: syncFromRouter,
 };
+
+/** The layout's spinner is on screen, which the router shows without its hooks: the page is the one it stands for. */
+export function presentRouteOrgScope(): void {
+  syncFromRouter();
+}
 
 /**
  * The layout rendered an answer the router committed without its hooks (a slow

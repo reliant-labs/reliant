@@ -24,7 +24,8 @@ var howKindsAreAnnounced = map[reliantv1.InboxItemKind]string{
 	reliantv1.InboxItemKind_INBOX_ITEM_KIND_NOTICE: announced,
 
 	// A run that fails or works again (announceAutomationHealth), a source
-	// that needs a new sign-in or got one (triggers.Stores), and an attention
+	// that needs a new sign-in or got one, an alert connection that has failed
+	// for a while or works again (both triggers.Stores), and an attention
 	// incident (recordAttention). An incident whose recovery lease runs out
 	// expires silently.
 	reliantv1.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_FAILING: partly,
