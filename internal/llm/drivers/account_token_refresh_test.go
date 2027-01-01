@@ -47,6 +47,8 @@ type fakeAccountStore struct {
 	onGet func(callNum int, s *fakeAccountStore)
 	// getErr and casErr, while set, fail every read or save: the store is unavailable.
 	getErr, casErr error
+	// onSave runs before each save, outside mu so it may take time; an error fails that save.
+	onSave func(next core.AccountTokens) error
 }
 
 func newFakeStore(accts ...*core.AccountWithSecrets) *fakeAccountStore {
@@ -78,6 +80,14 @@ func (s *fakeAccountStore) GetProviderAccountWithSecrets(_ context.Context, _, a
 
 func (s *fakeAccountStore) CompareAndSwapAccountTokens(_ context.Context, _, accountID, expected string, next core.AccountTokens) (bool, error) {
 	s.mu.Lock()
+	onSave := s.onSave
+	s.mu.Unlock()
+	if onSave != nil {
+		if err := onSave(next); err != nil {
+			return false, err
+		}
+	}
+	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.casCalls++
 	if s.casErr != nil {
@@ -104,8 +114,12 @@ func (s *fakeAccountStore) PatchProviderAccount(_ context.Context, _, accountID 
 	}
 	if p.NeedsReauth != nil {
 		s.patched[accountID] = *p.NeedsReauth
-		now := time.Now()
-		a.NeedsReauthAt = &now
+		if *p.NeedsReauth == "" {
+			a.NeedsReauthAt = nil
+		} else {
+			now := time.Now()
+			a.NeedsReauthAt = &now
+		}
 	}
 	return a.ProviderAccount, nil
 }
@@ -127,6 +141,29 @@ func (s *fakeAccountStore) set(id string, f func(a *core.AccountWithSecrets)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	f(s.accounts[id])
+}
+
+// fail makes reads and saves answer these errors from now on; nil means they work.
+func (s *fakeAccountStore) fail(get, save error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.getErr, s.casErr = get, save
+}
+
+// account is the stored account, or the zero value when it was removed.
+func (s *fakeAccountStore) account(id string) core.AccountWithSecrets {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if a, ok := s.accounts[id]; ok {
+		return *a
+	}
+	return core.AccountWithSecrets{}
+}
+
+func (s *fakeAccountStore) saveCalls() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.casCalls
 }
 
 func claudeAcct(id, access, refresh string, expires time.Time) *core.AccountWithSecrets {
@@ -434,15 +471,30 @@ func TestProviderRefreshersHaveNoDefault(t *testing.T) {
 
 var errStoreDown = errors.New("store unavailable")
 
-// forgetUnsaved clears what a test leaves in the process-wide memory of unsaved rotations.
-func forgetUnsaved(t *testing.T) {
+// freshAccountState gives a test its own process memory for the account u1/a1.
+func freshAccountState(t *testing.T) {
 	t.Helper()
-	t.Cleanup(func() { unsavedRotations.Delete(accountKey("u1", "a1")) })
+	accountStates.Delete(accountKey("u1", "a1"))
+	t.Cleanup(func() { accountStates.Delete(accountKey("u1", "a1")) })
+}
+
+// advance moves a synctest bubble's fake clock and waits for the saver to be idle again.
+func advance(d time.Duration) {
+	time.Sleep(d)
+	synctest.Wait()
+}
+
+// requireSettled asserts that nothing is left unsaved and no saver is running for u1/a1.
+func requireSettled(t *testing.T) {
+	t.Helper()
+	a := accountStateOf(accountKey("u1", "a1"))
+	assert.Nil(t, a.unsaved.Load(), "nothing left unsaved")
+	assert.False(t, a.saving.Load(), "no saver left running")
 }
 
 // exchangeOnce rotates the refresh token want and rejects any other. used records what was
-// presented, which is how a test sees a token presented twice.
-// lifetime is the returned access token's: one shorter than the refresh buffer is due again at once.
+// presented, which is how a test sees a token presented twice. lifetime is the returned access
+// token's: one shorter than the refresh buffer is due again at once.
 func exchangeOnce(used *[]string, want, access, refresh string, lifetime time.Duration) ProviderRefresh {
 	return func(rt string) (core.AccountTokens, error) {
 		*used = append(*used, rt)
@@ -451,6 +503,27 @@ func exchangeOnce(used *[]string, want, access, refresh string, lifetime time.Du
 		}
 		return core.AccountTokens{Secret: access, Refresh: refresh, ExpiresAt: time.Now().Add(lifetime)}, nil
 	}
+}
+
+// unsavedAccount refreshes u1/a1 against a store that takes no saves, leaving the rotation
+// rt-1 -> rt-2 unsaved and the saver running. Call it inside a synctest bubble.
+func unsavedAccount(t *testing.T, lifetime time.Duration) (*core.AccountWithSecrets, *fakeAccountStore) {
+	t.Helper()
+	freshAccountState(t)
+	acct := claudeAcct("a1", "stale", "rt-1", expired())
+	store := newFakeStore(acct)
+	store.fail(nil, errStoreDown)
+	// Also after a failed assertion: a saver still asleep when a bubble ends is a panic that
+	// hides the failure.
+	t.Cleanup(func() {
+		store.fail(nil, nil)
+		advance(accountSaveMaxDelay)
+	})
+	var used []string
+	got, err := CoordinatedAccountRefresh(context.Background(), store, "u1", "a1", held(acct), exchangeOnce(&used, "rt-1", "new", "rt-2", lifetime))
+	require.NoError(t, err)
+	require.Equal(t, "new", got.AccessToken)
+	return acct, store
 }
 
 // An unreadable store may hold a newer refresh token than ours: ours is not presented.
@@ -469,66 +542,70 @@ func TestAccountRefresh_UnreadableStoreSkipsTheExchange(t *testing.T) {
 	assert.Empty(t, store.patched)
 }
 
-func TestAccountRefresh_FailedSaveIsRetried(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) { // fake clock: the backoff costs no real time
-		forgetUnsaved(t)
-		acct := claudeAcct("a1", "stale", "rt-1", expired())
-		store := newFakeStore(acct)
-		failing := &failFirstSave{fakeAccountStore: store}
+// The request does not wait for a save that fails, and the rotation reaches the store after a
+// longer outage with no further refresh.
+func TestAccountRefresh_SaverPersistsTheRotationOnceTheStoreIsBack(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) { // fake clock
+		start := time.Now()
+		_, store := unsavedAccount(t, time.Hour)
+		assert.Zero(t, time.Since(start), "the request does not wait")
 
-		var used []string
-		got, err := CoordinatedAccountRefresh(context.Background(), failing, "u1", "a1", held(acct), exchangeOnce(&used, "rt-1", "new", "rt-2", time.Hour))
-		require.NoError(t, err)
+		advance(5 * time.Minute)
+		assert.Equal(t, "rt-1", store.account("a1").Secrets.Refresh)
+		assert.Less(t, store.saveCalls(), 40, "the saver backs off")
 
-		assert.Equal(t, "new", got.AccessToken)
-		assert.Equal(t, "rt-2", store.accounts["a1"].Secrets.Refresh, "saved by a retry")
-		assert.Equal(t, 2, failing.saves)
-		_, unsaved := unsavedRotationOf(accountKey("u1", "a1"))
-		assert.False(t, unsaved)
+		store.fail(nil, nil)
+		advance(accountSaveMaxDelay)
+
+		assert.Equal(t, "rt-2", store.account("a1").Secrets.Refresh)
+		assert.Empty(t, store.patched, "an unmarked account is not patched")
+		requireSettled(t)
 	})
 }
 
-// The save never works during the first refresh. The next one must neither present the consumed
-// token nor lose the rotation.
-func TestAccountRefresh_UnsavedRotationIsUsedAndSavedByTheNextRefresh(t *testing.T) {
+// A save that hangs is cut off, and saved by the saver.
+func TestAccountRefresh_HungSaveIsCutOffAndRetried(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		forgetUnsaved(t)
+		freshAccountState(t)
 		acct := claudeAcct("a1", "stale", "rt-1", expired())
 		store := newFakeStore(acct)
-		store.casErr = errStoreDown
+		hanging := &hangFirstSave{fakeAccountStore: store}
 
 		var used []string
-		refresh := exchangeOnce(&used, "rt-1", "new", "rt-2", time.Hour)
 		start := time.Now()
-		got, err := CoordinatedAccountRefresh(context.Background(), store, "u1", "a1", held(acct), refresh)
+		_, err := CoordinatedAccountRefresh(context.Background(), hanging, "u1", "a1", held(acct), exchangeOnce(&used, "rt-1", "new", "rt-2", time.Hour))
 		require.NoError(t, err)
-		assert.Equal(t, "new", got.AccessToken)
-		assert.LessOrEqual(t, time.Since(start), accountSaveRetryBudget)
-		assert.Equal(t, 1+len(accountSaveRetryDelays), store.casCalls)
+		assert.Equal(t, accountSaveAttemptTimeout, time.Since(start))
 
-		// Still unsaved: the next refresh uses the rotation this process holds.
-		got, err = CoordinatedAccountRefresh(context.Background(), store, "u1", "a1", held(acct), refresh)
-		require.NoError(t, err)
-		assert.Equal(t, "new", got.AccessToken)
-		assert.Equal(t, "rt-2", got.RefreshToken)
+		advance(accountSaveMaxDelay)
+		assert.Equal(t, "rt-2", store.account("a1").Secrets.Refresh)
+		requireSettled(t)
+	})
+}
 
-		// Also when the store cannot even be read.
-		store.getErr = errStoreDown
-		got, err = CoordinatedAccountRefresh(context.Background(), store, "u1", "a1", held(acct), refresh)
-		require.NoError(t, err)
-		assert.Equal(t, "new", got.AccessToken)
-		assert.Equal(t, []string{"rt-1"}, used, "one exchange so far")
+// The next refresh uses the rotation this process holds, also when the store cannot be read,
+// and saves it itself when the store is back before the saver's next attempt.
+func TestAccountRefresh_UnsavedRotationIsUsedAndSavedByTheNextRefresh(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		acct, store := unsavedAccount(t, time.Hour)
+		var used []string
+		next := func() llm.OAuthTokens {
+			got, err := CoordinatedAccountRefresh(context.Background(), store, "u1", "a1", held(acct), exchangeOnce(&used, "rt-2", "unused", "rt-3", time.Hour))
+			require.NoError(t, err)
+			return got
+		}
 
-		// The store is back: the rotation is saved.
-		store.getErr, store.casErr = nil, nil
-		got, err = CoordinatedAccountRefresh(context.Background(), store, "u1", "a1", held(acct), refresh)
-		require.NoError(t, err)
-		assert.Equal(t, "new", got.AccessToken)
-		assert.Equal(t, "rt-2", store.accounts["a1"].Secrets.Refresh)
-		assert.Equal(t, []string{"rt-1"}, used)
-		_, unsaved := unsavedRotationOf(accountKey("u1", "a1"))
-		assert.False(t, unsaved)
-		assert.Empty(t, store.patched)
+		assert.Equal(t, "rt-2", next().RefreshToken)
+		store.fail(errStoreDown, errStoreDown)
+		assert.Equal(t, "new", next().AccessToken)
+
+		store.fail(nil, nil)
+		assert.Equal(t, "new", next().AccessToken)
+		assert.Equal(t, "rt-2", store.account("a1").Secrets.Refresh)
+		assert.Empty(t, used, "no further exchange")
+
+		advance(accountSaveMaxDelay)
+		requireSettled(t)
 	})
 }
 
@@ -536,37 +613,129 @@ func TestAccountRefresh_UnsavedRotationIsUsedAndSavedByTheNextRefresh(t *testing
 // its refresh token, and the save still replaces the one the store holds.
 func TestAccountRefresh_UnsavedRotationIsTheLineageOfTheNextExchange(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		forgetUnsaved(t)
-		acct := claudeAcct("a1", "stale", "rt-1", expired())
-		store := newFakeStore(acct)
-		store.casErr = errStoreDown
-
-		var used []string
-		_, err := CoordinatedAccountRefresh(context.Background(), store, "u1", "a1", held(acct), exchangeOnce(&used, "rt-1", "new", "rt-2", time.Minute))
-		require.NoError(t, err)
-
-		store.casErr = nil
+		acct, store := unsavedAccount(t, time.Minute)
+		store.fail(nil, nil)
+		store.set("a1", func(a *core.AccountWithSecrets) { // another process presented rt-1
+			now := time.Now()
+			a.NeedsReauthAt = &now
+		})
 		// The save at the start of the refresh fails once more, so the exchange runs ahead of
 		// the store.
 		failing := &failFirstSave{fakeAccountStore: store}
 
 		// The caller still holds the consumed token, as a driver built from the store would.
+		var used []string
 		got, err := CoordinatedAccountRefresh(context.Background(), failing, "u1", "a1", held(acct), exchangeOnce(&used, "rt-2", "newer", "rt-3", time.Hour))
 		require.NoError(t, err)
 		assert.Equal(t, "newer", got.AccessToken)
-		assert.Equal(t, []string{"rt-1", "rt-2"}, used)
-		assert.Equal(t, "rt-3", store.accounts["a1"].Secrets.Refresh)
-		assert.Empty(t, store.patched)
+		assert.Equal(t, []string{"rt-2"}, used)
+		assert.Equal(t, "rt-3", store.account("a1").Secrets.Refresh)
+		assert.Nil(t, store.account("a1").NeedsReauthAt, "the mark answered the replaced token")
+
+		advance(accountSaveMaxDelay)
+		requireSettled(t)
+	})
+}
+
+// The store comes back while an exchange that started from the unsaved rotation is in flight.
+// The saver waits: it must not write the rotation that exchange is using up.
+func TestAccountRefresh_SaverWaitsForTheExchangeInFlight(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		acct, store := unsavedAccount(t, time.Minute)
+
+		_, err := CoordinatedAccountRefresh(context.Background(), store, "u1", "a1", held(acct), func(rt string) (core.AccountTokens, error) {
+			assert.Equal(t, "rt-2", rt)
+			store.fail(nil, nil)
+			advance(2 * accountSaveMaxDelay) // the saver is due
+			assert.Equal(t, "rt-1", store.account("a1").Secrets.Refresh, "the saver waits for the exchange")
+			return core.AccountTokens{Secret: "newer", Refresh: "rt-3", ExpiresAt: time.Now().Add(time.Hour)}, nil
+		})
+		require.NoError(t, err)
+
+		advance(accountSaveMaxDelay)
+		assert.Equal(t, "rt-3", store.account("a1").Secrets.Refresh)
+		requireSettled(t)
+	})
+}
+
+// The saver's attempt is slow, and a refresh arrives that rotates again and cannot save. Were
+// the two to run together, the attempt ending late would drop the newer rotation, and leave the
+// store with a used token.
+func TestAccountRefresh_RefreshWaitsForTheSaversAttempt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		acct, store := unsavedAccount(t, time.Minute)
+		var slowed, failed atomic.Bool
+		store.mu.Lock()
+		store.casErr = nil
+		store.onSave = func(next core.AccountTokens) error {
+			if next.Refresh == "rt-2" && slowed.CompareAndSwap(false, true) {
+				time.Sleep(accountSaveAttemptTimeout / 2)
+			}
+			if next.Refresh == "rt-3" && failed.CompareAndSwap(false, true) {
+				return errStoreDown
+			}
+			return nil
+		}
+		store.mu.Unlock()
+		advance(accountSaveFirstDelay + time.Millisecond) // the saver is inside its attempt
+
+		var used []string
+		_, err := CoordinatedAccountRefresh(context.Background(), store, "u1", "a1", held(acct), exchangeOnce(&used, "rt-2", "newer", "rt-3", time.Hour))
+		require.NoError(t, err)
+		assert.Equal(t, []string{"rt-2"}, used)
+
+		advance(accountSaveMaxDelay)
+		assert.Equal(t, "rt-3", store.account("a1").Secrets.Refresh)
+		requireSettled(t)
+	})
+}
+
+// A save given up on can still land, here while the next exchange is in flight: the store then
+// holds the token that exchange uses up, and its result must still replace it.
+func TestAccountRefresh_EarlierSaveLandingDuringTheExchange(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		acct, store := unsavedAccount(t, time.Minute)
+
+		_, err := CoordinatedAccountRefresh(context.Background(), store, "u1", "a1", held(acct), func(string) (core.AccountTokens, error) {
+			store.set("a1", func(a *core.AccountWithSecrets) {
+				a.Secrets = core.AccountSecrets{Secret: "new", Refresh: "rt-2"}
+			})
+			store.fail(nil, nil)
+			return core.AccountTokens{Secret: "newer", Refresh: "rt-3", ExpiresAt: time.Now().Add(time.Hour)}, nil
+		})
+		require.NoError(t, err)
+		assert.Equal(t, "rt-3", store.account("a1").Secrets.Refresh)
+
+		advance(accountSaveMaxDelay)
+		requireSettled(t)
+	})
+}
+
+// As above, and the exchange's own save fails too: the saver must still replace the token the
+// late save left behind.
+func TestAccountRefresh_SaverReplacesATokenAnEarlierSaveLeft(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		acct, store := unsavedAccount(t, time.Minute)
+
+		_, err := CoordinatedAccountRefresh(context.Background(), store, "u1", "a1", held(acct), func(string) (core.AccountTokens, error) {
+			store.set("a1", func(a *core.AccountWithSecrets) {
+				a.Secrets = core.AccountSecrets{Secret: "new", Refresh: "rt-2"}
+			})
+			return core.AccountTokens{Secret: "newer", Refresh: "rt-3", ExpiresAt: time.Now().Add(time.Hour)}, nil
+		})
+		require.NoError(t, err)
+
+		store.fail(nil, nil)
+		advance(accountSaveMaxDelay)
+		assert.Equal(t, "rt-3", store.account("a1").Secrets.Refresh)
+		requireSettled(t)
 	})
 }
 
 // A driver reloading after a 401 must not be handed back the credential that was replaced.
 func TestAccountRefresh_ReloaderServesTheUnsavedRotation(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		forgetUnsaved(t)
-		acct := claudeAcct("a1", "stale", "rt-1", expired())
-		store := newFakeStore(acct)
-		store.casErr = errStoreDown
+		_, store := unsavedAccount(t, time.Hour)
 
 		providerMu.Lock()
 		previous := globalAPIKeyProvider
@@ -581,16 +750,16 @@ func TestAccountRefresh_ReloaderServesTheUnsavedRotation(t *testing.T) {
 			globalAPIKeyProvider = previous
 		})
 
-		var used []string
-		refresher, reloader := buildAccountRefresher(context.Background(), "claude", "u1", "a1", exchangeOnce(&used, "rt-1", "new", "rt-2", time.Hour))
-		_, err := refresher(held(acct))
-		require.NoError(t, err)
-
+		_, reloader := buildAccountRefresher(context.Background(), "claude", "u1", "a1", rotateTo("unused", "unused"))
 		got, err := reloader()
 		require.NoError(t, err)
 		require.NotNil(t, got)
 		assert.Equal(t, "new", got.AccessToken)
 		assert.Equal(t, "rt-2", got.RefreshToken)
+
+		store.fail(nil, nil)
+		advance(accountSaveMaxDelay)
+		requireSettled(t)
 	})
 }
 
@@ -598,27 +767,168 @@ func TestAccountRefresh_ReloaderServesTheUnsavedRotation(t *testing.T) {
 // refresh token is the consumed one, not a newer lineage to fall back to.
 func TestAccountRefresh_FailedExchangeKeepsTheUnsavedRotation(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		forgetUnsaved(t)
-		acct := claudeAcct("a1", "stale", "rt-1", expired())
-		store := newFakeStore(acct)
-		store.casErr = errStoreDown
+		acct, store := unsavedAccount(t, time.Minute)
 
 		var used []string
-		first, err := CoordinatedAccountRefresh(context.Background(), store, "u1", "a1", held(acct), exchangeOnce(&used, "rt-1", "new", "rt-2", time.Minute))
-		require.NoError(t, err)
-
-		_, err = CoordinatedAccountRefresh(context.Background(), store, "u1", "a1", first, func(rt string) (core.AccountTokens, error) {
+		_, err := CoordinatedAccountRefresh(context.Background(), store, "u1", "a1", held(acct), func(rt string) (core.AccountTokens, error) {
 			used = append(used, rt)
 			return core.AccountTokens{}, errors.New("dial tcp: connection reset")
 		})
 		require.Error(t, err)
-
-		assert.Equal(t, []string{"rt-1", "rt-2"}, used, "the consumed token is not presented again")
-		pending, unsaved := unsavedRotationOf(accountKey("u1", "a1"))
-		require.True(t, unsaved)
-		assert.Equal(t, "rt-2", pending.next.Refresh)
+		assert.Equal(t, []string{"rt-2"}, used, "the consumed token is not presented again")
 		assert.Empty(t, store.patched)
+
+		store.fail(nil, nil)
+		advance(accountSaveMaxDelay)
+		assert.Equal(t, "rt-2", store.account("a1").Secrets.Refresh)
+		requireSettled(t)
 	})
+}
+
+// Someone signed in again while a rotation was unsaved: theirs wins and the saver ends.
+func TestAccountRefresh_SaverStopsWhenTheStoreHoldsAnotherSignIn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		_, store := unsavedAccount(t, time.Hour)
+		store.set("a1", func(a *core.AccountWithSecrets) {
+			a.Secrets = core.AccountSecrets{Secret: "theirs", Refresh: "rt-X"}
+			a.ExpiresAt = live()
+		})
+		store.fail(nil, nil)
+
+		advance(accountSaveMaxDelay)
+		assert.Equal(t, "rt-X", store.account("a1").Secrets.Refresh, "their lineage is not clobbered")
+		assert.Equal(t, "theirs", store.account("a1").Secrets.Secret)
+		requireSettled(t)
+	})
+}
+
+// The account was disconnected while a rotation was unsaved: the saver ends.
+func TestAccountRefresh_SaverStopsWhenTheAccountIsRemoved(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		_, store := unsavedAccount(t, time.Hour)
+		store.mu.Lock()
+		delete(store.accounts, "a1")
+		store.mu.Unlock()
+		store.fail(nil, nil)
+
+		advance(accountSaveMaxDelay)
+		assert.Empty(t, store.account("a1").Secrets.Refresh, "not resurrected")
+		requireSettled(t)
+	})
+}
+
+// Saves fail but reads work, and the store holds another sign-in: the refresh takes theirs and
+// forgets ours.
+func TestAccountRefresh_NextRefreshDropsTheUnsavedRotationForAnotherSignIn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		acct, store := unsavedAccount(t, time.Hour)
+		store.set("a1", func(a *core.AccountWithSecrets) {
+			a.Secrets = core.AccountSecrets{Secret: "theirs", Refresh: "rt-X"}
+			a.ExpiresAt = live()
+		})
+
+		got, err := CoordinatedAccountRefresh(context.Background(), store, "u1", "a1", held(acct), rotateTo("unused", "unused"))
+		require.NoError(t, err)
+		assert.Equal(t, "theirs", got.AccessToken)
+		assert.Nil(t, accountStateOf(accountKey("u1", "a1")).unsaved.Load())
+
+		advance(accountSaveMaxDelay)
+		requireSettled(t)
+	})
+}
+
+// A save that never works is not retried for ever. The rotation stays for the next refresh,
+// which starts the saver again.
+func TestAccountRefresh_SaverGivesUpAndTheNextRefreshRestartsIt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		acct, store := unsavedAccount(t, 2*accountSaveGiveUpAfter) // still live afterwards
+
+		advance(accountSaveGiveUpAfter + 2*accountSaveMaxDelay)
+		a := accountStateOf(accountKey("u1", "a1"))
+		assert.False(t, a.saving.Load(), "the saver gave up")
+		require.NotNil(t, a.unsaved.Load(), "the rotation is kept")
+
+		// Still failing at this refresh, working afterwards.
+		_, err := CoordinatedAccountRefresh(context.Background(), store, "u1", "a1", held(acct), rotateTo("unused", "unused"))
+		require.NoError(t, err)
+		store.fail(nil, nil)
+		advance(accountSaveMaxDelay)
+
+		assert.Equal(t, "rt-2", store.account("a1").Secrets.Refresh)
+		requireSettled(t)
+	})
+}
+
+// Another process marked the account while the store still held the replaced token: the save
+// that cures it lifts the mark.
+func TestAccountRefresh_SaverClearsAMarkSetWhileTheRotationWasUnsaved(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		_, store := unsavedAccount(t, time.Hour)
+		store.set("a1", func(a *core.AccountWithSecrets) {
+			now := time.Now()
+			a.NeedsReauthAt = &now
+		})
+		store.fail(nil, nil)
+
+		advance(accountSaveMaxDelay)
+		assert.Nil(t, store.account("a1").NeedsReauthAt)
+		requireSettled(t)
+	})
+}
+
+// The store took a save and the answer was lost: repeating it is refused, but it is still ours,
+// and the mark set before it landed is lifted.
+func TestAccountRefresh_SaveWithALostAnswerStillClearsTheMark(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		_, store := unsavedAccount(t, time.Hour)
+		store.set("a1", func(a *core.AccountWithSecrets) {
+			a.Secrets = core.AccountSecrets{Secret: "new", Refresh: "rt-2"}
+			a.ExpiresAt = live()
+			now := time.Now()
+			a.NeedsReauthAt = &now
+		})
+		store.fail(nil, nil)
+
+		advance(accountSaveMaxDelay)
+		assert.Nil(t, store.account("a1").NeedsReauthAt)
+		requireSettled(t)
+	})
+}
+
+// The refresh is the first to see that an earlier save landed, its own attempt having failed: it
+// lifts the mark too.
+func TestAccountRefresh_RefreshFindingALandedSaveClearsTheMark(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		acct, store := unsavedAccount(t, time.Hour)
+		store.set("a1", func(a *core.AccountWithSecrets) {
+			a.Secrets = core.AccountSecrets{Secret: "new", Refresh: "rt-2"}
+			a.ExpiresAt = live()
+			now := time.Now()
+			a.NeedsReauthAt = &now
+		})
+
+		got, err := CoordinatedAccountRefresh(context.Background(), store, "u1", "a1", held(acct), rotateTo("unused", "unused"))
+		require.NoError(t, err)
+		assert.Equal(t, "new", got.AccessToken)
+		assert.Nil(t, store.account("a1").NeedsReauthAt)
+
+		advance(accountSaveMaxDelay)
+		requireSettled(t)
+	})
+}
+
+// A refresh with nothing unsaved behind it leaves the mark to whoever set it.
+func TestAccountRefresh_OrdinaryRefreshLeavesTheMarkAlone(t *testing.T) {
+	acct := claudeAcct("a1", "stale", "rt-1", expired())
+	marked := time.Now()
+	acct.NeedsReauthAt = &marked
+	store := newFakeStore(acct)
+
+	_, err := CoordinatedAccountRefresh(context.Background(), store, "u1", "a1", held(acct), rotateTo("new", "rt-2"))
+
+	require.NoError(t, err)
+	assert.NotNil(t, store.account("a1").NeedsReauthAt)
+	assert.Empty(t, store.patched)
 }
 
 // failFirstSave fails the first save it is asked for.
@@ -635,32 +945,19 @@ func (s *failFirstSave) CompareAndSwapAccountTokens(ctx context.Context, userID,
 	return s.fakeAccountStore.CompareAndSwapAccountTokens(ctx, userID, accountID, expected, next)
 }
 
-// Someone signed in again while a rotation was unsaved: theirs wins and ours is dropped.
-func TestAccountRefresh_UnsavedRotationIsDroppedForAnotherLineage(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		forgetUnsaved(t)
-		acct := claudeAcct("a1", "stale", "rt-1", expired())
-		store := newFakeStore(acct)
-		store.casErr = errStoreDown
+// hangFirstSave answers the first save only when the caller gives up on it.
+type hangFirstSave struct {
+	*fakeAccountStore
+	saves int
+}
 
-		var used []string
-		_, err := CoordinatedAccountRefresh(context.Background(), store, "u1", "a1", held(acct), exchangeOnce(&used, "rt-1", "new", "rt-2", time.Hour))
-		require.NoError(t, err)
-
-		store.set("a1", func(a *core.AccountWithSecrets) {
-			a.Secrets = core.AccountSecrets{Secret: "theirs", Refresh: "rt-X"}
-			a.ExpiresAt = live()
-		})
-		store.casErr = nil
-
-		got, err := CoordinatedAccountRefresh(context.Background(), store, "u1", "a1", held(acct), exchangeOnce(&used, "rt-1", "new", "rt-2", time.Hour))
-		require.NoError(t, err)
-		assert.Equal(t, "theirs", got.AccessToken)
-		assert.Equal(t, "rt-X", store.accounts["a1"].Secrets.Refresh, "their lineage is not clobbered")
-		assert.Equal(t, []string{"rt-1"}, used)
-		_, unsaved := unsavedRotationOf(accountKey("u1", "a1"))
-		assert.False(t, unsaved)
-	})
+func (s *hangFirstSave) CompareAndSwapAccountTokens(ctx context.Context, userID, accountID, expected string, next core.AccountTokens) (bool, error) {
+	s.saves++
+	if s.saves == 1 {
+		<-ctx.Done()
+		return false, ctx.Err()
+	}
+	return s.fakeAccountStore.CompareAndSwapAccountTokens(ctx, userID, accountID, expected, next)
 }
 
 // A rejection with no way to look for a newer rotation decides nothing.
@@ -668,9 +965,7 @@ func TestAccountRefresh_RejectionWithAnUnreadableStoreDoesNotMarkNeedsSignIn(t *
 	acct := claudeAcct("a1", "stale", "rt-1", expired())
 	store := newFakeStore(acct)
 	_, err := CoordinatedAccountRefresh(context.Background(), store, "u1", "a1", held(acct), func(string) (core.AccountTokens, error) {
-		store.mu.Lock()
-		defer store.mu.Unlock()
-		store.getErr = errStoreDown // from the re-check on
+		store.fail(errStoreDown, nil) // from the re-check on
 		return core.AccountTokens{}, &llm.RefreshRejectedError{Message: "claude session expired: please reconnect Claude"}
 	})
 
