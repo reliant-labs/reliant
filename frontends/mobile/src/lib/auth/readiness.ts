@@ -1,6 +1,8 @@
+import { CLOUD_ISSUER } from "./cloud";
+
 // The production control plane is the only recipient of this credential.
 // GetCurrentUser is Connect unary JSON; false proto3 booleans may be omitted.
-const CURRENT_USER = "https://admin.reliantapi.com/controlplane.v1.UserService/GetCurrentUser";
+const CURRENT_USER = `${CLOUD_ISSUER}/controlplane.v1.UserService/GetCurrentUser`;
 export const SETUP_URL = "https://app.reliantlabs.io/";
 
 export type Readiness = "ready" | "incomplete" | "unavailable" | "invalid";
