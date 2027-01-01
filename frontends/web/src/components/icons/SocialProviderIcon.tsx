@@ -6,6 +6,8 @@ interface SocialProviderIconProps extends Omit<SVGProps<SVGSVGElement>, "childre
   provider: SocialProvider;
 }
 
+// Each viewBox is cropped to its mark, so the three read as one size and sit
+// centred: the source artwork fills its 24-unit box by different amounts.
 export function SocialProviderIcon({
   provider,
   className = "w-5 h-5",
@@ -16,7 +18,7 @@ export function SocialProviderIcon({
       <svg
         {...svgProps}
         className={className}
-        viewBox="0 0 24 24"
+        viewBox="-1.01 -0.79 25.58 25.58"
         aria-hidden="true"
         focusable="false"
       >
@@ -45,7 +47,7 @@ export function SocialProviderIcon({
       <svg
         {...svgProps}
         className={className}
-        viewBox="0 0 24 24"
+        viewBox="0.64 0.41 22.73 22.73"
         fill="currentColor"
         aria-hidden="true"
         focusable="false"
@@ -63,7 +65,7 @@ export function SocialProviderIcon({
     <svg
       {...svgProps}
       className={className}
-      viewBox="0 0 24 24"
+      viewBox="2.4 2.42 19.2 19.2"
       fill="currentColor"
       aria-hidden="true"
       focusable="false"

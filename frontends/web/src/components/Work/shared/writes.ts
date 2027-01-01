@@ -49,7 +49,7 @@ export interface WriteRow {
 
 
 /** `ownFocus`: the caller says where focus goes after its writes. */
-export function useWorkWrite({ ownFocus = false }: { ownFocus?: boolean } = {}) {
+export function useWorkWrite({ ownFocus = false, draft }: { ownFocus?: boolean; draft?: WriteRow } = {}) {
   const client = useQueryClient();
   const mutations = useMemo(() => workServiceMutations(client), [client]);
   const [error, setError] = useState<string | null>(null);
@@ -58,9 +58,18 @@ export function useWorkWrite({ ownFocus = false }: { ownFocus?: boolean } = {}) 
   const mounted = useRef(true);
   // A refusal the row still owes the reader, should it leave the page.
   const owed = useRef<WriteRow | null>(null);
+  const unsent = useRef<WriteRow | null>(null);
+  const inFlight = useRef(0);
+  useEffect(() => {
+    unsent.current = draft?.unsent?.trim() ? { gone: draft.gone, unsent: draft.unsent } : null;
+  }, [draft?.gone, draft?.unsent]);
   const handOver = useCallback(() => {
-    if (owed.current) leave(owed.current.gone, owed.current.unsent);
+    // A successful answer can remove its own row before its promise resolves.
+    if (inFlight.current) return;
+    const notice = owed.current ?? unsent.current;
+    if (notice) leave(notice.gone, unsent.current?.unsent ?? notice.unsent);
     owed.current = null;
+    unsent.current = null;
   }, [leave]);
   useEffect(() => {
     mounted.current = true;
@@ -76,8 +85,11 @@ export function useWorkWrite({ ownFocus = false }: { ownFocus?: boolean } = {}) 
       owed.current = null;
       const release = ownFocus ? undefined : holdPlace();
       setPending((n) => n + 1);
+      inFlight.current += 1;
       try {
-        return { ok: true, value: await write(mutations) };
+        const value = await write(mutations);
+        unsent.current = null;
+        return { ok: true, value };
       } catch (err) {
         const stale = isStale(err);
         // Their change, on screen before the person decides what to do next.
@@ -89,6 +101,8 @@ export function useWorkWrite({ ownFocus = false }: { ownFocus?: boolean } = {}) 
         else handOver();
         return { ok: false, stale };
       } finally {
+        inFlight.current -= 1;
+        if (!mounted.current) handOver();
         setPending((n) => n - 1);
         release?.();
       }

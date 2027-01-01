@@ -6,7 +6,7 @@
  */
 
 import { Code, ConnectError } from "@connectrpc/connect";
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -142,6 +142,7 @@ describe("the Now page", () => {
     await waitFor(() => expect(screen.getByTestId("work-waiting-mine")).not.toHaveTextContent("Who pays"));
     expect(world.comments.some((c) => c.taskId === "task-231" && c.body === "The store pays.")).toBe(true);
     expect(world.waits.find((w) => w.id === "wait-231")!.clearedAt).toBeDefined();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("keeps a typed answer on the page when someone else ended the wait first", async () => {
@@ -158,6 +159,21 @@ describe("the Now page", () => {
     expect(screen.queryByRole("textbox", { name: /Your answer/ })).not.toBeInTheDocument();
     await user.click(within(notice).getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("preserves an unsent answer when a background refresh removes its wait", async () => {
+    const user = userEvent.setup();
+    const { queryClient } = show();
+    await user.click(await screen.findByRole("button", { name: /^Answer: T-231/ }));
+    await user.type(screen.getByRole("textbox", { name: /Your answer/ }), "The store pays.");
+    const wait = world.waits.find((w) => w.id === "wait-231")!;
+    wait.clearedAt = wait.createdAt;
+    await act(async () => { await queryClient.refetchQueries({ type: "active" }); });
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: /Your answer/ })).not.toBeInTheDocument());
+    const notice = await screen.findByRole("alert");
+    expect(notice).toHaveTextContent("Your answer was not sent.");
+    expect(notice).toHaveTextContent("The store pays.");
+    expect(world.comments.some((c) => c.body === "The store pays.")).toBe(false);
   });
 
   it("keeps a keyboard user's place when an answer is cancelled, and when an act removes its row", async () => {
@@ -238,6 +254,23 @@ describe("the Now page", () => {
     const claimed = await screen.findByTestId("work-claimed");
     expect(within(claimed).getByRole("link", { name: /T-214/ })).toBeInTheDocument();
     expect(within(claimed).queryByRole("link", { name: /T-239/ })).not.toBeInTheDocument();
+  });
+
+  it("intersects a retained project filter with shell scope, including scope changes", async () => {
+    setRoute({ search: { taskProject: PROJECT_IDS.shop } });
+    useShellScopeStore.setState({ published: { scope: { mode: "one", projectId: PROJECT_IDS.docs }, focus: null } });
+    show();
+    expect(await screen.findByText("No task matches")).toBeInTheDocument();
+    expect(screen.queryByTestId("work-ready")).not.toBeInTheDocument();
+    await act(async () => {
+      useShellScopeStore.setState({ published: { scope: { mode: "one", projectId: PROJECT_IDS.shop }, focus: null } });
+    });
+    expect(await screen.findByTestId("work-ready")).toBeInTheDocument();
+    await act(async () => {
+      useShellScopeStore.setState({ published: { scope: { mode: "one", projectId: PROJECT_IDS.docs }, focus: null } });
+    });
+    expect(await screen.findByText("No task matches")).toBeInTheDocument();
+    expect(screen.queryByTestId("work-ready")).not.toBeInTheDocument();
   });
 
   it("narrows every section by the filter in the URL", async () => {

@@ -6,7 +6,7 @@
  * a status only when there is one, and untrusted text stays text.
  */
 
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -166,6 +166,21 @@ describe("the task page", () => {
     await user.click(screen.getByRole("menuitem", { name: /Take it off this run/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The work on T-214 had already ended, so nothing changed.");
     expect(screen.queryByRole("link", { name: "Open run" })).not.toBeInTheDocument();
+  });
+
+  it("preserves an unsent answer when a background refresh removes its wait", async () => {
+    const user = userEvent.setup();
+    const { queryClient } = show(231);
+    await user.click(await screen.findByRole("button", { name: /^Answer: T-231/ }));
+    await user.type(screen.getByRole("textbox", { name: /Your answer/ }), "The store pays.");
+    const wait = world.waits.find((w) => w.id === "wait-231")!;
+    wait.clearedAt = wait.createdAt;
+    await act(async () => { await queryClient.refetchQueries({ type: "active" }); });
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: /Your answer/ })).not.toBeInTheDocument());
+    const notice = await screen.findByRole("alert");
+    expect(notice).toHaveTextContent("Your answer was not sent.");
+    expect(notice).toHaveTextContent("The store pays.");
+    expect(world.comments.some((c) => c.body === "The store pays.")).toBe(false);
   });
 
   it("stops waiting on another task from the row's menu", async () => {
