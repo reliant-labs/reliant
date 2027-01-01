@@ -7,7 +7,7 @@
 
 import { timestampDate, type Timestamp } from "@bufbuild/protobuf/wkt";
 
-import { WorkLaneCategory, WorkPriority, WorkWaitKind, type WorkLane, type WorkTag, type WorkWait } from "@/gen/reliant/v1/work_pb";
+import { WorkClaimRunState, WorkLaneCategory, WorkPriority, WorkWaitKind, type WorkClaim, type WorkLane, type WorkTag, type WorkWait } from "@/gen/reliant/v1/work_pb";
 
 /** A task's short id: `T-214`. */
 export function taskNumber(task: { number: bigint }): string {
@@ -86,6 +86,26 @@ export function roleWords(role: string): { doing: string; being: string; verb: s
     }
   }
 }
+
+/**
+ * What the run behind a claim is doing. A claim that doesn't say (a person's,
+ * or a run the reader may not read) is shown as going.
+ */
+export type RunState = "going" | "waiting" | "stopped";
+
+export function runState(claim: Pick<WorkClaim, "runState">): RunState {
+  if (claim.runState === WorkClaimRunState.CHAT_WAITING_FOR_INPUT) return "waiting";
+  return claim.runState === WorkClaimRunState.STOPPED ? "stopped" : "going";
+}
+
+/**
+ * Said about the run, never the task: a waiting run's question may be from any
+ * of its threads, about something else.
+ */
+export const RUN_SENTENCE = {
+  waiting: "The run is waiting for an answer.",
+  stopped: "The run has stopped. It still holds this task.",
+} as const;
 
 /** A wait that asks this person: a question or a stopped task, naming them or any member. */
 export function asksUser(wait: Pick<WorkWait, "kind" | "onUserId">, userId: string): boolean {

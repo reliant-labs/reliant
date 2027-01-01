@@ -11,14 +11,17 @@
  * offers the run's controls, and a card saying what fired it.
  */
 
-import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Link, useParams } from "@tanstack/react-router";
 import { toast } from "sonner";
 
 import type { Chat } from "@/api/client";
 import { runErrorMessage } from "@/hooks/run-queries";
-import { useChat } from "@/hooks/chat-queries";
+import { chatKeys, useChat } from "@/hooks/chat-queries";
 import { useAdoptRun, useRunControl } from "@/hooks/run-queries";
 import { useProject } from "@/hooks/project-queries";
+import { useActivityStore } from "@/store/activityStore";
 import Card from "../forge-ui/card";
 import Button from "@/components/forge-ui/button";
 import { ChatContainer } from "../Chat/ChatContainer";
@@ -29,11 +32,27 @@ import { TriggerCard } from "./TriggerCard";
 import { useRerun } from "./useRerun";
 import { useRunLaunch } from "./useRunLaunch";
 import { RunMachineBanner } from "./MachineStatus";
-import { projectChatsPath, runsPath } from "@/lib/paths";
+import { navigateToChatUrl } from "@/lib/chatRoute";
+import { runsPath } from "@/lib/paths";
 
 export function RunDetailPage() {
   const { runId } = useParams({ strict: false }) as { runId?: string };
   return runId ? <RunDetail chatId={runId} /> : <RunNotFound />;
+}
+
+/**
+ * The header reads the run's lifecycle from the chat's record. The update
+ * stream doesn't carry that, only that the chat's activity moved, so re-read
+ * the record then: without it a finished or paused run stays "Running".
+ */
+function useFollowLifecycle(chat: Chat) {
+  const queryClient = useQueryClient();
+  const live = useActivityStore((s) => s.activities.get(chat.id));
+  const recorded = chat.activity ?? 0;
+  useEffect(() => {
+    if (live === undefined || live === recorded) return;
+    void queryClient.invalidateQueries({ queryKey: chatKeys.detail(chat.id), exact: true });
+  }, [live, recorded, chat.id, queryClient]);
 }
 
 export function RunDetail({ chatId }: { chatId: string }) {
@@ -58,10 +77,10 @@ export function RunDetail({ chatId }: { chatId: string }) {
 }
 
 function LoadedRun({ initialChat }: { initialChat: Chat }) {
-  const navigate = useNavigate();
   // The detail cache is kept live by the update stream; the loaded chat only
   // covers the first render.
   const chat = useChat(initialChat.id).data ?? initialChat;
+  useFollowLifecycle(chat);
   const projectName = useProject(chat.projectId)?.name;
   const launch = useRunLaunch(chat);
   const triggerName = launch.triggerName;
@@ -75,19 +94,19 @@ function LoadedRun({ initialChat }: { initialChat: Chat }) {
       { onError: (error) => toast.error(`Could not ${verb} this run`, { description: runErrorMessage(error) }) },
     );
 
-  const openInProject = () =>
-    void navigate({ to: projectChatsPath(chat.projectId), search: {} });
+  // The chat itself; loading the run already put its project and workspace in context.
+  const openAsOwnPage = () => navigateToChatUrl(chat.id, { orgId: chat.orgId });
 
   const onOpenAsChat = () => {
     const isChat = !chat.launchKind || chat.launchKind === "chat.start" || chat.adoptedAt;
     if (isChat) {
-      openInProject();
+      openAsOwnPage();
       return;
     }
     adopt.mutate({ chatId: chat.id }, {
       onSuccess: () => {
         toast.success("Added to your chats", { description: "It stays in the chat list from now on." });
-        openInProject();
+        openAsOwnPage();
       },
       onError: (error) => toast.error("Could not open this run as a chat", { description: runErrorMessage(error) }),
     });

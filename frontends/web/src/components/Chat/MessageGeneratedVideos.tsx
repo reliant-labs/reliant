@@ -12,12 +12,16 @@
  * WebSocket uses.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { Download, VideoOff } from "lucide-react";
+import { toast } from "sonner";
 import type { Attachment } from "../../types/chat";
 import { cn } from "../../lib/utils";
 import { getAuthTokenProvider } from "../../api/authProvider";
+import { isForgeAuth } from "../../lib/auth/forge-api";
 import { reliantApiBaseUrl } from "../../lib/connect";
+import { isElectron } from "../../lib/constants";
+import { saveBlob } from "../../lib/saveBlob";
 
 export function isVideoMimeType(mimeType: string | undefined): boolean {
   return Boolean(mimeType?.startsWith("video/"));
@@ -45,6 +49,23 @@ function useAttachmentContentUrl(attachmentId: string): string | null {
     };
   }, [attachmentId]);
   return url;
+}
+
+/**
+ * The desktop app's API proxy (forge sign-in) serves the page's own requests,
+ * and Electron sends a download link's without saying which page asked. So
+ * there the page reads the video and saves it. Elsewhere the link downloads.
+ */
+async function downloadOnDesktop(event: MouseEvent, url: string, filename: string): Promise<void> {
+  if (!isElectron() || !isForgeAuth()) return;
+  event.preventDefault();
+  try {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    saveBlob(await response.blob(), filename);
+  } catch (error) {
+    toast.error(`Couldn't download ${filename}`, { description: error instanceof Error ? error.message : undefined });
+  }
 }
 
 interface MessageGeneratedVideosProps {
@@ -97,6 +118,7 @@ function GeneratedVideo({ attachment }: { attachment: Attachment }) {
         <a
           href={url}
           download={attachment.filename}
+          onClick={(event) => void downloadOnDesktop(event, url, attachment.filename)}
           className="inline-flex items-center gap-1 hover:text-foreground"
           aria-label={`Download ${attachment.filename}`}
         >

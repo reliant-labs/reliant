@@ -3169,6 +3169,9 @@ export type ListProjectsWithAppsResponse = Message<"reliant.v1.ListProjectsWithA
 
   /**
    * The org's apps that no project in `projects` contains: app-only rows.
+   * An app with no environment and no purge_after that only projects
+   * scheduled for deletion hold is left out until one is restored. An app
+   * with an environment is never left out.
    * An app scheduled for deletion is listed here (or under the project that
    * contains it) like any other, with HostedApp.purge_after set: a client
    * that predates the field reaches its page, and Cancel deletion, through

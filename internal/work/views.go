@@ -4,6 +4,7 @@ package work
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -12,6 +13,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/prrecords"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -161,7 +163,54 @@ func (s *service) claimsFrom(ctx context.Context, actor Actor, in []*store.WorkC
 		}
 		out = append(out, c)
 	}
+	s.setRunStates(ctx, out)
 	return out
+}
+
+// setRunStates says what each readable active run claim's run is doing, in
+// one query whatever their number, and none when there is no such claim. A
+// claim whose chat the actor may not read has no run id here, so nothing of
+// its run is read. A failed read leaves the states unknown: the claims are
+// still worth showing.
+func (s *service) setRunStates(ctx context.Context, claims []Claim) {
+	var runIDs []string
+	for _, c := range claims {
+		if c.HolderKind == HolderRun && c.State == ClaimActive && c.RunID != "" && !slices.Contains(runIDs, c.RunID) {
+			runIDs = append(runIDs, c.RunID)
+		}
+	}
+	runs, err := store.ListRunInputStates(ctx, s.deps.DB, runIDs)
+	if err != nil {
+		logging.WarnContext(ctx, "work: cannot read what claims' runs are doing", "error", err)
+		return
+	}
+	byID := make(map[string]store.RunInputState, len(runs))
+	for _, r := range runs {
+		byID[r.RunID] = r
+	}
+	for i := range claims {
+		c := &claims[i]
+		// The chat the actor may read must be the run's own.
+		if r, ok := byID[c.RunID]; ok && c.State == ClaimActive && r.ChatID == c.ChatID {
+			c.RunState = claimRunState(r)
+		}
+	}
+}
+
+func claimRunState(r store.RunInputState) ClaimRunState {
+	switch core.WorkflowState(r.State) {
+	case core.WorkflowStatePending, core.WorkflowStateActive:
+		if r.ChatWaiting {
+			return ClaimRunChatWaitingForInput
+		}
+		return ClaimRunWorking
+	case core.WorkflowStateStopped:
+		switch core.WorkflowStopReason(r.StopReason) {
+		case core.StopReasonPaused, core.StopReasonCompleted, core.StopReasonCancelled, core.StopReasonFailed:
+			return ClaimRunStopped
+		}
+	}
+	return ""
 }
 
 // taskRefs reads the org's tasks of ids, compactly.

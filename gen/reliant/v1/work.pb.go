@@ -517,6 +517,68 @@ func (WorkClaimState) EnumDescriptor() ([]byte, []int) {
 	return file_reliant_v1_work_proto_rawDescGZIP(), []int{8}
 }
 
+// What the run holding a claim is doing.
+type WorkClaimRunState int32
+
+const (
+	// Unknown: a person's claim, a claim that has ended, a run whose chat the
+	// caller may not read, or a run whose record does not say. Show the claim
+	// as one with no run state.
+	WorkClaimRunState_WORK_CLAIM_RUN_STATE_UNSPECIFIED WorkClaimRunState = 0
+	// The run is going, or queued to.
+	WorkClaimRunState_WORK_CLAIM_RUN_STATE_WORKING WorkClaimRunState = 1
+	// The run is going and some thread of its chat waits for a person's answer
+	// or approval. It is not necessarily the thread working on the task, and
+	// other threads may still be working.
+	WorkClaimRunState_WORK_CLAIM_RUN_STATE_CHAT_WAITING_FOR_INPUT WorkClaimRunState = 2
+	// The run is not going: it was paused, or it has ended and the claim is not
+	// yet released.
+	WorkClaimRunState_WORK_CLAIM_RUN_STATE_STOPPED WorkClaimRunState = 3
+)
+
+// Enum value maps for WorkClaimRunState.
+var (
+	WorkClaimRunState_name = map[int32]string{
+		0: "WORK_CLAIM_RUN_STATE_UNSPECIFIED",
+		1: "WORK_CLAIM_RUN_STATE_WORKING",
+		2: "WORK_CLAIM_RUN_STATE_CHAT_WAITING_FOR_INPUT",
+		3: "WORK_CLAIM_RUN_STATE_STOPPED",
+	}
+	WorkClaimRunState_value = map[string]int32{
+		"WORK_CLAIM_RUN_STATE_UNSPECIFIED":            0,
+		"WORK_CLAIM_RUN_STATE_WORKING":                1,
+		"WORK_CLAIM_RUN_STATE_CHAT_WAITING_FOR_INPUT": 2,
+		"WORK_CLAIM_RUN_STATE_STOPPED":                3,
+	}
+)
+
+func (x WorkClaimRunState) Enum() *WorkClaimRunState {
+	p := new(WorkClaimRunState)
+	*p = x
+	return p
+}
+
+func (x WorkClaimRunState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (WorkClaimRunState) Descriptor() protoreflect.EnumDescriptor {
+	return file_reliant_v1_work_proto_enumTypes[9].Descriptor()
+}
+
+func (WorkClaimRunState) Type() protoreflect.EnumType {
+	return &file_reliant_v1_work_proto_enumTypes[9]
+}
+
+func (x WorkClaimRunState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use WorkClaimRunState.Descriptor instead.
+func (WorkClaimRunState) EnumDescriptor() ([]byte, []int) {
+	return file_reliant_v1_work_proto_rawDescGZIP(), []int{9}
+}
+
 type WorkClaimOutcome int32
 
 const (
@@ -553,11 +615,11 @@ func (x WorkClaimOutcome) String() string {
 }
 
 func (WorkClaimOutcome) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_work_proto_enumTypes[9].Descriptor()
+	return file_reliant_v1_work_proto_enumTypes[10].Descriptor()
 }
 
 func (WorkClaimOutcome) Type() protoreflect.EnumType {
-	return &file_reliant_v1_work_proto_enumTypes[9]
+	return &file_reliant_v1_work_proto_enumTypes[10]
 }
 
 func (x WorkClaimOutcome) Number() protoreflect.EnumNumber {
@@ -566,7 +628,7 @@ func (x WorkClaimOutcome) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use WorkClaimOutcome.Descriptor instead.
 func (WorkClaimOutcome) EnumDescriptor() ([]byte, []int) {
-	return file_reliant_v1_work_proto_rawDescGZIP(), []int{9}
+	return file_reliant_v1_work_proto_rawDescGZIP(), []int{10}
 }
 
 type WorkLinkKind int32
@@ -623,11 +685,11 @@ func (x WorkLinkKind) String() string {
 }
 
 func (WorkLinkKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_work_proto_enumTypes[10].Descriptor()
+	return file_reliant_v1_work_proto_enumTypes[11].Descriptor()
 }
 
 func (WorkLinkKind) Type() protoreflect.EnumType {
-	return &file_reliant_v1_work_proto_enumTypes[10]
+	return &file_reliant_v1_work_proto_enumTypes[11]
 }
 
 func (x WorkLinkKind) Number() protoreflect.EnumNumber {
@@ -636,7 +698,7 @@ func (x WorkLinkKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use WorkLinkKind.Descriptor instead.
 func (WorkLinkKind) EnumDescriptor() ([]byte, []int) {
-	return file_reliant_v1_work_proto_rawDescGZIP(), []int{10}
+	return file_reliant_v1_work_proto_rawDescGZIP(), []int{11}
 }
 
 type WorkLinkStatus int32
@@ -680,11 +742,11 @@ func (x WorkLinkStatus) String() string {
 }
 
 func (WorkLinkStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_work_proto_enumTypes[11].Descriptor()
+	return file_reliant_v1_work_proto_enumTypes[12].Descriptor()
 }
 
 func (WorkLinkStatus) Type() protoreflect.EnumType {
-	return &file_reliant_v1_work_proto_enumTypes[11]
+	return &file_reliant_v1_work_proto_enumTypes[12]
 }
 
 func (x WorkLinkStatus) Number() protoreflect.EnumNumber {
@@ -693,7 +755,7 @@ func (x WorkLinkStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use WorkLinkStatus.Descriptor instead.
 func (WorkLinkStatus) EnumDescriptor() ([]byte, []int) {
-	return file_reliant_v1_work_proto_rawDescGZIP(), []int{11}
+	return file_reliant_v1_work_proto_rawDescGZIP(), []int{12}
 }
 
 // WorkAuthor is who wrote or did something.
@@ -1426,8 +1488,10 @@ type WorkClaim struct {
 	// When a run's claim lapses unless renewed; unset for a person's.
 	LeaseUntil *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=lease_until,json=leaseUntil,proto3" json:"lease_until,omitempty"`
 	// When the work started.
-	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	EndedAt       *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=ended_at,json=endedAt,proto3" json:"ended_at,omitempty"`
+	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	EndedAt   *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=ended_at,json=endedAt,proto3" json:"ended_at,omitempty"`
+	// What an active run claim's run is doing, as of this read.
+	RunState      WorkClaimRunState `protobuf:"varint,17,opt,name=run_state,json=runState,proto3,enum=reliant.v1.WorkClaimRunState" json:"run_state,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1572,6 +1636,13 @@ func (x *WorkClaim) GetEndedAt() *timestamppb.Timestamp {
 		return x.EndedAt
 	}
 	return nil
+}
+
+func (x *WorkClaim) GetRunState() WorkClaimRunState {
+	if x != nil {
+		return x.RunState
+	}
+	return WorkClaimRunState_WORK_CLAIM_RUN_STATE_UNSPECIFIED
 }
 
 type WorkGoal struct {
@@ -6358,7 +6429,7 @@ const file_reliant_v1_work_proto_rawDesc = "" +
 	"\n" +
 	"cleared_by\x18\f \x01(\v2\x16.reliant.v1.WorkAuthorR\tclearedBy\x12#\n" +
 	"\rfailure_count\x18\r \x01(\x05R\ffailureCount\x12'\n" +
-	"\x0ffailure_reasons\x18\x0e \x03(\tR\x0efailureReasons\"\xce\x04\n" +
+	"\x0ffailure_reasons\x18\x0e \x03(\tR\x0efailureReasons\"\x8a\x05\n" +
 	"\tWorkClaim\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\atask_id\x18\x02 \x01(\tR\x06taskId\x12+\n" +
@@ -6379,7 +6450,8 @@ const file_reliant_v1_work_proto_rawDesc = "" +
 	"leaseUntil\x129\n" +
 	"\n" +
 	"created_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x125\n" +
-	"\bended_at\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampR\aendedAt\"\xa9\x04\n" +
+	"\bended_at\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampR\aendedAt\x12:\n" +
+	"\trun_state\x18\x11 \x01(\x0e2\x1d.reliant.v1.WorkClaimRunStateR\brunState\"\xa9\x04\n" +
 	"\bWorkGoal\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12 \n" +
@@ -6843,7 +6915,12 @@ const file_reliant_v1_work_proto_rawDesc = "" +
 	"\x15WORK_CLAIM_STATE_DONE\x10\x02\x12\x1b\n" +
 	"\x17WORK_CLAIM_STATE_FAILED\x10\x03\x12\x1d\n" +
 	"\x19WORK_CLAIM_STATE_RELEASED\x10\x04\x12\x1b\n" +
-	"\x17WORK_CLAIM_STATE_LAPSED\x10\x05*\x93\x01\n" +
+	"\x17WORK_CLAIM_STATE_LAPSED\x10\x05*\xae\x01\n" +
+	"\x11WorkClaimRunState\x12$\n" +
+	" WORK_CLAIM_RUN_STATE_UNSPECIFIED\x10\x00\x12 \n" +
+	"\x1cWORK_CLAIM_RUN_STATE_WORKING\x10\x01\x12/\n" +
+	"+WORK_CLAIM_RUN_STATE_CHAT_WAITING_FOR_INPUT\x10\x02\x12 \n" +
+	"\x1cWORK_CLAIM_RUN_STATE_STOPPED\x10\x03*\x93\x01\n" +
 	"\x10WorkClaimOutcome\x12\"\n" +
 	"\x1eWORK_CLAIM_OUTCOME_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17WORK_CLAIM_OUTCOME_DONE\x10\x01\x12\x1d\n" +
@@ -6961,7 +7038,7 @@ func file_reliant_v1_work_proto_rawDescGZIP() []byte {
 	return file_reliant_v1_work_proto_rawDescData
 }
 
-var file_reliant_v1_work_proto_enumTypes = make([]protoimpl.EnumInfo, 12)
+var file_reliant_v1_work_proto_enumTypes = make([]protoimpl.EnumInfo, 13)
 var file_reliant_v1_work_proto_msgTypes = make([]protoimpl.MessageInfo, 80)
 var file_reliant_v1_work_proto_goTypes = []any{
 	(WorkLaneCategory)(0),             // 0: reliant.v1.WorkLaneCategory
@@ -6973,91 +7050,92 @@ var file_reliant_v1_work_proto_goTypes = []any{
 	(WorkWaitScope)(0),                // 6: reliant.v1.WorkWaitScope
 	(WorkClaimHolderKind)(0),          // 7: reliant.v1.WorkClaimHolderKind
 	(WorkClaimState)(0),               // 8: reliant.v1.WorkClaimState
-	(WorkClaimOutcome)(0),             // 9: reliant.v1.WorkClaimOutcome
-	(WorkLinkKind)(0),                 // 10: reliant.v1.WorkLinkKind
-	(WorkLinkStatus)(0),               // 11: reliant.v1.WorkLinkStatus
-	(*WorkAuthor)(nil),                // 12: reliant.v1.WorkAuthor
-	(*WorkLane)(nil),                  // 13: reliant.v1.WorkLane
-	(*WorkAssignee)(nil),              // 14: reliant.v1.WorkAssignee
-	(*WorkProjectRef)(nil),            // 15: reliant.v1.WorkProjectRef
-	(*WorkTask)(nil),                  // 16: reliant.v1.WorkTask
-	(*WorkTaskRef)(nil),               // 17: reliant.v1.WorkTaskRef
-	(*WorkWait)(nil),                  // 18: reliant.v1.WorkWait
-	(*WorkClaim)(nil),                 // 19: reliant.v1.WorkClaim
-	(*WorkGoal)(nil),                  // 20: reliant.v1.WorkGoal
-	(*WorkTag)(nil),                   // 21: reliant.v1.WorkTag
-	(*WorkLink)(nil),                  // 22: reliant.v1.WorkLink
-	(*WorkComment)(nil),               // 23: reliant.v1.WorkComment
-	(*WorkEvent)(nil),                 // 24: reliant.v1.WorkEvent
-	(*WorkIdList)(nil),                // 25: reliant.v1.WorkIdList
-	(*GetWorkAccessRequest)(nil),      // 26: reliant.v1.GetWorkAccessRequest
-	(*GetWorkAccessResponse)(nil),     // 27: reliant.v1.GetWorkAccessResponse
-	(*ListWorkLanesRequest)(nil),      // 28: reliant.v1.ListWorkLanesRequest
-	(*ListWorkLanesResponse)(nil),     // 29: reliant.v1.ListWorkLanesResponse
-	(*CreateWorkLaneRequest)(nil),     // 30: reliant.v1.CreateWorkLaneRequest
-	(*CreateWorkLaneResponse)(nil),    // 31: reliant.v1.CreateWorkLaneResponse
-	(*UpdateWorkLaneRequest)(nil),     // 32: reliant.v1.UpdateWorkLaneRequest
-	(*UpdateWorkLaneResponse)(nil),    // 33: reliant.v1.UpdateWorkLaneResponse
-	(*ReorderWorkLanesRequest)(nil),   // 34: reliant.v1.ReorderWorkLanesRequest
-	(*ReorderWorkLanesResponse)(nil),  // 35: reliant.v1.ReorderWorkLanesResponse
-	(*DeleteWorkLaneRequest)(nil),     // 36: reliant.v1.DeleteWorkLaneRequest
-	(*DeleteWorkLaneResponse)(nil),    // 37: reliant.v1.DeleteWorkLaneResponse
-	(*ListWorkTagsRequest)(nil),       // 38: reliant.v1.ListWorkTagsRequest
-	(*ListWorkTagsResponse)(nil),      // 39: reliant.v1.ListWorkTagsResponse
-	(*CreateWorkTagRequest)(nil),      // 40: reliant.v1.CreateWorkTagRequest
-	(*CreateWorkTagResponse)(nil),     // 41: reliant.v1.CreateWorkTagResponse
-	(*UpdateWorkTagRequest)(nil),      // 42: reliant.v1.UpdateWorkTagRequest
-	(*UpdateWorkTagResponse)(nil),     // 43: reliant.v1.UpdateWorkTagResponse
-	(*DeleteWorkTagRequest)(nil),      // 44: reliant.v1.DeleteWorkTagRequest
-	(*DeleteWorkTagResponse)(nil),     // 45: reliant.v1.DeleteWorkTagResponse
-	(*ListWorkGoalsRequest)(nil),      // 46: reliant.v1.ListWorkGoalsRequest
-	(*ListWorkGoalsResponse)(nil),     // 47: reliant.v1.ListWorkGoalsResponse
-	(*GetWorkGoalRequest)(nil),        // 48: reliant.v1.GetWorkGoalRequest
-	(*GetWorkGoalResponse)(nil),       // 49: reliant.v1.GetWorkGoalResponse
-	(*CreateWorkGoalRequest)(nil),     // 50: reliant.v1.CreateWorkGoalRequest
-	(*CreateWorkGoalResponse)(nil),    // 51: reliant.v1.CreateWorkGoalResponse
-	(*UpdateWorkGoalRequest)(nil),     // 52: reliant.v1.UpdateWorkGoalRequest
-	(*UpdateWorkGoalResponse)(nil),    // 53: reliant.v1.UpdateWorkGoalResponse
-	(*ListWorkTasksRequest)(nil),      // 54: reliant.v1.ListWorkTasksRequest
-	(*ListWorkTasksResponse)(nil),     // 55: reliant.v1.ListWorkTasksResponse
-	(*GetWorkTaskRequest)(nil),        // 56: reliant.v1.GetWorkTaskRequest
-	(*GetWorkTaskResponse)(nil),       // 57: reliant.v1.GetWorkTaskResponse
-	(*CreateWorkTaskRequest)(nil),     // 58: reliant.v1.CreateWorkTaskRequest
-	(*CreateWorkTaskResponse)(nil),    // 59: reliant.v1.CreateWorkTaskResponse
-	(*UpdateWorkTaskRequest)(nil),     // 60: reliant.v1.UpdateWorkTaskRequest
-	(*UpdateWorkTaskResponse)(nil),    // 61: reliant.v1.UpdateWorkTaskResponse
-	(*MoveWorkTaskRequest)(nil),       // 62: reliant.v1.MoveWorkTaskRequest
-	(*MoveWorkTaskResponse)(nil),      // 63: reliant.v1.MoveWorkTaskResponse
-	(*ListWorkWaitsRequest)(nil),      // 64: reliant.v1.ListWorkWaitsRequest
-	(*ListWorkWaitsResponse)(nil),     // 65: reliant.v1.ListWorkWaitsResponse
-	(*AddWorkWaitRequest)(nil),        // 66: reliant.v1.AddWorkWaitRequest
-	(*AddWorkWaitResponse)(nil),       // 67: reliant.v1.AddWorkWaitResponse
-	(*ClearWorkWaitRequest)(nil),      // 68: reliant.v1.ClearWorkWaitRequest
-	(*ClearWorkWaitResponse)(nil),     // 69: reliant.v1.ClearWorkWaitResponse
-	(*AnswerWorkWaitRequest)(nil),     // 70: reliant.v1.AnswerWorkWaitRequest
-	(*AnswerWorkWaitResponse)(nil),    // 71: reliant.v1.AnswerWorkWaitResponse
-	(*TakeOverWorkWaitRequest)(nil),   // 72: reliant.v1.TakeOverWorkWaitRequest
-	(*TakeOverWorkWaitResponse)(nil),  // 73: reliant.v1.TakeOverWorkWaitResponse
-	(*ListWorkClaimsRequest)(nil),     // 74: reliant.v1.ListWorkClaimsRequest
-	(*ListWorkClaimsResponse)(nil),    // 75: reliant.v1.ListWorkClaimsResponse
-	(*ClaimWorkTaskRequest)(nil),      // 76: reliant.v1.ClaimWorkTaskRequest
-	(*ClaimWorkTaskResponse)(nil),     // 77: reliant.v1.ClaimWorkTaskResponse
-	(*ClaimNextWorkTaskRequest)(nil),  // 78: reliant.v1.ClaimNextWorkTaskRequest
-	(*ClaimNextWorkTaskResponse)(nil), // 79: reliant.v1.ClaimNextWorkTaskResponse
-	(*FinishWorkClaimRequest)(nil),    // 80: reliant.v1.FinishWorkClaimRequest
-	(*FinishWorkClaimResponse)(nil),   // 81: reliant.v1.FinishWorkClaimResponse
-	(*ListWorkCommentsRequest)(nil),   // 82: reliant.v1.ListWorkCommentsRequest
-	(*ListWorkCommentsResponse)(nil),  // 83: reliant.v1.ListWorkCommentsResponse
-	(*AddWorkCommentRequest)(nil),     // 84: reliant.v1.AddWorkCommentRequest
-	(*AddWorkCommentResponse)(nil),    // 85: reliant.v1.AddWorkCommentResponse
-	(*AddWorkLinkRequest)(nil),        // 86: reliant.v1.AddWorkLinkRequest
-	(*AddWorkLinkResponse)(nil),       // 87: reliant.v1.AddWorkLinkResponse
-	(*RemoveWorkLinkRequest)(nil),     // 88: reliant.v1.RemoveWorkLinkRequest
-	(*RemoveWorkLinkResponse)(nil),    // 89: reliant.v1.RemoveWorkLinkResponse
-	(*ListWorkEventsRequest)(nil),     // 90: reliant.v1.ListWorkEventsRequest
-	(*ListWorkEventsResponse)(nil),    // 91: reliant.v1.ListWorkEventsResponse
-	(*timestamppb.Timestamp)(nil),     // 92: google.protobuf.Timestamp
-	(*structpb.Struct)(nil),           // 93: google.protobuf.Struct
+	(WorkClaimRunState)(0),            // 9: reliant.v1.WorkClaimRunState
+	(WorkClaimOutcome)(0),             // 10: reliant.v1.WorkClaimOutcome
+	(WorkLinkKind)(0),                 // 11: reliant.v1.WorkLinkKind
+	(WorkLinkStatus)(0),               // 12: reliant.v1.WorkLinkStatus
+	(*WorkAuthor)(nil),                // 13: reliant.v1.WorkAuthor
+	(*WorkLane)(nil),                  // 14: reliant.v1.WorkLane
+	(*WorkAssignee)(nil),              // 15: reliant.v1.WorkAssignee
+	(*WorkProjectRef)(nil),            // 16: reliant.v1.WorkProjectRef
+	(*WorkTask)(nil),                  // 17: reliant.v1.WorkTask
+	(*WorkTaskRef)(nil),               // 18: reliant.v1.WorkTaskRef
+	(*WorkWait)(nil),                  // 19: reliant.v1.WorkWait
+	(*WorkClaim)(nil),                 // 20: reliant.v1.WorkClaim
+	(*WorkGoal)(nil),                  // 21: reliant.v1.WorkGoal
+	(*WorkTag)(nil),                   // 22: reliant.v1.WorkTag
+	(*WorkLink)(nil),                  // 23: reliant.v1.WorkLink
+	(*WorkComment)(nil),               // 24: reliant.v1.WorkComment
+	(*WorkEvent)(nil),                 // 25: reliant.v1.WorkEvent
+	(*WorkIdList)(nil),                // 26: reliant.v1.WorkIdList
+	(*GetWorkAccessRequest)(nil),      // 27: reliant.v1.GetWorkAccessRequest
+	(*GetWorkAccessResponse)(nil),     // 28: reliant.v1.GetWorkAccessResponse
+	(*ListWorkLanesRequest)(nil),      // 29: reliant.v1.ListWorkLanesRequest
+	(*ListWorkLanesResponse)(nil),     // 30: reliant.v1.ListWorkLanesResponse
+	(*CreateWorkLaneRequest)(nil),     // 31: reliant.v1.CreateWorkLaneRequest
+	(*CreateWorkLaneResponse)(nil),    // 32: reliant.v1.CreateWorkLaneResponse
+	(*UpdateWorkLaneRequest)(nil),     // 33: reliant.v1.UpdateWorkLaneRequest
+	(*UpdateWorkLaneResponse)(nil),    // 34: reliant.v1.UpdateWorkLaneResponse
+	(*ReorderWorkLanesRequest)(nil),   // 35: reliant.v1.ReorderWorkLanesRequest
+	(*ReorderWorkLanesResponse)(nil),  // 36: reliant.v1.ReorderWorkLanesResponse
+	(*DeleteWorkLaneRequest)(nil),     // 37: reliant.v1.DeleteWorkLaneRequest
+	(*DeleteWorkLaneResponse)(nil),    // 38: reliant.v1.DeleteWorkLaneResponse
+	(*ListWorkTagsRequest)(nil),       // 39: reliant.v1.ListWorkTagsRequest
+	(*ListWorkTagsResponse)(nil),      // 40: reliant.v1.ListWorkTagsResponse
+	(*CreateWorkTagRequest)(nil),      // 41: reliant.v1.CreateWorkTagRequest
+	(*CreateWorkTagResponse)(nil),     // 42: reliant.v1.CreateWorkTagResponse
+	(*UpdateWorkTagRequest)(nil),      // 43: reliant.v1.UpdateWorkTagRequest
+	(*UpdateWorkTagResponse)(nil),     // 44: reliant.v1.UpdateWorkTagResponse
+	(*DeleteWorkTagRequest)(nil),      // 45: reliant.v1.DeleteWorkTagRequest
+	(*DeleteWorkTagResponse)(nil),     // 46: reliant.v1.DeleteWorkTagResponse
+	(*ListWorkGoalsRequest)(nil),      // 47: reliant.v1.ListWorkGoalsRequest
+	(*ListWorkGoalsResponse)(nil),     // 48: reliant.v1.ListWorkGoalsResponse
+	(*GetWorkGoalRequest)(nil),        // 49: reliant.v1.GetWorkGoalRequest
+	(*GetWorkGoalResponse)(nil),       // 50: reliant.v1.GetWorkGoalResponse
+	(*CreateWorkGoalRequest)(nil),     // 51: reliant.v1.CreateWorkGoalRequest
+	(*CreateWorkGoalResponse)(nil),    // 52: reliant.v1.CreateWorkGoalResponse
+	(*UpdateWorkGoalRequest)(nil),     // 53: reliant.v1.UpdateWorkGoalRequest
+	(*UpdateWorkGoalResponse)(nil),    // 54: reliant.v1.UpdateWorkGoalResponse
+	(*ListWorkTasksRequest)(nil),      // 55: reliant.v1.ListWorkTasksRequest
+	(*ListWorkTasksResponse)(nil),     // 56: reliant.v1.ListWorkTasksResponse
+	(*GetWorkTaskRequest)(nil),        // 57: reliant.v1.GetWorkTaskRequest
+	(*GetWorkTaskResponse)(nil),       // 58: reliant.v1.GetWorkTaskResponse
+	(*CreateWorkTaskRequest)(nil),     // 59: reliant.v1.CreateWorkTaskRequest
+	(*CreateWorkTaskResponse)(nil),    // 60: reliant.v1.CreateWorkTaskResponse
+	(*UpdateWorkTaskRequest)(nil),     // 61: reliant.v1.UpdateWorkTaskRequest
+	(*UpdateWorkTaskResponse)(nil),    // 62: reliant.v1.UpdateWorkTaskResponse
+	(*MoveWorkTaskRequest)(nil),       // 63: reliant.v1.MoveWorkTaskRequest
+	(*MoveWorkTaskResponse)(nil),      // 64: reliant.v1.MoveWorkTaskResponse
+	(*ListWorkWaitsRequest)(nil),      // 65: reliant.v1.ListWorkWaitsRequest
+	(*ListWorkWaitsResponse)(nil),     // 66: reliant.v1.ListWorkWaitsResponse
+	(*AddWorkWaitRequest)(nil),        // 67: reliant.v1.AddWorkWaitRequest
+	(*AddWorkWaitResponse)(nil),       // 68: reliant.v1.AddWorkWaitResponse
+	(*ClearWorkWaitRequest)(nil),      // 69: reliant.v1.ClearWorkWaitRequest
+	(*ClearWorkWaitResponse)(nil),     // 70: reliant.v1.ClearWorkWaitResponse
+	(*AnswerWorkWaitRequest)(nil),     // 71: reliant.v1.AnswerWorkWaitRequest
+	(*AnswerWorkWaitResponse)(nil),    // 72: reliant.v1.AnswerWorkWaitResponse
+	(*TakeOverWorkWaitRequest)(nil),   // 73: reliant.v1.TakeOverWorkWaitRequest
+	(*TakeOverWorkWaitResponse)(nil),  // 74: reliant.v1.TakeOverWorkWaitResponse
+	(*ListWorkClaimsRequest)(nil),     // 75: reliant.v1.ListWorkClaimsRequest
+	(*ListWorkClaimsResponse)(nil),    // 76: reliant.v1.ListWorkClaimsResponse
+	(*ClaimWorkTaskRequest)(nil),      // 77: reliant.v1.ClaimWorkTaskRequest
+	(*ClaimWorkTaskResponse)(nil),     // 78: reliant.v1.ClaimWorkTaskResponse
+	(*ClaimNextWorkTaskRequest)(nil),  // 79: reliant.v1.ClaimNextWorkTaskRequest
+	(*ClaimNextWorkTaskResponse)(nil), // 80: reliant.v1.ClaimNextWorkTaskResponse
+	(*FinishWorkClaimRequest)(nil),    // 81: reliant.v1.FinishWorkClaimRequest
+	(*FinishWorkClaimResponse)(nil),   // 82: reliant.v1.FinishWorkClaimResponse
+	(*ListWorkCommentsRequest)(nil),   // 83: reliant.v1.ListWorkCommentsRequest
+	(*ListWorkCommentsResponse)(nil),  // 84: reliant.v1.ListWorkCommentsResponse
+	(*AddWorkCommentRequest)(nil),     // 85: reliant.v1.AddWorkCommentRequest
+	(*AddWorkCommentResponse)(nil),    // 86: reliant.v1.AddWorkCommentResponse
+	(*AddWorkLinkRequest)(nil),        // 87: reliant.v1.AddWorkLinkRequest
+	(*AddWorkLinkResponse)(nil),       // 88: reliant.v1.AddWorkLinkResponse
+	(*RemoveWorkLinkRequest)(nil),     // 89: reliant.v1.RemoveWorkLinkRequest
+	(*RemoveWorkLinkResponse)(nil),    // 90: reliant.v1.RemoveWorkLinkResponse
+	(*ListWorkEventsRequest)(nil),     // 91: reliant.v1.ListWorkEventsRequest
+	(*ListWorkEventsResponse)(nil),    // 92: reliant.v1.ListWorkEventsResponse
+	(*timestamppb.Timestamp)(nil),     // 93: google.protobuf.Timestamp
+	(*structpb.Struct)(nil),           // 94: google.protobuf.Struct
 }
 var file_reliant_v1_work_proto_depIdxs = []int32{
 	2,   // 0: reliant.v1.WorkAuthor.kind:type_name -> reliant.v1.WorkActorKind
@@ -7065,169 +7143,170 @@ var file_reliant_v1_work_proto_depIdxs = []int32{
 	3,   // 2: reliant.v1.WorkAssignee.kind:type_name -> reliant.v1.WorkAssigneeKind
 	0,   // 3: reliant.v1.WorkTask.category:type_name -> reliant.v1.WorkLaneCategory
 	1,   // 4: reliant.v1.WorkTask.priority:type_name -> reliant.v1.WorkPriority
-	14,  // 5: reliant.v1.WorkTask.assignee:type_name -> reliant.v1.WorkAssignee
-	15,  // 6: reliant.v1.WorkTask.projects:type_name -> reliant.v1.WorkProjectRef
+	15,  // 5: reliant.v1.WorkTask.assignee:type_name -> reliant.v1.WorkAssignee
+	16,  // 6: reliant.v1.WorkTask.projects:type_name -> reliant.v1.WorkProjectRef
 	4,   // 7: reliant.v1.WorkTask.source:type_name -> reliant.v1.WorkSource
-	12,  // 8: reliant.v1.WorkTask.created_by:type_name -> reliant.v1.WorkAuthor
-	92,  // 9: reliant.v1.WorkTask.created_at:type_name -> google.protobuf.Timestamp
-	92,  // 10: reliant.v1.WorkTask.updated_at:type_name -> google.protobuf.Timestamp
-	18,  // 11: reliant.v1.WorkTask.open_waits:type_name -> reliant.v1.WorkWait
-	19,  // 12: reliant.v1.WorkTask.active_claims:type_name -> reliant.v1.WorkClaim
+	13,  // 8: reliant.v1.WorkTask.created_by:type_name -> reliant.v1.WorkAuthor
+	93,  // 9: reliant.v1.WorkTask.created_at:type_name -> google.protobuf.Timestamp
+	93,  // 10: reliant.v1.WorkTask.updated_at:type_name -> google.protobuf.Timestamp
+	19,  // 11: reliant.v1.WorkTask.open_waits:type_name -> reliant.v1.WorkWait
+	20,  // 12: reliant.v1.WorkTask.active_claims:type_name -> reliant.v1.WorkClaim
 	1,   // 13: reliant.v1.WorkTaskRef.priority:type_name -> reliant.v1.WorkPriority
 	0,   // 14: reliant.v1.WorkTaskRef.category:type_name -> reliant.v1.WorkLaneCategory
-	14,  // 15: reliant.v1.WorkTaskRef.assignee:type_name -> reliant.v1.WorkAssignee
-	17,  // 16: reliant.v1.WorkWait.task:type_name -> reliant.v1.WorkTaskRef
+	15,  // 15: reliant.v1.WorkTaskRef.assignee:type_name -> reliant.v1.WorkAssignee
+	18,  // 16: reliant.v1.WorkWait.task:type_name -> reliant.v1.WorkTaskRef
 	5,   // 17: reliant.v1.WorkWait.kind:type_name -> reliant.v1.WorkWaitKind
-	17,  // 18: reliant.v1.WorkWait.on_task:type_name -> reliant.v1.WorkTaskRef
-	12,  // 19: reliant.v1.WorkWait.created_by:type_name -> reliant.v1.WorkAuthor
-	92,  // 20: reliant.v1.WorkWait.created_at:type_name -> google.protobuf.Timestamp
-	92,  // 21: reliant.v1.WorkWait.cleared_at:type_name -> google.protobuf.Timestamp
-	12,  // 22: reliant.v1.WorkWait.cleared_by:type_name -> reliant.v1.WorkAuthor
-	17,  // 23: reliant.v1.WorkClaim.task:type_name -> reliant.v1.WorkTaskRef
+	18,  // 18: reliant.v1.WorkWait.on_task:type_name -> reliant.v1.WorkTaskRef
+	13,  // 19: reliant.v1.WorkWait.created_by:type_name -> reliant.v1.WorkAuthor
+	93,  // 20: reliant.v1.WorkWait.created_at:type_name -> google.protobuf.Timestamp
+	93,  // 21: reliant.v1.WorkWait.cleared_at:type_name -> google.protobuf.Timestamp
+	13,  // 22: reliant.v1.WorkWait.cleared_by:type_name -> reliant.v1.WorkAuthor
+	18,  // 23: reliant.v1.WorkClaim.task:type_name -> reliant.v1.WorkTaskRef
 	7,   // 24: reliant.v1.WorkClaim.holder_kind:type_name -> reliant.v1.WorkClaimHolderKind
 	8,   // 25: reliant.v1.WorkClaim.state:type_name -> reliant.v1.WorkClaimState
-	92,  // 26: reliant.v1.WorkClaim.lease_until:type_name -> google.protobuf.Timestamp
-	92,  // 27: reliant.v1.WorkClaim.created_at:type_name -> google.protobuf.Timestamp
-	92,  // 28: reliant.v1.WorkClaim.ended_at:type_name -> google.protobuf.Timestamp
-	92,  // 29: reliant.v1.WorkGoal.closed_at:type_name -> google.protobuf.Timestamp
-	12,  // 30: reliant.v1.WorkGoal.created_by:type_name -> reliant.v1.WorkAuthor
-	92,  // 31: reliant.v1.WorkGoal.created_at:type_name -> google.protobuf.Timestamp
-	92,  // 32: reliant.v1.WorkGoal.updated_at:type_name -> google.protobuf.Timestamp
-	10,  // 33: reliant.v1.WorkLink.kind:type_name -> reliant.v1.WorkLinkKind
-	11,  // 34: reliant.v1.WorkLink.status:type_name -> reliant.v1.WorkLinkStatus
-	12,  // 35: reliant.v1.WorkLink.created_by:type_name -> reliant.v1.WorkAuthor
-	92,  // 36: reliant.v1.WorkLink.created_at:type_name -> google.protobuf.Timestamp
-	12,  // 37: reliant.v1.WorkComment.author:type_name -> reliant.v1.WorkAuthor
-	92,  // 38: reliant.v1.WorkComment.created_at:type_name -> google.protobuf.Timestamp
-	12,  // 39: reliant.v1.WorkEvent.actor:type_name -> reliant.v1.WorkAuthor
-	93,  // 40: reliant.v1.WorkEvent.data:type_name -> google.protobuf.Struct
-	92,  // 41: reliant.v1.WorkEvent.occurred_at:type_name -> google.protobuf.Timestamp
-	13,  // 42: reliant.v1.ListWorkLanesResponse.lanes:type_name -> reliant.v1.WorkLane
-	0,   // 43: reliant.v1.CreateWorkLaneRequest.category:type_name -> reliant.v1.WorkLaneCategory
-	13,  // 44: reliant.v1.CreateWorkLaneResponse.lane:type_name -> reliant.v1.WorkLane
-	0,   // 45: reliant.v1.UpdateWorkLaneRequest.category:type_name -> reliant.v1.WorkLaneCategory
-	13,  // 46: reliant.v1.UpdateWorkLaneResponse.lane:type_name -> reliant.v1.WorkLane
-	13,  // 47: reliant.v1.ReorderWorkLanesResponse.lanes:type_name -> reliant.v1.WorkLane
-	21,  // 48: reliant.v1.ListWorkTagsResponse.tags:type_name -> reliant.v1.WorkTag
-	21,  // 49: reliant.v1.CreateWorkTagResponse.tag:type_name -> reliant.v1.WorkTag
-	21,  // 50: reliant.v1.UpdateWorkTagResponse.tag:type_name -> reliant.v1.WorkTag
-	20,  // 51: reliant.v1.ListWorkGoalsResponse.goals:type_name -> reliant.v1.WorkGoal
-	20,  // 52: reliant.v1.GetWorkGoalResponse.goal:type_name -> reliant.v1.WorkGoal
-	22,  // 53: reliant.v1.GetWorkGoalResponse.links:type_name -> reliant.v1.WorkLink
-	23,  // 54: reliant.v1.GetWorkGoalResponse.comments:type_name -> reliant.v1.WorkComment
-	20,  // 55: reliant.v1.CreateWorkGoalResponse.goal:type_name -> reliant.v1.WorkGoal
-	25,  // 56: reliant.v1.UpdateWorkGoalRequest.tag_ids:type_name -> reliant.v1.WorkIdList
-	20,  // 57: reliant.v1.UpdateWorkGoalResponse.goal:type_name -> reliant.v1.WorkGoal
-	0,   // 58: reliant.v1.ListWorkTasksRequest.categories:type_name -> reliant.v1.WorkLaneCategory
-	14,  // 59: reliant.v1.ListWorkTasksRequest.assignee:type_name -> reliant.v1.WorkAssignee
-	2,   // 60: reliant.v1.ListWorkTasksRequest.created_by_kind:type_name -> reliant.v1.WorkActorKind
-	16,  // 61: reliant.v1.ListWorkTasksResponse.tasks:type_name -> reliant.v1.WorkTask
-	16,  // 62: reliant.v1.GetWorkTaskResponse.task:type_name -> reliant.v1.WorkTask
-	22,  // 63: reliant.v1.GetWorkTaskResponse.links:type_name -> reliant.v1.WorkLink
-	23,  // 64: reliant.v1.GetWorkTaskResponse.comments:type_name -> reliant.v1.WorkComment
-	19,  // 65: reliant.v1.GetWorkTaskResponse.claims:type_name -> reliant.v1.WorkClaim
-	1,   // 66: reliant.v1.CreateWorkTaskRequest.priority:type_name -> reliant.v1.WorkPriority
-	14,  // 67: reliant.v1.CreateWorkTaskRequest.assignee:type_name -> reliant.v1.WorkAssignee
-	16,  // 68: reliant.v1.CreateWorkTaskResponse.task:type_name -> reliant.v1.WorkTask
-	1,   // 69: reliant.v1.UpdateWorkTaskRequest.priority:type_name -> reliant.v1.WorkPriority
-	14,  // 70: reliant.v1.UpdateWorkTaskRequest.assignee:type_name -> reliant.v1.WorkAssignee
-	25,  // 71: reliant.v1.UpdateWorkTaskRequest.tag_ids:type_name -> reliant.v1.WorkIdList
-	25,  // 72: reliant.v1.UpdateWorkTaskRequest.project_ids:type_name -> reliant.v1.WorkIdList
-	16,  // 73: reliant.v1.UpdateWorkTaskResponse.task:type_name -> reliant.v1.WorkTask
-	16,  // 74: reliant.v1.MoveWorkTaskResponse.task:type_name -> reliant.v1.WorkTask
-	6,   // 75: reliant.v1.ListWorkWaitsRequest.scope:type_name -> reliant.v1.WorkWaitScope
-	18,  // 76: reliant.v1.ListWorkWaitsResponse.waits:type_name -> reliant.v1.WorkWait
-	5,   // 77: reliant.v1.AddWorkWaitRequest.kind:type_name -> reliant.v1.WorkWaitKind
-	18,  // 78: reliant.v1.AddWorkWaitResponse.wait:type_name -> reliant.v1.WorkWait
-	18,  // 79: reliant.v1.ClearWorkWaitResponse.wait:type_name -> reliant.v1.WorkWait
-	18,  // 80: reliant.v1.AnswerWorkWaitResponse.wait:type_name -> reliant.v1.WorkWait
-	23,  // 81: reliant.v1.AnswerWorkWaitResponse.comment:type_name -> reliant.v1.WorkComment
-	19,  // 82: reliant.v1.TakeOverWorkWaitResponse.claim:type_name -> reliant.v1.WorkClaim
-	16,  // 83: reliant.v1.TakeOverWorkWaitResponse.task:type_name -> reliant.v1.WorkTask
-	19,  // 84: reliant.v1.ListWorkClaimsResponse.claims:type_name -> reliant.v1.WorkClaim
-	19,  // 85: reliant.v1.ClaimWorkTaskResponse.claim:type_name -> reliant.v1.WorkClaim
-	16,  // 86: reliant.v1.ClaimWorkTaskResponse.task:type_name -> reliant.v1.WorkTask
-	0,   // 87: reliant.v1.ClaimNextWorkTaskRequest.categories:type_name -> reliant.v1.WorkLaneCategory
-	19,  // 88: reliant.v1.ClaimNextWorkTaskResponse.claim:type_name -> reliant.v1.WorkClaim
-	16,  // 89: reliant.v1.ClaimNextWorkTaskResponse.task:type_name -> reliant.v1.WorkTask
-	9,   // 90: reliant.v1.FinishWorkClaimRequest.outcome:type_name -> reliant.v1.WorkClaimOutcome
-	19,  // 91: reliant.v1.FinishWorkClaimResponse.claim:type_name -> reliant.v1.WorkClaim
-	23,  // 92: reliant.v1.ListWorkCommentsResponse.comments:type_name -> reliant.v1.WorkComment
-	23,  // 93: reliant.v1.AddWorkCommentResponse.comment:type_name -> reliant.v1.WorkComment
-	10,  // 94: reliant.v1.AddWorkLinkRequest.kind:type_name -> reliant.v1.WorkLinkKind
-	22,  // 95: reliant.v1.AddWorkLinkResponse.link:type_name -> reliant.v1.WorkLink
-	24,  // 96: reliant.v1.ListWorkEventsResponse.events:type_name -> reliant.v1.WorkEvent
-	26,  // 97: reliant.v1.WorkService.GetWorkAccess:input_type -> reliant.v1.GetWorkAccessRequest
-	28,  // 98: reliant.v1.WorkService.ListWorkLanes:input_type -> reliant.v1.ListWorkLanesRequest
-	30,  // 99: reliant.v1.WorkService.CreateWorkLane:input_type -> reliant.v1.CreateWorkLaneRequest
-	32,  // 100: reliant.v1.WorkService.UpdateWorkLane:input_type -> reliant.v1.UpdateWorkLaneRequest
-	34,  // 101: reliant.v1.WorkService.ReorderWorkLanes:input_type -> reliant.v1.ReorderWorkLanesRequest
-	36,  // 102: reliant.v1.WorkService.DeleteWorkLane:input_type -> reliant.v1.DeleteWorkLaneRequest
-	38,  // 103: reliant.v1.WorkService.ListWorkTags:input_type -> reliant.v1.ListWorkTagsRequest
-	40,  // 104: reliant.v1.WorkService.CreateWorkTag:input_type -> reliant.v1.CreateWorkTagRequest
-	42,  // 105: reliant.v1.WorkService.UpdateWorkTag:input_type -> reliant.v1.UpdateWorkTagRequest
-	44,  // 106: reliant.v1.WorkService.DeleteWorkTag:input_type -> reliant.v1.DeleteWorkTagRequest
-	46,  // 107: reliant.v1.WorkService.ListWorkGoals:input_type -> reliant.v1.ListWorkGoalsRequest
-	48,  // 108: reliant.v1.WorkService.GetWorkGoal:input_type -> reliant.v1.GetWorkGoalRequest
-	50,  // 109: reliant.v1.WorkService.CreateWorkGoal:input_type -> reliant.v1.CreateWorkGoalRequest
-	52,  // 110: reliant.v1.WorkService.UpdateWorkGoal:input_type -> reliant.v1.UpdateWorkGoalRequest
-	54,  // 111: reliant.v1.WorkService.ListWorkTasks:input_type -> reliant.v1.ListWorkTasksRequest
-	56,  // 112: reliant.v1.WorkService.GetWorkTask:input_type -> reliant.v1.GetWorkTaskRequest
-	58,  // 113: reliant.v1.WorkService.CreateWorkTask:input_type -> reliant.v1.CreateWorkTaskRequest
-	60,  // 114: reliant.v1.WorkService.UpdateWorkTask:input_type -> reliant.v1.UpdateWorkTaskRequest
-	62,  // 115: reliant.v1.WorkService.MoveWorkTask:input_type -> reliant.v1.MoveWorkTaskRequest
-	64,  // 116: reliant.v1.WorkService.ListWorkWaits:input_type -> reliant.v1.ListWorkWaitsRequest
-	66,  // 117: reliant.v1.WorkService.AddWorkWait:input_type -> reliant.v1.AddWorkWaitRequest
-	68,  // 118: reliant.v1.WorkService.ClearWorkWait:input_type -> reliant.v1.ClearWorkWaitRequest
-	70,  // 119: reliant.v1.WorkService.AnswerWorkWait:input_type -> reliant.v1.AnswerWorkWaitRequest
-	72,  // 120: reliant.v1.WorkService.TakeOverWorkWait:input_type -> reliant.v1.TakeOverWorkWaitRequest
-	74,  // 121: reliant.v1.WorkService.ListWorkClaims:input_type -> reliant.v1.ListWorkClaimsRequest
-	76,  // 122: reliant.v1.WorkService.ClaimWorkTask:input_type -> reliant.v1.ClaimWorkTaskRequest
-	78,  // 123: reliant.v1.WorkService.ClaimNextWorkTask:input_type -> reliant.v1.ClaimNextWorkTaskRequest
-	80,  // 124: reliant.v1.WorkService.FinishWorkClaim:input_type -> reliant.v1.FinishWorkClaimRequest
-	82,  // 125: reliant.v1.WorkService.ListWorkComments:input_type -> reliant.v1.ListWorkCommentsRequest
-	84,  // 126: reliant.v1.WorkService.AddWorkComment:input_type -> reliant.v1.AddWorkCommentRequest
-	86,  // 127: reliant.v1.WorkService.AddWorkLink:input_type -> reliant.v1.AddWorkLinkRequest
-	88,  // 128: reliant.v1.WorkService.RemoveWorkLink:input_type -> reliant.v1.RemoveWorkLinkRequest
-	90,  // 129: reliant.v1.WorkService.ListWorkEvents:input_type -> reliant.v1.ListWorkEventsRequest
-	27,  // 130: reliant.v1.WorkService.GetWorkAccess:output_type -> reliant.v1.GetWorkAccessResponse
-	29,  // 131: reliant.v1.WorkService.ListWorkLanes:output_type -> reliant.v1.ListWorkLanesResponse
-	31,  // 132: reliant.v1.WorkService.CreateWorkLane:output_type -> reliant.v1.CreateWorkLaneResponse
-	33,  // 133: reliant.v1.WorkService.UpdateWorkLane:output_type -> reliant.v1.UpdateWorkLaneResponse
-	35,  // 134: reliant.v1.WorkService.ReorderWorkLanes:output_type -> reliant.v1.ReorderWorkLanesResponse
-	37,  // 135: reliant.v1.WorkService.DeleteWorkLane:output_type -> reliant.v1.DeleteWorkLaneResponse
-	39,  // 136: reliant.v1.WorkService.ListWorkTags:output_type -> reliant.v1.ListWorkTagsResponse
-	41,  // 137: reliant.v1.WorkService.CreateWorkTag:output_type -> reliant.v1.CreateWorkTagResponse
-	43,  // 138: reliant.v1.WorkService.UpdateWorkTag:output_type -> reliant.v1.UpdateWorkTagResponse
-	45,  // 139: reliant.v1.WorkService.DeleteWorkTag:output_type -> reliant.v1.DeleteWorkTagResponse
-	47,  // 140: reliant.v1.WorkService.ListWorkGoals:output_type -> reliant.v1.ListWorkGoalsResponse
-	49,  // 141: reliant.v1.WorkService.GetWorkGoal:output_type -> reliant.v1.GetWorkGoalResponse
-	51,  // 142: reliant.v1.WorkService.CreateWorkGoal:output_type -> reliant.v1.CreateWorkGoalResponse
-	53,  // 143: reliant.v1.WorkService.UpdateWorkGoal:output_type -> reliant.v1.UpdateWorkGoalResponse
-	55,  // 144: reliant.v1.WorkService.ListWorkTasks:output_type -> reliant.v1.ListWorkTasksResponse
-	57,  // 145: reliant.v1.WorkService.GetWorkTask:output_type -> reliant.v1.GetWorkTaskResponse
-	59,  // 146: reliant.v1.WorkService.CreateWorkTask:output_type -> reliant.v1.CreateWorkTaskResponse
-	61,  // 147: reliant.v1.WorkService.UpdateWorkTask:output_type -> reliant.v1.UpdateWorkTaskResponse
-	63,  // 148: reliant.v1.WorkService.MoveWorkTask:output_type -> reliant.v1.MoveWorkTaskResponse
-	65,  // 149: reliant.v1.WorkService.ListWorkWaits:output_type -> reliant.v1.ListWorkWaitsResponse
-	67,  // 150: reliant.v1.WorkService.AddWorkWait:output_type -> reliant.v1.AddWorkWaitResponse
-	69,  // 151: reliant.v1.WorkService.ClearWorkWait:output_type -> reliant.v1.ClearWorkWaitResponse
-	71,  // 152: reliant.v1.WorkService.AnswerWorkWait:output_type -> reliant.v1.AnswerWorkWaitResponse
-	73,  // 153: reliant.v1.WorkService.TakeOverWorkWait:output_type -> reliant.v1.TakeOverWorkWaitResponse
-	75,  // 154: reliant.v1.WorkService.ListWorkClaims:output_type -> reliant.v1.ListWorkClaimsResponse
-	77,  // 155: reliant.v1.WorkService.ClaimWorkTask:output_type -> reliant.v1.ClaimWorkTaskResponse
-	79,  // 156: reliant.v1.WorkService.ClaimNextWorkTask:output_type -> reliant.v1.ClaimNextWorkTaskResponse
-	81,  // 157: reliant.v1.WorkService.FinishWorkClaim:output_type -> reliant.v1.FinishWorkClaimResponse
-	83,  // 158: reliant.v1.WorkService.ListWorkComments:output_type -> reliant.v1.ListWorkCommentsResponse
-	85,  // 159: reliant.v1.WorkService.AddWorkComment:output_type -> reliant.v1.AddWorkCommentResponse
-	87,  // 160: reliant.v1.WorkService.AddWorkLink:output_type -> reliant.v1.AddWorkLinkResponse
-	89,  // 161: reliant.v1.WorkService.RemoveWorkLink:output_type -> reliant.v1.RemoveWorkLinkResponse
-	91,  // 162: reliant.v1.WorkService.ListWorkEvents:output_type -> reliant.v1.ListWorkEventsResponse
-	130, // [130:163] is the sub-list for method output_type
-	97,  // [97:130] is the sub-list for method input_type
-	97,  // [97:97] is the sub-list for extension type_name
-	97,  // [97:97] is the sub-list for extension extendee
-	0,   // [0:97] is the sub-list for field type_name
+	93,  // 26: reliant.v1.WorkClaim.lease_until:type_name -> google.protobuf.Timestamp
+	93,  // 27: reliant.v1.WorkClaim.created_at:type_name -> google.protobuf.Timestamp
+	93,  // 28: reliant.v1.WorkClaim.ended_at:type_name -> google.protobuf.Timestamp
+	9,   // 29: reliant.v1.WorkClaim.run_state:type_name -> reliant.v1.WorkClaimRunState
+	93,  // 30: reliant.v1.WorkGoal.closed_at:type_name -> google.protobuf.Timestamp
+	13,  // 31: reliant.v1.WorkGoal.created_by:type_name -> reliant.v1.WorkAuthor
+	93,  // 32: reliant.v1.WorkGoal.created_at:type_name -> google.protobuf.Timestamp
+	93,  // 33: reliant.v1.WorkGoal.updated_at:type_name -> google.protobuf.Timestamp
+	11,  // 34: reliant.v1.WorkLink.kind:type_name -> reliant.v1.WorkLinkKind
+	12,  // 35: reliant.v1.WorkLink.status:type_name -> reliant.v1.WorkLinkStatus
+	13,  // 36: reliant.v1.WorkLink.created_by:type_name -> reliant.v1.WorkAuthor
+	93,  // 37: reliant.v1.WorkLink.created_at:type_name -> google.protobuf.Timestamp
+	13,  // 38: reliant.v1.WorkComment.author:type_name -> reliant.v1.WorkAuthor
+	93,  // 39: reliant.v1.WorkComment.created_at:type_name -> google.protobuf.Timestamp
+	13,  // 40: reliant.v1.WorkEvent.actor:type_name -> reliant.v1.WorkAuthor
+	94,  // 41: reliant.v1.WorkEvent.data:type_name -> google.protobuf.Struct
+	93,  // 42: reliant.v1.WorkEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	14,  // 43: reliant.v1.ListWorkLanesResponse.lanes:type_name -> reliant.v1.WorkLane
+	0,   // 44: reliant.v1.CreateWorkLaneRequest.category:type_name -> reliant.v1.WorkLaneCategory
+	14,  // 45: reliant.v1.CreateWorkLaneResponse.lane:type_name -> reliant.v1.WorkLane
+	0,   // 46: reliant.v1.UpdateWorkLaneRequest.category:type_name -> reliant.v1.WorkLaneCategory
+	14,  // 47: reliant.v1.UpdateWorkLaneResponse.lane:type_name -> reliant.v1.WorkLane
+	14,  // 48: reliant.v1.ReorderWorkLanesResponse.lanes:type_name -> reliant.v1.WorkLane
+	22,  // 49: reliant.v1.ListWorkTagsResponse.tags:type_name -> reliant.v1.WorkTag
+	22,  // 50: reliant.v1.CreateWorkTagResponse.tag:type_name -> reliant.v1.WorkTag
+	22,  // 51: reliant.v1.UpdateWorkTagResponse.tag:type_name -> reliant.v1.WorkTag
+	21,  // 52: reliant.v1.ListWorkGoalsResponse.goals:type_name -> reliant.v1.WorkGoal
+	21,  // 53: reliant.v1.GetWorkGoalResponse.goal:type_name -> reliant.v1.WorkGoal
+	23,  // 54: reliant.v1.GetWorkGoalResponse.links:type_name -> reliant.v1.WorkLink
+	24,  // 55: reliant.v1.GetWorkGoalResponse.comments:type_name -> reliant.v1.WorkComment
+	21,  // 56: reliant.v1.CreateWorkGoalResponse.goal:type_name -> reliant.v1.WorkGoal
+	26,  // 57: reliant.v1.UpdateWorkGoalRequest.tag_ids:type_name -> reliant.v1.WorkIdList
+	21,  // 58: reliant.v1.UpdateWorkGoalResponse.goal:type_name -> reliant.v1.WorkGoal
+	0,   // 59: reliant.v1.ListWorkTasksRequest.categories:type_name -> reliant.v1.WorkLaneCategory
+	15,  // 60: reliant.v1.ListWorkTasksRequest.assignee:type_name -> reliant.v1.WorkAssignee
+	2,   // 61: reliant.v1.ListWorkTasksRequest.created_by_kind:type_name -> reliant.v1.WorkActorKind
+	17,  // 62: reliant.v1.ListWorkTasksResponse.tasks:type_name -> reliant.v1.WorkTask
+	17,  // 63: reliant.v1.GetWorkTaskResponse.task:type_name -> reliant.v1.WorkTask
+	23,  // 64: reliant.v1.GetWorkTaskResponse.links:type_name -> reliant.v1.WorkLink
+	24,  // 65: reliant.v1.GetWorkTaskResponse.comments:type_name -> reliant.v1.WorkComment
+	20,  // 66: reliant.v1.GetWorkTaskResponse.claims:type_name -> reliant.v1.WorkClaim
+	1,   // 67: reliant.v1.CreateWorkTaskRequest.priority:type_name -> reliant.v1.WorkPriority
+	15,  // 68: reliant.v1.CreateWorkTaskRequest.assignee:type_name -> reliant.v1.WorkAssignee
+	17,  // 69: reliant.v1.CreateWorkTaskResponse.task:type_name -> reliant.v1.WorkTask
+	1,   // 70: reliant.v1.UpdateWorkTaskRequest.priority:type_name -> reliant.v1.WorkPriority
+	15,  // 71: reliant.v1.UpdateWorkTaskRequest.assignee:type_name -> reliant.v1.WorkAssignee
+	26,  // 72: reliant.v1.UpdateWorkTaskRequest.tag_ids:type_name -> reliant.v1.WorkIdList
+	26,  // 73: reliant.v1.UpdateWorkTaskRequest.project_ids:type_name -> reliant.v1.WorkIdList
+	17,  // 74: reliant.v1.UpdateWorkTaskResponse.task:type_name -> reliant.v1.WorkTask
+	17,  // 75: reliant.v1.MoveWorkTaskResponse.task:type_name -> reliant.v1.WorkTask
+	6,   // 76: reliant.v1.ListWorkWaitsRequest.scope:type_name -> reliant.v1.WorkWaitScope
+	19,  // 77: reliant.v1.ListWorkWaitsResponse.waits:type_name -> reliant.v1.WorkWait
+	5,   // 78: reliant.v1.AddWorkWaitRequest.kind:type_name -> reliant.v1.WorkWaitKind
+	19,  // 79: reliant.v1.AddWorkWaitResponse.wait:type_name -> reliant.v1.WorkWait
+	19,  // 80: reliant.v1.ClearWorkWaitResponse.wait:type_name -> reliant.v1.WorkWait
+	19,  // 81: reliant.v1.AnswerWorkWaitResponse.wait:type_name -> reliant.v1.WorkWait
+	24,  // 82: reliant.v1.AnswerWorkWaitResponse.comment:type_name -> reliant.v1.WorkComment
+	20,  // 83: reliant.v1.TakeOverWorkWaitResponse.claim:type_name -> reliant.v1.WorkClaim
+	17,  // 84: reliant.v1.TakeOverWorkWaitResponse.task:type_name -> reliant.v1.WorkTask
+	20,  // 85: reliant.v1.ListWorkClaimsResponse.claims:type_name -> reliant.v1.WorkClaim
+	20,  // 86: reliant.v1.ClaimWorkTaskResponse.claim:type_name -> reliant.v1.WorkClaim
+	17,  // 87: reliant.v1.ClaimWorkTaskResponse.task:type_name -> reliant.v1.WorkTask
+	0,   // 88: reliant.v1.ClaimNextWorkTaskRequest.categories:type_name -> reliant.v1.WorkLaneCategory
+	20,  // 89: reliant.v1.ClaimNextWorkTaskResponse.claim:type_name -> reliant.v1.WorkClaim
+	17,  // 90: reliant.v1.ClaimNextWorkTaskResponse.task:type_name -> reliant.v1.WorkTask
+	10,  // 91: reliant.v1.FinishWorkClaimRequest.outcome:type_name -> reliant.v1.WorkClaimOutcome
+	20,  // 92: reliant.v1.FinishWorkClaimResponse.claim:type_name -> reliant.v1.WorkClaim
+	24,  // 93: reliant.v1.ListWorkCommentsResponse.comments:type_name -> reliant.v1.WorkComment
+	24,  // 94: reliant.v1.AddWorkCommentResponse.comment:type_name -> reliant.v1.WorkComment
+	11,  // 95: reliant.v1.AddWorkLinkRequest.kind:type_name -> reliant.v1.WorkLinkKind
+	23,  // 96: reliant.v1.AddWorkLinkResponse.link:type_name -> reliant.v1.WorkLink
+	25,  // 97: reliant.v1.ListWorkEventsResponse.events:type_name -> reliant.v1.WorkEvent
+	27,  // 98: reliant.v1.WorkService.GetWorkAccess:input_type -> reliant.v1.GetWorkAccessRequest
+	29,  // 99: reliant.v1.WorkService.ListWorkLanes:input_type -> reliant.v1.ListWorkLanesRequest
+	31,  // 100: reliant.v1.WorkService.CreateWorkLane:input_type -> reliant.v1.CreateWorkLaneRequest
+	33,  // 101: reliant.v1.WorkService.UpdateWorkLane:input_type -> reliant.v1.UpdateWorkLaneRequest
+	35,  // 102: reliant.v1.WorkService.ReorderWorkLanes:input_type -> reliant.v1.ReorderWorkLanesRequest
+	37,  // 103: reliant.v1.WorkService.DeleteWorkLane:input_type -> reliant.v1.DeleteWorkLaneRequest
+	39,  // 104: reliant.v1.WorkService.ListWorkTags:input_type -> reliant.v1.ListWorkTagsRequest
+	41,  // 105: reliant.v1.WorkService.CreateWorkTag:input_type -> reliant.v1.CreateWorkTagRequest
+	43,  // 106: reliant.v1.WorkService.UpdateWorkTag:input_type -> reliant.v1.UpdateWorkTagRequest
+	45,  // 107: reliant.v1.WorkService.DeleteWorkTag:input_type -> reliant.v1.DeleteWorkTagRequest
+	47,  // 108: reliant.v1.WorkService.ListWorkGoals:input_type -> reliant.v1.ListWorkGoalsRequest
+	49,  // 109: reliant.v1.WorkService.GetWorkGoal:input_type -> reliant.v1.GetWorkGoalRequest
+	51,  // 110: reliant.v1.WorkService.CreateWorkGoal:input_type -> reliant.v1.CreateWorkGoalRequest
+	53,  // 111: reliant.v1.WorkService.UpdateWorkGoal:input_type -> reliant.v1.UpdateWorkGoalRequest
+	55,  // 112: reliant.v1.WorkService.ListWorkTasks:input_type -> reliant.v1.ListWorkTasksRequest
+	57,  // 113: reliant.v1.WorkService.GetWorkTask:input_type -> reliant.v1.GetWorkTaskRequest
+	59,  // 114: reliant.v1.WorkService.CreateWorkTask:input_type -> reliant.v1.CreateWorkTaskRequest
+	61,  // 115: reliant.v1.WorkService.UpdateWorkTask:input_type -> reliant.v1.UpdateWorkTaskRequest
+	63,  // 116: reliant.v1.WorkService.MoveWorkTask:input_type -> reliant.v1.MoveWorkTaskRequest
+	65,  // 117: reliant.v1.WorkService.ListWorkWaits:input_type -> reliant.v1.ListWorkWaitsRequest
+	67,  // 118: reliant.v1.WorkService.AddWorkWait:input_type -> reliant.v1.AddWorkWaitRequest
+	69,  // 119: reliant.v1.WorkService.ClearWorkWait:input_type -> reliant.v1.ClearWorkWaitRequest
+	71,  // 120: reliant.v1.WorkService.AnswerWorkWait:input_type -> reliant.v1.AnswerWorkWaitRequest
+	73,  // 121: reliant.v1.WorkService.TakeOverWorkWait:input_type -> reliant.v1.TakeOverWorkWaitRequest
+	75,  // 122: reliant.v1.WorkService.ListWorkClaims:input_type -> reliant.v1.ListWorkClaimsRequest
+	77,  // 123: reliant.v1.WorkService.ClaimWorkTask:input_type -> reliant.v1.ClaimWorkTaskRequest
+	79,  // 124: reliant.v1.WorkService.ClaimNextWorkTask:input_type -> reliant.v1.ClaimNextWorkTaskRequest
+	81,  // 125: reliant.v1.WorkService.FinishWorkClaim:input_type -> reliant.v1.FinishWorkClaimRequest
+	83,  // 126: reliant.v1.WorkService.ListWorkComments:input_type -> reliant.v1.ListWorkCommentsRequest
+	85,  // 127: reliant.v1.WorkService.AddWorkComment:input_type -> reliant.v1.AddWorkCommentRequest
+	87,  // 128: reliant.v1.WorkService.AddWorkLink:input_type -> reliant.v1.AddWorkLinkRequest
+	89,  // 129: reliant.v1.WorkService.RemoveWorkLink:input_type -> reliant.v1.RemoveWorkLinkRequest
+	91,  // 130: reliant.v1.WorkService.ListWorkEvents:input_type -> reliant.v1.ListWorkEventsRequest
+	28,  // 131: reliant.v1.WorkService.GetWorkAccess:output_type -> reliant.v1.GetWorkAccessResponse
+	30,  // 132: reliant.v1.WorkService.ListWorkLanes:output_type -> reliant.v1.ListWorkLanesResponse
+	32,  // 133: reliant.v1.WorkService.CreateWorkLane:output_type -> reliant.v1.CreateWorkLaneResponse
+	34,  // 134: reliant.v1.WorkService.UpdateWorkLane:output_type -> reliant.v1.UpdateWorkLaneResponse
+	36,  // 135: reliant.v1.WorkService.ReorderWorkLanes:output_type -> reliant.v1.ReorderWorkLanesResponse
+	38,  // 136: reliant.v1.WorkService.DeleteWorkLane:output_type -> reliant.v1.DeleteWorkLaneResponse
+	40,  // 137: reliant.v1.WorkService.ListWorkTags:output_type -> reliant.v1.ListWorkTagsResponse
+	42,  // 138: reliant.v1.WorkService.CreateWorkTag:output_type -> reliant.v1.CreateWorkTagResponse
+	44,  // 139: reliant.v1.WorkService.UpdateWorkTag:output_type -> reliant.v1.UpdateWorkTagResponse
+	46,  // 140: reliant.v1.WorkService.DeleteWorkTag:output_type -> reliant.v1.DeleteWorkTagResponse
+	48,  // 141: reliant.v1.WorkService.ListWorkGoals:output_type -> reliant.v1.ListWorkGoalsResponse
+	50,  // 142: reliant.v1.WorkService.GetWorkGoal:output_type -> reliant.v1.GetWorkGoalResponse
+	52,  // 143: reliant.v1.WorkService.CreateWorkGoal:output_type -> reliant.v1.CreateWorkGoalResponse
+	54,  // 144: reliant.v1.WorkService.UpdateWorkGoal:output_type -> reliant.v1.UpdateWorkGoalResponse
+	56,  // 145: reliant.v1.WorkService.ListWorkTasks:output_type -> reliant.v1.ListWorkTasksResponse
+	58,  // 146: reliant.v1.WorkService.GetWorkTask:output_type -> reliant.v1.GetWorkTaskResponse
+	60,  // 147: reliant.v1.WorkService.CreateWorkTask:output_type -> reliant.v1.CreateWorkTaskResponse
+	62,  // 148: reliant.v1.WorkService.UpdateWorkTask:output_type -> reliant.v1.UpdateWorkTaskResponse
+	64,  // 149: reliant.v1.WorkService.MoveWorkTask:output_type -> reliant.v1.MoveWorkTaskResponse
+	66,  // 150: reliant.v1.WorkService.ListWorkWaits:output_type -> reliant.v1.ListWorkWaitsResponse
+	68,  // 151: reliant.v1.WorkService.AddWorkWait:output_type -> reliant.v1.AddWorkWaitResponse
+	70,  // 152: reliant.v1.WorkService.ClearWorkWait:output_type -> reliant.v1.ClearWorkWaitResponse
+	72,  // 153: reliant.v1.WorkService.AnswerWorkWait:output_type -> reliant.v1.AnswerWorkWaitResponse
+	74,  // 154: reliant.v1.WorkService.TakeOverWorkWait:output_type -> reliant.v1.TakeOverWorkWaitResponse
+	76,  // 155: reliant.v1.WorkService.ListWorkClaims:output_type -> reliant.v1.ListWorkClaimsResponse
+	78,  // 156: reliant.v1.WorkService.ClaimWorkTask:output_type -> reliant.v1.ClaimWorkTaskResponse
+	80,  // 157: reliant.v1.WorkService.ClaimNextWorkTask:output_type -> reliant.v1.ClaimNextWorkTaskResponse
+	82,  // 158: reliant.v1.WorkService.FinishWorkClaim:output_type -> reliant.v1.FinishWorkClaimResponse
+	84,  // 159: reliant.v1.WorkService.ListWorkComments:output_type -> reliant.v1.ListWorkCommentsResponse
+	86,  // 160: reliant.v1.WorkService.AddWorkComment:output_type -> reliant.v1.AddWorkCommentResponse
+	88,  // 161: reliant.v1.WorkService.AddWorkLink:output_type -> reliant.v1.AddWorkLinkResponse
+	90,  // 162: reliant.v1.WorkService.RemoveWorkLink:output_type -> reliant.v1.RemoveWorkLinkResponse
+	92,  // 163: reliant.v1.WorkService.ListWorkEvents:output_type -> reliant.v1.ListWorkEventsResponse
+	131, // [131:164] is the sub-list for method output_type
+	98,  // [98:131] is the sub-list for method input_type
+	98,  // [98:98] is the sub-list for extension type_name
+	98,  // [98:98] is the sub-list for extension extendee
+	0,   // [0:98] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_work_proto_init() }
@@ -7254,7 +7333,7 @@ func file_reliant_v1_work_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_work_proto_rawDesc), len(file_reliant_v1_work_proto_rawDesc)),
-			NumEnums:      12,
+			NumEnums:      13,
 			NumMessages:   80,
 			NumExtensions: 0,
 			NumServices:   1,
