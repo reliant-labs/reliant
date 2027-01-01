@@ -99,6 +99,23 @@ describe("the task page", () => {
     expect(await screen.findByTestId("work-attributes")).not.toHaveTextContent("Waiting on you");
   });
 
+  it("names an untitled chat by who linked it, and a private one only as private", async () => {
+    world.links.find((l) => l.id === "link-4")!.title = "";
+    show(214);
+    const details = await screen.findByTestId("work-attributes");
+    const untitled = await within(details).findByRole("link", { name: /^Chat linked by / });
+    expect(untitled.closest("li")).toHaveTextContent(/ago|just now/);
+    expect(within(details).getByText("Private chat").closest("li")).not.toHaveTextContent(/linked by|ago/);
+  });
+
+  it("does not say a task has no project when it has one the reader may not see", async () => {
+    const only = task(218).projects.filter((p) => p.private);
+    task(218).projects = only;
+    show(218);
+    expect(await screen.findByRole("button", { name: "Projects: Private project" })).toBeInTheDocument();
+    expect(screen.queryByText("No project")).not.toBeInTheDocument();
+  });
+
   it("says only the kind of a private chat and a private project", async () => {
     show(218);
     expect(await screen.findByText("Private project")).toBeInTheDocument();

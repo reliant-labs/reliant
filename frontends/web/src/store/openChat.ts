@@ -11,7 +11,7 @@
  */
 
 import type { Chat } from "../api/client";
-import { beginWorkspaceOpen, findProject, openChatInWorkspace, ChatProjectUnavailableError } from "../lib/openChatInWorkspace";
+import { beginWorkspaceOpen, findProject, openChatInWorkspace, trackWorkspaceOpen, ChatProjectUnavailableError } from "../lib/openChatInWorkspace";
 export { findProject, ChatProjectUnavailableError } from "../lib/openChatInWorkspace";
 import { getChatFromCache, removeChatFromListCache, seedChatDetail } from "../hooks/chat-queries";
 import { sharingServiceKeys } from "../hooks/sharing-service-hooks_gen";
@@ -185,7 +185,7 @@ export function applyNewChat(target: NewChatTarget = {}): Promise<void> {
     settle = resolve;
   });
   markNewChatApplied(newChatSearchOf({ ...target, projectId: target.projectId ?? newChatTargetProjectId() }), shown);
-  const done = showNewChat(target);
+  const done = trackWorkspaceOpen(showNewChat(target));
   done.then(
     () => settle(true),
     () => settle(false),

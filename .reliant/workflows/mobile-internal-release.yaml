@@ -1,0 +1,118 @@
+name: mobile-internal-release
+title: Mobile internal release
+# Manual only. Select the dedicated macOS (iOS) or Linux (Android) release runner.
+requires:
+  tools: [bash, git, node, pnpm]
+concurrency:
+  max_running: 1
+inputs:
+  platform:
+    type: enum
+    enum: [ios, android]
+    default: ios
+  mode:
+    type: enum
+    enum: [check, release]
+    default: check
+    description: Check installs locked dependencies and runs affected tests only. Release also signs and uploads to internal testers.
+  commit:
+    type: string
+    default: ""
+    description: Full SHA of the current merged reliant-labs/reliant main branch.
+  build_number:
+    type: string
+    default: ""
+    description: Unused increasing store build number or versionCode, checked against store history before requesting release.
+entry: [validate_inputs]
+nodes:
+  - id: validate_inputs
+    type: compute
+    outputs:
+      valid: "{{ inputs.commit.matches('^[0-9a-f]{40}$') && inputs.build_number.matches('^[1-9][0-9]{0,9}$') && inputs.platform in ['ios', 'android'] && inputs.mode in ['check', 'release'] }}"
+  - id: invalid
+    type: save_message
+    outcome: failure
+    args:
+      role: assistant
+      content: Provide a valid platform and mode, full merged main SHA, and positive decimal build number. Nothing was built or uploaded.
+  - id: approve
+    type: approval
+    args:
+      title: "Release {{ inputs.platform }} build {{ inputs.build_number }} from {{ inputs.commit }} to internal testers only?"
+      timeout: 1h
+  - id: declined
+    type: save_message
+    outcome: skipped
+    args:
+      role: assistant
+      content: No upload was approved. Nothing was sent to the store.
+  - id: run_release
+    type: run
+    credentials: "{{ inputs.mode == 'check' ? 'none' : 'inherit' }}"
+    timeout: 60m
+    # Never execute a script from the workflow chat checkout. Fetch the fixed
+    # repository and archive the requested SHA only if it is current main.
+    command: |
+      set -eu
+      unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS
+      umask 077
+      # `reliant secret exec` gives a Linux child a private /tmp, so keep
+      # the source outside /tmp for the approved Android subprocess.
+      if [ '{{ inputs.mode }}' = release ]; then
+        scratch=$(mktemp -d "$HOME/.reliant-mobile-source.XXXXXXXX")
+      else
+        scratch=$(mktemp -d "${TMPDIR:-/tmp}/reliant-mobile-source.XXXXXXXX")
+      fi
+      trap 'rm -rf -- "$scratch"' EXIT
+      # Pin the real Git tree, including SDK/app-core sources linked by pnpm.
+      GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 GIT_ALLOW_PROTOCOL=https \
+        git -c core.hooksPath=/dev/null clone -q --depth 1 --no-tags --branch main https://github.com/reliant-labs/reliant.git "$scratch/repository"
+      cd "$scratch/repository"
+      commit='{{ inputs.commit }}'
+      test "$(git rev-parse HEAD)" = "$commit" || { echo 'Source is no longer current main; start a new run with its full SHA.' >&2; exit 1; }
+      if [ '{{ inputs.platform }}:{{ inputs.mode }}' = 'android:release' ]; then
+        test "$(uname -s)" = Linux || { echo 'Use the dedicated Linux release runner for Android.' >&2; exit 1; }
+        # Inherit the dedicated runner's toolchain paths; secret use still
+        # requires a separate Reliant card on a Linux daemon. No values in YAML.
+        reliant secret exec --credentials inherit --timeout 20m \
+          --reason 'Sign and upload com.reliant.mobile to Google Play internal only' \
+          --destination androidpublisher.googleapis.com --destination oauth2.googleapis.com \
+          --secret reliant/mobile-release/ANDROID_UPLOAD_KEYSTORE_BASE64 \
+          --secret reliant/mobile-release/ANDROID_UPLOAD_STORE_PASSWORD \
+          --secret reliant/mobile-release/ANDROID_UPLOAD_KEY_ALIAS \
+          --secret reliant/mobile-release/ANDROID_UPLOAD_KEY_PASSWORD \
+          --secret reliant/mobile-release/GOOGLE_PLAY_SERVICE_ACCOUNT_JSON \
+          -- bash "$PWD/scripts/mobile-release/run.sh" android release '{{ inputs.build_number }}' "$commit"
+      else
+        bash scripts/mobile-release/run.sh '{{ inputs.platform }}' '{{ inputs.mode }}' '{{ inputs.build_number }}' "$commit"
+      fi
+  - id: finished
+    type: save_message
+    outcome: success
+    args:
+      role: assistant
+      content: "{{ inputs.mode == 'check' ? 'Mobile checks passed. No signing or store upload occurred.' : 'The internal store upload command succeeded. Processing and tester availability are not verified.' }}"
+  - id: failed
+    type: save_message
+    outcome: failure
+    args:
+      role: assistant
+      content: Mobile release step failed. Read the run log. If an upload was attempted, reconcile against the store before choosing another build number or retrying.
+edges:
+  - from: validate_inputs
+    cases:
+      - to: approve
+        condition: "nodes.validate_inputs.valid && inputs.mode == 'release'"
+      - to: run_release
+        condition: nodes.validate_inputs.valid == true
+    default: invalid
+  - from: approve
+    cases:
+      - to: run_release
+        condition: "nodes.approve.status == 'approved'"
+    default: declined
+  - from: run_release
+    cases:
+      - to: finished
+        condition: nodes.run_release.exit_code == 0
+    default: failed

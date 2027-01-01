@@ -10,6 +10,8 @@ import { useEffect, useRef, useState } from "react";
 
 const lost = () => document.activeElement === null || document.activeElement === document.body;
 
+const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+
 /** A container made focusable for as long as it has focus. */
 function borrowed(home: HTMLElement): HTMLElement {
   if (!home.hasAttribute("tabindex")) {
@@ -32,10 +34,10 @@ const FRAMES = 30;
 
 /**
  * For the frames in which a change is drawn, focus that drops to the page goes
- * to what `find` answers (told whether this is its last chance). The person's
- * own key or click ends it.
+ * to what `find` answers (told whether this is its last chance); so does focus
+ * on `standIn`, what held it meanwhile. The person's own key or click ends it.
  */
-export function followFocus(find: (last: boolean) => HTMLElement | null | undefined): void {
+export function followFocus(find: (last: boolean) => HTMLElement | null | undefined, standIn?: () => Element | null | undefined): void {
   let frames = FRAMES;
   let moved = false;
   const stop = () => {
@@ -45,7 +47,7 @@ export function followFocus(find: (last: boolean) => HTMLElement | null | undefi
   heard.forEach((type) => document.addEventListener(type, stop, true));
   const restore = () => {
     frames -= 1;
-    if (!moved && lost()) find(frames === 0)?.focus({ preventScroll: true });
+    if (!moved && (lost() || document.activeElement === standIn?.())) find(frames === 0)?.focus({ preventScroll: true });
     if (!moved && frames > 0) requestAnimationFrame(restore);
     else heard.forEach((type) => document.removeEventListener(type, stop, true));
   };
@@ -54,15 +56,23 @@ export function followFocus(find: (last: boolean) => HTMLElement | null | undefi
 
 /**
  * Call before an act; call what it returns when the act is over: focus goes
- * back to the control, or to what is left around it.
+ * back to the control. If the act took its row off the page, it goes to the
+ * next row, or the previous one when that was the last; with no row left, to
+ * what is around it.
  */
 export function holdPlace(): () => void {
   const from = document.activeElement;
   if (!(from instanceof HTMLElement) || from === document.body) return () => undefined;
   const around: HTMLElement[] = [];
   for (let node = from.parentElement; node && node !== document.body; node = node.parentElement) around.push(node);
+  const row = from.closest("li");
+  const beside = [row?.nextElementSibling, row?.previousElementSibling];
   return () =>
     followFocus((last) => {
+      if (row && !row.isConnected) {
+        const next = beside.find((node) => node?.isConnected)?.querySelector<HTMLElement>(FOCUSABLE);
+        if (next) return next;
+      }
       if (from.isConnected && !from.matches(":disabled")) return from;
       // A button still disabled is waited for until the last frame.
       if (from.isConnected && !last) return null;

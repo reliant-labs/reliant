@@ -35,6 +35,7 @@ const runtime = vi.hoisted(() => ({
   optOutOfAnalytics: vi.fn(),
   reportException: vi.fn(() => true),
   setTelemetryAttributes: vi.fn(),
+  setCrashReportUser: vi.fn(),
 }));
 
 vi.mock("@reliantlabs/forge-web-runtime", () => ({
@@ -51,6 +52,7 @@ vi.mock("@reliantlabs/forge-web-runtime/telemetry", () => ({
   initBrowserTelemetry: runtime.initBrowserTelemetry,
   enableAttribution: runtime.enableAttribution,
   setTelemetryAttributes: runtime.setTelemetryAttributes,
+  setCrashReportUser: runtime.setCrashReportUser,
 }));
 vi.mock("../../hooks/privacy-queries", () => ({
   privacyConsent: () => privacy.state,
@@ -459,6 +461,7 @@ describe("user and error reporting", () => {
   it("tells the runtime the user before it runs, and stamps no id of its own", async () => {
     setTelemetryUserId({ id: "u-1" });
     expect(runtime.setTelemetryUser).toHaveBeenLastCalledWith("u-1");
+    expect(runtime.setCrashReportUser).toHaveBeenLastCalledWith("u-1");
     expect(runtime.setTelemetryAttributes).not.toHaveBeenCalledWith({ userId: "u-1" });
 
     await initTelemetry();

@@ -22,7 +22,7 @@ import { useWho, type Who } from "../shared/people";
 import { LIVE, useTags } from "../shared/queries";
 import { useWorkScope } from "../shared/scope";
 import { useWorkSearch } from "../shared/search";
-import { useTasks } from "../shared/tasks";
+import { useTasks, type TaskWhere } from "../shared/tasks";
 import { TasksFrame } from "../shared/TasksFrame";
 import { FOCUS_RING, LoadError, Loading, RowList, Section, TagChips, TaskTitleLink } from "../shared/ui";
 import { useWorkOrgId, WorkShell } from "../shared/WorkShell";
@@ -39,22 +39,29 @@ export function NowPage() {
 
 const READY_PAGE = 5;
 const PAGE = 20;
+const PROPOSED: TaskWhere = { categories: [WorkLaneCategory.TRIAGE], createdByKind: WorkActorKind.AGENT };
 
 /**
- * Tasks waiting on the reader outside the projects in view, so none is missed.
- * The filter is left out of both counts: this is about the scope alone.
+ * How many tasks matching `where` are outside the projects in view. The filter
+ * is left out of both counts: this is about the scope alone.
  */
-function ElsewhereWaiting({ orgId, selfId, projects }: { orgId: string; selfId: string; projects: number }) {
-  const { filter } = useTaskFilter();
-  const where = { waitingOnUserId: selfId, categories: OPEN_CATEGORIES };
-  const here = useTasks(orgId, where, { pageSize: 1, enabled: !!selfId, unfiltered: true });
-  const everywhere = useListWorkTasksInfinite({ orgId, ...where, pageSize: 1 }, { ...LIVE, enabled: !!orgId && !!selfId });
+function useElsewhere(orgId: string, where: TaskWhere, enabled: boolean): number {
+  const here = useTasks(orgId, where, { pageSize: 1, enabled, unfiltered: true });
+  const everywhere = useListWorkTasksInfinite({ orgId, ...where, pageSize: 1 }, { ...LIVE, enabled: !!orgId && enabled });
   const total = everywhere.data?.pages[0]?.totalCount ?? 0;
-  const elsewhere = here.q.data && total > here.total ? total - here.total : 0;
-  if (!elsewhere) return null;
+  return here.q.data && total > here.total ? total - here.total : 0;
+}
+
+/** What asks something of the reader outside the projects in view, so none is missed. */
+function Elsewhere({ orgId, selfId, projects }: { orgId: string; selfId: string; projects: number }) {
+  const { filter } = useTaskFilter();
+  const waiting = useElsewhere(orgId, { waitingOnUserId: selfId, categories: OPEN_CATEGORIES }, !!selfId);
+  const proposed = useElsewhere(orgId, PROPOSED, true);
+  const found = [waiting ? `${waiting} more waiting on you` : "", proposed ? `${proposed} proposed by agents` : ""].filter(Boolean);
+  if (!found.length) return null;
   return (
     <p className="px-1 text-meta text-muted-foreground" data-testid="work-elsewhere">
-      {elsewhere} more waiting on you outside {projects === 1 ? "this project" : "these projects"}.{" "}
+      {found.join(" and ")} outside {projects === 1 ? "this project" : "these projects"}.{" "}
       {/* The lens and focus would narrow it again: they are dropped. */}
       <Link href={`${withFilter(tasksPath(), filter)}${withFilter("", filter) ? "&" : "?"}projects=all`} dropSearch={["group", "tag", "focus"]} className={`text-primary-ink hover:underline ${FOCUS_RING}`}>
         Show all projects
@@ -74,24 +81,25 @@ function Now() {
 
   const mine = useTasks(orgId, { waitingOnUserId: selfId, categories: OPEN_CATEGORIES }, { pageSize: PAGE, enabled: !!selfId });
   const waiting = useTasks(orgId, { waiting: true, categories: OPEN_CATEGORIES }, { pageSize: PAGE, enabled: !!selfId });
-  const proposals = useTasks(orgId, { categories: [WorkLaneCategory.TRIAGE], createdByKind: WorkActorKind.AGENT }, { pageSize: 25 });
+  const proposals = useTasks(orgId, PROPOSED, { pageSize: 25 });
   const claimed = useTasks(orgId, { claimed: true }, { pageSize: PAGE });
   const ready = useTasks(orgId, { categories: [WorkLaneCategory.READY], waiting: false, claimed: false }, { pageSize: READY_PAGE });
 
+  const where = !scope.narrowed ? "" : scope.projectIds.length === 1 ? "this project" : "these projects";
   const otherTotal = Math.max(0, waiting.total - mine.total);
   const settled = [mine.q, waiting.q, proposals.q, claimed.q, ready.q].every((q) => q.isSuccess);
   const empty = settled && !mine.total && !waiting.total && !proposals.total && !claimed.total && !ready.total;
 
   return (
     <TasksFrame view="now" orgId={orgId} who={who}>
-      {scope.narrowed && <ElsewhereWaiting orgId={orgId} selfId={selfId} projects={scope.projectIds.length} />}
+      {scope.narrowed && <Elsewhere orgId={orgId} selfId={selfId} projects={scope.projectIds.length} />}
       {empty ? (
         filter.count ? (
           <EmptyState title="No task matches" description="Nothing that needs doing matches this filter." actionLabel="Clear the filter" onAction={filter.clear} />
         ) : (
           <EmptyState
-            title="Nothing needs you right now"
-            description="Nothing is waiting, proposed, being worked on or ready to start."
+            title={where ? `Nothing needs you in ${where}` : "Nothing needs you right now"}
+            description={`Nothing ${where ? `in ${where} ` : ""}is waiting, proposed, being worked on or ready to start.`}
             actionLabel="New task"
             onAction={() => set({ new: true })}
           />

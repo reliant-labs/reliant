@@ -42,8 +42,6 @@ import {
   Flame,
   Sparkles,
   GitPullRequest,
-  History,
-  Inbox,
   MonitorPlay,
   Network,
   PieChart,
@@ -79,6 +77,8 @@ import {
   UserRound,
   Wrench,
 } from "lucide-react";
+import { workNavigation } from "@reliantlabs/app-core/work-navigation";
+import { workIcons } from "../workIcons";
 import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
 import type { ReactNode } from "react";
 
@@ -237,7 +237,7 @@ export const inbox: NavSlot = slot("inbox");
  */
 export const agentsInbox: NavSlot = { kind: "slot", id: "slot-agents-inbox", slot: "inbox" };
 /** Its href and match, for the slot's row and the tests. */
-export const inboxRow: NavRow = { kind: "row", id: "inbox", label: "Inbox", icon: icon(Inbox), href: () => inboxPath(), match: (ctx) => isAtOrBelow(ctx.pathname, inboxPath()) };
+export const inboxRow: NavRow = { kind: "row", id: "inbox", label: workNavigation.inbox.label, icon: icon(workIcons[workNavigation.inbox.icon]), href: () => inboxPath(), match: (ctx) => isAtOrBelow(ctx.pathname, inboxPath()) };
 // ── Tasks ───────────────────────────────────────────────────────────────────
 
 const tasksWaitingBadge: NavBadgeOf = (ctx) =>
@@ -595,7 +595,7 @@ export const workflowsGroup: NavGroup = {
   icon: icon(WorkflowsIcon),
   trail: "workflows-pill",
   children: [
-    { kind: "row", id: "workflows-runs", label: "Runs", flatIcon: icon(History), href: () => runsPath(), match: (ctx) => workflowsTabForPath(ctx.pathname) === "runs" },
+    { kind: "row", id: "workflows-runs", label: workNavigation.runs.label, flatIcon: icon(workIcons[workNavigation.runs.icon]), href: () => runsPath(), match: (ctx) => workflowsTabForPath(ctx.pathname) === "runs" },
     { kind: "row", id: "workflows-library", label: "Library", flatIcon: icon(BookOpen), href: () => workflowLibraryPath(), match: (ctx) => workflowsTabForPath(ctx.pathname) === "workflows" },
   ],
 };

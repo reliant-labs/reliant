@@ -874,7 +874,7 @@ func (m *MockSpawns) GetStoppedSpawnAgentCalls() []MockSpawnsGetStoppedSpawnAgen
 var _ Spawns = (*MockSpawns)(nil)
 
 // forge:section MockTriggerReads
-// forge:hash=c7796a3417b611dbd108984d02dcef9aca3d175ba0ee7f399cd4e4d1189ed500
+// forge:hash=ab171f6f902b11f4bbd4d50c694841f30610664cc1579d803d2e74a4bb2502a2
 
 // MockTriggerReads is a test mock for the TriggerReads interface.
 //
@@ -885,7 +885,17 @@ var _ Spawns = (*MockSpawns)(nil)
 // canonical "MockTriggerReads.<Method>Func not set" error.
 type MockTriggerReads struct {
 	contractkit.Recorder
+	TriggerEventChatDeletedFunc func(context.Context, string, string) (bool, error)
 	GetTriggerEventByChatIDFunc func(context.Context, string) (*core.TriggerEvent, error)
+}
+
+// TriggerEventChatDeleted records the call and delegates to TriggerEventChatDeletedFunc when set.
+func (m *MockTriggerReads) TriggerEventChatDeleted(ctx context.Context, userID string, eventID string) (bool, error) {
+	m.Recorder.Record("TriggerEventChatDeleted", ctx, userID, eventID)
+	if m.TriggerEventChatDeletedFunc != nil {
+		return m.TriggerEventChatDeletedFunc(ctx, userID, eventID)
+	}
+	return false, contractkit.MockNotSet("MockTriggerReads", "TriggerEventChatDeleted")
 }
 
 // GetTriggerEventByChatID records the call and delegates to GetTriggerEventByChatIDFunc when set.
@@ -895,6 +905,28 @@ func (m *MockTriggerReads) GetTriggerEventByChatID(ctx context.Context, chatID s
 		return m.GetTriggerEventByChatIDFunc(ctx, chatID)
 	}
 	return nil, contractkit.MockNotSet("MockTriggerReads", "GetTriggerEventByChatID")
+}
+
+// MockTriggerReadsTriggerEventChatDeletedCall is one recorded call of MockTriggerReads.TriggerEventChatDeleted, one
+// field per parameter.
+type MockTriggerReadsTriggerEventChatDeletedCall struct {
+	Ctx     context.Context
+	UserID  string
+	EventID string
+}
+
+// TriggerEventChatDeletedCalls returns every recorded TriggerEventChatDeleted call, oldest first, with
+// its arguments typed. It reads the same log as Calls("TriggerEventChatDeleted").
+func (m *MockTriggerReads) TriggerEventChatDeletedCalls() []MockTriggerReadsTriggerEventChatDeletedCall {
+	var out []MockTriggerReadsTriggerEventChatDeletedCall
+	for _, c := range m.Recorder.Calls("TriggerEventChatDeleted") {
+		var r MockTriggerReadsTriggerEventChatDeletedCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.EventID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
 }
 
 // MockTriggerReadsGetTriggerEventByChatIDCall is one recorded call of MockTriggerReads.GetTriggerEventByChatID, one

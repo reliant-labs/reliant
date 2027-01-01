@@ -9,11 +9,12 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement, ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { WorkLaneCategory, WorkService } from "@/gen/reliant/v1/work_pb";
 import { workWorld, type WorkWorld } from "@/fixtures/shop/data/work";
 import { workHandlers } from "@/fixtures/shop/handlers/reliant/work";
+import { demoNow } from "@/fixtures/shop/shopStory";
 import { APP_USER } from "@/fixtures/shop/workspace";
 import type { OrgScope } from "@/lib/orgScope";
 import { taskPath } from "@/lib/paths";
@@ -152,6 +153,42 @@ describe("the board", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("puts focus back on the card when a move into a folded lane is refused", async () => {
+    const user = userEvent.setup();
+    const handlers = workHandlers(world);
+    const key = `${WorkService.typeName}/MoveWorkTask`;
+    const answer = handlers[key] as (req: unknown) => unknown;
+    let reply = () => {};
+    handlers[key] = (req: unknown) =>
+      new Promise((resolve, reject) => {
+        reply = () => {
+          try {
+            resolve(answer(req));
+          } catch (err) {
+            reject(err);
+          }
+        };
+      });
+    renderWithTransport(<BoardPage />, { transport: mockTransport(handlers) });
+    const ready = await lane("Ready");
+    (await within(ready).findByRole("link", { name: task(210).title })).focus();
+    task(210).version += 1;
+    await user.keyboard("{Shift>}{ArrowRight}{/Shift}{Shift>}{ArrowRight}{/Shift}");
+    // Building, then nothing while it saves.
+    reply();
+    await screen.findByRole("alert");
+    await waitFor(() => expect(within(ready).getByRole("link", { name: task(210).title })).toHaveFocus());
+
+    await user.click(screen.getByRole("button", { name: "Move T-210" }));
+    task(210).version += 1;
+    await user.click(screen.getByRole("menuitem", { name: "Dropped" }));
+    // The folded lane stands in until the server refuses.
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Open Dropped, / })).toHaveFocus());
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    reply();
+    await waitFor(() => expect(within(ready).getByRole("link", { name: task(210).title })).toHaveFocus());
+  });
+
   it("moves a dragged card to the lane it is dropped on", async () => {
     show(<BoardPage />);
     const ready = await lane("Ready");
@@ -199,6 +236,10 @@ describe("the list", () => {
   });
 
   it("says on a row who is working before what it waits for, unless the wait asks the reader", async () => {
+    // The world's times count back from the pack's frozen clock; the page reads
+    // the wall clock. Hold it to the same instant, so "12 min" stays 12.
+    const clock = vi.spyOn(Date, "now").mockReturnValue(demoNow());
+    onTestFinished(() => clock.mockRestore());
     show(<ListPage />);
     const review = await lane("Review");
     const fixing = (await within(review).findByRole("link", { name: /T-214/ })).textContent;

@@ -205,6 +205,8 @@ type fakeTemporal struct {
 	terminateErr       error
 	// onTerminate, when set, runs on every terminate Temporal took.
 	onTerminate func()
+	// cancelRequested marks the execution as asked to cancel.
+	cancelRequested bool
 }
 
 func (f *fakeTemporal) DescribeWorkflowExecution(context.Context, string, string) (*workflowservice.DescribeWorkflowExecutionResponse, error) {
@@ -227,6 +229,7 @@ func (f *fakeTemporal) DescribeWorkflowExecution(context.Context, string, string
 			Execution: &commonpb.WorkflowExecution{WorkflowId: "wf-1", RunId: runID},
 			Status:    f.status,
 		},
+		WorkflowExtendedInfo: &workflowpb.WorkflowExecutionExtendedInfo{CancelRequested: f.cancelRequested},
 	}, nil
 }
 
@@ -653,6 +656,21 @@ func TestState_MapsTemporalStatuses(t *testing.T) {
 			assert.Equal(t, tt.want, got.Status)
 			assert.Equal(t, tt.wantIsRunning, got.IsRunning)
 		})
+	}
+}
+
+// An execution that was asked to cancel is open until it has exited, so only
+// the request tells it from one that is at work.
+func TestState_ReportsACancelRequest(t *testing.T) {
+	for _, requested := range []bool{false, true} {
+		_, temporal, _, svc := fixture(t)
+		temporal.cancelRequested = requested
+
+		got, err := svc.State(context.Background(), "wf-1")
+
+		require.NoError(t, err)
+		assert.True(t, got.IsRunning)
+		assert.Equal(t, requested, got.CancelRequested)
 	}
 }
 
