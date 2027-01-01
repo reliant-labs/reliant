@@ -681,6 +681,13 @@ const (
 	ScheduleOverlapAllow = "allow"
 )
 
+// TriggerPayloadSeedMessageID is the Payload key under which a launch records
+// the id of the user message it seeded the chat with, "" when it seeded none.
+// The launcher always writes it, after the source's own payload, so no source
+// can supply it; an event without the key was recorded before launches wrote
+// it. See store.PromptedFromOutside.
+const TriggerPayloadSeedMessageID = "seed_message_id"
+
 // TriggerEvent is one firing.
 type TriggerEvent struct {
 	ID            string
@@ -924,6 +931,9 @@ type TriggerEventFilters struct {
 	Outcomes  []TriggerEventOutcome
 	After     *TriggerEventCursor
 	Limit     int
+	// Replayable leaves out the firings whose run's chat was deleted: what
+	// they held of it is gone, so there is nothing to run again.
+	Replayable bool
 }
 
 // TriggerProjection is what an activation caches of its declaration, for

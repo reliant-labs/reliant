@@ -51,27 +51,36 @@ const CALLBACK_PATH = "/auth/callback";
 // listener is worse than a slow one, so it always closes.
 const LISTEN_TIMEOUT_MS = 5 * 60 * 1000;
 
-/** The single in-flight listener, if any. */
-let active = null;
+/**
+ * In-flight listeners, keyed by the window that started them. Each window holds
+ * its own PKCE verifier, so windows must not share a listener: the callback of
+ * one would be delivered to the other, which cannot exchange the code.
+ */
+const flows = new Map();
 
-function closeActive(reason) {
-  if (!active) return;
-  const { server, timer } = active;
-  active = null;
-  clearTimeout(timer);
+function closeFlow(owner, reason) {
+  const flow = flows.get(owner);
+  if (!flow) return;
+  flows.delete(owner);
+  clearTimeout(flow.timer);
   try {
-    server.close();
+    flow.server.close();
   } catch (error) {
     log.warn("[OAuthLoopback] Error closing listener:", error);
   }
   log.info(`[OAuthLoopback] Listener closed (${reason})`);
 }
 
+/** Close every in-flight listener. */
+function closeActive(reason) {
+  for (const owner of [...flows.keys()]) closeFlow(owner, reason);
+}
+
 /**
  * Start (or reuse) a loopback listener and return the redirect URI to hand the
  * provider.
  *
- * Reuses an in-flight listener rather than starting a second one: a user who
+ * Reuses the same window's listener rather than starting a second one: a user who
  * clicks "Sign in with Google", changes their mind, then clicks "Sign in with
  * GitHub" would otherwise leave the first port listening until it times out,
  * and whichever redirect arrived first would land on the wrong one.
@@ -82,9 +91,11 @@ function closeActive(reason) {
  * @param {(url: string) => void} deliver Invoked with that app-origin URL when
  *   the code arrives. Passed in rather than registered afterwards so a redirect
  *   that lands before registration cannot be dropped.
+ * @param {unknown} [owner] Identifies the window that started the flow.
  * @returns {Promise<{redirectUri: string}>}
  */
-function startOAuthRedirect(appOrigin, deliver) {
+function startOAuthRedirect(appOrigin, deliver, owner = null) {
+  const active = flows.get(owner);
   if (active) {
     log.info("[OAuthLoopback] Reusing in-flight listener:", active.redirectUri);
     active.deliver = deliver;
@@ -125,13 +136,14 @@ function startOAuthRedirect(appOrigin, deliver) {
           `<script>window.close()</script>`,
       );
 
-      const handler = active && active.deliver;
-      closeActive("callback received");
+      const flow = flows.get(owner);
+      const handler = flow && flow.server === server && flow.deliver;
+      if (handler) closeFlow(owner, "callback received");
       if (handler) handler(target);
     });
 
     server.on("error", (error) => {
-      closeActive("listen error");
+      if (flows.get(owner)?.server === server) closeFlow(owner, "listen error");
       log.error("[OAuthLoopback] Listener failed:", error);
       reject(error);
     });
@@ -142,11 +154,11 @@ function startOAuthRedirect(appOrigin, deliver) {
       const { port } = server.address();
       const redirectUri = `http://127.0.0.1:${port}${CALLBACK_PATH}`;
 
-      const timer = setTimeout(() => closeActive("timed out"), LISTEN_TIMEOUT_MS);
+      const timer = setTimeout(() => closeFlow(owner, "timed out"), LISTEN_TIMEOUT_MS);
       // Never hold the app open just because a listener is idle.
       if (typeof timer.unref === "function") timer.unref();
 
-      active = { server, timer, redirectUri, deliver };
+      flows.set(owner, { server, timer, redirectUri, deliver });
       log.info("[OAuthLoopback] Listening for the OAuth redirect on", redirectUri);
       resolve({ redirectUri });
     });
@@ -157,5 +169,5 @@ module.exports = {
   CALLBACK_PATH,
   startOAuthRedirect,
   closeActive,
-  __getActive: () => active,
+  __activeCount: () => flows.size,
 };

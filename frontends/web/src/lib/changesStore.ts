@@ -13,9 +13,10 @@
  * the org before first exposure, then keeps the answer so a treatment never
  * switches under the person. changesStore() is null until the load settles.
  *
- * An account-unit change can be previewed or rolled out by percentage. Do not
- * launch one as an experiment until product events carry org.id: its results
- * cannot be measured before that.
+ * An account-unit change can be previewed or rolled out by percentage. An
+ * experiment on one can only be measured by a goal event the web app records
+ * (trackEvent), which carries the org. The backend's (message_sent,
+ * user_first_message, ...) carry none, so it cannot be read by those.
  *
  * The snapshot is `/_forge/changes.json` on the page's own origin, which the
  * platform serves for a hosted static site (app.reliantlabs.io and the custom

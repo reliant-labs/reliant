@@ -134,6 +134,12 @@ Mobile checks the control plane's existing onboarding status before opening the
 workspace. Incomplete users finish setup on the web; unavailable checks can be
 retried. No active machine is required to sign in.
 
+## Internal store releases
+
+Use the manual [Mobile internal release workflow](../../dev-docs/mobile-internal-release.md)
+for signed TestFlight and Play internal builds from merged `main`. Start with
+check mode; store credentials and signing are provisioned on dedicated runners.
+
 ## iOS export compliance
 
 `app.json` sets `ios.config.usesNonExemptEncryption: false` so Expo prebuild

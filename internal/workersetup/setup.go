@@ -260,6 +260,10 @@ type Config struct {
 
 	// Task queue configuration
 	TaskQueueSuffix string // Optional suffix for test isolation
+
+	// recordRegistrations wraps the worker before anything is registered on
+	// it, so a test sees every activity this process runs.
+	recordRegistrations func(worker.Worker) worker.Worker
 }
 
 // defaultWorkflowTaskPollers is the workflow-task poller count when the
@@ -421,6 +425,9 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 
 	onFatalError, fatal := fatalErrorSink()
 	w := worker.New(sdkClient(cfg.TemporalClient), cfg.taskQueueName(), workerOptions(cfg, onFatalError, runtime.GOMAXPROCS(0)))
+	if cfg.recordRegistrations != nil {
+		w = cfg.recordRegistrations(w)
+	}
 
 	// Register activities with worker
 	registry.RegisterWithWorker(w)
@@ -511,7 +518,8 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 		}
 	}
 	// Launches recorded events: the inbound fire's activity, and the run
-	// events of workflows with a concurrency limit (workflowevent.Dispatcher).
+	// events of pool-bound triggers and of workflows with a concurrency limit
+	// (workflowevent.Dispatcher).
 	var eventFirer *triggers.EventFirer
 	if cfg.TriggerLauncher != nil && cfg.Database != nil {
 		// Places pool-bound triggers' runs on a member (internal/machinepool).
@@ -587,7 +595,8 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 		Name: workflowevent.DispatchWorkflowName,
 	})
 	if cfg.TriggerLauncher != nil {
-		dispatcher := workflowevent.NewDispatcher(triggers.NewStoresPublishing(cfg.Database, cfg.Publisher), dispatchTriggerReads{store.NewTriggerExtStore(cfg.Database), store.NewTriggerEventExtStore(cfg.Database)}, cfg.TriggerLauncher, nil).WithWorkflows(declarations).WithAutoPause(triggerAutoPause(cfg))
+		dispatcher := workflowevent.NewDispatcher(triggers.NewStoresPublishing(cfg.Database, cfg.Publisher), dispatchTriggerReads{store.NewTriggerExtStore(cfg.Database), store.NewTriggerEventExtStore(cfg.Database)}, cfg.TriggerLauncher, nil).WithWorkflows(declarations).WithAutoPause(triggerAutoPause(cfg)).
+			WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(cfg.Database)})
 		if eventFirer != nil {
 			dispatcher = dispatcher.WithFirer(eventFirer)
 		}
@@ -710,6 +719,7 @@ func workerOptions(cfg *Config, onFatalError func(error), gomaxprocs int) worker
 		Interceptors: append([]interceptor.WorkerInterceptor{
 			temporalobs.NewMetricsWorkerInterceptor(),
 			temporalobs.NewRunScopeWorkerInterceptor(chatOwners(cfg)),
+			&machineFence{},
 			newActivityRelease(),
 			&inboxBudgets{},
 		}, cfg.WorkflowInterceptors...),

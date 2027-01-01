@@ -563,23 +563,16 @@ function Agents({
       stopOpening();
       leaveOverlays();
       setScreen(next);
-      const path =
-        next === "inbox"
-          ? "/inbox"
-          : next === "runs"
-            ? "/workflows/runs"
-            : next === "new" || next === "conversation"
-              ? "/"
-              : null;
-      const current = routeState.current.route;
-      if (
-        path &&
-        current &&
-        ((path === "/" && current !== "chats") ||
-          (path === "/inbox" && current !== "inbox") ||
-          (path === "/workflows/runs" && current !== "runs"))
-      )
-        routeState.current.navigate?.(path);
+      const kind =
+        next === "inbox" || next === "runs"
+          ? next
+          : next === "new" || next === "conversation"
+            ? "chats"
+            : null;
+      const { route: current, navigate } = routeState.current;
+      if (kind && current && current !== kind) {
+        navigate?.(formatDestination({ kind }) as RoutePath);
+      }
     },
     [leaveOverlays, stopOpening],
   );
