@@ -30,6 +30,7 @@ describe("restoreReport", () => {
       "promo can’t come back: its purge has already started.",
       "ledger is not back yet: Reliant couldn’t reach the control plane, and keeps trying.",
       "shop did not come back: the control plane refused",
+      "An app that was already purged is gone for good, and isn’t named here.",
     ]);
   });
 });

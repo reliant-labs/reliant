@@ -122,7 +122,7 @@ export function RecentlyDeletedSection({ projects, rows, open, onToggle, onResto
           {projects.length > 0 && (
             <>
               <p className="px-1 text-meta text-muted-foreground">
-                Restoring a project brings back its chats and automations, and cancels the deletion of apps deleted with it.
+                Restoring a project brings back its chats and automations, and cancels the deletion of apps deleted with it that haven’t been purged yet. A purged app is gone for good.
               </p>
               <ul className={listClass}>
                 {projects.map((project) => (

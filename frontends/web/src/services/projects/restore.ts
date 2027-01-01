@@ -56,8 +56,10 @@ function listOf(names: readonly string[]): string {
 
 /**
  * What a restore did. An app counts as back only when its deletion was
- * cancelled; every other app is named with why. Cancelling starts nothing, so
- * it says the environments the delete stopped are still stopped.
+ * cancelled; every other app in the answer is named with why. Cancelling starts
+ * nothing, so it says the environments the delete stopped are still stopped.
+ * The server leaves an app that is already purged out of its answer, so a
+ * report that names apps does not pass for the full list.
  */
 export function restoreReport(name: string, triggersResumed: number, apps: readonly RestoredApp[]): RestoreReport {
   const lines: string[] = ["Its chats and automations are back."];
@@ -83,6 +85,9 @@ export function restoreReport(name: string, triggersResumed: number, apps: reado
       default:
         lines.push(a.message ? `${a.app} did not come back: ${a.message}` : `${a.app} did not come back.`);
     }
+  }
+  if (apps.length > 0) {
+    lines.push("An app that was already purged is gone for good, and isn’t named here.");
   }
   return { title: `Restored ${name}`, lines, complete: missing.length === 0 };
 }
