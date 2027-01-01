@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   NO_MACHINE,
@@ -79,18 +79,19 @@ export function useRecentMachineFilter({
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,
   });
-  const [selection, setSelection] = useState<{ scope: string; value: MachineFilter }>({
-    scope: "",
-    value: null,
-  });
   const preferenceKey =
     enabled && subject && activeOrgId ? recentMachinePreferenceKey(subject, activeOrgId) : null;
-  const scope = JSON.stringify([epoch, preferenceKey]);
-  const currentScope = useRef(scope);
+  // Returning to the same durable key must not revive a previous menu or read.
+  const scope = useMemo(
+    () => ({ epoch, enabled, subject, activeOrgId, preferenceKey }),
+    [epoch, enabled, subject, activeOrgId, preferenceKey],
+  );
+  const [selection, setSelection] = useState<{ scope: typeof scope; value: MachineFilter }>();
+  const currentScope = useRef<typeof scope | null>(null);
   useLayoutEffect(() => {
     currentScope.current = scope;
     return () => {
-      currentScope.current = "";
+      currentScope.current = null;
     };
   }, [scope]);
   const revision = useRef(0);
@@ -114,7 +115,7 @@ export function useRecentMachineFilter({
     (!multiOrg || (PERSON_MODE && !!activeOrgId && !!orgQuery.data && !orgQuery.isError));
   const allMachines = registryQuery.data?.daemons ?? [];
   const selected = ready
-    ? effectiveMachineFilter(selection.scope === scope ? selection.value : null, allMachines)
+    ? effectiveMachineFilter(selection?.scope === scope ? selection.value : null, allMachines)
     : null;
   const machines = ready
     ? machinesInOrg(

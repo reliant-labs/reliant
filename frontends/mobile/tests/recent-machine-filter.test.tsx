@@ -74,7 +74,7 @@ async function mount(enabled = true) {
   return { client, tree, result: () => result, renders: () => renders };
 }
 
-it("ignores late reads and callbacks after person or organization changes", async () => {
+it("ignores late reads and callbacks even after returning to the same scope", async () => {
   mockRegistry.mockResolvedValue({ daemons: machines });
   let resolveOld!: (value: readonly string[] | null) => void;
   mockLoadPreference.mockImplementationOnce(
@@ -83,7 +83,7 @@ it("ignores late reads and callbacks after person or organization changes", asyn
         resolveOld = resolve;
       }),
   );
-  mockLoadPreference.mockResolvedValueOnce(["b"]);
+  mockLoadPreference.mockResolvedValueOnce(["b"]).mockResolvedValueOnce(["c"]);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   let result!: Result;
   function Probe({ subject, org }: { subject: string; org: string }) {
@@ -96,32 +96,39 @@ it("ignores late reads and callbacks after person or organization changes", asyn
     });
     return null;
   }
+  const renderOrg = (org: string) => (
+    <QueryClientProvider client={client}>
+      <Probe subject="one" org={org} />
+    </QueryClientProvider>
+  );
   let tree!: ReactTestRenderer;
   await act(async () => {
-    tree = create(
-      <QueryClientProvider client={client}>
-        <Probe subject="one" org="a" />
-      </QueryClientProvider>,
-    );
+    tree = create(renderOrg("a"));
   });
-  const staleSet = result.menu!.setFilter;
-  await act(async () => {
-    tree.update(
-      <QueryClientProvider client={client}>
-        <Probe subject="two" org="b" />
-      </QueryClientProvider>,
-    );
-  });
-  expect(result.menu?.filter).toEqual(["b"]);
-  const saves = mockSavePreference.mock.calls.length;
-  await act(async () => {
-    resolveOld(["a"]);
-    staleSet(["a"]);
-  });
-  expect(result.menu?.filter).toEqual(["b"]);
-  expect(mockSavePreference).toHaveBeenCalledTimes(saves);
-  await act(async () => tree.unmount());
-  client.clear();
+  try {
+    const staleSet = result.menu!.setFilter;
+    await act(async () => tree.update(renderOrg("b")));
+    expect(result.menu?.filter).toEqual(["b"]);
+    const saves = mockSavePreference.mock.calls.length;
+    await act(async () => staleSet(["a"]));
+    expect(result.menu?.filter).toEqual(["b"]);
+    expect(mockSavePreference).toHaveBeenCalledTimes(saves);
+
+    await act(async () => tree.update(renderOrg("a")));
+    expect(result.menu?.filter).toEqual(["c"]);
+    await act(async () => {
+      resolveOld(["a"]);
+      staleSet(["a"]);
+    });
+    expect(result.menu?.filter).toEqual(["c"]);
+    expect(mockSavePreference).toHaveBeenCalledTimes(saves);
+    await act(async () => result.menu?.setFilter(["b"]));
+    expect(result.menu?.filter).toEqual(["b"]);
+    expect(mockSavePreference).toHaveBeenLastCalledWith("one:a", ["b"]);
+  } finally {
+    await act(async () => tree.unmount());
+    client.clear();
+  }
 });
 
 it("reacts to worktree data changes, not the composer's observer options", async () => {
