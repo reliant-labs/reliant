@@ -48,7 +48,9 @@ describe("raiseFileTimeout", () => {
     expect(file(75)).toEqual(untouched);
     expect(file(1)).toEqual(untouched);
     // And it is the start value each file is raised from, not the last one's.
-    expect(file(150).config).toEqual(file(150).config);
+    const raised = [{ testTimeout: 20_000, hookTimeout: 40_000 }];
+    expect(file(150).config).toEqual(raised);
+    expect(file(150).config).toEqual(raised);
   });
 
   it("keeps an explicit VITEST_TIMEOUT_MS, and a wait budget set by hand", () => {
