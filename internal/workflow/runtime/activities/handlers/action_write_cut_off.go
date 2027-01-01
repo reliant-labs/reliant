@@ -55,15 +55,13 @@ func (e *unreadRetryError) RetryAfter() (time.Duration, bool) { return 0, true }
 // TemporalErrorType names this failure on the workflow side.
 func (e *unreadRetryError) TemporalErrorType() string { return "IntegrationWriteUnread" }
 
-// writeKeys are the keys an integration's write goes under: that of the write,
-// which stays when the step is started again, and as prior that of this one
-// execution, which is what a worker that does not name writes uses. Reliant's
-// own actions keep to the execution's: started again, one is a new decision.
-func writeKeys(inv serveraction.Invocation, rtx RuntimeContext) (key, prior string) {
+// writeKey names the step's write across its executions, "" when the workflow
+// did not name it.
+func writeKey(inv serveraction.Invocation, rtx RuntimeContext) string {
 	if rtx.WriteID == "" {
-		return inv.ExecutionKey, ""
+		return ""
 	}
-	return inv.PositionKey + "/" + rtx.WriteID, inv.ExecutionKey
+	return inv.PositionKey + "/" + rtx.WriteID
 }
 
 // writeCutOff is what the step ends with when runErr says that its write was

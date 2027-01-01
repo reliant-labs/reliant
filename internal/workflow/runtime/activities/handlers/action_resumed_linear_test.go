@@ -78,8 +78,8 @@ func linearStep(t *testing.T) (*ActionActivity, *reliantv1.Node, *atomic.Int32) 
 	return a, node, creates
 }
 
-// A Linear issue's id comes from the step's write, which stays when the step is
-// started again: it asks for the issue it asked for before, and finds it.
+// A step that is started again asks for the Linear issue its first start asked
+// for, and finds it, also when a start in between did.
 func TestActionNodeMakesOneLinearIssueAcrossDispatches(t *testing.T) {
 	t.Parallel()
 	a, node, creates := linearStep(t)
@@ -89,8 +89,8 @@ func TestActionNodeMakesOneLinearIssueAcrossDispatches(t *testing.T) {
 	var ids []string
 	env.ExecuteWorkflow(func(ctx workflow.Context) error {
 		ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: time.Minute})
-		for dispatch := int32(1); dispatch <= 2; dispatch++ {
-			input := types.ActivityInput{Runtime: types.RuntimeContext{WorkflowID: "run-1", StepID: "file", WriteID: "write-1", WriteDispatch: dispatch, WriteStartedAt: time.Now()}, Node: node}
+		for dispatch := int32(1); dispatch <= 3; dispatch++ {
+			input := types.ActivityInput{Runtime: types.RuntimeContext{WorkflowID: "run-1", StepID: "file", WriteID: "write-1", WriteDispatch: dispatch, WriteStartedAt: workflow.Now(ctx)}, Node: node}
 			var out reliantv1.ActionOutput
 			if err := workflow.ExecuteActivity(ctx, a.Execute, input).Get(ctx, &out); err != nil {
 				return err
@@ -102,36 +102,45 @@ func TestActionNodeMakesOneLinearIssueAcrossDispatches(t *testing.T) {
 	})
 	require.NoError(t, env.GetWorkflowError())
 
-	require.Len(t, ids, 2)
+	require.Len(t, ids, 3)
 	assert.NotEmpty(t, ids[0])
 	assert.Equal(t, ids[0], ids[1])
+	assert.Equal(t, ids[0], ids[2])
 	assert.EqualValues(t, 1, creates.Load())
 }
 
-// A rolling deploy: a worker that does not name writes made the issue and died.
-// The attempt that follows here finds it.
-func TestActionNodeFindsTheLinearIssueOfAWorkerThatDoesNotNameWrites(t *testing.T) {
+// A rolling deploy or a rollback: a worker of one release made the issue and
+// died, and the attempt that follows runs on one of the other.
+func TestActionNodeFindsTheLinearIssueOfAWorkerOfTheOtherRelease(t *testing.T) {
 	t.Parallel()
-	a, node, creates := linearStep(t)
-	var suite temporaltest.WorkflowTestSuite
-	env := suite.NewTestWorkflowEnvironment()
-	env.RegisterActivityWithOptions(func(ctx context.Context, in types.ActivityInput) (*reliantv1.ActionOutput, error) {
-		if activity.GetInfo(ctx).Attempt > 1 {
-			return a.Execute(ctx, in)
-		}
-		in.Runtime.WriteID, in.Runtime.WriteDispatch = "", 0
-		_, _ = a.Execute(ctx, in)
-		return nil, errors.New("the worker died")
-	}, activity.RegisterOptions{Name: "Action"})
-	var out reliantv1.ActionOutput
-	env.ExecuteWorkflow(func(ctx workflow.Context) error {
-		ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: time.Minute,
-			RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: types.StepActivityMaxAttempts}})
-		input := types.ActivityInput{Runtime: types.RuntimeContext{WorkflowID: "run-1", StepID: "file", WriteID: "write-1", WriteDispatch: 1}, Node: node}
-		return workflow.ExecuteActivity(ctx, "Action", input).Get(ctx, &out)
-	})
-	require.NoError(t, env.GetWorkflowError())
+	for name, namedFirst := range map[string]bool{"the new one made it": true, "the old one made it": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			a, node, creates := linearStep(t)
+			var suite temporaltest.WorkflowTestSuite
+			env := suite.NewTestWorkflowEnvironment()
+			env.RegisterActivityWithOptions(func(ctx context.Context, in types.ActivityInput) (*reliantv1.ActionOutput, error) {
+				first := activity.GetInfo(ctx).Attempt == 1
+				if first != namedFirst {
+					in.Runtime.WriteID, in.Runtime.WriteDispatch = "", 0
+				}
+				out, err := a.Execute(ctx, in)
+				if first {
+					return nil, errors.New("the worker died")
+				}
+				return out, err
+			}, activity.RegisterOptions{Name: "Action"})
+			var out reliantv1.ActionOutput
+			env.ExecuteWorkflow(func(ctx workflow.Context) error {
+				ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: time.Minute,
+					RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: types.StepActivityMaxAttempts}})
+				input := types.ActivityInput{Runtime: types.RuntimeContext{WorkflowID: "run-1", StepID: "file", WriteID: "write-1", WriteDispatch: 1}, Node: node}
+				return workflow.ExecuteActivity(ctx, "Action", input).Get(ctx, &out)
+			})
+			require.NoError(t, env.GetWorkflowError())
 
-	assert.False(t, out.GetIsError(), out.GetContent())
-	assert.EqualValues(t, 1, creates.Load())
+			assert.False(t, out.GetIsError(), out.GetContent())
+			assert.EqualValues(t, 1, creates.Load())
+		})
+	}
 }

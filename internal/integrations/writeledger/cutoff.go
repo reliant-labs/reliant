@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -24,12 +23,18 @@ import (
 // time ran out, its worker died, a pause cancelled it) is not sent again by the
 // step's next attempt, nor when the step is started again.
 //
-// The ledger is how that one knows. The id of a step's row is derived from the
-// write (CallSite.ExecutionKey), the start and the attempt, so a call finds
+// The ledger is how that one knows. The id of an attempt's row is derived from
+// its execution (CallSite.ExecutionKey) and the attempt, so an attempt finds
 // exactly the rows of the ones before it: never those of another iteration, a
-// parallel branch or a run started afresh, which are other writes. One the
+// parallel branch or a run started afresh, which are other executions. One the
 // provider refused (a rate limit) wrote nothing and does not hold the next one
 // back.
+//
+// A step that is started again is another execution. Each start therefore
+// leaves a row of its own under the write's name (starts.go), and the next one
+// gets from there to the rows of the attempts. Workers that do not name writes
+// know the attempts' rows alone, so their ids must stay what they are: in a
+// rolling deploy the two run attempts of the same execution.
 
 // CutOffError is a write that was not sent, because an earlier attempt of the
 // same step may have sent it.
@@ -78,18 +83,16 @@ func (e *UnreadError) Unwrap() error { return e.Err }
 // let a step retried across a deploy send its write again.
 var writeIDSpace = uuid.MustParse("0c5d2e0b-6f0e-4a53-9a63-5d2f7b1c8e94")
 
-// writeID is the id of the row for one attempt of a step's write, and a random
-// one for a call no step execution makes (an agent's tool, a push).
-func writeID(site httpaction.CallSite, integration, action string, attempt int32) string {
-	if site.ExecutionKey == "" || attempt < 1 {
+// writeID is the id of the row for one attempt of an execution's write, and a
+// random one for a call no step execution makes (an agent's tool, a push).
+func writeID(executionKey, integration, action string, attempt int32) string {
+	if executionKey == "" || attempt < 1 {
 		return uuid.NewString()
 	}
-	parts := []string{site.ExecutionKey, integration, action, strconv.Itoa(int(attempt))}
-	// Left out where nothing counts the starts, so that such a call's id stays
-	// what it was before they were counted.
-	if site.Dispatch >= 1 {
-		parts = append(parts, strconv.Itoa(int(site.Dispatch)))
-	}
+	return rowID(executionKey, integration, action, strconv.Itoa(int(attempt)))
+}
+
+func rowID(parts ...string) string {
 	return uuid.NewHash(sha256.New(), writeIDSpace, []byte(strings.Join(parts, "\n")), 4).String()
 }
 
@@ -100,17 +103,9 @@ func (r *Recorder) earlierAttempt(ctx context.Context, m *reliantv1.IntegrationM
 	if site.ExecutionKey == "" || site.Attempt < 2 || repeatable(a, params, true) {
 		return nil
 	}
-	var ids []string
-	prior := httpaction.CallSite{ExecutionKey: site.PriorExecutionKey}
-	for attempt := int32(1); attempt < site.Attempt; attempt++ {
-		ids = append(ids, writeID(site, m.GetId(), a.GetId(), attempt))
-		if prior.ExecutionKey != "" {
-			ids = append(ids, writeID(prior, m.GetId(), a.GetId(), attempt))
-		}
-	}
-	rows, err := r.store.ListIntegrationWritesByID(ctx, ids)
+	rows, err := r.attemptsBefore(ctx, m.GetId(), a.GetId(), site)
 	if err != nil {
-		return &UnreadError{Err: err}
+		return err
 	}
 	if cut := possiblySent(rows); cut != nil {
 		return cut
@@ -118,58 +113,17 @@ func (r *Recorder) earlierAttempt(ctx context.Context, m *reliantv1.IntegrationM
 	return nil
 }
 
-// replacedByRestart is the recorded error of a row taken from an earlier start
-// of the step.
-const replacedByRestart = "replaced when the step was started again: nothing was sent under this id"
-
-// remembered is how long after the first start of a step the ledger is asked
-// what that start sent: a day less than its rows are kept.
-const remembered = Retention - 24*time.Hour
-
-// earlierDispatch is earlierAttempt for a step that was started again: a
-// *CutOffError when a start before this one may have sent w.
-//
-// The earlier start may still be running and not have recorded anything yet, so
-// reading is not enough. The ids its attempts could use are taken first: an
-// attempt cannot send under an id that is taken (createIntent). Each taken row
-// is closed as having written nothing, which no reader counts.
-func (r *Recorder) earlierDispatch(ctx context.Context, w *core.IntegrationWrite, a *reliantv1.ActionSpec, params map[string]any, site httpaction.CallSite) error {
-	if site.ExecutionKey == "" || site.Dispatch < 2 || repeatable(a, params, false) {
-		return nil
-	}
-	at := r.now().UTC()
-	if at.Sub(site.FirstDispatch) >= remembered {
-		return &CutOffError{Restarted: true, Forgotten: true}
-	}
+// attemptsBefore are the rows of this execution's attempts before this one.
+func (r *Recorder) attemptsBefore(ctx context.Context, integration, action string, site httpaction.CallSite) ([]*core.IntegrationWrite, error) {
 	var ids []string
-	earlier := site
-	for earlier.Dispatch = 1; earlier.Dispatch < site.Dispatch; earlier.Dispatch++ {
-		for attempt := int32(1); attempt <= site.DispatchAttempts; attempt++ {
-			taken := *w
-			taken.ID = writeID(earlier, w.Integration, w.Action, attempt)
-			taken.Status, taken.Error, taken.CompletedAt = core.IntegrationWriteFailed, replacedByRestart, &at
-			if err := r.store.CreateIntegrationWrite(ctx, &taken); err != nil && !errors.Is(err, core.ErrIntegrationWriteExists) {
-				return &UnreadError{Err: err}
-			}
-			ids = append(ids, taken.ID)
-		}
+	for attempt := int32(1); attempt < site.Attempt; attempt++ {
+		ids = append(ids, writeID(site.ExecutionKey, integration, action, attempt))
 	}
 	rows, err := r.store.ListIntegrationWritesByID(ctx, ids)
 	if err != nil {
-		return &UnreadError{Err: err}
+		return nil, &UnreadError{Err: err}
 	}
-	// A key makes a second request safe only when it is the one already sent:
-	// a step that is started again works its expressions out again.
-	if repeatable(a, params, true) {
-		rows = slices.DeleteFunc(rows, func(sent *core.IntegrationWrite) bool {
-			return sent.Correlation[keyDigestField] == keyDigest(params)
-		})
-	}
-	if cut := possiblySent(rows); cut != nil {
-		cut.Restarted = true
-		return cut
-	}
-	return nil
+	return rows, nil
 }
 
 // possiblySent is what rows say of a write that may be out, or nil when none of

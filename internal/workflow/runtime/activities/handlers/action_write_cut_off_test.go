@@ -280,18 +280,16 @@ func TestWriteCutOffInAStepStartedAgain(t *testing.T) {
 	assertOutput(t, &reliantv1.ActionOutput{Uses: "signer/sign@1", IsError: true, ErrorCode: "outcome_unknown", Content: types.WriteForgottenMessage}, out)
 }
 
-// A step that is started again is a new activity. An integration's write keeps
-// its key then, and one of Reliant's own actions gets a new one: closing a pull
-// request again would undo a person who reopened it meanwhile.
-func TestOnlyAnIntegrationsWriteKeepsItsKeyWhenTheStepIsStartedAgain(t *testing.T) {
+// A step that is started again is a new activity, another execution of the same
+// write.
+func TestAWriteKeepsItsNameWhenTheStepIsStartedAgain(t *testing.T) {
 	t.Parallel()
 	var suite temporaltest.WorkflowTestSuite
 	env := suite.NewTestWorkflowEnvironment()
-	var writes, priors, own []string
+	var writes, executions []string
 	env.RegisterActivityWithOptions(func(ctx context.Context, rtx types.RuntimeContext) error {
 		inv := serverActionInvocation(ctx, rtx)
-		key, prior := writeKeys(inv, rtx)
-		writes, priors, own = append(writes, key), append(priors, prior), append(own, inv.ExecutionKey)
+		writes, executions = append(writes, writeKey(inv, rtx)), append(executions, inv.ExecutionKey)
 		return nil
 	}, activity.RegisterOptions{Name: "Key"})
 	env.ExecuteWorkflow(func(ctx workflow.Context) error {
@@ -307,38 +305,46 @@ func TestOnlyAnIntegrationsWriteKeepsItsKeyWhenTheStepIsStartedAgain(t *testing.
 	require.NoError(t, env.GetWorkflowError())
 	require.Len(t, writes, 2)
 	assert.Equal(t, writes[0], writes[1])
-	assert.NotEqual(t, own[0], own[1])
-	assert.Equal(t, own, priors, "what a worker that does not name writes calls each execution")
+	assert.NotEqual(t, executions[0], executions[1])
 }
 
-// A rolling deploy: a worker from before the write id ran attempt 1 and died
-// with the request out. The attempt that follows here still finds its row.
-func TestActionNodeFindsWhatAWorkerWithoutWriteIDsSent(t *testing.T) {
+// A rolling deploy or a rollback: a worker of one release ran attempt 1 and
+// died with the request out, and attempt 2 runs on one of the other. It finds
+// the row, whichever of the two names writes.
+func TestActionNodeFindsWhatAWorkerOfTheOtherReleaseSent(t *testing.T) {
 	t.Parallel()
-	a, input, calls := scripted(t, true, ok200())
-	ledger := newMemoryLedger()
-	lost, alive := over(a, dying{ledger}), over(a, ledger)
-	old := input
-	input.Runtime.WriteID, input.Runtime.WriteDispatch = "write-1", 1
-	var suite temporaltest.WorkflowTestSuite
-	env := suite.NewTestWorkflowEnvironment()
-	env.RegisterActivityWithOptions(func(ctx context.Context, in types.ActivityInput) (*reliantv1.ActionOutput, error) {
-		if activity.GetInfo(ctx).Attempt > 1 {
-			return alive.Execute(ctx, in)
-		}
-		_, _ = lost.Execute(ctx, old)
-		return nil, errors.New("the worker died")
-	}, activity.RegisterOptions{Name: "Action"})
-	var out reliantv1.ActionOutput
-	env.ExecuteWorkflow(func(ctx workflow.Context) error {
-		ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: time.Minute,
-			RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: types.StepActivityMaxAttempts}})
-		return workflow.ExecuteActivity(ctx, "Action", input).Get(ctx, &out)
-	})
-	require.NoError(t, env.GetWorkflowError())
+	for name, namedFirst := range map[string]bool{"the new one sent": true, "the old one sent": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			a, input, calls := scripted(t, true, ok200())
+			ledger := newMemoryLedger()
+			lost, alive := over(a, dying{ledger}), over(a, ledger)
+			input.Runtime.WriteID, input.Runtime.WriteDispatch = "write-1", 1
+			var suite temporaltest.WorkflowTestSuite
+			env := suite.NewTestWorkflowEnvironment()
+			env.RegisterActivityWithOptions(func(ctx context.Context, in types.ActivityInput) (*reliantv1.ActionOutput, error) {
+				first := activity.GetInfo(ctx).Attempt == 1
+				if first != namedFirst {
+					in.Runtime.WriteID, in.Runtime.WriteDispatch = "", 0
+				}
+				if !first {
+					return alive.Execute(ctx, in)
+				}
+				_, _ = lost.Execute(ctx, in)
+				return nil, errors.New("the worker died")
+			}, activity.RegisterOptions{Name: "Action"})
+			var out reliantv1.ActionOutput
+			env.ExecuteWorkflow(func(ctx workflow.Context) error {
+				ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: time.Minute,
+					RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: types.StepActivityMaxAttempts}})
+				return workflow.ExecuteActivity(ctx, "Action", input).Get(ctx, &out)
+			})
+			require.NoError(t, env.GetWorkflowError())
 
-	assert.Equal(t, 1, *calls)
-	assert.Equal(t, "outcome_unknown", out.GetErrorCode())
+			assert.Equal(t, 1, *calls)
+			assert.Equal(t, "outcome_unknown", out.GetErrorCode())
+		})
+	}
 }
 
 // down is a ledger that cannot be reached.

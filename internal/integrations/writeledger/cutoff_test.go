@@ -34,23 +34,31 @@ type attempts struct {
 }
 
 func newAttempts(t *testing.T, uses string, params map[string]any) *attempts {
-	now := time.Now()
+	now := time.Date(2026, 12, 1, 12, 30, 0, 0, time.UTC)
 	return &attempts{t: t, ledger: ledgerOf(db.NewTestRepo(t)), uses: uses, params: params, first: now, now: now,
 		runner: &fakeRunner{result: &httpaction.Result{StatusCode: 200, Data: map[string]any{}}}}
 }
 
-// call makes attempt of execution key over store (nil: the ledger).
+// call makes attempt of execution key over store (nil: the ledger). With a
+// dispatch, key is the write's name and each start an execution of its own.
 func (a *attempts) call(ctx context.Context, store writeledger.Store, key string, attempt int32) (*httpaction.Result, error) {
 	a.t.Helper()
 	if store == nil {
 		store = a.ledger
 	}
+	write := ""
+	if a.dispatch > 0 {
+		write, key = key, execution(key, a.dispatch)
+	}
 	action, err := catalog.MustBuiltin().ResolveStep(a.uses)
 	require.NoError(a.t, err)
 	return writeledger.New(writeledger.Deps{Store: store, Runs: nil, Workflows: nil, PRLinks: nil, Now: func() time.Time { return a.now }}).Wrap(a.runner).RunAuthenticated(ctx, action.Manifest, action.Spec, a.params, nil,
 		httpaction.CallSite{RunID: "run", NodeID: "send", ToolCallID: "one-step-id", ExecutionKey: key, Attempt: attempt,
-			Dispatch: a.dispatch, DispatchAttempts: 5, FirstDispatch: a.first})
+			WriteKey: write, Dispatch: a.dispatch, DispatchAttempts: 5, FirstDispatch: a.first})
 }
+
+// execution is what the nth start of the step is called as an execution.
+func execution(write string, start int32) string { return fmt.Sprintf("%s/start-%d", write, start) }
 
 // unsettled is a ledger whose worker dies before it settles a row.
 type unsettled struct{ *writeledger.Ledger }

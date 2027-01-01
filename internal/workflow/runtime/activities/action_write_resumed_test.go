@@ -434,7 +434,7 @@ func TestAPausedRateLimitedWriteIsSent(t *testing.T) {
 	run := r.start()
 	testkit.Eventually(t, "the refusal in the ledger", func() bool {
 		var n int
-		require.NoError(t, r.repo.ORM().QueryRow(context.Background(), `SELECT count(*) FROM integration_writes WHERE status = 'failed' AND NOT ambiguous`).Scan(&n))
+		require.NoError(t, r.repo.ORM().QueryRow(context.Background(), `SELECT count(*) FROM integration_writes WHERE status = 'failed' AND NOT ambiguous AND correlation ->> 'execution_key' IS NULL`).Scan(&n))
 		return n == 1
 	}, testkit.Within(40*time.Second))
 	r.pauseStep()
