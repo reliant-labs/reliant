@@ -250,6 +250,11 @@ const TriggerPausedOrgMove = "org_move"
 // the target org (or to their own connection) and resume it.
 const TriggerPausedOrgMoveSetup = "org_move_setup"
 
+// TriggerEventOrgMovedDetail is the outcome_detail of an event that was still
+// waiting when its trigger's project moved to another org, and that had come
+// through a connection or GitHub App installation of the org it left.
+const TriggerEventOrgMovedDetail = "project moved to another organization"
+
 // TriggerChangeOrgMoved is the trigger_changes operation recording a
 // trigger's move to another org, one row per trigger.
 const TriggerChangeOrgMoved = "org_moved"

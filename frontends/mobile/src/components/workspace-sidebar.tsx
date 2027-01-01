@@ -230,12 +230,14 @@ export function WorkspaceSidebar({
             </Text>
             {project.workspaces.map((workspace) => (
               <View key={workspace.worktreeId}>
-                <Text
-                  accessibilityRole="header"
-                  style={[styles.caption, styles.workspaceLabel, { color: c.quiet }]}
-                >
-                  {workspace.worktreeName}
-                </Text>
+                {workspace.labelled ? (
+                  <Text
+                    accessibilityRole="header"
+                    style={[styles.caption, styles.workspaceLabel, { color: c.quiet }]}
+                  >
+                    {workspace.worktreeName}
+                  </Text>
+                ) : null}
                 {workspace.chats.length === 0 ? (
                   <Text style={[styles.message, { color: c.quiet }]}>
                     {machineMenu?.filter ? "No chats shown" : "No chats yet"}

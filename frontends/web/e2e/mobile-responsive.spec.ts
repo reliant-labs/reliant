@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { mockMobileBackend } from './mobileMocks';
 import { COMPOSER_WORKFLOWS } from './helpers/composerFixtures';
+import { LOADING_TEST_TIMEOUT_MS, onceLoaded } from './helpers/onceLoaded';
 import { expectNoPageOverflow, expectReachable } from './helpers/responsive';
 
 test('composer wire fixtures retain required inputs, toolbar controls and tagged groups', () => {
@@ -74,4 +75,34 @@ test('navigation dialog traps focus, closes on Escape, and restores focus', asyn
   await inbox.click();
   await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
   await expectNoPageOverflow(page);
+});
+
+// Page text cannot be selected on a phone (a message is a long-press surface),
+// so a part is picked in a text field, where the system's own handles work.
+test('Reply to part quotes the text picked in the dialog', async ({ page }, info) => {
+  test.setTimeout(LOADING_TEST_TIMEOUT_MS);
+  await mockMobileBackend(page);
+  await page.goto('/m/chats/chat_a');
+  const composer = page.getByTestId('chat-input');
+  await onceLoaded(page, (t) => expect(composer).toBeEditable(t));
+  await composer.fill('Typed so far');
+  // The row under the last message, or its sheet: with touch the page is the phone's.
+  await page.getByRole('button', { name: 'Message actions' }).last().click();
+  await page.getByRole('button', { name: 'Reply to part', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Reply to part of this message' });
+  const field = dialog.getByRole('textbox', { name: 'Message text' });
+  await expect(field).toBeVisible();
+  const text = await field.inputValue();
+  const part = text.slice(0, 11);
+  await field.evaluate((el: HTMLTextAreaElement) => {
+    el.focus();
+    el.setSelectionRange(0, 11);
+  });
+  const reply = dialog.getByRole('button', { name: 'Reply with selection' });
+  await expectReachable(reply, !!info.project.use.hasTouch);
+  if (process.env.REPLY_SHOTS) await page.screenshot({ path: `${process.env.REPLY_SHOTS}/3-part-${info.project.name}.png` });
+  await expectNoPageOverflow(page);
+  await reply.click();
+  await expect(dialog).toBeHidden();
+  await expect(composer).toHaveValue(`Typed so far\n\n> ${part.trim()}\n\n`);
 });

@@ -106,6 +106,7 @@ export function CodeContextPill({ context, worktreeId, className }: CodeContextP
         className
       )}
       onClick={handleClick}
+      data-quote-as={`[[${context.filePath}:${context.startLine}-${context.endLine}]]`}
       title={`Open ${context.fileName}:${context.startLine}-${context.endLine}`}
     >
       <span

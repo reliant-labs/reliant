@@ -249,7 +249,14 @@ func admitTriggerEvent(tx context.Context, db orm.Context, ev *core.TriggerEvent
 	if row.CreatedAt.IsZero() {
 		row.CreatedAt = time.Now().UTC()
 	}
-	if adm.Active() && row.TriggerID != nil {
+	moved := false
+	if adm.Source != nil && row.TriggerID != nil {
+		var err error
+		if moved, err = triggerLeftSource(tx, db, *row.TriggerID, *adm.Source); err != nil {
+			return nil, false, err
+		}
+	}
+	if (adm.DeliveryKey != "" || adm.MaxRuns > 0) && row.TriggerID != nil {
 		if _, err := db.Bun().NewRaw(`SELECT pg_advisory_xact_lock(hashtextextended(?, 0))`,
 			admitTriggerEventLockKey(*row.TriggerID)).Exec(tx); err != nil {
 			return nil, false, fmt.Errorf("lock trigger admission: %w", err)
@@ -282,6 +289,9 @@ func admitTriggerEvent(tx context.Context, db orm.Context, ev *core.TriggerEvent
 		// Its filters already settled it: recorded with their verdict,
 		// never as the declared event.
 		rekey()
+	case moved:
+		rekey()
+		row.Outcome, row.OutcomeDetail = core.TriggerEventSkipped, core.TriggerEventOrgMovedDetail
 	case adm.DeliveryKey != "" && adm.DeliveryKey != row.DedupeKey:
 		first, err := GetTriggerEventByDedupe(tx, db, row.Kind, row.DedupeKey)
 		switch {

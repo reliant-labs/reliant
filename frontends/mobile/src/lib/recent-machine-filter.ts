@@ -23,6 +23,7 @@ import {
   recentMachinePreferenceKey,
   saveRecentMachinePreference,
 } from "./recent-machine-filter-preference";
+import { usePollInterval } from "../shell/context";
 
 /** Sidebar uses only worktrees already fetched by the new-chat composer. */
 export function useRecentMachineFilter({
@@ -61,6 +62,8 @@ export function useRecentMachineFilter({
       }),
     [client],
   );
+  const registryPoll = usePollInterval(30_000);
+  const orgPoll = usePollInterval(60_000);
   const registryQuery = useQuery({
     queryKey: ["recent-machine-registry", epoch],
     enabled,
@@ -68,7 +71,7 @@ export function useRecentMachineFilter({
       connectClient(DaemonRegistryService, transportForIdentity(epoch)).listDaemons({}, { signal }),
     staleTime: 15_000,
     refetchOnWindowFocus: true,
-    refetchInterval: 30_000,
+    refetchInterval: registryPoll,
     refetchIntervalInBackground: false,
   });
   const orgQuery = useQuery({
@@ -77,7 +80,7 @@ export function useRecentMachineFilter({
     queryFn: ({ signal }) => listMachineOrganizations(signal),
     staleTime: 60_000,
     refetchOnWindowFocus: true,
-    refetchInterval: 60_000,
+    refetchInterval: orgPoll,
     refetchIntervalInBackground: false,
   });
   const preferenceKey =
