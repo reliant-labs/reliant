@@ -12,6 +12,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
+	"github.com/reliant-labs/reliant/internal/chathold"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/terminaltx"
@@ -605,6 +606,11 @@ func (s *Service) ResumeInterrupted(ctx context.Context, chatID string, inputUpd
 		return ResumeOutcome{Kind: OutcomeResumed, WorkflowID: workflowID, RunID: newRunID}, nil
 	}
 
+	// The chat is held, or may be: a fresh start is refused as well.
+	if chathold.Refused(resumeErr) {
+		return ResumeOutcome{}, resumeErr
+	}
+
 	// A run at the history cap is called out separately because the caller has
 	// to tell the user: resetting forks from inside the oversized history and
 	// dies within a few events, so without an explanation the chat just stops.
@@ -649,6 +655,9 @@ func (s *Service) ResumeInterrupted(ctx context.Context, chatID string, inputUpd
 func (s *Service) ResumeViaSignal(ctx context.Context, in ResumeViaSignalInput) (ResumeOutcome, error) {
 	before, known := workflow.StatusBeforeWake(ctx, s.workflows, in.WorkflowID)
 	if err := s.pause.SignalWithRecovery(ctx, in.TargetWorkflowID, in.SignalName, in.SignalData, in.InputUpdate); err != nil {
+		if chathold.Refused(err) {
+			return ResumeOutcome{}, err
+		}
 		logging.InfoContext(ctx, "[runs] Signal-parked run not reset-resumable — restart at checkpoint",
 			"chatID", in.ChatID, "workflowID", in.WorkflowID,
 			"signal", in.SignalName, "error", err)

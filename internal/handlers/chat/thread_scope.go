@@ -48,10 +48,13 @@ func (s *Service) sendThread(ctx context.Context, msg *reliantv1.SendMessageRequ
 
 // startChatRun starts a run of a chat on input.ExecContext.Thread, which must
 // be the chat's own: the run reads that thread's history and writes to it.
-// Every run this package starts goes through it, and none but the compaction
-// itself starts while the chat is being compacted.
+// Every run this package starts goes through it. None starts in a held chat,
+// and none but the compaction itself while the chat is being compacted.
 func (s *Service) startChatRun(ctx context.Context, options client.StartWorkflowOptions, input v2.WorkflowInput) (client.WorkflowRun, error) {
 	if err := s.requireThreadInChat(ctx, input.ChatID, input.ExecContext.Thread); err != nil {
+		return nil, err
+	}
+	if err := s.refuseWhileHeld(ctx, input.ChatID); err != nil {
 		return nil, err
 	}
 	if input.WorkflowName != core.CompactWorkflowName {

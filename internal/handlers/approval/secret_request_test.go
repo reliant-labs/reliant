@@ -67,7 +67,7 @@ func secretCardService(t *testing.T, withReconciler bool) (*Service, *db.TestDB,
 	deps := Deps{
 		Logger: testkit.DiscardLogger(), Config: &config.Config{},
 		Repo: rowreads.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()),
-		Signals: &MockSignaler{}, Connections: &MockProposalConnections{},
+		Signals: &MockSignaler{RefuseWhileHeldFunc: func(context.Context, string) error { return nil }}, Connections: &MockProposalConnections{},
 	}
 	if withReconciler {
 		deps.SecretRequests = rec

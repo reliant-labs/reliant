@@ -247,6 +247,10 @@ func (b *boundReads) FindNoMachineBranches(context.Context, string, []string) ([
 	return nil, fmt.Errorf("chat fixture: FindNoMachineBranches not programmed")
 }
 
+func (b *boundReads) ReleaseEndedChatHolds(context.Context, string) error {
+	return fmt.Errorf("chat fixture: ReleaseEndedChatHolds not programmed")
+}
+
 func (b *boundReads) UpdateChatActiveDaemon(context.Context, string, *string) error {
 	return fmt.Errorf("chat fixture: UpdateChatActiveDaemon not programmed")
 }
@@ -282,6 +286,10 @@ func (*MockChatReads) FindNoMachineBranches(context.Context, string, []string) (
 
 func (*MockChatReads) SetChatPausedForMachine(context.Context, string, bool) (bool, error) {
 	return false, fmt.Errorf("chat fixture: SetChatPausedForMachine not programmed")
+}
+
+func (*MockChatReads) ReleaseEndedChatHolds(context.Context, string) error {
+	return fmt.Errorf("chat fixture: ReleaseEndedChatHolds not programmed")
 }
 
 func (*MockChatReads) UpdateChatActiveDaemon(context.Context, string, *string) error {

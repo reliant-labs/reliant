@@ -83,7 +83,7 @@ func TestApprove_AClientHangingUpDoesNotStopTheSignal(t *testing.T) {
 	defer hangUp()
 	var signalled int
 	var ended error
-	signals := &MockSignaler{SignalWithRecoveryFunc: func(ctx context.Context, _, _ string, _ interface{}, _ map[string]interface{}) error {
+	signals := &MockSignaler{RefuseWhileHeldFunc: func(context.Context, string) error { return nil }, SignalWithRecoveryFunc: func(ctx context.Context, _, _ string, _ interface{}, _ map[string]interface{}) error {
 		signalled++
 		ended = ctx.Err()
 		return ended
@@ -110,7 +110,7 @@ func TestApprove_ALateSignalDoesNotFailThePress(t *testing.T) {
 	defer func(d time.Duration) { afterDecisionTimeout = d }(afterDecisionTimeout)
 	afterDecisionTimeout = 200 * time.Millisecond
 
-	signals := &MockSignaler{SignalWithRecoveryFunc: func(ctx context.Context, _, _ string, _ interface{}, _ map[string]interface{}) error {
+	signals := &MockSignaler{RefuseWhileHeldFunc: func(context.Context, string) error { return nil }, SignalWithRecoveryFunc: func(ctx context.Context, _, _ string, _ interface{}, _ map[string]interface{}) error {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()

@@ -12,6 +12,7 @@ import (
 	"go.temporal.io/sdk/client"
 
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/chathold"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/observability"
@@ -117,7 +118,7 @@ var ErrHistoryLimitExceeded = errors.New("temporal history limit exceeded")
 type PauseService struct {
 	temporalClient client.Client
 	database       PauseStore
-	workflows      WorkflowLoader
+	workflows      PausedRuns
 
 	// resetGuard bounds reset-and-replay attempts so a deterministically-failing
 	// workflow is not reset forever. Optional (nil = always allow); shared with
@@ -141,8 +142,8 @@ type PauseServiceDeps struct {
 	Temporal client.Client
 	// Store writes the status updates that go with each signal.
 	Store PauseStore
-	// Workflows reads a run's workflow row.
-	Workflows WorkflowLoader
+	// Workflows reads a run's workflow row and what its chat is held for.
+	Workflows PausedRuns
 	// Updates tells the chat's clients to re-read its workflow executions
 	// (chatupdates.Service). Nil announces nothing.
 	Updates ChatRefetcher
@@ -221,6 +222,12 @@ func resumeSignal(ctx context.Context) interface{} {
 		return nil
 	}
 	return map[string]interface{}{auth.SessionSignalKey: session}
+}
+
+// RefuseWhileHeld refuses while chatID is held, for a caller that saves
+// something before it signals the chat's run.
+func (ps *PauseService) RefuseWhileHeld(ctx context.Context, chatID string) error {
+	return chathold.Check(ctx, ps.workflows, chatID)
 }
 
 // PauseWorkflow sends a pause signal to the Temporal workflow and updates the
@@ -398,7 +405,12 @@ func (ps *PauseService) reconcileTerminalStatus(ctx context.Context, workflowID 
 // the signal (signalRun): the inputs a send changed — the user's model pick,
 // or a model the send moved off a provider that cannot serve it — reach the
 // run that wakes, whether that is the live one or the run a reset just made.
+//
+// A held chat's run is sent nothing (chathold).
 func (ps *PauseService) SignalWithRecovery(ctx context.Context, workflowID, signalName string, signalData interface{}, inputUpdate map[string]interface{}) error {
+	if err := chathold.CheckRun(ctx, ps.workflows, workflowID); err != nil {
+		return err
+	}
 	err := ps.signalRun(ctx, workflowID, "", signalName, signalData, inputUpdate)
 	if err == nil {
 		return nil
@@ -591,6 +603,9 @@ func (ps *PauseService) ResumeWorkflow(ctx context.Context, workflowID, chatID s
 // ResumeExpiredWorkflow resets an expired (timed-out) workflow execution back to
 // its pause point and sends a resume signal on the new run. Returns the new run ID.
 func (ps *PauseService) ResumeExpiredWorkflow(ctx context.Context, workflowID, chatID string) (string, error) {
+	if err := chathold.CheckRun(ctx, ps.workflows, workflowID); err != nil {
+		return "", err
+	}
 	logging.InfoContext(ctx, "[PauseService] Resetting expired workflow",
 		"workflowID", workflowID,
 		"chatID", chatID,
@@ -645,11 +660,16 @@ func (ps *PauseService) ResumeExpiredWorkflow(ctx context.Context, workflowID, c
 //   - ErrResetAttemptsExhausted: the bounded guard has given up on resetting
 //     this workflow (it kept re-failing without forward progress).
 //
+// A held chat's run is refused (chathold), which is no such case.
+//
 // inputUpdate, when non-empty, is delivered to the new run before the resume
 // (signalRun). The replayed run starts from the inputs its history recorded,
 // so without it a model the user just chose — or one the send moved off a
 // provider that cannot serve it — would never reach it.
 func (ps *PauseService) ResumeInterruptedWorkflow(ctx context.Context, workflowID, chatID string, inputUpdate map[string]interface{}) (string, error) {
+	if err := chathold.CheckRun(ctx, ps.workflows, workflowID); err != nil {
+		return "", err
+	}
 	before, known := StatusBeforeWake(ctx, ps.workflows, workflowID)
 
 	// resetInterruptedForResume has already revived the subtree the replay is
