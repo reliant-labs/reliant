@@ -105,6 +105,17 @@ export function subscribePrivacyConsent(listener: (consent: PrivacyConsent) => v
   });
 }
 
+/**
+ * Call `listener` when the entry is dropped (a sign-out or an account change):
+ * from then until a load, nobody's setting is known.
+ */
+export function subscribePrivacyConsentCleared(listener: () => void): () => void {
+  installCacheRules();
+  return queryClient.getQueryCache().subscribe((event) => {
+    if (event.type === "removed" && isPrivacyEntry(event.query)) listener();
+  });
+}
+
 /** The mutation key of every consent write, so a reader can wait for them. */
 const PRIVACY_WRITE_KEY = ["privacy-settings-write"] as const;
 

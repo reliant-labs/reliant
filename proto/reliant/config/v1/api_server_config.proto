@@ -585,6 +585,21 @@ message ApiServerConfig {
     optional: true
     description: "PEM trust bundle for the private controller `reliant secret exec` resolves through; reloaded for each connection"
   }];
+
+  // Which webhook trigger control-plane may deliver each of its own event
+  // sources to (POST /internal/triggers/deliver/<source>,
+  // internal/controlplaneroutes/trigger_deliver.go), as source=trigger_id
+  // pairs. The route is authenticated by the internal-service secret, which
+  // many callers share, so this list is what keeps it from starting any other
+  // trigger. A trigger id is not a secret. Unset, the route is not served.
+  // 121, not the next free number: a parallel branch claims 120.
+  repeated string control_plane_trigger_sources = 121 [
+    (forge.v1.config) = {
+      env_var: "RELIANT_CONTROL_PLANE_TRIGGER_SOURCES"
+      description: "Comma-separated source=trigger_id pairs: the webhook trigger control-plane may deliver each of its event sources to (none serves no route)"
+    },
+    (buf.validate.field).repeated.items.string.pattern = "^[a-z][a-z0-9-]{0,62}=[A-Za-z0-9_-]{1,64}$"
+  ];
 }
 
 // ChatCollaborationConfig gates chat collaboration (control-plane

@@ -130,6 +130,11 @@ func (s *Service) resumePausedRunForMessage(ctx context.Context, userID string, 
 	}
 	release := s.runs.LockRunControl(ctx, chat.ID)
 	defer release()
+	return s.resumePausedRunForMessageLocked(ctx, userID, chat, threadID, messageID)
+}
+
+// resumePausedRunForMessageLocked requires the chat's run-control lock.
+func (s *Service) resumePausedRunForMessageLocked(ctx context.Context, userID string, chat *db.Chat, threadID, messageID string) (*connect.Response[reliantv1.SendAgentMessageResponse], error) {
 	if err := s.refuseWhileCompacting(ctx, chat.ID); err != nil {
 		s.withdrawQueuedAgentMessage(ctx, chat, messageID)
 		return nil, err

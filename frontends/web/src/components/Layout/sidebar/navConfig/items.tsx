@@ -24,9 +24,12 @@ import {
   CalendarDays,
   Compass,
   Megaphone,
+  MessageSquareQuote,
   Radar,
   Radio,
   SquareKanban,
+  SquareCheckBig,
+  Target,
   Bell,
   BookOpen,
   Bot,
@@ -39,8 +42,6 @@ import {
   Flame,
   Sparkles,
   GitPullRequest,
-  History,
-  Inbox,
   MonitorPlay,
   Network,
   PieChart,
@@ -76,10 +77,12 @@ import {
   UserRound,
   Wrench,
 } from "lucide-react";
+import { workNavigation } from "@reliantlabs/app-core/work-navigation";
+import { workIcons } from "../workIcons";
 import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
 import type { ReactNode } from "react";
 
-import { connectorsPath, gtmLibraryPath, gtmPath, homePath, inboxPath, phonePath, projectChatsPath, projectPath, projectsPath, runsPath, sandboxesPath, settingsPath, usageBillingPath, withSearch, workflowLibraryPath, type GtmPage } from "@/lib/paths";
+import { connectorsPath, goalsPath, gtmLibraryPath, gtmPath, tasksPath, homePath, inboxPath, phonePath, projectChatsPath, projectPath, projectsPath, runsPath, sandboxesPath, settingsPath, usageBillingPath, withSearch, workflowLibraryPath, type GtmPage } from "@/lib/paths";
 import { changesUIEnabled } from "@/lib/changesFeature";
 import { runbooksUIEnabled } from "@/lib/runbooksFeature";
 import { isWorkflowsAreaPath, workflowsTabForPath } from "@/lib/workflowsArea";
@@ -234,7 +237,29 @@ export const inbox: NavSlot = slot("inbox");
  */
 export const agentsInbox: NavSlot = { kind: "slot", id: "slot-agents-inbox", slot: "inbox" };
 /** Its href and match, for the slot's row and the tests. */
-export const inboxRow: NavRow = { kind: "row", id: "inbox", label: "Inbox", icon: icon(Inbox), href: () => inboxPath(), match: (ctx) => isAtOrBelow(ctx.pathname, inboxPath()) };
+export const inboxRow: NavRow = { kind: "row", id: "inbox", label: workNavigation.inbox.label, icon: icon(workIcons[workNavigation.inbox.icon]), href: () => inboxPath(), match: (ctx) => isAtOrBelow(ctx.pathname, inboxPath()) };
+// ── Tasks ───────────────────────────────────────────────────────────────────
+
+const tasksWaitingBadge: NavBadgeOf = (ctx) =>
+  ctx.tasksWaiting && ctx.tasksWaiting > 0 ? { type: "count", value: ctx.tasksWaiting, label: ctx.tasksWaiting === 1 ? "task waiting on you" : "tasks waiting on you" } : undefined;
+
+/**
+ * Tasks ▾, under the Inbox: the org's tasks (components/Work), with Goals
+ * inside it. Org-gated like GTM (`ctx.features.tasks`). Its count is the tasks
+ * waiting on the person; they are not in the Inbox's.
+ */
+export const tasksGroup: NavGroup = {
+  kind: "group",
+  id: "tasks",
+  label: "Tasks",
+  icon: icon(SquareCheckBig),
+  href: () => tasksPath(),
+  match: (ctx) => isAtOrBelow(ctx.pathname, tasksPath()),
+  available: (ctx) => ctx.features?.tasks === true,
+  badge: tasksWaitingBadge,
+  children: [{ kind: "row", id: "goals", label: "Goals", flatIcon: icon(Target), href: () => goalsPath(), match: (ctx) => isAtOrBelow(ctx.pathname, goalsPath()) }],
+};
+
 /** The audit log: every change to the app, from releases to settings. Its short label, with the full name as its hint. */
 export const activity: NavRow = { ...consoleRow("activity", "Activity", { kind: "activity" }, icon(Activity), ["activity"]), hint: "Activity (audit log)" };
 /** What this project's hosting costs (the org's is Usage & billing, in the footer). */
@@ -570,7 +595,7 @@ export const workflowsGroup: NavGroup = {
   icon: icon(WorkflowsIcon),
   trail: "workflows-pill",
   children: [
-    { kind: "row", id: "workflows-runs", label: "Runs", flatIcon: icon(History), href: () => runsPath(), match: (ctx) => workflowsTabForPath(ctx.pathname) === "runs" },
+    { kind: "row", id: "workflows-runs", label: workNavigation.runs.label, flatIcon: icon(workIcons[workNavigation.runs.icon]), href: () => runsPath(), match: (ctx) => workflowsTabForPath(ctx.pathname) === "runs" },
     { kind: "row", id: "workflows-library", label: "Library", flatIcon: icon(BookOpen), href: () => workflowLibraryPath(), match: (ctx) => workflowsTabForPath(ctx.pathname) === "workflows" },
   ],
 };
@@ -645,7 +670,7 @@ const inStrategyLibrary = (ctx: NavCtx) => isAtOrBelow(ctx.pathname, gtmPath("st
 
 /**
  * GTM › — a drill-in like Agents: Overview, In review, Needs response, Strategies, Strategy library,
- * Campaigns, Calendar, Events, Channels, Positioning & facts, Signals, Settings. Org-gated:
+ * Campaigns, Workflows, Calendar, Events, Channels, Positioning & facts, Voice, Signals, Settings. Org-gated:
  * shown only when the server says the org may see it (`ctx.features.gtm`,
  * components/Gtm/shared/access.ts); hidden while that answer is missing.
  */
@@ -667,10 +692,12 @@ export const gtmArea: NavArea = {
     { ...gtmRow("strategy", "Strategies", Compass, gtmBadge((c) => gtmSuggested(c.proposedStrategies, "Proposed strategies"))), match: (ctx) => isAtOrBelow(ctx.pathname, gtmPath("strategy")) && !inStrategyLibrary(ctx) },
     { kind: "row", id: "gtm-library", label: "Strategy library", flatIcon: icon(BookOpen), href: () => gtmLibraryPath(), match: inStrategyLibrary },
     gtmRow("campaigns", "Campaigns", SquareKanban),
+    gtmRow("workflows", "Workflows", WorkflowsIcon),
     gtmRow("calendar", "Calendar", CalendarDays),
     gtmRow("events", "Events", Ticket),
     gtmRow("channels", "Channels", Radio),
     gtmRow("positioning", "Positioning & facts", BadgeCheck),
+    gtmRow("voice", "Voice", MessageSquareQuote),
     gtmRow("signals", "Signals", Radar, gtmBadge((c) => gtmSuggested(c.newSignals, "New signals"))),
     gtmRow("settings", "Settings", Settings),
   ],

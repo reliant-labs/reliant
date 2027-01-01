@@ -87,9 +87,18 @@ type FeatureGateDeps struct {
 	// Membership is the org resolver authz decides org resources with; nil
 	// when the deployment has no orgs (no control plane).
 	Membership *orgs.Resolver
+	// Authority is the token authority: control-plane's
+	// AccessTokenInternalService on a hosted deployment, whose
+	// ResolveEntitledOrgs lists the orgs granted `work`. Nil, or a
+	// self-hosted store, leaves tasks and goals off.
+	// forge:optional-dep
+	Authority tokenauthority.Authority
 }
 
-// NewFeatureGate is the deployment's featuregate.Gate: GTM is on for the
+// NewFeatureGate is the deployment's featuregate.Gate. featuregate.Work is on
+// for the orgs control-plane reports granted it (featuregate.NewEntitled, the
+// answer NewWorkDomain's gate gives), and every other feature is answered as
+// follows. GTM is on for the
 // orgs in GTM_ALLOWED_ORG_IDS (featuregate.NewStatic) and, with GTM_ALL_ORGS,
 // for every org whose owners or admins turned it on (featuregate.NewOptIn
 // over internal/orgfeatures), for their live members only. It fails closed:
@@ -97,6 +106,40 @@ type FeatureGateDeps struct {
 // The list is read once (a change takes a restart); an org's switch is read
 // through orgfeatures' cache, so it takes effect without one.
 func NewFeatureGate(d FeatureGateDeps) (featuregate.Gate, error) {
+	deployment := deploymentFeatureGate(d)
+	entitled := featuregate.DenyAll()
+	if src, hosted := d.Authority.(featuregate.EntitledOrgs); hosted && d.Membership != nil {
+		entitled = featuregate.NewEntitled(src, d.Membership)
+	}
+	return grantedFeatureGate{deployment: deployment, entitled: entitled}, nil
+}
+
+// grantedFeatureGate asks control-plane's entitlements about featuregate.Work
+// and the deployment's own gate about everything else. It routes by feature
+// rather than trying both (featuregate.AnyOf), so no entitlement can turn on a
+// feature the deployment decides, nor the deployment one Reliant grants.
+type grantedFeatureGate struct{ deployment, entitled featuregate.Gate }
+
+func (g grantedFeatureGate) gate(f featuregate.Feature) featuregate.Gate {
+	if f == featuregate.Work {
+		return g.entitled
+	}
+	return g.deployment
+}
+
+// Allowed implements featuregate.Gate.
+func (g grantedFeatureGate) Allowed(ctx context.Context, f featuregate.Feature, userID, orgID string) (bool, error) {
+	return g.gate(f).Allowed(ctx, f, userID, orgID)
+}
+
+// AllowedForUser implements featuregate.Gate.
+func (g grantedFeatureGate) AllowedForUser(ctx context.Context, f featuregate.Feature, userID string) (bool, error) {
+	return g.gate(f).AllowedForUser(ctx, f, userID)
+}
+
+// deploymentFeatureGate is what the deployment's configuration and the orgs'
+// own switches turn on.
+func deploymentFeatureGate(d FeatureGateDeps) featuregate.Gate {
 	cfg := d.Gtm
 	log := orDefaultLogger(d.Logger)
 	// A nil *orgs.Resolver must stay a nil Membership: NewStatic denies all
@@ -121,9 +164,9 @@ func NewFeatureGate(d FeatureGateDeps) (featuregate.Gate, error) {
 	}
 	static := featuregate.NewStatic(cfg, membership)
 	if !allOrgs || d.OptIns == nil {
-		return static, nil
+		return static
 	}
-	return featuregate.AnyOf(static, featuregate.NewOptIn(d.OptIns, membership)), nil
+	return featuregate.AnyOf(static, featuregate.NewOptIn(d.OptIns, membership))
 }
 
 // GtmDomain is the api-server's GTM domain, which GtmService serves.

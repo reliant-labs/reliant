@@ -266,6 +266,11 @@ var projectMergeColumns = []projectMergeColumn{
 		other: true,
 	},
 	{
+		table: "work_task_projects", column: "project_id", policy: projectMergeDedupe,
+		why:   "The tasks that concern the source concern the target; a task that already names both keeps one row.",
+		steps: projectMergeDedupeSteps("work_task_projects", "org_id", "task_id"), other: true,
+	},
+	{
 		table: "project_configs", column: "project_id", policy: projectMergeDedupe,
 		why:   "One config record per project: the target's is kept; the source's moves only when the target has none.",
 		steps: projectMergeDedupeSteps("project_configs"), other: true,

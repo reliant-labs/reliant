@@ -1,3 +1,4 @@
+import { workNavigation, type WorkIcon } from "@reliantlabs/app-core/work-navigation";
 import type { SFSymbol } from "expo-symbols";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { ChatActivity, type Chat } from "../gen/reliant/v1/chat_pb";
@@ -8,6 +9,8 @@ import { usePalette } from "../lib/theme";
 import { NativeIcon, NativeIconButton } from "./native-icon";
 import { RecentMachineFilter, type RecentMachineMenu } from "./recent-machine-filter";
 
+const workIcons: Record<WorkIcon, SFSymbol> = { inbox: "tray", history: "clock" };
+
 export type WorkspaceSidebarProps = {
   chats: Chat[];
   mainWorktrees?: readonly WorktreeSummary[];
@@ -17,6 +20,7 @@ export type WorkspaceSidebarProps = {
   open: (chat: Chat) => void;
   onSearch?: () => void;
   onNew?: () => void;
+  onNewWorkspace?: () => void;
   onClose?: () => void;
   onProjects?: () => void;
   projectName?: string;
@@ -122,6 +126,7 @@ export function WorkspaceSidebar({
   open,
   onSearch,
   onNew,
+  onNewWorkspace,
   onClose,
   onProjects,
   projectName,
@@ -169,10 +174,13 @@ export function WorkspaceSidebar({
             onPress={onProjects}
           />
         ) : null}
-        {onInbox ? (
-          <NavRow icon="tray" label="Inbox" count={unreadCount} onPress={onInbox} />
+        {onNewWorkspace ? (
+          <NavRow icon="plus" label="New workspace" onPress={onNewWorkspace} />
         ) : null}
-        {onRuns ? <NavRow icon="clock" label="Runs" onPress={onRuns} /> : null}
+        {onInbox ? (
+          <NavRow icon={workIcons[workNavigation.inbox.icon]} label={workNavigation.inbox.label} count={unreadCount} onPress={onInbox} />
+        ) : null}
+        {onRuns ? <NavRow icon={workIcons[workNavigation.runs.icon]} label={workNavigation.runs.label} onPress={onRuns} /> : null}
         <View style={machineMenu ? styles.sectionRow : undefined}>
           <Text
             accessibilityRole="header"

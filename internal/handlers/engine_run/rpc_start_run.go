@@ -148,14 +148,23 @@ type startPlan struct {
 // Compute: no_machine is refused (reason no_machine) for a version that
 // needs a machine; an unset compute runs a version that needs none with no
 // machine, because a headless app has no machine to wake. A builtin keeps
-// reliant.v1's rule (an unset compute leaves it to the workflow).
+// reliant.v1's rule (an unset compute leaves it to the workflow). A run with
+// end_user has no machine, builtin or published.
 //
 // Project: the request's project_id when it names one (StartChat decides
 // whether the caller may write it), else, for an app key, the app's hidden
 // app project, created on its first run (Deps.AppProjects); a person keeps
 // reliant.v1's default (their most recently active project).
 func (s *Service) planStart(ctx context.Context, userID, orgID string, msg *pb.StartRunRequest) (startPlan, error) {
-	plan := startPlan{workflow: msg.GetWorkflow(), noMachine: msg.GetCompute().GetNoMachine()}
+	// A run for an end user has no machine. Refused here, after an
+	// idempotency key has had its say.
+	endUser := msg.GetEndUser() != ""
+	if endUser && msg.GetCompute().GetDaemonId() != "" {
+		return startPlan{}, svcerr.WithReason(svcerr.FailedPrecondition(
+			"a run with end_user has no machine: leave compute unset or set no_machine"),
+			errreason.NoMachine)
+	}
+	plan := startPlan{workflow: msg.GetWorkflow(), noMachine: msg.GetCompute().GetNoMachine() || endUser}
 	if !strings.HasPrefix(plan.workflow, builtinScheme) {
 		resolved, err := s.deps.Catalog.Resolve(ctx, userID, "", plan.workflow)
 		if err != nil {
@@ -164,6 +173,11 @@ func (s *Service) planStart(ctx context.Context, userID, orgID string, msg *pb.S
 		plan.workflow, plan.catalogPin = resolved.RootRef, resolved.CatalogPin
 		needsMachine := len(resolved.MachineRequirements) > 0
 		switch {
+		case endUser && needsMachine:
+			return startPlan{}, svcerr.WithReason(svcerr.FailedPrecondition(fmt.Sprintf(
+				"workflow %s@v%d needs a machine (%s), and a run with end_user has none",
+				resolved.Name, resolved.Version, strings.Join(resolved.MachineRequirements, ", "))),
+				errreason.NoMachine)
 		case plan.noMachine && needsMachine:
 			return startPlan{}, svcerr.WithReason(svcerr.FailedPrecondition(fmt.Sprintf(
 				"workflow %s@v%d needs a machine (%s); start it on one of the app's machines (compute.daemon_id)",

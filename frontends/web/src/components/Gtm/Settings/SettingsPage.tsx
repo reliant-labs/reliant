@@ -41,6 +41,10 @@ function ElsewhereBody() {
       <Link href={gtmPath("positioning")} className={link}>
         Positioning & facts
       </Link>
+      . How drafts sound is set on{" "}
+      <Link href={gtmPath("voice")} className={link}>
+        Voice
+      </Link>
       .
     </p>
   );
@@ -99,7 +103,7 @@ export const GTM_SETTINGS_SECTIONS: readonly GtmSettingsSection[] = [
     description: "Where you are and which events count, for the event finder, and the feeds it reads.",
     body: EventSettingsBody,
   },
-  { id: "setup", title: "Channels and facts", description: "Where GTM posts, and what its copy may claim.", body: ElsewhereBody },
+  { id: "setup", title: "Channels and facts", description: "Where GTM posts, what its copy may claim, and how it sounds.", body: ElsewhereBody },
 ];
 
 export function GtmSettingsPage() {

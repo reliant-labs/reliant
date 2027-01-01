@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/forge/pkg/testkit"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -59,11 +60,21 @@ func TestDeleteProjectCreatedForApp_DeletesTheProjectMadeForTheApp(t *testing.T)
 	assert.Equal(t, store.DeleteProjectCreatedForAppResult{Outcome: store.AppProjectNoLink}, w.deleteCreated("shop", ""))
 }
 
+// A trigger turned on for the person by default does not keep the project, and
+// is paused with it; once they changed it, it is theirs and keeps it.
 func TestDeleteProjectCreatedForApp_PausesTheProjectsTriggers(t *testing.T) {
 	w := newLinkWorld(t)
 	created := w.linkApp(shopApp(nil))
 	w.exec(`INSERT INTO triggers (id, user_id, project_id, name, kind, workflow) VALUES ('t-1', $1, $2, 't-1', 'schedule', 'agent')`,
 		linkOwner, created.ProjectID)
+	w.exec(`INSERT INTO inbox_notices (id, user_id, sender_user_id, project_id, title, link, dedupe_key, expires_at)
+		VALUES ('n-1', $1, $1, $2, 'It is on', $3 || 't-1', $4 || 'builtin://x#daily', now() + interval '30 days')`,
+		linkOwner, created.ProjectID, core.AutomationPathPrefix, core.DefaultTriggerOnPrefix)
+	w.exec(`UPDATE triggers SET updated_at = created_at + interval '1 second' WHERE id = 't-1'`)
+	assert.Equal(t, store.DeleteProjectCreatedForAppResult{Outcome: store.AppProjectKept, ProjectID: created.ProjectID,
+		Reason: store.AppProjectKeptHasContent, KeptBy: "triggers"}, w.deleteCreated("shop", ""))
+
+	w.exec(`UPDATE triggers SET updated_at = created_at WHERE id = 't-1'`)
 	res := w.deleteCreated("shop", "")
 	assert.Equal(t, store.AppProjectDeleted, res.Outcome)
 	assert.Equal(t, []string{"t-1"}, res.PausedTriggerIDs)
@@ -197,21 +208,62 @@ func TestDeleteProjectCreatedForApp_GitCheckoutDeploysProject(t *testing.T) {
 	})
 }
 
+// A chat that belongs to the project keeps it, whichever way it belongs and
+// archived or not; a chat of another project does not.
+func TestDeleteProjectCreatedForApp_KeepsAProjectWithChats(t *testing.T) {
+	const chat = `INSERT INTO chats (id, title, project_id, user_id, state, no_machine, created_at, updated_at, last_active)
+		VALUES ('c-1', 'c', $1, $2, $3, true, now(), now(), now())`
+	for _, tc := range []struct {
+		name, keptBy string
+		seed         func(w *linkWorld, id string)
+	}{
+		{"a chat", "chats", func(w *linkWorld, id string) { w.exec(chat, id, linkOwner, core.ChatStateIdle) }},
+		{"an archived chat", "chats", func(w *linkWorld, id string) { w.exec(chat, id, linkOwner, core.ChatStateArchived) }},
+		{"a chat with it as a further project", "chat_projects", func(w *linkWorld, id string) {
+			w.exec(chat, "p-other", linkOwner, core.ChatStateIdle)
+			w.exec(`INSERT INTO chat_projects (chat_id, project_id) VALUES ('c-1', $1)`, id)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newLinkWorld(t)
+			w.project("p-other", linkOwner, linkOrg)
+			id := w.linkApp(shopApp(nil)).ProjectID
+			tc.seed(w, id)
+			assert.Equal(t, store.DeleteProjectCreatedForAppResult{Outcome: store.AppProjectKept, ProjectID: id, Reason: store.AppProjectKeptHasChats, KeptBy: tc.keptBy},
+				w.deleteCreated("shop", "app-1"))
+			assert.Empty(t, w.deletedBy(id))
+		})
+	}
+
+	t.Run("another project's chat", func(t *testing.T) {
+		w := newLinkWorld(t)
+		w.project("p-other", linkOwner, linkOrg)
+		id := w.linkApp(shopApp(nil)).ProjectID
+		w.exec(chat, "p-other", linkOwner, core.ChatStateIdle)
+		assert.Equal(t, store.DeleteProjectCreatedForAppResult{Outcome: store.AppProjectDeleted, ProjectID: id}, w.deleteCreated("shop", "app-1"))
+	})
+}
+
 // Each insert holds the project's FK key-share lock until commit. Deletion
 // must wait, then evaluate eligibility using a snapshot taken after that commit.
 func TestDeleteProjectCreatedForApp_WaitsForProjectWriters(t *testing.T) {
 	for _, tc := range []struct {
-		name, insert, reason string
+		name, insert, reason, keptBy string
 	}{
-		{"checkout", `INSERT INTO project_daemons (project_id, daemon_id, path, install_state) VALUES ($1, 'd-writer', '/w/shop', 'installing')`, store.AppProjectKeptCheckedOut},
-		{"detached checkout", `INSERT INTO project_daemon_detachments (project_id, daemon_id, path) VALUES ($1, 'd-writer', '/w/shop')`, store.AppProjectKeptCheckedOut},
-		{"repository", `INSERT INTO repos (id, project_id, name, relative_path) VALUES ('r-writer', $1, 'docs', 'docs')`, store.AppProjectKeptHasRepository},
-		{"other app", `INSERT INTO project_hosted_apps (org_id, app_name, project_id, linked_by, created_project) VALUES ('org-a', 'other-app', $1, 'name', false)`, store.AppProjectKeptHoldsOtherApps},
+		{"checkout", `INSERT INTO project_daemons (project_id, daemon_id, path, install_state) VALUES ($1, 'd-writer', '/w/shop', 'installing')`, store.AppProjectKeptCheckedOut, ""},
+		{"detached checkout", `INSERT INTO project_daemon_detachments (project_id, daemon_id, path) VALUES ($1, 'd-writer', '/w/shop')`, store.AppProjectKeptCheckedOut, ""},
+		{"repository", `INSERT INTO repos (id, project_id, name, relative_path) VALUES ('r-writer', $1, 'docs', 'docs')`, store.AppProjectKeptHasRepository, ""},
+		{"other app", `INSERT INTO project_hosted_apps (org_id, app_name, project_id, linked_by, created_project) VALUES ('org-a', 'other-app', $1, 'name', false)`, store.AppProjectKeptHoldsOtherApps, ""},
+		{"chat", `INSERT INTO chats (id, title, project_id, user_id, no_machine, created_at, updated_at, last_active) VALUES ('c-writer', 'c', $1, 'u-writer', true, now(), now(), now())`, store.AppProjectKeptHasChats, "chats"},
+		{"chat's further project", `INSERT INTO chat_projects (chat_id, project_id) VALUES ('c-other', $1)`, store.AppProjectKeptHasChats, "chat_projects"},
+		{"memory", `INSERT INTO memory_items (id, scope, owner_user_id, project_id, kind, subject, body, author_kind, content_hash) VALUES ('m-writer', 'project', 'u-writer', $1, 'fact', 'CI', 'runs migrations', 'agent', 'h')`, store.AppProjectKeptHasContent, "memory_items"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := newLinkWorld(t)
 			id := w.linkApp(shopApp(withRemote)).ProjectID
 			w.exec(`INSERT INTO daemons (id, user_id, name) VALUES ('d-writer', $1, 'writer')`, linkOwner)
+			w.project("p-other", linkOwner, linkOrg)
+			w.exec(`INSERT INTO chats (id, title, project_id, user_id, no_machine, created_at, updated_at, last_active) VALUES ('c-other', 'c', 'p-other', $1, true, now(), now(), now())`, linkOwner)
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			tx, err := w.env.SQL.BeginTx(ctx, nil)
@@ -244,12 +296,38 @@ func TestDeleteProjectCreatedForApp_WaitsForProjectWriters(t *testing.T) {
 			select {
 			case res := <-done:
 				require.NoError(t, res.err)
-				assert.Equal(t, store.DeleteProjectCreatedForAppResult{Outcome: store.AppProjectKept, ProjectID: id, Reason: tc.reason}, res.out)
+				assert.Equal(t, store.DeleteProjectCreatedForAppResult{Outcome: store.AppProjectKept, ProjectID: id, Reason: tc.reason, KeptBy: tc.keptBy}, res.out)
 			case <-ctx.Done():
 				t.Fatal("deletion did not finish after the project writer committed")
 			}
 			assert.Empty(t, w.deletedBy(id))
 		})
+	}
+}
+
+// The check reads after waiting for the project's row lock, so it needs a
+// fresh snapshot per statement: under a stricter level a row committed during
+// the wait would be missed.
+func TestDeleteProjectCreatedForApp_RunsInReadCommitted(t *testing.T) {
+	w := newLinkWorld(t)
+	probe := w.env.Probe(t)
+	for _, tc := range []struct{ app, hostedAppID, outcome string }{
+		{"kept", "app-1", store.AppProjectKept},
+		{"deleted", "app-2", store.AppProjectDeleted},
+	} {
+		in := shopApp(nil)
+		in.AppName, in.AppID = tc.app, tc.hostedAppID
+		id := w.linkApp(in).ProjectID
+		if tc.outcome == store.AppProjectKept {
+			w.exec(`UPDATE projects SET description = 'ours' WHERE id = $1`, id)
+		}
+		probe.Reset()
+		res, err := store.DeleteProjectCreatedForApp(context.Background(), probe.ORM, store.DeleteProjectCreatedForAppInput{
+			OrgID: linkOrg, AppName: tc.app, HostedAppID: tc.hostedAppID, By: sandboxActor, DeleteAfter: linkEpoch,
+		})
+		require.NoError(t, err)
+		assert.Equal(t, tc.outcome, res.Outcome)
+		assert.Equal(t, []string{"read committed"}, probe.Isolations(), tc.app)
 	}
 }
 

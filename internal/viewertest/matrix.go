@@ -15,7 +15,8 @@ const (
 	Answered
 	// Stream: a server stream; StreamingService's own tests decide it.
 	Stream
-	// Dedicated: SharingService; its own tests hold every rule of it.
+	// Dedicated: a service whose answer sharing alone does not decide
+	// (SharingService, WorkService); its own tests hold every rule of it.
 	Dedicated
 )
 
@@ -287,6 +288,21 @@ var Matrix = map[string]Viewer{
 	"reliant.v1.WorktreeService/ListWorktreeRecoveries": AsOutsider,
 	"reliant.v1.WorktreeService/ListWorktrees":          AsOutsider,
 	"reliant.v1.WorktreeService/PruneWorktrees":         AsOutsider,
+
+	// Tasks and goals are the org's, not a chat's or a project's: every
+	// member reads and writes them, shared or not. What sharing adds is that
+	// a member sees a link to a shared chat, and a shared project's id
+	// (internal/work TestWork_SharingShowsWhatAMemberMayRead).
+	"reliant.v1.WorkService/AddWorkComment":   Dedicated,
+	"reliant.v1.WorkService/AddWorkLink":      Dedicated,
+	"reliant.v1.WorkService/AddWorkWait":      Dedicated,
+	"reliant.v1.WorkService/ClaimWorkTask":    Dedicated,
+	"reliant.v1.WorkService/GetWorkTask":      Dedicated,
+	"reliant.v1.WorkService/ListWorkClaims":   Dedicated,
+	"reliant.v1.WorkService/ListWorkComments": Dedicated,
+	"reliant.v1.WorkService/ListWorkEvents":   Dedicated,
+	"reliant.v1.WorkService/MoveWorkTask":     Dedicated,
+	"reliant.v1.WorkService/UpdateWorkTask":   Dedicated,
 }
 
 // matrixKeys are the request fields that make an rpc "take a chat or a

@@ -39,4 +39,7 @@ type RunPlacementChat struct {
 	ProjectID      string
 	MachinePoolID  string
 	ActiveDaemonID string
+	// HasEndUser is whether the chat was started for an Engine end user:
+	// nothing is placed for such a chat.
+	HasEndUser bool
 }

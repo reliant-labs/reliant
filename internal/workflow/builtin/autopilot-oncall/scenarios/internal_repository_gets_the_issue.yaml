@@ -1,0 +1,32 @@
+name: internal_repository_gets_the_issue
+description: >-
+  An internal repository is read only by the organization: the alert is filed and investigated as in a private one.
+inputs: {"service_repos": {"web": "acme/shop", "billing": "acme/billing"}, "default_repo": "", "group_key": "g", "alerts": [{"status": "firing", "fingerprint": "1111111111111111", "labels": {"alertname": "WorkerDown", "app": "web", "severity": "critical"}, "annotations": {"summary": "queue stuck on order import"}, "startsAt": "2026-10-14T20:00:00Z", "endsAt": "2026-10-14T21:00:00Z"}]}
+events:
+  - node: visibility.repo
+    output: {"is_error": false, "data": {"private": true, "visibility": "internal"}}
+  - node: classify.search
+    output: {"is_error": false, "data": {"total_count": 0, "items": []}}
+  - node: file.labels
+    black_box: true
+    output: {}
+  - node: file.created
+    output: {"is_error": false, "data": {"number": 9}}
+  - node: file.lease
+    black_box: true
+    output: {"status": "acquired", "lease_id": 77, "started_at": "2026-10-14T20:01:00Z", "expires": "x", "takeover_from": "", "holder": "", "detail": "ACQUIRE"}
+  - node: file.dir
+    output: {"exit_code": 0, "stdout": "/r/x"}
+  - node: file.agent
+    black_box: true
+    output: {"completed": true, "response": {"severity": "high", "summary": "the import holds the lock", "evidence": "src/import.go:12", "suspected_cause": "c", "proposed_fix": "f", "confidence": "medium"}, "model": "m"}
+  - node: file.publish
+    output: {"is_error": false, "data": {"number": 9}}
+  - node: file.release
+    black_box: true
+    output: {"recheck_found": 0, "other_live_lease": false}
+expect:
+  outcome: "completed"
+  completed: ["classify.search", "file.labels", "file.created", "file.lease", "file.publish", "file.release"]
+  skipped: ["classify.claim", "results"]
+  not_reached: ["file.kept_alert", "file.kept_report"]

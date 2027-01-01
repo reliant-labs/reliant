@@ -33,13 +33,11 @@ import { withMessageRequests } from "./defaults";
 import { DEMO_SCOPE, scopedToDemo, type PackScope } from "./scope";
 
 import {
-  GetMlMachinesResponseSchema,
   GetMlStackResponseSchema,
   ListMlFindingsResponseSchema,
   ListMlInferenceServicesResponseSchema,
   ListMlModelsResponseSchema,
   ListMlRunsResponseSchema,
-  type GetMlMachinesRequest,
   type GetMlStackRequest,
   type ListMlFindingsRequest,
 } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
@@ -99,7 +97,6 @@ const rpc = (method: string) => `${MlEarlyAccessService.typeName}/${method}`;
 
 /** The RPCs served here: every read of MlEarlyAccessService. */
 const LEGACY_ML_RPCS = {
-  getMlMachines: rpc("GetMlMachines"),
   getMlStack: rpc("GetMlStack"),
   listMlFindings: rpc("ListMlFindings"),
   listMlRuns: rpc("ListMlRuns"),
@@ -110,7 +107,6 @@ const LEGACY_ML_RPCS = {
 export function legacyMlHandlers(now: () => number = demoNow, scope: PackScope = DEMO_SCOPE): MockHandlers {
   const answers = shopMlAnswers(scope.app, now);
   const handlers: MockHandlers = {
-    [LEGACY_ML_RPCS.getMlMachines]: (req: GetMlMachinesRequest) => create(GetMlMachinesResponseSchema, answers.machines(req.clusterId || undefined)),
     [LEGACY_ML_RPCS.getMlStack]: (req: GetMlStackRequest) => create(GetMlStackResponseSchema, answers.stack(req.clusterId || undefined)),
     [LEGACY_ML_RPCS.listMlFindings]: (req: ListMlFindingsRequest) => create(ListMlFindingsResponseSchema, answers.findings(req.clusterId || undefined)),
     // `project` is a scope selector: another app's is answered empty before these run, and every answer is the pack's app.

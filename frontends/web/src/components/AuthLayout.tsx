@@ -8,17 +8,20 @@ import { isForgeShell } from '@/lib/shell'
  * The full-screen shell every unauthenticated/identity surface renders inside:
  * gradient backdrop, an Electron drag strip, and a centered card. Shared so the
  * sign-in screen and the account-upgrade screen cannot drift apart visually.
+ *
+ * On a phone the card is the page: no frame, no drag strip, and it starts at
+ * the top, so the field and its button stay above the on-screen keyboard.
  */
 export function AuthLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-screen flex flex-col bg-background relative overflow-hidden">
+    <div className="min-h-dvh flex flex-col bg-background relative overflow-hidden pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       <GradientBackground />
       <div
-        className="drag-region h-12 flex-shrink-0"
+        className="drag-region h-12 flex-shrink-0 touch:hidden"
         style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
       />
-      <div className="flex-1 flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-background border border-border rounded-lg shadow-xl">
+      <div className="flex-1 flex items-start justify-center sm:items-center sm:p-4">
+        <div className="relative max-w-md w-full sm:bg-background sm:border sm:border-border sm:rounded-lg sm:shadow-xl">
           {children}
         </div>
       </div>

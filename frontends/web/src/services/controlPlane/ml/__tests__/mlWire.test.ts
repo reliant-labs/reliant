@@ -3,9 +3,8 @@
 /**
  * The ML wire mapping (wire.ts) and what a failure means (errors.ts): enums
  * as names (an unknown value is "unknown", never a guess), timestamps as ms
- * (the zero timestamp is unset), int64s as numbers, utilisation points with
- * no time dropped; FEATURE_NOT_ENTITLED by its reason alone and Unimplemented
- * as outcomes, everything else rethrown.
+ * (the zero timestamp is unset), int64s as numbers; FEATURE_NOT_ENTITLED by
+ * its reason alone and Unimplemented as outcomes, everything else rethrown.
  */
 
 import { describe, expect, it } from "vitest";
@@ -14,7 +13,6 @@ import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 
 import {
-  GetMlMachinesResponseSchema,
   GetMlStackResponseSchema,
   ListMlFindingsResponseSchema,
   ListMlInferenceServicesResponseSchema,
@@ -22,14 +20,13 @@ import {
   ListMlRunsResponseSchema,
   MlComponentState,
   MlFindingSeverity,
-  MlNodeHealth,
   MlReleaseVerdict,
   MlRunState,
 } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
 import { GetMyOrgEntitlementsResponseSchema, RequestOrgEntitlementResponseSchema } from "@/gen/controlplane/services/organization/v1/organization_pb";
 
 import { mlErrorKind, outcomeOfError } from "../errors";
-import { entitlementsOf, findingsOf, inferenceOf, machinesOf, modelsOf, requestResultOf, runsOf, stackOf } from "../wire";
+import { entitlementsOf, findingsOf, inferenceOf, modelsOf, requestResultOf, runsOf, stackOf } from "../wire";
 
 const T = Date.UTC(2026, 10, 25, 12, 0, 0);
 
@@ -48,33 +45,6 @@ describe("the ML wire mapping", () => {
     const answered = create(RequestOrgEntitlementResponseSchema, { entitlement: { feature: "ml", requestedAt: timestampFromMs(T) }, alreadyRequested: true });
     expect(requestResultOf(answered, "ml", 1)).toEqual({ entitlement: { feature: "ml", enabled: false, requestedAtMs: T, grantedAtMs: null }, alreadyRequested: true, alreadyEnabled: false });
     expect(requestResultOf(create(RequestOrgEntitlementResponseSchema, {}), "ml", 42).entitlement.requestedAtMs).toBe(42);
-  });
-
-  it("maps machines: health names, flags, and only the utilisation points that have a time", () => {
-    const res = create(GetMlMachinesResponseSchema, {
-      clusters: [{ clusterId: "c1", name: "train", provider: "gke", location: "us-central1", lastSeenAt: timestampFromMs(T) }],
-      pools: [
-        {
-          clusterId: "c1",
-          name: "h100",
-          acceleratorProduct: "NVIDIA H100",
-          acceleratorsTotal: 8,
-          acceleratorsAllocated: 4,
-          nodes: [
-            { name: "n1", health: MlNodeHealth.BAD, flags: [{ kind: "xid", code: "79", device: "GPU-5" }] },
-            { name: "n2", health: 99 as MlNodeHealth },
-          ],
-          utilization: [{ time: timestampFromMs(T), utilizationPercent: 40, allocatedPercent: 50 }, { utilizationPercent: 1 }],
-        },
-      ],
-      observedAt: timestampFromMs(T),
-    });
-    const machines = machinesOf(res);
-    expect(machines.clusters[0]).toEqual({ id: "c1", name: "train", provider: "gke", location: "us-central1", lastSeenAtMs: T });
-    expect(machines.pools[0].nodes.map((n) => n.health)).toEqual(["bad", "unknown"]);
-    expect(machines.pools[0].nodes[0].flags[0]).toMatchObject({ kind: "xid", code: "79", device: "GPU-5", firstSeenAtMs: null });
-    expect(machines.pools[0].utilization).toEqual([{ atMs: T, utilizationPercent: 40, allocatedPercent: 50 }]);
-    expect(machines.observedAtMs).toBe(T);
   });
 
   it("maps the stack's states", () => {
