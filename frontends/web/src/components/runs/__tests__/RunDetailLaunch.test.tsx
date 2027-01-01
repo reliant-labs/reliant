@@ -16,17 +16,18 @@
  * transcript are stubbed; everything between them and the wire is real.
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { setTransport } from "@/lib/connect";
 import { mockTransport } from "@/lib/test-utils";
 import { serviceHandlers } from "@/test/serviceTransport";
 import { queryClient as presetQueryClient } from "@/lib/query-client";
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 
 import {
+  ChatActivity,
   ChatSchema,
   ContentBlockSchema,
   ContentBlockType,
@@ -55,6 +56,7 @@ import {
   presetsResponse,
   worktreesResponse,
 } from "../../workflow/run/__tests__/runFormFixtures";
+import { useActivityStore } from "@/store/activityStore";
 import { renderRunsAt } from "./runTestUtils";
 
 const rpc = vi.hoisted(() => ({
@@ -93,6 +95,7 @@ beforeEach(() => {
       ...serviceHandlers("TriggerService", { getLaunchEvent: rpc.getLaunchEvent, listTriggers: rpc.listTriggers, fireTrigger: rpc.fireTrigger }),
       ...serviceHandlers("ChatService", { listMessages: rpc.listMessages }),
       "CatalogService.SearchCatalog": { response: {} },
+      "ChatService.AdoptChat": { response: {} },
       ...serviceHandlers("ProjectService", { listProjectDaemons: rpc.listProjectDaemons }),
       ...serviceHandlers("DaemonRegistryService", { listDaemons: rpc.listDaemons }),
     }));
@@ -123,8 +126,13 @@ vi.mock("../../Chat/ChatContainer", () => ({
 }));
 vi.mock("../MachineStatus", () => ({ RunMachineBanner: () => null }));
 vi.mock("@/store/globalUpdatesStore", () => ({
-  useGlobalUpdatesStore: { getState: () => ({ connect: vi.fn() }) },
+  useGlobalUpdatesStore: { getState: () => ({ connect: vi.fn(), lastSequence: 1 }) },
 }));
+vi.mock("@/store/chatStore", async (original) => {
+  const actual = await original<typeof import("@/store/chatStore")>();
+  actual.useChatStore.setState({ hasLoaded: true, checkChatStatus: async () => {} });
+  return actual;
+});
 
 import { RunDetail } from "../RunDetailPage";
 import { AutomationDialogHost } from "../../Automations/dialog/AutomationDialogHost";
@@ -414,5 +422,41 @@ describe("run detail: launch event", () => {
     expect(rpc.listMessages).not.toHaveBeenCalled();
     expect(consoleError).not.toHaveBeenCalled();
     consoleError.mockRestore();
+  });
+
+  it.each([
+    ["a run that is already a chat", { launchKind: "chat.start" }, "Open chat"],
+    ["an automation run, once adopted", {}, "Open as chat"],
+  ])("opens the chat itself, not its project's new-chat page: %s", async (_name, overrides, button) => {
+    const chat = protoChat(overrides);
+    useChat(chat);
+    rpc.getLaunchEvent.mockResolvedValue(scheduleLaunch("Triage the new issues"));
+    const user = userEvent.setup();
+    const navigated: string[] = [];
+    (globalThis as { __RELIANT_ROUTER?: unknown }).__RELIANT_ROUTER = {
+      latestLocation: { pathname: "/workflows/runs/chat-1" },
+      navigate: async ({ href }: { href: string }) => void navigated.push(href),
+    };
+    onTestFinished(() => void delete (globalThis as { __RELIANT_ROUTER?: unknown }).__RELIANT_ROUTER);
+
+    renderRunsAt(<RunDetail chatId="chat-1" />, "/workflows/runs/chat-1");
+    await user.click(await screen.findByRole("button", { name: button }));
+
+    await waitFor(() => expect(navigated).toEqual(["/c/chat-1"]));
+  });
+
+  it("re-reads the run when its activity moves, so a finished run stops saying Running", async () => {
+    useChat(protoChat({ workflowState: WorkflowState.ACTIVE, workflowStopReason: WorkflowStopReason.UNSPECIFIED, activity: ChatActivity.RUNNING }));
+    rpc.getLaunchEvent.mockResolvedValue(scheduleLaunch("Triage the new issues"));
+    onTestFinished(() => useActivityStore.getState().removeActivity("chat-1"));
+    renderRunsAt(<RunDetail chatId="chat-1" />, "/workflows/runs/chat-1");
+    await screen.findByRole("button", { name: "Pause" });
+
+    // The stream says only that the activity moved.
+    useChat(protoChat({ workflowStopReason: WorkflowStopReason.COMPLETED, activity: ChatActivity.IDLE }));
+    act(() => useActivityStore.getState().applyStreamActivity("chat-1", ChatActivity.IDLE, 5));
+
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Pause" })).not.toBeInTheDocument());
+    expect(screen.getByText("Completed")).toBeInTheDocument();
   });
 });
