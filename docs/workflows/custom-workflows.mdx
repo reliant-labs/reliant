@@ -864,7 +864,7 @@ A loop you write takes the same caps in a `budget:` block. Values can be templat
 Every cap is optional, and `0` means no cap. A cap written with no value (`max_cost_usd:`) or under a misspelled name is an error, never a run with no limit.
 
 - **Sub-agents count.** What a sub-agent spends, and the tool calls it makes, count towards the budget of the agent that started it. When that budget is used up, both stop.
-- **The current turn finishes.** Caps are checked between turns, so an agent can go over by what its last turn uses, a long command included. An agent that has just finished its work is not reported as stopped.
+- **The current turn finishes.** Caps are checked between turns, so an agent can go over by what its last turn uses, a long command included. Agents working at the same time each finish their current turn, and a sub-agent started by the turn that used the budget up still takes its first one. An agent that has just finished its work is not reported as stopped.
 - **The workflow goes on.** The step ends normally with what the agent has so far. Branch on `nodes.<id>.budget_reached` (`cost`, `minutes`, `tool_calls` or empty) and print `nodes.<id>.budget_message`. On your own loop the names are `_budget_reached` and `_budget_message`.
 - **Your message starts a new budget.** Write to a chat whose agent ended on its budget and a new run answers you, with the full budget again. A message from one of its own sub-agents does not do that.
 - **Parallel loops take no budget.** Put one on the loop inside each iteration, or on a sequential loop around it.
