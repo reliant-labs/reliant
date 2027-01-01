@@ -16,7 +16,8 @@
  * nothing in the shell's own chrome.
  */
 
-import { Activity, BookOpen, CircleHelp, Compass, Keyboard, Lightbulb, ListChecks } from "lucide-react";
+import { navigation } from "@reliantlabs/app-core/navigation";
+import { Activity, BookOpen, Compass, Keyboard, Lightbulb, ListChecks } from "lucide-react";
 
 import DropdownMenu, { type MenuGroup } from "@/components/forge-ui/dropdown_menu";
 import { useSetupGuideRevivable } from "@/components/Onboarding/OnboardingChecklist";
@@ -30,6 +31,7 @@ import { useOnboardingChecklistStore } from "@/store/onboardingChecklistStore";
 import { readSectionIntroState, useSectionIntroStore } from "@/store/sectionIntroStore";
 
 import { externalMark } from "./navConfig/items";
+import { navIcons } from "./navIcons";
 
 export function HelpMenu({
   onNavigate,
@@ -40,6 +42,7 @@ export function HelpMenu({
   /** Opens the journey picker on the page on screen (`?tour=pick:menu`); without it there is no tour item. */
   onOpenTours?: () => void;
 }) {
+  const HelpIcon = navIcons[navigation.help.icon];
   const revivable = useSetupGuideRevivable();
   const statusPageUrl = systemStatusLinks()?.pageUrl;
   // Only where the notes can show: a signed-in account whose settings were read, on its own data.
@@ -109,7 +112,7 @@ export function HelpMenu({
     <DropdownMenu
       groups={groups}
       align="left"
-      label="Help"
+      label={navigation.help.label}
       density="compact"
       menuClassName="min-w-[200px]"
       trigger={(props) => (
@@ -125,9 +128,9 @@ export function HelpMenu({
           )}
         >
           <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground" aria-hidden="true">
-            <CircleHelp className="size-4" />
+            <HelpIcon className="size-4" />
           </span>
-          <span className="min-w-0 flex-1 truncate">Help</span>
+          <span className="min-w-0 flex-1 truncate">{navigation.help.label}</span>
         </button>
       )}
     />

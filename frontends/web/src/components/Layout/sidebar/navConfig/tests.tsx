@@ -12,18 +12,20 @@
  * hybrid.ts places it.
  */
 
-import { ChartPie, FlaskConical, History, LayoutDashboard, Timer, TriangleAlert, type LucideIcon } from "lucide-react";
+import { navigation } from "@reliantlabs/app-core/navigation";
+import { ChartPie, FlaskConical, LayoutDashboard, Timer, TriangleAlert } from "lucide-react";
 
 import { withSearch } from "@/lib/paths";
 
 import { testsPath, TESTS_VIEW_KINDS, TESTS_VIEW_LABELS, TESTS_VIEWS, type TestsView } from "../../../Forge/Console/paths";
+import { navIcons } from "../navIcons";
 import { countBadge } from "./model";
 import type { NavCtx, NavGroup, NavRow } from "./types";
 
 const hasApp = (ctx: NavCtx) => !!ctx.app;
 
 /** The flat nav's icon for each Tests view (NavRow `flatIcon`). */
-const TESTS_VIEW_ICONS: Record<TestsView, LucideIcon> = { overview: LayoutDashboard, coverage: ChartPie, runs: History, flaky: TriangleAlert, cost: Timer };
+const TESTS_VIEW_ICONS: Record<TestsView, (typeof navIcons)["history"]> = { overview: LayoutDashboard, coverage: ChartPie, runs: navIcons[navigation["test-runs"].icon], flaky: TriangleAlert, cost: Timer };
 
 function testsRow(view: TestsView): NavRow {
   const kinds = TESTS_VIEW_KINDS[view];

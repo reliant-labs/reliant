@@ -18,7 +18,7 @@
     "./spawn-tool-fixture": "./src/spawn-tool-fixture.ts",
     "./thread-activity": "./src/thread-activity.ts",
     "./turn-work": "./src/turn-work.ts",
-    "./work-navigation": "./src/work-navigation.ts",
+    "./navigation": "./src/navigation.ts",
     "./workflow-settings": "./src/workflow-settings.ts"
   }
 }
