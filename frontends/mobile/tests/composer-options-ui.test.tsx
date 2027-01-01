@@ -3,6 +3,8 @@ import { Modal, Text } from "react-native";
 import { act, create } from "react-test-renderer";
 import type { Chat } from "../src/gen/reliant/v1/chat_pb";
 import { ComposerOptions } from "../src/components/composer-options";
+import { create as createMessage } from "@bufbuild/protobuf";
+import { InputSchema } from "../src/gen/reliant/v1/workflow_v2_pb";
 
 jest.mock("react-native-safe-area-context", () => ({
   SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children,
@@ -43,6 +45,60 @@ jest.mock("@tanstack/react-query", () => ({
         ? { data: { presets: [{ name: "reviewer", tag: "agent", description: "Review changes" }] } }
         : mockModelsQuery,
 }));
+
+it("shows Extra settings in the existing sheet with saved values", async () => {
+  const count = createMessage(InputSchema, { type: "number", config: { case: "numberInput", value: {} } });
+  let tree!: ReturnType<typeof create>;
+  await act(async () => { tree = create(<ComposerOptions chat={{ projectId: "p", workflowName: "w", selection: { params: { count: 7 } } } as unknown as Chat} disabled={false} selected={null} params={{}} selectedPresets={{}} onOptionsChange={jest.fn()} onSelect={jest.fn()} scalarInputs={{ count }} scalarDraft={{}} onScalarChange={jest.fn()} />); });
+  await act(async () => tree.root.findByProps({ accessibilityLabel: "Chat options" }).props.onPress());
+  await act(async () => tree.root.findByProps({ accessibilityLabel: "Extra settings, " }).props.onPress());
+  expect(tree.root.findByProps({ accessibilityLabel: "count" }).props.value).toBe("7");
+  expect(tree.root.findAllByProps({ accessibilityLabel: "Clear count override" })).toHaveLength(0);
+  act(() => tree.unmount());
+});
+
+it("retires unapplied text when the mounted settings scope or schema changes", async () => {
+  const count = (max: number) => createMessage(InputSchema, {
+    type: "number", config: { case: "numberInput", value: { max } },
+  });
+  const changeA = jest.fn();
+  const changeB = jest.fn();
+  const props = {
+    chat: { projectId: "p", workflowName: "a" } as Chat,
+    disabled: false, selected: null, params: {}, selectedPresets: {},
+    onOptionsChange: jest.fn(), onSelect: jest.fn(),
+    scalarInputs: { count: count(10) }, scalarScopeKey: "a", onScalarChange: changeA,
+  };
+  let tree!: ReturnType<typeof create>;
+  try {
+    await act(async () => { tree = create(<ComposerOptions {...props} />); });
+    await act(async () => tree.root.findByProps({ accessibilityLabel: "Chat options" }).props.onPress());
+    await act(async () => tree.root.findByProps({ accessibilityLabel: "Extra settings, " }).props.onPress());
+    const editor = () => tree.root.findByProps({ accessibilityLabel: "count" });
+    await act(async () => editor().props.onChangeText("8"));
+    expect(tree.root.findAllByProps({ accessibilityLabel: "Apply count" }).length).toBeGreaterThan(0);
+    const next = { ...props, chat: { ...props.chat, workflowName: "b" } as Chat,
+      scalarScopeKey: "b", onScalarChange: changeB };
+    await act(async () => tree.update(<ComposerOptions {...next} />));
+    expect(editor().props.value).toBe("");
+    expect(tree.root.findAllByProps({ accessibilityLabel: "Apply count" })).toHaveLength(0);
+    await act(async () => editor().props.onSubmitEditing());
+    expect(changeA).not.toHaveBeenCalled();
+    expect(changeB).not.toHaveBeenCalled();
+
+    await act(async () => editor().props.onChangeText("invalid"));
+    await act(async () => editor().props.onSubmitEditing());
+    expect(tree.root.findAllByProps({ accessibilityRole: "alert" }).length).toBeGreaterThan(0);
+    await act(async () => tree.update(<ComposerOptions {...next} scalarInputs={{ count: count(5) }} />));
+    expect(editor().props.value).toBe("");
+    expect(tree.root.findAllByProps({ accessibilityLabel: "Apply count" })).toHaveLength(0);
+    expect(tree.root.findAllByProps({ accessibilityRole: "alert" })).toHaveLength(0);
+    await act(async () => editor().props.onSubmitEditing());
+    expect(changeB).not.toHaveBeenCalled();
+  } finally {
+    if (tree) await act(async () => tree.unmount());
+  }
+});
 
 it("opens current settings in one tap and updates their values", async () => {
   const change = jest.fn();
@@ -148,7 +204,7 @@ it("navigates bounded options pages and preserves selection payloads", async () 
   await act(async () =>
     tree.root.findAllByProps({ accessibilityRole: "radio" })[0].props.onPress(),
   );
-  expect(change).toHaveBeenCalledWith({ mode: "plan" }, { "": "reviewer" }, false);
+  expect(change).toHaveBeenCalledWith({ mode: "plan" }, { "": "reviewer" }, false, ["mode"]);
   await act(async () =>
     tree.root.findByProps({ accessibilityLabel: "Model, Agent decides" }).props.onPress(),
   );
