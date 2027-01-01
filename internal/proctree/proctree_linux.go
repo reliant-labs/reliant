@@ -560,8 +560,9 @@ func (l *Limiter) hold(dir string) (fd int, err error) {
 	return fd, nil
 }
 
-// makeLockedTries bounds makeLocked: a sweep holds a cgroup's lock for
-// microseconds, and takes one new cgroup once.
+// makeLockedTries bounds makeLocked, once for a lock that stays taken and once
+// for a cgroup that keeps being removed: a sweep holds a cgroup's lock for
+// microseconds, longer on a loaded machine, and takes one new cgroup once.
 const makeLockedTries = 5
 
 // makeLocked creates the cgroup dir and returns it open, with an exclusive
@@ -577,17 +578,22 @@ const makeLockedTries = 5
 //
 // It never waits for the lock: any command could hold it, and every Prepare
 // would wait with this one. A cgroup whose lock stays taken is used without it.
+// The sweep that holds it may still remove it; a command whose cgroup is gone
+// when it starts gets a new one (Tree.Start).
 func makeLocked(dir string) (int, error) {
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		return -1, err
 	}
-	for try := 1; ; try++ {
+	for taken, removed := 0, 0; ; {
 		fd, err := unix.Open(dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 		switch {
 		case err == nil:
 			lockErr := unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB)
 			present := isDir(fd, dir)
-			if present && (lockErr == nil || try >= makeLockedTries) {
+			if present && lockErr != nil {
+				taken++
+			}
+			if present && (lockErr == nil || taken >= makeLockedTries) {
 				return fd, nil
 			}
 			_ = unix.Close(fd)
@@ -601,8 +607,8 @@ func makeLocked(dir string) (int, error) {
 		}
 		// Another daemon's sweep took it before it was locked. No command
 		// has had its name yet, so it is made again.
-		if try >= makeLockedTries {
-			return -1, fmt.Errorf("%s was removed as soon as it was made, %d times", dir, try)
+		if removed++; removed >= makeLockedTries {
+			return -1, fmt.Errorf("%s was removed as soon as it was made, %d times", dir, removed)
 		}
 		if err := os.Mkdir(dir, 0o755); err != nil {
 			return -1, err

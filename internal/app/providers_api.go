@@ -50,6 +50,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/dblock"
 	"github.com/reliant-labs/reliant/internal/gitcredentialclient"
 	grpcserver "github.com/reliant-labs/reliant/internal/grpc"
+	"github.com/reliant-labs/reliant/internal/handlers/change_attribution"
 	"github.com/reliant-labs/reliant/internal/handlers/chat"
 	"github.com/reliant-labs/reliant/internal/handlers/chat_trace"
 	"github.com/reliant-labs/reliant/internal/handlers/coverage_source"
@@ -412,12 +413,35 @@ type HTTPRoutesDeps struct {
 	// Schedules asks a polled trigger for an early poll: control-plane's
 	// platform-event doorbell rings through it.
 	Schedules *triggers.Syncer
+	// TriggerSources are the webhook triggers control-plane may deliver its
+	// event sources to (ApiServerConfig.control_plane_trigger_sources).
+	TriggerSources []string
 	// ProviderAccounts, OrgAccounts, Recorder and Usage are what a voice
 	// call's reply is made and recorded with (voiceReplyHandler).
 	ProviderAccounts provideraccounts.Service
 	OrgAccounts      orgaccounts.Service
 	Recorder         *AccountRecorder
 	Usage            llmusage.Service
+	// InternalServiceKeys is what the /internal/* routes accept calls with.
+	InternalServiceKeys *auth.InternalServiceKeys
+}
+
+// InternalServiceKeysDeps is where the values internal-service calls are
+// verified with are configured.
+type InternalServiceKeysDeps struct {
+	ControlPlane *configv1.ControlPlaneConfig
+}
+
+// NewInternalServiceKeys is what the api-server's /internal/* routes accept
+// calls with: INTERNAL_SERVICE_SECRET and, optionally,
+// INTERNAL_SERVICE_SECRET_SECONDARY. A pair it refuses fails the boot.
+//
+//forge:root-only api
+func NewInternalServiceKeys(d InternalServiceKeysDeps) (*auth.InternalServiceKeys, error) {
+	// Both as configured: with a second value set, white space around
+	// either is refused, which the trimmed endpoint would hide.
+	return auth.NewInternalServiceKeys(d.ControlPlane.GetInternalServiceSecret(),
+		d.ControlPlane.GetInternalServiceSecretSecondary())
 }
 
 // NewHTTPRoutes is the API's plain-HTTP routes (grpcserver.APIHTTPRoutes):
@@ -430,7 +454,12 @@ type HTTPRoutesDeps struct {
 //forge:root-only api
 func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 	cp := ControlPlaneEndpoint(d.ControlPlane)
-	voiceReply, err := voiceReplyHandler(d, cp.InternalServiceSecret)
+	keys := d.InternalServiceKeys
+	voiceReply, err := voiceReplyHandler(d, keys)
+	if err != nil {
+		return nil, err
+	}
+	triggerDeliver, err := triggerDeliverHandler(d, keys)
 	if err != nil {
 		return nil, err
 	}
@@ -449,20 +478,21 @@ func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 		OAuthScopes:         d.OAuthScopes,
 		AuthorizationServer: d.Settings.AuthorizationServer,
 		ControlPlaneURL:     cp.URL,
-		HostedHTTPRedeem:    controlplaneroutes.NewHostedHTTPRedeemHandler(store.NewHostedHttpActionTicketExtStore(d.DB), cp.InternalServiceSecret),
-		SecretExecRedeem:    controlplaneroutes.NewSecretExecRedeemHandler(store.NewSecretExecTicketExtStore(d.DB), cp.InternalServiceSecret),
-		OrgKeyUsage:         controlplaneroutes.NewOrgKeyUsageHandler(store.NewLlmOrgUsageDailyExtStore(d.DB), cp.InternalServiceSecret),
-		ChatCounts:          controlplaneroutes.NewChatCountsHandler(store.NewChatExtStore(d.DB), cp.InternalServiceSecret),
+		HostedHTTPRedeem:    controlplaneroutes.NewHostedHTTPRedeemHandler(store.NewHostedHttpActionTicketExtStore(d.DB), keys),
+		SecretExecRedeem:    controlplaneroutes.NewSecretExecRedeemHandler(store.NewSecretExecTicketExtStore(d.DB), keys),
+		OrgKeyUsage:         controlplaneroutes.NewOrgKeyUsageHandler(store.NewLlmOrgUsageDailyExtStore(d.DB), keys),
+		ChatCounts:          controlplaneroutes.NewChatCountsHandler(store.NewChatExtStore(d.DB), keys),
 		GenAIJudgeChatCall: controlplaneroutes.NewGenAIJudgeChatCallHandler(controlplaneroutes.GenAIJudgeStores{
 			Chats: store.NewChatExtStore(d.DB), Threads: store.NewThreadExtStore(d.DB),
 			Messages: store.NewMessageExtStore(d.DB), Blocks: store.NewMessageContentBlockExtStore(d.DB),
-		}, cp.InternalServiceSecret),
-		EnsureProjectForApp:        controlplaneroutes.NewEnsureProjectForAppHandler(store.NewProjectAppEnsureExtStore(d.DB), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
-		LinkAppToProject:           controlplaneroutes.NewLinkAppToProjectHandler(store.NewProjectHostedAppLinkExtStore(d.DB), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
-		GtmAssetRelay:              gtmAssetRelayHandler(d, cp.InternalServiceSecret),
-		DeleteProjectCreatedForApp: controlplaneroutes.NewDeleteProjectCreatedForAppHandler(store.NewProjectHostedAppLinkExtStore(d.DB), cp.InternalServiceSecret),
+		}, keys),
+		EnsureProjectForApp:        controlplaneroutes.NewEnsureProjectForAppHandler(store.NewProjectAppEnsureExtStore(d.DB), httpRoutesMembership(d.Membership), keys),
+		LinkAppToProject:           controlplaneroutes.NewLinkAppToProjectHandler(store.NewProjectHostedAppLinkExtStore(d.DB), httpRoutesMembership(d.Membership), keys),
+		GtmAssetRelay:              gtmAssetRelayHandler(d, keys),
+		DeleteProjectCreatedForApp: controlplaneroutes.NewDeleteProjectCreatedForAppHandler(store.NewProjectHostedAppLinkExtStore(d.DB), keys),
 		WorkflowHealth:             workflowHealthHandler(d.Temporal),
-		PlatformEventsNotify:       platformEventsNotifyHandler(d, cp.InternalServiceSecret),
+		PlatformEventsNotify:       platformEventsNotifyHandler(d, keys),
+		TriggerDeliver:             triggerDeliver,
 	})
 }
 
@@ -470,19 +500,33 @@ func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 // (controlplaneroutes.PlatformEventsNotifyPath): a ring polls the org's reliant_cloud
 // platform-event triggers now (reliantcloud.Doorbell). Not mounted without
 // the internal-service secret or the schedules it rings.
-func platformEventsNotifyHandler(d HTTPRoutesDeps, secret string) http.Handler {
-	if secret == "" || d.Schedules == nil || d.DB == nil {
+func platformEventsNotifyHandler(d HTTPRoutesDeps, keys *auth.InternalServiceKeys) http.Handler {
+	if !keys.Configured() || d.Schedules == nil || d.DB == nil {
 		return nil
 	}
 	bell := reliantcloud.NewDoorbell(store.NewTriggerExtStore(d.DB), d.Schedules)
-	return controlplaneroutes.NewPlatformEventsNotifyHandler(bell, secret)
+	return controlplaneroutes.NewPlatformEventsNotifyHandler(bell, keys)
+}
+
+// triggerDeliverHandler delivers control-plane's event sources to the webhook
+// triggers this deployment binds them to (controlplaneroutes.TriggerDeliverPath).
+// Not mounted without the internal-service secret or a bound source.
+func triggerDeliverHandler(d HTTPRoutesDeps, keys *auth.InternalServiceKeys) (http.Handler, error) {
+	sources, err := controlplaneroutes.ParseTriggerSources(d.TriggerSources)
+	if err != nil {
+		return nil, err
+	}
+	if !keys.Configured() || len(sources) == 0 || d.Inbound == nil {
+		return nil, nil
+	}
+	return controlplaneroutes.NewTriggerDeliverHandler(d.Inbound, sources, keys), nil
 }
 
 // voiceReplyHandler makes a live voice call's replies for control-plane
 // (controlplaneroutes.VoiceReplyPath), on the accounts, routing and ledger the
 // worker's model calls use. Not mounted without the internal-service secret.
-func voiceReplyHandler(d HTTPRoutesDeps, secret string) (http.Handler, error) {
-	if secret == "" || d.Recorder == nil {
+func voiceReplyHandler(d HTTPRoutesDeps, keys *auth.InternalServiceKeys) (http.Handler, error) {
+	if !keys.Configured() || d.Recorder == nil {
 		return nil, nil
 	}
 	replier, err := workersetup.NewVoiceReplier(workersetup.VoiceReplierDeps{
@@ -493,7 +537,7 @@ func voiceReplyHandler(d HTTPRoutesDeps, secret string) (http.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("voice replies: %w", err)
 	}
-	return controlplaneroutes.NewVoiceReplyHandler(replier, httpRoutesMembership(d.Membership), secret), nil
+	return controlplaneroutes.NewVoiceReplyHandler(replier, httpRoutesMembership(d.Membership), keys), nil
 }
 
 // workflowHealthHandler is the status page's /health/workflows: healthy when
@@ -515,7 +559,7 @@ func workflowHealthHandler(t *TemporalClient) http.Handler {
 // Internal-service authenticated, and each call checked against the asset's
 // row in its org. With no gate it is not mounted; with no bucket it answers
 // 503.
-func gtmAssetRelayHandler(d HTTPRoutesDeps, secret string) http.Handler {
+func gtmAssetRelayHandler(d HTTPRoutesDeps, keys *auth.InternalServiceKeys) http.Handler {
 	if d.Gate == nil || d.DB == nil {
 		return nil
 	}
@@ -529,8 +573,8 @@ func gtmAssetRelayHandler(d HTTPRoutesDeps, secret string) http.Handler {
 		Mutate: func(ctx context.Context, orgID, id string, fn func(context.Context, *store.GtmAsset) error) error {
 			return gtmsvc.WithAssetMutation(ctx, d.DB, orgID, id, fn)
 		},
-		Gate:   d.Gate,
-		Secret: secret,
+		Gate: d.Gate,
+		Keys: keys,
 	})
 }
 
@@ -577,9 +621,9 @@ type APIListenerDeps struct {
 	// Auth verifies the tokens the session resolver hands out (the managed
 	// identity's validator).
 	Auth *grpcserver.UserAuth
-	// ControlPlane names the internal-service secret the session resolver
-	// accepts control-plane's calls with.
-	ControlPlane *configv1.ControlPlaneConfig
+	// InternalServiceKeys is what the session resolver accepts
+	// control-plane's calls with.
+	InternalServiceKeys *auth.InternalServiceKeys
 }
 
 // NewAPIListener is the address browsers, the CLI and `rlat_` tokens call
@@ -618,9 +662,9 @@ func NewAPIListener(d APIListenerDeps) (*grpcserver.APIListener, error) {
 				// The service-only session resolver, for control-plane to
 				// honour this sign-in's cookie on its own routes. Only with
 				// a control plane to share the internal-service secret with.
-				if secret := ControlPlaneEndpoint(d.ControlPlane).InternalServiceSecret; secret != "" {
+				if d.InternalServiceKeys.Configured() {
 					mux.Handle(controlplaneroutes.SessionResolvePath,
-						controlplaneroutes.NewSessionResolveHandler(d.SignIn.Manager, d.Auth.Authenticator(), secret))
+						controlplaneroutes.NewSessionResolveHandler(d.SignIn.Manager, d.Auth.Authenticator(), d.InternalServiceKeys))
 				}
 			}
 			return services
@@ -2096,9 +2140,10 @@ func (b *ChatUpdateHeadsBackfill) pass(ctx context.Context) {
 const llmUsageRetentionInterval = time.Hour
 
 // LLMUsageRetention folds per-call LLM and tool usage rows the insights
-// rollups do not count yet into them, then deletes the rows older than
-// llmusage.Retention. The rollups are kept. Every replica runs it; the fold
-// and the delete are idempotent and skip rows another replica holds.
+// rollups do not count yet into them, freezes the cost of the runs behind pull
+// requests, then deletes the rows older than llmusage.Retention. The rollups
+// and the frozen costs are kept. Every replica runs it; each step is
+// idempotent and skips rows another replica holds.
 type LLMUsageRetention struct{ ledger llmusage.Service }
 
 // LLMUsageRetentionDeps is the ledger that is pruned.
@@ -2125,6 +2170,14 @@ func (l *LLMUsageRetention) Run(ctx context.Context) error {
 			logging.WarnContext(ctx, "folding usage into the insights rollups failed", "folded", n, "error", err)
 		} else if n > 0 {
 			logging.InfoContext(ctx, "folded usage into the insights rollups", "folded", n)
+		}
+		// Also before pruning, which keeps the calls a linked pull request's
+		// cost still lacks. An error, not a warning: left failing, those
+		// calls are deleted uncounted in the end.
+		if n, err := l.ledger.FreezeContributions(ctx, time.Now()); err != nil && ctx.Err() == nil {
+			logging.ErrorContext(ctx, "freezing the cost of pull requests failed", "frozen", n, "error", err)
+		} else if n > 0 {
+			logging.InfoContext(ctx, "froze the cost of pull requests", "frozen", n)
 		}
 		if n, err := l.ledger.PruneLLMCallUsage(ctx, time.Now()); err != nil {
 			logging.WarnContext(ctx, "pruning LLM call usage failed", "deleted", n, "error", err)
@@ -2304,6 +2357,17 @@ func ChatTraceSpans(cfg *configv1.ControlPlaneConfig) chat_trace.Spans {
 		ControlPlane: cfg,
 		Sign:         func() (string, error) { return auth.SignInternalServiceToken(secret) },
 	})
+}
+
+// ChangeAttributionGitHub is how the change-attribution handler asks GitHub
+// what its caller can access: the trigger refresher's reads, without its
+// writes. nil when this deployment has no GitHub App webhooks
+// (NewGitHubAccess); never a typed nil in the handler's interface.
+func ChangeAttributionGitHub(access *ghaccess.Refresher) change_attribution.GitHub {
+	if access == nil {
+		return nil
+	}
+	return access
 }
 
 // CoverageSourceBlobs is how the coverage-source handler reads a blob from

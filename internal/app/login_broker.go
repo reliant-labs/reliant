@@ -740,7 +740,15 @@ func (b *loginBroker) handleRegister(w http.ResponseWriter, r *http.Request) {
 // deliberately cannot read. The answer is an identity, never a token.
 func (b *loginBroker) handleSession(w http.ResponseWriter, r *http.Request) {
 	token, err := b.accessToken(r)
-	if errors.Is(err, session.ErrNoSession) {
+	native := false
+	var nativeSubject string
+	// Preserve cookie precedence, including an invalid cookie: a bearer must
+	// never change which identity an existing browser request observes.
+	if _, cookieErr := r.Cookie(b.sessionCookie()); cookieErr != nil && err == nil {
+		native = true
+		token, nativeSubject, err = b.nativeSessionToken(r)
+	}
+	if errors.Is(err, session.ErrNoSession) && !native {
 		// The session ended (expired, revoked, signed out elsewhere): drop
 		// the cookie that names it.
 		b.clearSessionCookie(w)
@@ -758,12 +766,38 @@ func (b *loginBroker) handleSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := b.sessionIdentity(r.Context(), token)
+	if native && (!id.Authenticated || id.Subject == "" || id.Subject != nativeSubject) {
+		writeAuthJSON(w, http.StatusOK, identity{Authenticated: false})
+		return
+	}
 	if id.Authenticated {
 		a := b.readAccount(r.Context(), token, id.Subject)
 		id.Account = presentAccount(a)
-		b.noteSessionSeen(r, id, a)
+		if !native {
+			b.noteSessionSeen(r, id, a)
+		}
 	}
 	writeAuthJSON(w, http.StatusOK, id)
+}
+
+// nativeSessionToken accepts only server-issued native handoffs. Forge seals
+// ChannelHandoff on every handoff and sets Approver only on native redeems;
+// browser handoffs and ordinary browser sessions are not bearer credentials
+// for this endpoint. Info checks the store even when AccessToken is cached.
+func (b *loginBroker) nativeSessionToken(r *http.Request) (string, string, error) {
+	id, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok || b.sessions == nil || !session.IsID(id) {
+		return "", "", nil
+	}
+	info, err := b.sessions.Info(r.Context(), id)
+	if err != nil {
+		return "", "", err
+	}
+	if info.Channel != session.ChannelHandoff || info.Approver == "" || info.Subject == "" {
+		return "", "", nil
+	}
+	token, err := b.sessions.AccessToken(r.Context(), id)
+	return token, info.Subject, err
 }
 
 // accessToken is the access token the request's session cookie stands for:

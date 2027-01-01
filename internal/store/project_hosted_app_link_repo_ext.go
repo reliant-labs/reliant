@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,7 +26,8 @@ import (
 //
 // Every writer of a link takes LockOrgApp first, then (when it has a remote)
 // LockOrgRemote, then (when it creates a project) LockUserProjectNames, in
-// that order: LinkAppToProject and EnsureProjectForApp both do.
+// that order: LinkAppToProject and EnsureProjectForApp both do. Last, it
+// locks the project it links to (lockAppLinkTarget).
 
 // How a link was made (project_hosted_apps.linked_by).
 const (
@@ -77,6 +79,41 @@ func LockOrgApp(ctx context.Context, db orm.Context, orgID, appName string) erro
 		return fmt.Errorf("failed to lock the org's app: %w", err)
 	}
 	return nil
+}
+
+// AppsOnlyDeletedProjectsHold is which of names a project of orgID in its
+// delete window held, and no live project of the org holds. A deleted project
+// holds an app as its delete cascade reads it (recordProjectAppIntent): by a
+// valid owning link, by a forge.yaml in its OWN repository, or by its legacy
+// root name. A forge.yaml in a nested repository does not count: a parent
+// folder can name many apps, and deleting one person's folder must not hide
+// them from the org.
+func AppsOnlyDeletedProjectsHold(ctx context.Context, db orm.Context, orgID string, names []string) ([]string, error) {
+	if len(names) == 0 || orgID == "" {
+		return nil, nil
+	}
+	var deleted []string
+	if err := db.Bun().NewRaw(`
+		SELECT DISTINCT n FROM (
+			SELECT l.app_name AS n FROM project_hosted_apps l
+			  JOIN projects p ON p.id = l.project_id AND p.org_id = l.org_id
+			 WHERE l.org_id = ?0 AND p.delete_after IS NOT NULL AND l.app_name = ANY(?1)
+			UNION
+			SELECT a.forge_name FROM projects p `+ownRepoLateral+`
+			  JOIN repo_forge_apps a ON a.repo_id = o.id
+			 WHERE p.org_id = ?0 AND p.delete_after IS NOT NULL AND a.forge_name = ANY(?1)
+			UNION
+			SELECT btrim(p.forge_project_name) FROM projects p
+			 WHERE p.org_id = ?0 AND p.delete_after IS NOT NULL AND btrim(p.forge_project_name) = ANY(?1)
+			   AND `+legacyRootNameCounts+`
+		) x ORDER BY n`, orgID, pgdialect.Array(names)).Scan(ctx, &deleted); err != nil {
+		return nil, fmt.Errorf("read the apps deleted projects hold: %w", err)
+	}
+	live, err := AppsHeldByOtherLiveProjects(ctx, db, orgID, "", deleted)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(deleted, func(name string) bool { return slices.Contains(live, name) }), nil
 }
 
 // ListProjectHostedAppLinks is the valid links of projectIDs (the project is
@@ -160,6 +197,12 @@ const (
 	AppProjectKeptCheckedOut = "checked_out"
 	// AppProjectKeptHoldsOtherApps: another app's link names the project.
 	AppProjectKeptHoldsOtherApps = "holds_other_apps"
+	// AppProjectKeptHasChats: a chat belongs to the project, as its own
+	// project or as a further one (chat_projects), archived chats included.
+	AppProjectKeptHasChats = "has_chats"
+	// AppProjectKeptHasContent: the project holds something else a person or
+	// their agent made (appProjectColumns); KeptBy names the table.
+	AppProjectKeptHasContent = "has_content"
 )
 
 // DeleteProjectCreatedForAppInput is one hosted app whose project, if a
@@ -185,6 +228,9 @@ type DeleteProjectCreatedForAppResult struct {
 	ProjectID string
 	// Reason is AppProjectKept*, for kept; "" otherwise.
 	Reason string
+	// KeptBy is the table whose row kept it, for has_chats and has_content;
+	// "" otherwise. For the log.
+	KeptBy string
 	// PausedTriggerIDs are the triggers the deletion paused.
 	PausedTriggerIDs []string
 }
@@ -195,8 +241,10 @@ type DeleteProjectCreatedForAppResult struct {
 // created_project; the project's repositories are none, or exactly the one
 // createProjectForApp made for a deploy from a git checkout (a single repo
 // whose repo_forge_apps records the app); no machine has a checkout of it
-// (project_daemons or project_daemon_detachments); and no other app's valid
-// link names it. Anything else is kept or no_link, and nothing is written.
+// (project_daemons or project_daemon_detachments); no other app's valid link
+// names it; no chat, archived or not, belongs to it; and it holds nothing else
+// a person or their agent made (appProjectColumns). Anything else is kept or
+// no_link, and nothing is written.
 //
 // It schedules through ScheduleProjectDeletion, the project delete's own
 // path, in one transaction under LockOrgApp, so a link of the app racing it
@@ -248,8 +296,8 @@ WHERE l.org_id = ?0 AND l.app_name = ?1`, in.OrgID, in.AppName).Scan(ctx, &links
 	decided := core.ProjectDecision{OwnerUserID: links[0].OwnerUserID, OrgID: &org}
 	// Decide under the owner's org lock and the project row's lock, the
 	// first locks ScheduleProjectDeletion takes (it takes them again,
-	// re-entrantly): a repository, a checkout or another app's link added
-	// to the project holds a key share on its row, so one committed before
+	// re-entrantly): a repository, a checkout, a chat or another app's link
+	// added to the project holds a key share on its row, so one committed before
 	// this lock is seen below and one after it waits for the deletion.
 	if err := lockProjectDecision(ctx, db, projectID, decided); err != nil {
 		if errors.Is(err, core.ErrProjectNotFound) {
@@ -305,6 +353,11 @@ FROM projects p WHERE p.id = ?0 AND p.org_id = ?1`, projectID, in.OrgID, in.AppN
 		return DeleteProjectCreatedForAppResult{Outcome: AppProjectKept, ProjectID: projectID, Reason: AppProjectKeptCheckedOut}, nil
 	case r.HoldsOtherApps:
 		return DeleteProjectCreatedForAppResult{Outcome: AppProjectKept, ProjectID: projectID, Reason: AppProjectKeptHoldsOtherApps}, nil
+	}
+	if reason, table, err := appProjectContent(ctx, db, projectID); err != nil {
+		return DeleteProjectCreatedForAppResult{}, err
+	} else if reason != "" {
+		return DeleteProjectCreatedForAppResult{Outcome: AppProjectKept, ProjectID: projectID, Reason: reason, KeptBy: table}, nil
 	}
 	deletion, err := ScheduleProjectDeletion(ctx, db, projectID, in.By, in.DeleteAfter, decided)
 	if err != nil {
@@ -382,7 +435,7 @@ func LinkAppToProject(ctx context.Context, db orm.Context, in LinkAppToProjectIn
 	in.Subpath = gitremote.NormalizeSubpath(in.Subpath)
 	var out LinkAppToProjectResult
 	err := db.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(ensureProjectAttempts).
-		WithRetryOn(orm.RetryOnSQLState("23505")), func(ctx context.Context) error {
+		WithRetryOn(orm.RetryOnSQLState("23505")).WithRetryOn(projectLeftOrg), func(ctx context.Context) error {
 		var err error
 		if out, err = linkAppToProject(ctx, db, in); err != nil {
 			return err
@@ -424,11 +477,10 @@ WHERE l.org_id = ?0 AND l.app_name = ?1 FOR UPDATE OF l`, in.OrgID, in.AppName).
 	if len(links) == 1 {
 		l := links[0]
 		if l.InOrg && (l.HostedAppID == nil || *l.HostedAppID == in.AppID) {
-			if l.HostedAppID == nil {
-				if _, err := db.Bun().NewRaw(`UPDATE project_hosted_apps SET hosted_app_id = ?2, updated_at = NOW()
+			if _, err := db.Bun().NewRaw(`UPDATE project_hosted_apps SET hosted_app_id = ?2,
+updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond')
 WHERE org_id = ?0 AND app_name = ?1`, in.OrgID, in.AppName, in.AppID).Exec(ctx); err != nil {
-					return LinkAppToProjectResult{}, fmt.Errorf("adopt the app's id: %w", err)
-				}
+				return LinkAppToProjectResult{}, fmt.Errorf("reaffirm the app's link and adopt its id: %w", err)
 			}
 			if l.Deleted {
 				return LinkAppToProjectResult{Outcome: AppLinkHeldByDeletedProject}, nil
@@ -561,12 +613,28 @@ func chooseAppProject(candidates []ownRepoCandidate, in LinkAppToProjectInput) (
 // deleted any other under LockOrgApp; a link written meanwhile by a writer
 // that skipped the lock is replaced.
 func insertAppLink(ctx context.Context, db orm.Context, orgID, appName string, appID *string, projectID, by string, created bool) error {
+	if err := lockAppLinkTarget(ctx, db, orgID, projectID); err != nil {
+		return err
+	}
 	if _, err := db.Bun().NewRaw(`INSERT INTO project_hosted_apps (org_id, app_name, hosted_app_id, project_id, linked_by, created_project)
 VALUES (?0, ?1, ?2, ?3, ?4, ?5)
 ON CONFLICT (org_id, app_name) DO UPDATE SET hosted_app_id = EXCLUDED.hosted_app_id, project_id = EXCLUDED.project_id,
-	linked_by = EXCLUDED.linked_by, created_project = EXCLUDED.created_project, updated_at = NOW()`,
+	linked_by = EXCLUDED.linked_by, created_project = EXCLUDED.created_project,
+	updated_at = GREATEST(clock_timestamp(), project_hosted_apps.updated_at + interval '1 microsecond')`,
 		orgID, appName, appID, projectID, by, created).Exec(ctx); err != nil {
 		return fmt.Errorf("link the app to its project: %w", err)
+	}
+	return nil
+}
+
+// reaffirmAppLink invalidates cleanup snapshots without changing ownership or
+// hiding the project again. The caller holds LockOrgApp. Advance even when the
+// transaction started before the snapshot, or the stored timestamp is ahead.
+func reaffirmAppLink(ctx context.Context, db orm.Context, orgID, appName string) error {
+	if _, err := db.Bun().NewRaw(`UPDATE project_hosted_apps
+SET updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond')
+WHERE org_id = ?0 AND app_name = ?1`, orgID, appName).Exec(ctx); err != nil {
+		return fmt.Errorf("reaffirm the app's link: %w", err)
 	}
 	return nil
 }
@@ -574,6 +642,9 @@ ON CONFLICT (org_id, app_name) DO UPDATE SET hosted_app_id = EXCLUDED.hosted_app
 // insertAppLinkIfAbsent writes the app's link (with no app id: the v1 route
 // has none) unless one stands, and reports whether it wrote it.
 func insertAppLinkIfAbsent(ctx context.Context, db orm.Context, orgID, appName, projectID, by string, created bool) (bool, error) {
+	if err := lockAppLinkTarget(ctx, db, orgID, projectID); err != nil {
+		return false, err
+	}
 	res, err := db.Bun().NewRaw(`INSERT INTO project_hosted_apps (org_id, app_name, project_id, linked_by, created_project)
 VALUES (?0, ?1, ?2, ?3, ?4) ON CONFLICT (org_id, app_name) DO NOTHING`,
 		orgID, appName, projectID, by, created).Exec(ctx)
@@ -585,6 +656,29 @@ VALUES (?0, ?1, ?2, ?3, ?4) ON CONFLICT (org_id, app_name) DO NOTHING`,
 		return false, fmt.Errorf("link the app to its project: %w", err)
 	}
 	return n > 0, nil
+}
+
+// errAppLinkProjectLeftOrg: the project chosen for an app left the app's org
+// before its link was written. The link's transaction runs again, and picks
+// among the projects then in the org.
+var errAppLinkProjectLeftOrg = errors.New("the project is no longer in the app's organization")
+
+func projectLeftOrg(err error) bool { return errors.Is(err, errAppLinkProjectLeftOrg) }
+
+// lockAppLinkTarget is what every writer of a link to projectID does first:
+// it locks the project FOR SHARE and checks it is still in orgID. An org move
+// holds that row FOR NO KEY UPDATE while it checks the project owns no app,
+// so either the move sees this link or this sees the moved project. ctx must
+// carry the link's transaction.
+func lockAppLinkTarget(ctx context.Context, db orm.Context, orgID, projectID string) error {
+	org, _, found, err := LockProjectOrgForShare(ctx, db, projectID)
+	if err != nil {
+		return err
+	}
+	if !found || org == nil || *org != orgID {
+		return errAppLinkProjectLeftOrg
+	}
+	return nil
 }
 
 // projectOwnRepoID is the project's own repository (ownRepoLateral); "" when

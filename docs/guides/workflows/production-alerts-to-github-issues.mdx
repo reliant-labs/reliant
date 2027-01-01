@@ -9,6 +9,10 @@ By the end of this guide, each new production alert or error becomes one GitHub 
 
 There is no alert route or token to set up: on-call listens for your forge projects' alerts and errors as Reliant Cloud [platform events](/automations/platform-events), through a [Reliant Cloud connection](/integrations/reliant-cloud). Turning it on asks for the connection and the projects to follow. (The steps below use the earlier Alertmanager trigger, `webhook: {source: alerting}`, which is deprecated and keeps working; see [Alerts and errors](/guides/autopilot#alerts-and-errors).)
 
+<Note>
+Issues are filed only in private and internal repositories. For a public one, the investigation stays in Reliant and your Inbox links to it ([Public repositories](/guides/autopilot#public-repositories)).
+</Note>
+
 ## Before you begin
 
 - A Forge project deployed to a hosted environment, which gets the [default alert rules and error issues](/hosting/observability/dashboards-and-alerts#alerts) ([Hosting overview](/hosting/overview)).

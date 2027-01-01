@@ -39,6 +39,8 @@ var rawComparisonAllowed = map[string]string{
 	"internal/handlers/streaming/rpc_stream_org_updates.go:sendOrgUpdates":             "leaves the caller's own rows out of the org feed they may already read in full; not an access decision",
 	"internal/gtm/threads.go:refreshesAsSender":                                        "whose mailbox, not access: a refresh reads the caller's OWN Gmail (connauth ForUser), which holds the thread only for the email's sender; every member GTM admits already reads the stored thread",
 	"internal/gtm/reviewer.go:isActor":                                                 "a domain rule on top of access, not ownership: which member of the org reviews an email, and so approves it and sends it from their own mailbox; the item is the org's, and every member GTM admits already reads and edits it",
+	"internal/work/claims.go:holds":                                                    "a domain rule on top of access, not ownership: which holder a claim is, so only they renew or finish it (any person may give one back); the task is the org's, and the gate and org scope already admitted the caller",
+	"internal/llm/tools/work_tools.go:person":                                          "display only: words the user a work tool acts for as \"me\" in its own output; what they may read, work.Service already decided",
 	"internal/tokenauthority/localstore.go:MintForUser":                                "self-hosted orgs: the only org a user has is their own id",
 	"internal/tokenauthority/memory.go:MintForUser":                                    "self-hosted orgs: the only org a user has is their own id",
 	"internal/workflow/workflowlisttest/workflowlisttest.go:GetProjectWithUserCheck":   "test fake of the store's owner-filtered read",
@@ -251,6 +253,63 @@ func TestNoVisibilityReadsOutsideAuthz(t *testing.T) {
 	}
 }
 
+// followingVisibility names the files that may name a chat's "same as its
+// project" value. Every server must read it before anything writes it, so
+// today each is a declaration or a read. An entry that writes it is a
+// deliberate change.
+var followingVisibility = map[string]string{
+	"internal/db/core/visibility.go":     "declares it",
+	"internal/authz/authz.go":            "reads it: who sees a following chat",
+	"internal/store/project_schedule.go": "reads it: which listed chats need their project's sharing",
+}
+
+// TestOnlyReadsNameTheFollowingVisibility fails on a new use of
+// core.VisibilityProject, or of the stored value assigned in SQL, outside
+// followingVisibility.
+//
+// It reads every file itself (os.ReadFile), so Go's test cache sees each one.
+func TestOnlyReadsNameTheFollowingVisibility(t *testing.T) {
+	root := filepath.Join("..", "..")
+	named := regexp.MustCompile(`\bVisibilityProject\b|visibility\s*=\s*'project'`)
+	used := map[string]bool{}
+	for _, dir := range []string{"internal", "cmd", "pkg"} {
+		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return nil
+			}
+			src, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			if !named.Match(src) {
+				return nil
+			}
+			rel, _ := filepath.Rel(root, path)
+			rel = filepath.ToSlash(rel)
+			// viewertest seeds the row for tests; only _test.go files import it.
+			if rel == "internal/viewertest/viewertest.go" {
+				return nil
+			}
+			if _, ok := followingVisibility[rel]; !ok {
+				t.Errorf("%s names the following visibility: nothing may write it yet (followingVisibility)", rel)
+			}
+			used[rel] = true
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for file := range followingVisibility {
+		if !used[file] {
+			t.Errorf("followingVisibility[%q] matches nothing any more: remove it", file)
+		}
+	}
+}
+
 // shareGuard is what this head allows of sharing, pinned so a later change
 // to it is deliberate (org-sharing S3 widens each list as it adds the rpcs).
 var shareGuard = struct {
@@ -266,6 +325,7 @@ var shareGuard = struct {
 }{
 	visibilityWriters: map[string]string{
 		"internal/store/share_event_repo_ext.go": "ApplyShareChange, the one writer, and the shared lists' read predicates",
+		"internal/store/gtm_workflow_links.go":   "ListGTMWorkflowDrafts' read predicate; it writes nothing",
 		"internal/viewertest/viewertest.go":      "the viewer-matrix fixture seeds a shared row; imported by _test.go files only",
 		// control-plane docs/design/org-project-move.md §1.2, D7.
 		"internal/store/project_org_move_repo_ext.go": "MoveProjectOrg clears every share of a project moving to another org, with a share_events row (moved) each; it never shares",
@@ -277,6 +337,7 @@ var shareGuard = struct {
 	// ProjectShareChange, exactly as SetProjectVisibility decides it.
 	applyCallers: []string{"internal/db/", "internal/store/", "internal/handlers/sharing/", "internal/handlers/project_group/share.go"},
 	viewerReadSites: map[string]string{
+		"internal/work/views.go":                                       "a task's links, claims and projects, each decided per chat and project: what the caller may not read carries no id, title or URL; matrix: internal/work TestWork_SharingShowsWhatAMemberMayRead",
 		"internal/store/memory_repo_ext.go":                            "source chats are authorized separately; inaccessible provenance and provenance on non-personal surfaces is redacted; matrix: internal/memory TestSharedFactRedactsPrivateSource",
 		"internal/handlers/chat/rpc_get_chat.go":                       "GetChat (chatproto.ForViewer)",
 		"internal/handlers/chat/rpc_list_chat_plans.go":                "ListChatPlans",
@@ -308,7 +369,7 @@ var shareGuard = struct {
 		"internal/connectiongrants/requests.go":                        "RequestAccess reads only the requested workflow's principal and digest; no definition or transcript is returned; matrix: TestRequestAccessIsForMembersOfTheConnectionsOrg",
 		"internal/connectiongrants/preview.go":                         "preview returns only the gated workflow closure; preset YAML is withheld without catalog read access or owner consent; matrix: TestAnAdminReadsASharedWorkflowWithoutARequest, TestPreviewWithholdsPresetYAMLFromAnAdminWhoCannotReadTheProject",
 		// GTM linking a teammate's workflow shared with the org.
-		"internal/app/providers_gtm_workflows.go": "gtmWorkflowCatalog.Get: decided once (ReadWorkflowAccess); a viewer gets gtm.WorkflowInfo only (name, slug, owner, org; never the definition) with CallerOwns false, so its link never stamps the org; matrix: TestGtmWorkflowAdapters (owner, viewer, outsider)",
+		"internal/app/providers_gtm_workflows.go": "gtmWorkflowCatalog.Get: decided once (ReadWorkflowAccess); a viewer gets gtm.WorkflowInfo only (name, slug, owner, org; never the definition) with CallerOwns false, so its link never stamps the org; gtmWorkflowCatalog.ListGTM: each row decided once, the definition kept for a reader (GTM shows its description, declared triggers and campaign), and one they may not read only when a campaign links it, without its definition; gtmWorkflowCatalog.CanOpenChat: decided once (ReadChatAccess), answers only yes or no, for a link to the run that drafted an item; matrix: TestGtmWorkflowAdapters (owner, viewer, outsider)",
 		// control-plane docs/design/chat-collaboration.md §2.2, §3.2.
 		"internal/handlers/sharing/rpc_list_chat_members.go": "ListChatMembers: the member list shaped for the caller's level, ids only",
 		"internal/handlers/sharing/members.go":               "decides who may change a chat's members (authz.ChatMemberChange)",

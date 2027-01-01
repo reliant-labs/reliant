@@ -85,7 +85,7 @@ Reliant automatically discovers top-level `.yaml` and `.yml` workflow files in t
 
 **Your workflows and the project's**: Workflows you create in the app (in the builder, or by asking an agent) belong to your account rather than to a file. When one of yours has the same `name:` as a project workflow, yours wins for you, in chats, refs and scenarios alike. Automations are the exception: a run a trigger starts always runs the project's workflow of that name, so a workflow of yours can never silently replace what an automation runs. Yours still runs when the project has none of that name. When both exist, the automation's details (`reliant trigger get`, `list_triggers`) say which one it runs and warn about the other; rename yours to tell them apart.
 
-Commit your `.reliant/workflows/` directory to version control to share workflows with your team.
+Commit your `.reliant/workflows/` directory to version control to share workflows with your team. The app does not share a workflow you made in it: choose **Export** from its menu in **Workflows → Library**, and commit the file to `.reliant/workflows/`.
 
 ### Projects with several repositories
 
@@ -505,8 +505,8 @@ input or preset expression shows up when the agent calls the tool.
 
 On Linux, which every Reliant cloud machine runs, the command also starts in a sandbox: its own user,
 mount and PID namespaces, where the daemon's credential files (`~/.reliant/daemon.json`,
-`~/.git-credentials`, `~/.ssh`, `~/.config/gh`, cloud logins) are absent, the container engine's socket is
-`/dev/null`, and shell startup files and git config are read-only. Where the machine does not allow that
+`~/.git-credentials`, `~/.ssh`, `~/.config/gh`, cloud logins) and the container engine's socket
+are absent, and shell startup files and git config are read-only. Where the machine does not allow that
 sandbox, the command is refused, never run with credentials. On macOS and Windows only the environment is
 cleaned, so a command there that goes looking can still read those files. Either way the command keeps the
 network and can write its checkout: it is a boundary around your credentials, not around your code.
@@ -518,11 +518,12 @@ these CLIs needs `credentials: inherit`;
 steps that do not. Cursor worktrees under `~/.cursor/worktrees` remain accessible to `credentials: none`
 commands; only the credential files above are hidden, not the whole `~/.cursor` directory.
 
-The chart repositories recorded with `helm repo add` (`~/.config/helm/repositories.yaml`) are hidden from
-v1.100.0. Until then, a `credentials: none` command on a machine that has the file prints one line on its
-stderr before it starts, naming it. Its stdout is unchanged, but `output` (stdout and stderr together)
-carries the line. Give Helm the repository's URL (`--repo <URL>`) in such a step, or use
-`credentials: inherit`.
+The chart repositories recorded with `helm repo add` (`~/.config/helm/repositories.yaml`) are still readable. A later
+release hides them, because the file holds their passwords. Until then, a `credentials: none` command on a machine
+that has the file prints one line on its stderr before it starts, naming it. Its stdout is unchanged, but `output`
+(stdout and stderr together) carries the line.
+[Helm chart repositories](/guides/machines/sandbox-agent-commands-credentials-none#helm-chart-repositories) says what
+to change in such a step.
 
 Publish a branch with a `git_publish` node, which never gives its credential to a shell. See
 [Run AI agent commands without access to your credentials](/guides/machines/sandbox-agent-commands-credentials-none).
@@ -863,14 +864,14 @@ A loop you write takes the same caps in a `budget:` block. Values can be templat
 Every cap is optional, and `0` means no cap. A cap written with no value (`max_cost_usd:`) or under a misspelled name is an error, never a run with no limit.
 
 - **Sub-agents count.** What a sub-agent spends, and the tool calls it makes, count towards the budget of the agent that started it. When that budget is used up, both stop.
-- **The current turn finishes.** Caps are checked between turns, so an agent can go over by what its last turn uses, a long command included. An agent that has just finished its work is not reported as stopped.
+- **The current turn finishes.** Caps are checked between turns, so an agent can go over by what its last turn uses, a long command included. Agents working at the same time each finish their current turn. No sub-agent starts on a used-up budget. The one exception is `max_tool_calls`: a turn's calls are counted when it ends, so a sub-agent it started still takes one turn. An agent that has just finished its work is not reported as stopped.
 - **The workflow goes on.** The step ends normally with what the agent has so far. Branch on `nodes.<id>.budget_reached` (`cost`, `minutes`, `tool_calls` or empty) and print `nodes.<id>.budget_message`. On your own loop the names are `_budget_reached` and `_budget_message`.
-- **Your message starts a new budget.** Write to a chat whose agent ended on its budget and a new run answers you, with the full budget again. A message from one of its own sub-agents does not do that.
+- **Your message starts a new budget.** Write to a chat whose agent ended on its budget and a new run answers you, with the full budget again. A message from one of its own sub-agents does not do that. Write to one of its sub-agents while the run is still going and it answers you in one turn, without a new budget.
 - **Parallel loops take no budget.** Put one on the loop inside each iteration, or on a sequential loop around it.
 
 **A dollar cap needs Reliant AI as the provider.** Only Reliant AI reports what each call costs. A Claude, ChatGPT or Copilot subscription, your own API key and a local model do not, so under `max_cost_usd` a call to one of them is refused and the run fails, saying why. If a Reliant AI call ever comes back without a cost, the agent fails after that turn for the same reason. Use `max_minutes` or `max_tool_calls` with those providers.
 
-`max_cost_usd` counts the agent's turns and the summaries it makes of long conversations. It does not count model calls that failed or were cancelled, chat titles, or tools that charge on their own, such as image generation. If the run is restarted after an outage, its budget starts again from zero.
+`max_cost_usd` counts the agent's turns and the summaries it makes of long conversations. It does not count model calls that failed or were cancelled, chat titles, or tools that charge on their own, such as image generation. If the run is restarted after an outage, its budget starts again from zero. A sub-agent that runs again after an error, in the same run, goes on with the budget it had.
 
 In a [scenario](/workflows/testing), a mocked model call with no `cost` counts as free. Give it a `cost` to test a dollar cap, or `cost: 0` to test a call whose cost is unknown.
 

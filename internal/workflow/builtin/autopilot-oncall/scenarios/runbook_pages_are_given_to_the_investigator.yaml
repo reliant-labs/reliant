@@ -5,6 +5,8 @@ description: >-
   with whether their advice held.
 inputs: {"service_repos": {"orders": "acme/app"}, "default_repo": "", "group_key": "g", "alerts": [{"status": "firing", "fingerprint": "2222222222222222", "labels": {"alertname": "ServiceErrorRateHigh", "service": "orders", "env": "prod", "severity": "critical"}, "annotations": {"summary": "orders error rate over 5%"}, "startsAt": "2026-12-09T20:00:00Z", "endsAt": "0001-01-01T00:00:00Z"}]}
 events:
+  - node: visibility.repo
+    output: {"is_error": false, "data": {"private": true, "visibility": "private"}}
   - node: classify.search
     output: {"is_error": false, "data": {"total_count": 0, "items": []}}
   - node: file.labels

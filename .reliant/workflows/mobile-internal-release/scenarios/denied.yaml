@@ -1,0 +1,14 @@
+name: denied
+description: Declining an internal release never starts the build or upload.
+inputs:
+  platform: android
+  mode: release
+  commit: "0123456789abcdef0123456789abcdef01234567"
+  build_number: "18"
+events:
+  - node: approve
+    output: {status: denied}
+expect:
+  outcome: skipped
+  reached: [validate_inputs, approve, declined]
+  not_reached: [run_release, finished]

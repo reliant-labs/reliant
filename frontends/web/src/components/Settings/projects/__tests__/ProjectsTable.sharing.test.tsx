@@ -11,11 +11,11 @@
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Project } from "@/store/projectStore";
 
-const config = vi.hoisted(() => ({ hasControlPlane: true }));
+const config = vi.hoisted(() => ({ hasControlPlane: true, visibility: undefined as "org" | undefined }));
 const state = vi.hoisted(() => ({ share: vi.fn(async () => {}), unshare: vi.fn(async () => {}), update: vi.fn(async () => {}) }));
 vi.mock("@/services/controlPlane/config", () => ({
   get hasControlPlane() {
@@ -33,7 +33,7 @@ vi.mock("@/lib/toast-manager", () => ({ toast: { success: vi.fn(), error: vi.fn(
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
 vi.mock("@/hooks/useOrgs", () => ({ useActiveOrg: () => ({ orgs: [{ id: "acme", name: "Acme" }], canSwitch: false }) }));
 vi.mock("@/hooks/project-queries", () => ({
-  useProjects: () => ({ projects: [project("a", { org_id: "acme" })], isLoading: false, error: null, refetch: vi.fn() }),
+  useProjects: () => ({ projects: [project("a", { org_id: "acme", visibility: config.visibility })], isLoading: false, error: null, refetch: vi.fn() }),
 }));
 vi.mock("@/hooks/sidebar-project-queries", () => ({
   useSidebarProjectPrefs: () => ({ prefs: { hidden: new Set() }, setHidden: vi.fn(), writable: true }),
@@ -113,10 +113,22 @@ describe("ProjectsTable's Sharing column", () => {
 });
 
 describe("Settings › Projects", () => {
+  afterEach(() => {
+    config.visibility = undefined;
+  });
+
   it("shares a project from the list", () => {
     render(<ProjectsSection />);
     fireEvent.click(screen.getByTestId("settings-project-share-a"));
     expect(screen.getByTestId("share-project-dialog")).toHaveAttribute("data-project", "a");
+  });
+
+  it("says members stop seeing the memory when the pencil stops sharing", () => {
+    config.visibility = "org";
+    render(<ProjectsSection />);
+    fireEvent.click(screen.getByTestId("settings-project-edit-a"));
+    fireEvent.click(screen.getByRole("radio", { name: /Only me/ }));
+    expect(screen.getByText(/will no longer see this project or its team memory\./)).toBeInTheDocument();
   });
 
   it("edits the name and the sharing from the pencil, saying what members will see first", async () => {

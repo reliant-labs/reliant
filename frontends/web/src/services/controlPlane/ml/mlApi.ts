@@ -44,14 +44,13 @@ import type {
   MlClusterRequest,
   MlFinding,
   MlInferenceService,
-  MlMachines,
   MlModel,
   MlProjectRequest,
   MlRun,
   MlStackComponent,
 } from "./types";
 
-import { findingsOf, inferenceOf, machinesOf, modelsOf, runsOf, stackOf } from "./wire";
+import { findingsOf, inferenceOf, modelsOf, runsOf, stackOf } from "./wire";
 
 
 
@@ -109,10 +108,6 @@ async function outcome<T>(read: () => Promise<T>): Promise<MlOutcome<T>> {
   } catch (error) {
     return outcomeOfError<T>(error);
   }
-}
-
-export function getMachines(req: MlClusterRequest, opts?: CallOptions, transport?: Transport): Promise<MlOutcome<MlMachines>> {
-  return outcome(async () => machinesOf(await client(MlEarlyAccessService, transport).getMlMachines(req, opts)));
 }
 
 export function getStack(req: MlClusterRequest, opts?: CallOptions, transport?: Transport): Promise<MlOutcome<MlStackComponent[]>> {

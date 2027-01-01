@@ -666,11 +666,8 @@ type DeployServiceClient interface {
 	// (promotion_id, name, run_id), so a CI retry of the same step returns the
 	// existing row rather than duplicating it.
 	//
-	// A check's evidence is authorized at deploy:write (a person: org member),
-	// below promote's authority, so a test job's token needs none of it. A
-	// deploy's own gates ("apply", "cluster-rollout", "external_upload/<name>")
-	// are read as fact, so they take what promoting to the promotion's
-	// environment takes: deploy:write on that environment. See DeployGate.
+	// Recording one takes what promoting to the promotion's environment takes:
+	// deploy:write on that environment. See DeployGate.
 	RecordGate(context.Context, *connect.Request[v1.RecordDeployGateRequest]) (*connect.Response[v1.RecordDeployGateResponse], error)
 	// ListGates returns a promotion's whole evidence trail: the gates claimed at
 	// promote time first, then the recorded ones oldest-first.
@@ -849,6 +846,7 @@ type DeployServiceClient interface {
 	// anything creates one. Empty excludes no environment from the org-wide
 	// static count, and a refusal carries no hold link (there is no environment
 	// to link it to).
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: may record the founder's default free-hosting designation
 	CheckDeployCapacity(context.Context, *connect.Request[v1.CheckDeployCapacityRequest]) (*connect.Response[v1.CheckDeployCapacityResponse], error)
 	// ReportLocalSession upserts one `forge env up` worktree's presence.
 	//
@@ -2358,11 +2356,8 @@ type DeployServiceHandler interface {
 	// (promotion_id, name, run_id), so a CI retry of the same step returns the
 	// existing row rather than duplicating it.
 	//
-	// A check's evidence is authorized at deploy:write (a person: org member),
-	// below promote's authority, so a test job's token needs none of it. A
-	// deploy's own gates ("apply", "cluster-rollout", "external_upload/<name>")
-	// are read as fact, so they take what promoting to the promotion's
-	// environment takes: deploy:write on that environment. See DeployGate.
+	// Recording one takes what promoting to the promotion's environment takes:
+	// deploy:write on that environment. See DeployGate.
 	RecordGate(context.Context, *connect.Request[v1.RecordDeployGateRequest]) (*connect.Response[v1.RecordDeployGateResponse], error)
 	// ListGates returns a promotion's whole evidence trail: the gates claimed at
 	// promote time first, then the recorded ones oldest-first.
@@ -2541,6 +2536,7 @@ type DeployServiceHandler interface {
 	// anything creates one. Empty excludes no environment from the org-wide
 	// static count, and a refusal carries no hold link (there is no environment
 	// to link it to).
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: may record the founder's default free-hosting designation
 	CheckDeployCapacity(context.Context, *connect.Request[v1.CheckDeployCapacityRequest]) (*connect.Response[v1.CheckDeployCapacityResponse], error)
 	// ReportLocalSession upserts one `forge env up` worktree's presence.
 	//

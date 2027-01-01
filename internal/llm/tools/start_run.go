@@ -41,12 +41,16 @@ The run belongs to the user, who can see it in the sidebar and stop it. It is NO
 
 RETURNS the new chat id (also its run id for list_runs, get_run, control_run and send_to_run). The run is started, not finished — check on it with get_run.
 
-Calling this again with the same tool call (a retry) attaches to the run already started instead of starting a second one. To attach across different calls, pass dedupe_key: every start_run from this chat with that key returns the first run it started (already_started: true) and changes nothing about it, for as long as that run's chat exists.
+Calling this again with the same tool call (a retry) attaches to the run already started instead of starting a second one. To attach across different calls, pass dedupe_key: every start_run from this chat with that key returns the first run it started (already_started: true) and changes nothing about it, for as long as that run's chat exists. Once that chat has been deleted for good, a repeat returns an error and starts nothing.
 
 MACHINE: the run executes on the machine you are executing on, unless machine_id names another of the user's machines (list_machines lists them).
 
 LIMITS: an agent-started run may start further runs, but only 3 levels deep, and the user may have at most 10 agent-started runs live at once. Past either limit this fails; finish or cancel something first.`
 )
+
+// ErrStartedRunDeleted refuses a repeat of a start whose run's chat was deleted
+// for good since.
+var ErrStartedRunDeleted = errors.New("this start was already done, and the chat of the run it started has since been deleted. Nothing was started. To start a new run, call start_run again with another dedupe_key, or with none")
 
 type startRunTool struct {
 	repo     startRunStore
@@ -110,6 +114,9 @@ func (s *startRunTool) Execute(rctx *rctx.ToolContext, params StartRunParams) (T
 	if existing, err := s.repo.GetTriggerEventByDedupe(rctx.Context, core.TriggerEventKindAgentStartRun, dedupeKey); err == nil {
 		if existing.ChatID != nil && *existing.ChatID != "" {
 			return startedRunResponse(StartedRun{ChatID: *existing.ChatID, AlreadyStarted: true}), nil
+		}
+		if existing.Outcome == core.TriggerEventLaunched {
+			return NewTextErrorResponse("Could not start the run: " + ErrStartedRunDeleted.Error()), nil
 		}
 	} else if !errors.Is(err, core.ErrTriggerEventNotFound) {
 		return NewTextErrorResponse("Could not check for an earlier start: " + err.Error()), nil

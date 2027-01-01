@@ -5,6 +5,8 @@ description: >-
   the issue key, which the next delivery is matched by, stay as they were.
 inputs: {"service_repos": {"api": "acme/shop"}, "group_key": "g", "alerts": [{"status": "firing", "fingerprint": "7d3c9a1b2e4f6a8c", "labels": {"alertname": "LoginFailures", "severity": "critical", "service": "api", "user_id": "jane.doe@example.com", "api_key": "k-1", "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"}, "annotations": {"summary": "no user jane.doe@example.com (+1 415 555 0123)", "description": "session Zq7xW2pLr9TtK4vB8nYd3HsJ6mQcF5gA1uEe from 203.0.113.7"}, "startsAt": "2026-10-14T20:00:00Z", "endsAt": "0001-01-01T00:00:00Z"}, {"status": "firing", "fingerprint": "aaaaaaaaaaaaaaaa", "labels": {"alertname": "NewIssue", "issue_id": "0B0C6D7E-1F2A-4B3C-8D9E-0F1A2B3C4D5E", "service": "api", "env": "prod", "title": "no user jane.doe@example.com, call +1 415 555 0123", "culprit": "lookup Zq7xW2pLr9TtK4vB8nYd3HsJ6mQcF5gA1uEe", "console_url": "https://app.example.test/errors?issue=0B0C6D7E-1F2A-4B3C-8D9E-0F1A2B3C4D5E"}, "annotations": {"summary": "no user jane.doe@example.com"}, "startsAt": "2026-10-14T20:00:00Z", "endsAt": "0001-01-01T00:00:00Z"}]}
 events:
+  - node: visibility.repo
+    output: {"is_error": false, "data": {"private": true, "visibility": "private"}}
   - {"node": "classify.search", "output": {"is_error": false, "data": {"total_count": 0, "items": []}}}
   - {"node": "classify.search", "output": {"is_error": false, "data": {"total_count": 0, "items": []}}}
   - {"node": "file.labels", "black_box": true, "output": {}}

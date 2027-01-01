@@ -3,7 +3,8 @@
 /**
  * Which group the editor is open on, if any: the switcher's New group and
  * pencil, the breadcrumb's Edit group and Settings all open the one editor
- * (GroupEditor.tsx), mounted once with the nav.
+ * (GroupEditor.tsx), mounted once with the nav. The switcher's Share opens
+ * the share step on its own there (GroupShareDialog).
  *
  * A surface that does not own the editor (the new chat's scope picker, which
  * cannot import the shell) asks for it with lib/groupEditorRequest.ts
@@ -19,7 +20,9 @@ import type { ScopeGroup } from "@/lib/projectGroups";
 export type GroupEditorTarget =
   /** `onCreated`: the asking surface selects the new group itself (else the shell opens it). */
   | { mode: "new"; onCreated?: (groupId: string) => void }
-  | { mode: "edit"; group: ScopeGroup };
+  | { mode: "edit"; group: ScopeGroup }
+  /** `candidates`: the group's projects private to the person, as the asking surface listed them. */
+  | { mode: "share"; group: ScopeGroup; candidates: { id: string; name: string }[] };
 
 export const useGroupEditorStore = create<{ target: GroupEditorTarget | null }>(() => ({ target: null }));
 

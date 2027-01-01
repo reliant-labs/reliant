@@ -28,6 +28,8 @@ vi.mock("@/store/chatStore", () => ({ useChatStore: { getState: () => ({
   activeChatId: state.activeChatId,
   selectChat: (chat: Chat) => { state.activeChatId = chat.id; },
   persistActiveChat: state.persist,
+  hasLoaded: true,
+  checkChatStatus: async () => {},
 }) } }));
 vi.mock("@/store/projectStore", () => ({ useProjectStore: { getState: () => ({
   currentProject: { id: state.projectId },
@@ -39,7 +41,7 @@ vi.mock("@/store/chatNavigationStore", () => ({ useChatNavigationStore: { getSta
 vi.mock("@/store/workspaceStateStore", () => ({ useWorkspaceStateStore: { getState: () => ({
   setLastWorktree: state.saveWorkspace,
 }) } }));
-vi.mock("@/store/globalUpdatesStore", () => ({ useGlobalUpdatesStore: { getState: () => ({ connect: state.connect }) } }));
+vi.mock("@/store/globalUpdatesStore", () => ({ useGlobalUpdatesStore: { getState: () => ({ connect: state.connect, lastSequence: 1 }) } }));
 vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn() } }));
 
 function deferred<T>() {

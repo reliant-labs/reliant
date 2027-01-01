@@ -85,6 +85,8 @@ var endUserToolClasses = buildEndUserToolClasses(map[endUserAccess][]string{
 		ToolSaveGtmFirstPartySources, ToolSaveGtmItem, ToolSaveGtmMetric, ToolSaveGtmPositioning,
 		ToolSaveGtmProspect, ToolSaveGtmSignalMonitor, ToolSaveGtmSignals, ToolSaveGtmStrategy,
 		ToolSendGtmEmail, ToolSetGtmProspectStatus, ToolSyncGtmAdResults, ToolUpdateGtmCampaignStep,
+		// The organization's shared tasks and goals.
+		ToolListWork, ToolGetWorkTask, ToolSaveWorkTask, ToolMoveWorkTask, ToolCommentWorkTask, ToolLinkWorkTask, ToolListWorkGoals, ToolSaveWorkGoal, ToolClaimWorkTask, ToolFinishWorkClaim,
 		// Saved workflows and scenarios.
 		ToolCreateWorkflow, ToolDeleteScenario, ToolEditScenario, ToolEditWorkflow, ToolGetWorkflow,
 		ToolListScenarios, ToolListWorkflows, ToolRunScenario, ToolViewScenario, ToolWriteScenario,

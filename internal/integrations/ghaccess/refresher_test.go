@@ -358,3 +358,19 @@ func TestTokenNeverLeaksIntoErrors(t *testing.T) {
 	require.Error(t, err)
 	assert.NotContains(t, err.Error(), "ghu_supersecret_token")
 }
+
+// ReadAccess answers as a refresh would, and stores nothing.
+func TestReadAccessRecordsNothing(t *testing.T) {
+	gh := newFakeGitHub(t)
+	gh.users["tok-alice"] = fakeUser{id: 11, installations: map[int64][]fakeRepo{100: {{1, "acme/app"}}}}
+	store := newFakeStore()
+	r := newTestRefresher(t, gh, store, staticTokens{"alice": "tok-alice"})
+
+	got, err := r.ReadAccess(context.Background(), "alice")
+	require.NoError(t, err)
+	assert.Equal(t, []core.IntegrationAccessGrant{{AccountKey: "100", ResourceKey: "1", ResourceLabel: "acme/app"}}, got)
+	_, err = r.ReadAccess(context.Background(), "bob")
+	assert.True(t, IsPermanent(err), "bob has no GitHub connection: %v", err)
+	assert.Empty(t, store.grants)
+	assert.Empty(t, store.subjects)
+}

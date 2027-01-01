@@ -231,7 +231,8 @@ func (x *Run) GetCompleteTime() *timestamppb.Timestamp {
 	return nil
 }
 
-// Compute says where a run's tools execute (D7).
+// Compute says where a run's tools execute (D7). A run with end_user has no
+// machine: leave compute unset or set no_machine.
 type Compute struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Target:
@@ -311,7 +312,8 @@ type Compute_NoMachine struct {
 
 type Compute_DaemonId struct {
 	// DaemonId runs on one of the app's own machines (bring your own
-	// compute): a daemon owned by the calling service account.
+	// compute): a daemon owned by the calling service account. Refused with
+	// end_user.
 	DaemonId string `protobuf:"bytes,2,opt,name=daemon_id,json=daemonId,proto3,oneof"`
 }
 
@@ -330,6 +332,9 @@ type StartRunRequest struct {
 	// EndUser is the app's own id for the person this run is for: opaque to
 	// Reliant, unique within the app (D3). It attributes the run (and its cost)
 	// to that end user, and scopes who may read it. Optional.
+	//
+	// A run for an end user has no machine: compute is unset or no_machine, and
+	// a workflow that needs a machine is refused.
 	EndUser string `protobuf:"bytes,3,opt,name=end_user,json=endUser,proto3" json:"end_user,omitempty"`
 	// Metadata is the app's tags for the run: at most 32 pairs, each key 1–64
 	// characters of [A-Za-z0-9_.:-], each value at most 512 characters.
@@ -352,7 +357,7 @@ type StartRunRequest struct {
 	IdempotencyKey *string `protobuf:"bytes,5,opt,name=idempotency_key,json=idempotencyKey,proto3,oneof" json:"idempotency_key,omitempty"`
 	// Compute says where the run's tools execute. Unset leaves it to the
 	// workflow and the app's defaults: a published version that needs no
-	// machine runs with none.
+	// machine runs with none. A run with end_user never has one.
 	Compute *Compute `protobuf:"bytes,6,opt,name=compute,proto3" json:"compute,omitempty"`
 	// ProjectId hosts the run in a project the app may write: for a run on
 	// the app's own machine (Compute.daemon_id) that works in a repository.

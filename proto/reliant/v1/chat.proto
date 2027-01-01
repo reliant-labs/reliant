@@ -913,7 +913,9 @@ message Chat {
   optional string org_id = 44;
   // Who besides its owner may read the chat (read-only sharing). Set on
   // every read by a server that knows sharing; UNSPECIFIED from an older
-  // one, which means private.
+  // one, which means private. It is who can read it now, however that was
+  // set: ORG for a chat that follows its project while the project is shared
+  // (follows_project).
   ResourceVisibility visibility = 45;
   // True when the caller reads the chat as a VIEWER: a member of its org it
   // was shared with, not its owner. A viewer's reads are read-only (every
@@ -955,15 +957,26 @@ message Chat {
   // reply or manage reads this, never usage_limit_provider or
   // usage_limit_resumes_at (the owner's provider and its limits).
   optional UsageLimitWaitReason usage_limit_wait_reason = 54;
+  // A branch whose inherited history comes from a run nobody watched: one a
+  // schedule, webhook, integration event, workflow event or due record started,
+  // or a branch of such a chat. Set when the branch is made, and kept when its
+  // source is deleted. launch_kind still says what started this chat itself.
+  bool history_unattended = 55;
+  // The chat's access is "the same as its project": the org reads it while
+  // the project is shared with it, and only its owner otherwise. visibility
+  // says which of the two it is now. False for a chat shared or made private
+  // on its own, and from a server that predates it.
+  bool follows_project = 56;
 }
 
 // UsageLimitWaitReason is why a run waits in WAITING_FOR_USAGE_LIMIT, as a
 // closed code a client words itself (Chat.usage_limit_wait_reason).
 enum UsageLimitWaitReason {
   USAGE_LIMIT_WAIT_REASON_UNSPECIFIED = 0;
-  // A chat member's turn waits for the organization's AI accounts: a
-  // collaborator's message never runs on the owner's personal account.
-  USAGE_LIMIT_WAIT_REASON_COLLABORATOR_ORG_ACCOUNTS = 1;
+  // Deprecated: a member's message runs on the account the chat already uses,
+  // so no turn waits for this reason now. An older server sends it for a chat
+  // member's turn that waits for the organization's AI accounts.
+  USAGE_LIMIT_WAIT_REASON_COLLABORATOR_ORG_ACCOUNTS = 1 [deprecated = true];
 }
 
 // ChatAccessLevel is how far a person who is not a chat's owner may act in

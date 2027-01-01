@@ -7,11 +7,11 @@
  *
  *   Your projects          the person's own projects;
  *   Shared with the org    teammates' projects shared with them (viewer shape);
- *   Apps without code here org apps none of those projects contain, with a
- *                          live environment;
- *   Not deployed           the same, with no live environment: folded, closed
- *                          until opened (or while searching). A project row
- *                          is never folded, only app-only rows.
+ *   Apps without a project org apps none of those projects contain: those
+ *                          with a live environment first, then those with
+ *                          nothing deployed. Folded, closed until the page
+ *                          has a reason to open it. A project row is never
+ *                          folded, only app-only rows.
  *
  * Apps scheduled for deletion are in none of these: they are not catalog
  * rows (catalog.ts `scheduled`), and the page lists them apart, as
@@ -19,12 +19,13 @@
  *
  * Each section keeps listCatalog's order (pinned first, then recent
  * activity), so a filter, a search or a pin moves a row within its section,
- * never across one. Pure: no React, no RPCs.
+ * never across one (in the apps section, within the deployed apps or within
+ * the rest). Pure: no React, no RPCs.
  */
 
 import { isScheduledForDeletion, isUndeployedAppRow, rowApps, type AppChipModel, type HostedAppsState, type ListedRow } from "./catalog";
 
-export type ProjectsSectionId = "yours" | "shared" | "apps" | "not_deployed";
+export type ProjectsSectionId = "yours" | "shared" | "apps";
 
 export interface ProjectsSection {
   id: ProjectsSectionId;
@@ -37,27 +38,27 @@ export interface ProjectsSection {
 const SECTION_LABELS: Record<ProjectsSectionId, string> = {
   yours: "Your projects",
   shared: "Shared with the org",
-  apps: "Apps without code here",
-  not_deployed: "Not deployed",
+  apps: "Apps without a project",
 };
 
-const SECTION_ORDER: readonly ProjectsSectionId[] = ["yours", "shared", "apps", "not_deployed"];
+const SECTION_ORDER: readonly ProjectsSectionId[] = ["yours", "shared", "apps"];
 
 function sectionOf({ row }: ListedRow): ProjectsSectionId {
-  if (isUndeployedAppRow(row)) return "not_deployed";
   if (row.kind === "app") return "apps";
   return row.shared ? "shared" : "yours";
 }
 
 /** The page's sections of `listed` (already sorted), in page order; empty ones left out. */
 export function projectsPageSections(listed: readonly ListedRow[]): ProjectsSection[] {
-  const by: Record<ProjectsSectionId, ListedRow[]> = { yours: [], shared: [], apps: [], not_deployed: [] };
+  const by: Record<ProjectsSectionId, ListedRow[]> = { yours: [], shared: [], apps: [] };
   for (const entry of listed) by[sectionOf(entry)].push(entry);
+  // Running apps lead; the sort is stable, so each part keeps listCatalog's order.
+  by.apps.sort((a, b) => Number(isUndeployedAppRow(a.row)) - Number(isUndeployedAppRow(b.row)));
   return SECTION_ORDER.filter((id) => by[id].length > 0).map((id) => ({
     id,
     label: SECTION_LABELS[id],
     rows: by[id],
-    ...(id === "not_deployed" ? { folded: true } : {}),
+    ...(id === "apps" ? { folded: true } : {}),
   }));
 }
 
@@ -106,8 +107,9 @@ export function appCount(listed: readonly ListedRow[]): number {
  * The page header's apps, each name once (an app two projects hold counts
  * once), an app scheduled for deletion in neither number:
  *
- *   deployed              it has a live environment: the rule the "Not
- *                         deployed" fold uses, so the two never disagree;
+ *   deployed              it has a live environment: the rule the apps fold's
+ *                         "Select N not deployed" uses, so the two never
+ *                         disagree;
  *   notDeployed           every other app: an app-only row in the fold, or a
  *                         project's app (a forge.yaml nobody shipped, or an
  *                         app whose environments are all gone);

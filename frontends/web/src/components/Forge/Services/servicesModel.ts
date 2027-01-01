@@ -267,7 +267,7 @@ export interface SiteState {
   drifted: boolean;
   /** The control plane's last error, as reported (history too: callers decide when it still matters). */
   lastError: string;
-  /** Why it is suspended (owner | no_compute_plan | billing_lapsed | claimable_expired | sleeping); "" when not, or not reported. */
+  /** Why it is suspended (owner | no_compute_plan | billing_lapsed | claimable_expired | org_suspended | sleeping); "" when not, or not reported. */
   suspendReason: string;
   domains: SiteDomain[];
 }

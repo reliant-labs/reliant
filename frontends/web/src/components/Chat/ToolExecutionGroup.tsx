@@ -91,6 +91,7 @@ function ToolExecutionGroupComponent({
               return workflowLifecycleToDisplayStatus(
                 workflow?.state,
                 workflow?.stopReason,
+                workflow?.outcome,
               ) ?? "executing";
             })()
           : status || durableStatusToDisplayStatus(call.durableStatus);

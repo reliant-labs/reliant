@@ -2,6 +2,7 @@ package interceptors
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -9,6 +10,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/accesstokenclient"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/tokenauthority"
 )
@@ -208,6 +210,45 @@ func TestDaemonAuthInterceptorOutageIsUnavailable(t *testing.T) {
 	_, err = interceptor.authenticate(context.Background(), bearer(token))
 	require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
 	assertOutageWithheld(t, err, "daemon credential verification unavailable")
+}
+
+// refusingAuthority answers every introspection with err.
+type refusingAuthority struct{ err error }
+
+func (r refusingAuthority) IntrospectAccount(context.Context, string) (auth.AccessTokenAccount, error) {
+	return auth.AccessTokenAccount{}, r.err
+}
+
+// The authority answered, and refused for a reason the user must act on. The
+// daemon still keeps its token (Unavailable, the same text), but the refusal is
+// counted as the user's: a machine that redials is not this server failing. An
+// authority that failed, or refused our own request, stays a server fault.
+func TestDaemonAuthInterceptorCountsAUsersRefusalAsTheUsers(t *testing.T) {
+	minted, err := fat.Mint()
+	require.NoError(t, err)
+	for name, tc := range map[string]struct {
+		err  error
+		want svcerr.Class
+	}{
+		"refused with a reason": {&accesstokenclient.RPCError{Code: "permission_denied", Reason: "org_suspended"}, svcerr.ClassUser},
+		"a state with a reason": {&accesstokenclient.RPCError{Code: "failed_precondition", Reason: "org_suspended"}, svcerr.ClassUser},
+		"our request refused":   {&accesstokenclient.RPCError{Code: "permission_denied"}, svcerr.ClassServer},
+		"our calls limited":     {&accesstokenclient.RPCError{Code: "resource_exhausted"}, svcerr.ClassServer},
+		"authority failed":      {&accesstokenclient.RPCError{Code: "internal"}, svcerr.ClassServer},
+		"unreachable":           {errors.New("connection refused"), svcerr.ClassServer},
+	} {
+		t.Run(name, func(t *testing.T) {
+			interceptor, err := NewDaemonAuthInterceptor(refusingAuthority{tc.err})
+			require.NoError(t, err)
+			_, err = interceptor.authenticate(context.Background(), bearer(minted.Plaintext))
+			var ce *connect.Error
+			require.ErrorAs(t, err, &ce)
+			require.Equal(t, connect.CodeUnavailable, ce.Code())
+			require.Equal(t, "daemon credential verification unavailable", ce.Message())
+			require.Equal(t, tc.want, svcerr.Classify(err))
+			require.ErrorIs(t, svcerr.Cause(err), tc.err)
+		})
+	}
 }
 
 // assertOutageWithheld pins what an outage tells the caller: the fixed text,

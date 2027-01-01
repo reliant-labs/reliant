@@ -3,13 +3,14 @@
 /**
  * The step-up gate: run a write, and if the environment refuses it for want
  * of a step-up (a secret write in a protected environment; a database
- * restore or discard in any, with `purpose` DATABASE_RESTORE), hold it while
- * the user proves who they are, then run it again.
+ * restore or discard in any, with `purpose` DATABASE_RESTORE; deleting a
+ * protected environment, with `deletesEnvironment`), hold it while the user
+ * proves who they are, then run it again.
  *
  * The transitions live in services/forge/stepUp.ts (pure, tested there);
- * this hook is the wiring — the two RPCs (on the generated SecretStoreService
- * calls of the QueryClient it runs on, so a TransportScope's gate reaches its
- * transport), the held write, and a clock.
+ * this hook is the wiring — the two RPCs (SecretStoreService's, or
+ * DeployService's for a delete, of the QueryClient it runs on, so a
+ * TransportScope's gate reaches its transport), the held write, and a clock.
  *
  * ── THE HELD WRITE ──────────────────────────────────────────────────────────
  *
@@ -27,9 +28,12 @@
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { scopedClient } from "@reliantlabs/forge-web-runtime/transport-scope";
 
 import type { StepUpPurpose } from "@/gen/controlplane/services/secret_store/v1/secret_store_pb";
 import { secretStoreServiceMutations } from "@/hooks/controlplane/secret-store-service-hooks_gen";
+import { connectClient } from "@/lib/connect";
+import { EnvironmentDeletionService } from "@/services/forge/environmentDeletionService";
 import {
   sendFailureOf,
   stepUpChallengeOf,
@@ -40,10 +44,13 @@ import {
   STEP_UP_CLOSED,
   canSend,
   canSubmit,
+  isEnvironmentDeletionStepUpRequired,
   isStepUpRequired,
   stepUpReducer,
   type StepUpState,
 } from "@/services/forge/stepUp";
+
+const deletionClientOf = scopedClient(EnvironmentDeletionService, connectClient(EnvironmentDeletionService));
 
 /** The rejection of a held write whose dialog the user closed. Not a failure to report. */
 export class StepUpCancelledError extends Error {
@@ -75,6 +82,8 @@ export interface StepUpGate {
    * dialog says what the code is for. Unset is SECRETS, as on the wire.
    */
   purpose?: StepUpPurpose;
+  /** The code confirms deleting the environment, once. */
+  deletesEnvironment: boolean;
   state: StepUpState;
   /** True while the dialog should be on screen. */
   isOpen: boolean;
@@ -110,11 +119,33 @@ export function useStepUpGate(
      * environment.
      */
     purpose?: StepUpPurpose;
+    /**
+     * The held write deletes the environment: DeployService's own pair of
+     * calls, whose code allows one delete and nothing else.
+     */
+    deletesEnvironment?: boolean;
   } = {}
 ): StepUpGate {
-  const { onGranted, clock = Date.now, purpose } = options;
+  const { onGranted, clock = Date.now, purpose, deletesEnvironment = false } = options;
   const queryClient = useQueryClient();
-  const writes = useMemo(() => secretStoreServiceMutations(queryClient), [queryClient]);
+  // Neither step-up call refreshes a read itself: a grant refreshes the
+  // listing through `onGranted`, the caller's.
+  const calls = useMemo(() => {
+    if (deletesEnvironment) {
+      const deletion = deletionClientOf({ client: queryClient });
+      return {
+        begin: (environmentId: string) => deletion.beginEnvironmentDeletionStepUp({ environmentId }).then(stepUpChallengeOf),
+        complete: (environmentId: string, code: string) => deletion.completeEnvironmentDeletionStepUp({ environmentId, code }).then(stepUpGrantOf),
+      };
+    }
+    const secrets = secretStoreServiceMutations(queryClient);
+    const as = purpose ? { purpose } : {};
+    return {
+      begin: (environmentId: string) => secrets.beginStepUp({ environmentId, ...as }, { invalidate: false }).then(stepUpChallengeOf),
+      complete: (environmentId: string, code: string) =>
+        secrets.completeStepUp({ environmentId, code, ...as }, { invalidate: false }).then(stepUpGrantOf),
+    };
+  }, [queryClient, purpose, deletesEnvironment]);
   const [state, dispatch] = useReducer(stepUpReducer, STEP_UP_CLOSED);
   const [grantUntil, setGrantUntil] = useState<number | null>(null);
   const held = useRef<HeldWrite | null>(null);
@@ -149,7 +180,8 @@ export function useStepUpGate(
       try {
         return await write();
       } catch (err) {
-        if (!isStepUpRequired(err) || !environmentId) throw err;
+        const refusedForCode = deletesEnvironment ? isEnvironmentDeletionStepUpRequired(err) : isStepUpRequired(err);
+        if (!refusedForCode || !environmentId) throw err;
         return new Promise<T>((resolve, reject) => {
           // A second refused write supersedes the first: the dialog confirms
           // one change at a time, and the newest is the one on screen.
@@ -160,7 +192,7 @@ export function useStepUpGate(
         });
       }
     },
-    [environmentId]
+    [environmentId, deletesEnvironment]
   );
 
   const unlock = useCallback(() => {
@@ -171,9 +203,7 @@ export function useStepUpGate(
     if (!environmentId || !canSend(stateRef.current, clock())) return;
     const gen = generation.current;
     dispatch({ type: "send" });
-    // Neither step-up call refreshes a read itself: a grant refreshes the
-    // listing through `onGranted`, the caller's.
-    writes.beginStepUp(purpose ? { environmentId, purpose } : { environmentId }, { invalidate: false }).then(stepUpChallengeOf).then(
+    calls.begin(environmentId).then(
       (challenge) => {
         if (gen !== generation.current) return;
         const expiresAt = challenge.expiresAt ? Date.parse(challenge.expiresAt) : NaN;
@@ -189,14 +219,14 @@ export function useStepUpGate(
         dispatch({ type: "send-failed", failure: sendFailureOf(err), at: clock() });
       }
     );
-  }, [writes, environmentId, clock, purpose]);
+  }, [calls, environmentId, clock]);
 
   const submit = useCallback(
     (code: string) => {
       if (!environmentId || !canSubmit(stateRef.current, code)) return;
       const gen = generation.current;
       dispatch({ type: "submit" });
-      writes.completeStepUp(purpose ? { environmentId, code, purpose } : { environmentId, code }, { invalidate: false }).then(stepUpGrantOf).then(
+      calls.complete(environmentId, code).then(
         (grant) => {
           if (gen !== generation.current) return;
           const until = grant.validUntil ? Date.parse(grant.validUntil) : NaN;
@@ -222,7 +252,7 @@ export function useStepUpGate(
         }
       );
     },
-    [writes, environmentId, clock, onGranted, purpose]
+    [calls, environmentId, clock, onGranted]
   );
 
   const cancel = useCallback(() => {
@@ -238,6 +268,7 @@ export function useStepUpGate(
 
   return {
     purpose,
+    deletesEnvironment,
     state,
     isOpen,
     hasPendingWrite,

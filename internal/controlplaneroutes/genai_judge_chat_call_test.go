@@ -106,7 +106,7 @@ func TestGenAIJudgeChatCallAuthenticationAndValidation(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			s := &countingJudgeStores{}
-			w := serveJudge(t, NewGenAIJudgeChatCallHandler(s.stores(), genAIJudgeTestSecret), tt.method, tt.token, tt.body)
+			w := serveJudge(t, NewGenAIJudgeChatCallHandler(s.stores(), oneKey(t, genAIJudgeTestSecret)), tt.method, tt.token, tt.body)
 			require.Equal(t, tt.status, w.Code, w.Body.String())
 			if tt.status != 200 {
 				require.Zero(t, s.calls)
@@ -120,8 +120,8 @@ func TestGenAIJudgeChatCallAuthenticationAndValidation(t *testing.T) {
 	// No secret configured, or no stores wired: nothing is served, whatever
 	// is presented.
 	s := &countingJudgeStores{}
-	require.Equal(t, 401, serveJudge(t, NewGenAIJudgeChatCallHandler(s.stores(), ""), http.MethodPost, token, body).Code)
-	require.Equal(t, 401, serveJudge(t, NewGenAIJudgeChatCallHandler(GenAIJudgeStores{Chats: s}, genAIJudgeTestSecret), http.MethodPost, token, body).Code)
+	require.Equal(t, 401, serveJudge(t, NewGenAIJudgeChatCallHandler(s.stores(), oneKey(t, "")), http.MethodPost, token, body).Code)
+	require.Equal(t, 401, serveJudge(t, NewGenAIJudgeChatCallHandler(GenAIJudgeStores{Chats: s}, oneKey(t, genAIJudgeTestSecret)), http.MethodPost, token, body).Code)
 	require.Zero(t, s.calls)
 }
 
@@ -205,12 +205,13 @@ func (f *judgeFixture) msg(t *testing.T, chat, id string, role reliantv1.Message
 	}
 }
 
-func (f *judgeFixture) handler() http.Handler {
+func (f *judgeFixture) handler(t *testing.T) http.Handler {
+	t.Helper()
 	o := f.env.ORM
 	return NewGenAIJudgeChatCallHandler(GenAIJudgeStores{
 		Chats: store.NewChatExtStore(o), Threads: store.NewThreadExtStore(o),
 		Messages: store.NewMessageExtStore(o), Blocks: store.NewMessageContentBlockExtStore(o),
-	}, genAIJudgeTestSecret)
+	}, oneKey(t, genAIJudgeTestSecret))
 }
 
 // The judge reads one call of a chat shared with the requested org: its
@@ -286,7 +287,7 @@ func TestGenAIJudgeChatCallReadsThroughTheChatsACL(t *testing.T) {
 			Output: strings.Repeat("é", genAIJudgeMaxRunes) + genAIJudgeTruncated}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			w := serveJudge(t, f.handler(), http.MethodPost, token, tt.body)
+			w := serveJudge(t, f.handler(t), http.MethodPost, token, tt.body)
 			require.Equal(t, 200, w.Code, w.Body.String())
 			require.NotContains(t, w.Body.String(), "SECRET")
 			var req genAIJudgeChatCallRequest

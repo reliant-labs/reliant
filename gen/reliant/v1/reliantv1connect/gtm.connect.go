@@ -171,6 +171,9 @@ const (
 	// GtmServiceListCampaignWorkflowsProcedure is the fully-qualified name of the GtmService's
 	// ListCampaignWorkflows RPC.
 	GtmServiceListCampaignWorkflowsProcedure = "/reliant.v1.GtmService/ListCampaignWorkflows"
+	// GtmServiceListGtmWorkflowsProcedure is the fully-qualified name of the GtmService's
+	// ListGtmWorkflows RPC.
+	GtmServiceListGtmWorkflowsProcedure = "/reliant.v1.GtmService/ListGtmWorkflows"
 	// GtmServiceListCampaignTemplatesProcedure is the fully-qualified name of the GtmService's
 	// ListCampaignTemplates RPC.
 	GtmServiceListCampaignTemplatesProcedure = "/reliant.v1.GtmService/ListCampaignTemplates"
@@ -775,6 +778,12 @@ type GtmServiceClient interface {
 	// how its latest firing went. The run itself is linked for the
 	// workflow's owner only.
 	ListCampaignWorkflows(context.Context, *connect.Request[v1.ListCampaignWorkflowsRequest]) (*connect.Response[v1.ListCampaignWorkflowsResponse], error)
+	// ListGtmWorkflows lists every GTM workflow of the org the caller may see:
+	// the ones linked to any campaign, as ListCampaignWorkflows shows them, and
+	// the ones that name a GTM tool and are the caller's own or shared with the
+	// org. A teammate's private workflow linked to no campaign is never listed.
+	// A link whose workflow is gone is left out (its campaign still lists it).
+	ListGtmWorkflows(context.Context, *connect.Request[v1.ListGtmWorkflowsRequest]) (*connect.Response[v1.ListGtmWorkflowsResponse], error)
 	// ListCampaignTemplates lists the org's campaign templates by key. An org
 	// with none of the seeded ones (outreach, blog-post) is given them on its
 	// first template read or use. Declared NO_SIDE_EFFECTS though that read
@@ -1480,6 +1489,13 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		listGtmWorkflows: connect.NewClient[v1.ListGtmWorkflowsRequest, v1.ListGtmWorkflowsResponse](
+			httpClient,
+			baseURL+GtmServiceListGtmWorkflowsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListGtmWorkflows")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		listCampaignTemplates: connect.NewClient[v1.ListCampaignTemplatesRequest, v1.ListCampaignTemplatesResponse](
 			httpClient,
 			baseURL+GtmServiceListCampaignTemplatesProcedure,
@@ -2066,6 +2082,7 @@ type gtmServiceClient struct {
 	upsertMetricSnapshot       *connect.Client[v1.UpsertMetricSnapshotRequest, v1.UpsertMetricSnapshotResponse]
 	renderDeck                 *connect.Client[v1.RenderDeckRequest, v1.RenderDeckResponse]
 	listCampaignWorkflows      *connect.Client[v1.ListCampaignWorkflowsRequest, v1.ListCampaignWorkflowsResponse]
+	listGtmWorkflows           *connect.Client[v1.ListGtmWorkflowsRequest, v1.ListGtmWorkflowsResponse]
 	listCampaignTemplates      *connect.Client[v1.ListCampaignTemplatesRequest, v1.ListCampaignTemplatesResponse]
 	upsertCampaignTemplate     *connect.Client[v1.UpsertCampaignTemplateRequest, v1.UpsertCampaignTemplateResponse]
 	applyCampaignTemplate      *connect.Client[v1.ApplyCampaignTemplateRequest, v1.ApplyCampaignTemplateResponse]
@@ -2420,6 +2437,11 @@ func (c *gtmServiceClient) RenderDeck(ctx context.Context, req *connect.Request[
 // ListCampaignWorkflows calls reliant.v1.GtmService.ListCampaignWorkflows.
 func (c *gtmServiceClient) ListCampaignWorkflows(ctx context.Context, req *connect.Request[v1.ListCampaignWorkflowsRequest]) (*connect.Response[v1.ListCampaignWorkflowsResponse], error) {
 	return c.listCampaignWorkflows.CallUnary(ctx, req)
+}
+
+// ListGtmWorkflows calls reliant.v1.GtmService.ListGtmWorkflows.
+func (c *gtmServiceClient) ListGtmWorkflows(ctx context.Context, req *connect.Request[v1.ListGtmWorkflowsRequest]) (*connect.Response[v1.ListGtmWorkflowsResponse], error) {
+	return c.listGtmWorkflows.CallUnary(ctx, req)
 }
 
 // ListCampaignTemplates calls reliant.v1.GtmService.ListCampaignTemplates.
@@ -3215,6 +3237,12 @@ type GtmServiceHandler interface {
 	// how its latest firing went. The run itself is linked for the
 	// workflow's owner only.
 	ListCampaignWorkflows(context.Context, *connect.Request[v1.ListCampaignWorkflowsRequest]) (*connect.Response[v1.ListCampaignWorkflowsResponse], error)
+	// ListGtmWorkflows lists every GTM workflow of the org the caller may see:
+	// the ones linked to any campaign, as ListCampaignWorkflows shows them, and
+	// the ones that name a GTM tool and are the caller's own or shared with the
+	// org. A teammate's private workflow linked to no campaign is never listed.
+	// A link whose workflow is gone is left out (its campaign still lists it).
+	ListGtmWorkflows(context.Context, *connect.Request[v1.ListGtmWorkflowsRequest]) (*connect.Response[v1.ListGtmWorkflowsResponse], error)
 	// ListCampaignTemplates lists the org's campaign templates by key. An org
 	// with none of the seeded ones (outreach, blog-post) is given them on its
 	// first template read or use. Declared NO_SIDE_EFFECTS though that read
@@ -3916,6 +3944,13 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	gtmServiceListGtmWorkflowsHandler := connect.NewUnaryHandler(
+		GtmServiceListGtmWorkflowsProcedure,
+		svc.ListGtmWorkflows,
+		connect.WithSchema(gtmServiceMethods.ByName("ListGtmWorkflows")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	gtmServiceListCampaignTemplatesHandler := connect.NewUnaryHandler(
 		GtmServiceListCampaignTemplatesProcedure,
 		svc.ListCampaignTemplates,
@@ -4551,6 +4586,8 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceRenderDeckHandler.ServeHTTP(w, r)
 		case GtmServiceListCampaignWorkflowsProcedure:
 			gtmServiceListCampaignWorkflowsHandler.ServeHTTP(w, r)
+		case GtmServiceListGtmWorkflowsProcedure:
+			gtmServiceListGtmWorkflowsHandler.ServeHTTP(w, r)
 		case GtmServiceListCampaignTemplatesProcedure:
 			gtmServiceListCampaignTemplatesHandler.ServeHTTP(w, r)
 		case GtmServiceUpsertCampaignTemplateProcedure:
@@ -4934,6 +4971,10 @@ func (UnimplementedGtmServiceHandler) RenderDeck(context.Context, *connect.Reque
 
 func (UnimplementedGtmServiceHandler) ListCampaignWorkflows(context.Context, *connect.Request[v1.ListCampaignWorkflowsRequest]) (*connect.Response[v1.ListCampaignWorkflowsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListCampaignWorkflows is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListGtmWorkflows(context.Context, *connect.Request[v1.ListGtmWorkflowsRequest]) (*connect.Response[v1.ListGtmWorkflowsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListGtmWorkflows is not implemented"))
 }
 
 func (UnimplementedGtmServiceHandler) ListCampaignTemplates(context.Context, *connect.Request[v1.ListCampaignTemplatesRequest]) (*connect.Response[v1.ListCampaignTemplatesResponse], error) {

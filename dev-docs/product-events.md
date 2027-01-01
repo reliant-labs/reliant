@@ -55,6 +55,24 @@ the browser SDK's `custom-action` tracer, on the same session as the page's
 errors and replay. Props are snake_cased and bounded by the runtime. The user is
 the `userId` attribute set by `setTelemetryUserId`.
 
+Each `trackEvent` event also names the org it happened in, as its own `orgId`
+attribute (`track`'s `org`), which ClickStack stores as
+`product_events.OrgId`. It is read when the event is recorded
+(`getConfirmedOrgId`, `lib/orgScope.ts`):
+
+- On an org page (`/o/<org>/…`) it is that page's org. While a switch to
+  another org is still loading, the old page is on screen and events are its.
+- Elsewhere it is the tab's org, from the moment the membership list confirms
+  it. A switch there applies at once.
+- There is none signed out, for a machine credential, on the public demo,
+  under GPC / DNT, or before the org is known.
+
+Only the event carries it: `setTelemetryOrg` is never called, so error reports
+and request spans name no org. With analytics off no event is sent at all. The
+runtime's own events (`flag_evaluated`, `user_identified`, `auth_*`) name no
+org this way (`flag_evaluated` has its `account` prop), and neither do the
+backend's records.
+
 The user's in-app analytics toggle gates it, and it is live only in a deployment
 whose runtime config sets `OTEL_ENDPOINT` (`telemetryEndpoint.ts`).
 
@@ -117,7 +135,10 @@ client `web` or `electron`): a person opening a project in the UI, with
 `project_id` and `is_git_repo`. Until reliant#3444 the API server also sent one
 from every `GetProject` read, which counted reads (a refresh, a link lookup), not
 opens; that emitter is gone, so `GetProject` can declare `NO_SIDE_EFFECTS`. Like
-every web event it is sent only with the user's analytics consent.
+every web event it is sent only with the user's analytics consent. That includes
+the events forge's web runtime records itself (`flag_evaluated`,
+`user_identified`): `frontends/web/src/lib/analyticsGate.ts` holds the runtime
+opted out until the account's setting is loaded and on.
 
 **`origin` is who started the chat** (`chats.origin`, `core.ChatOriginLabel`):
 `user` for a chat a person started, `automation` (a schedule, webhook,

@@ -1,8 +1,10 @@
+import { navigation } from "@reliantlabs/app-core/navigation";
 import type { SFSymbol } from "expo-symbols";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { ChatActivity, type Chat } from "../gen/reliant/v1/chat_pb";
 import type { WorktreeSummary } from "../gen/reliant/v1/worktree_pb";
 import { activityLabel, chatRecency } from "../lib/agent-history";
+import { navigationIcons } from "../lib/navigation-icons";
 import { sidebarGroups } from "../lib/sidebar-grouping";
 import { usePalette } from "../lib/theme";
 import { NativeIcon, NativeIconButton } from "./native-icon";
@@ -17,6 +19,7 @@ export type WorkspaceSidebarProps = {
   open: (chat: Chat) => void;
   onSearch?: () => void;
   onNew?: () => void;
+  onNewWorkspace?: () => void;
   onClose?: () => void;
   onProjects?: () => void;
   projectName?: string;
@@ -122,6 +125,7 @@ export function WorkspaceSidebar({
   open,
   onSearch,
   onNew,
+  onNewWorkspace,
   onClose,
   onProjects,
   projectName,
@@ -169,16 +173,30 @@ export function WorkspaceSidebar({
             onPress={onProjects}
           />
         ) : null}
-        {onInbox ? (
-          <NavRow icon="tray" label="Inbox" count={unreadCount} onPress={onInbox} />
+        {onNewWorkspace ? (
+          <NavRow icon="plus" label="New workspace" onPress={onNewWorkspace} />
         ) : null}
-        {onRuns ? <NavRow icon="clock" label="Runs" onPress={onRuns} /> : null}
+        {onInbox ? (
+          <NavRow
+            icon={navigationIcons[navigation.inbox.icon]}
+            label={navigation.inbox.label}
+            count={unreadCount}
+            onPress={onInbox}
+          />
+        ) : null}
+        {onRuns ? (
+          <NavRow
+            icon={navigationIcons[navigation.runs.icon]}
+            label={navigation.runs.label}
+            onPress={onRuns}
+          />
+        ) : null}
         <View style={machineMenu ? styles.sectionRow : undefined}>
           <Text
             accessibilityRole="header"
             style={[styles.section, !machineMenu && styles.sectionStandalone, { color: c.quiet }]}
           >
-            Recent chats
+            {`Recent ${navigation.chats.label.toLowerCase()}`}
           </Text>
           {machineMenu ? <RecentMachineFilter menu={machineMenu} /> : null}
         </View>
@@ -229,7 +247,11 @@ export function WorkspaceSidebar({
       </ScrollView>
       {onSettings ? (
         <View style={[styles.footer, { borderColor: c.border }]}>
-          <NavRow icon="gearshape" label="Settings" onPress={onSettings} />
+          <NavRow
+            icon={navigationIcons[navigation.settings.icon]}
+            label={navigation.settings.label}
+            onPress={onSettings}
+          />
         </View>
       ) : null}
     </View>

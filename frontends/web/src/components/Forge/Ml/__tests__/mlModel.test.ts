@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import type { MlFinding } from "@/services/controlPlane/ml/types";
 
-import { findingsWorstFirst, flagWords, seconds, shortDigest } from "../mlModel";
+import { findingsWorstFirst, seconds, shortDigest } from "../mlModel";
 
 const finding = (id: string, severity: MlFinding["severity"], lastSeenAtMs: number): MlFinding => ({
   id,
@@ -27,12 +27,6 @@ describe("the ML pages' words", () => {
     expect(shortDigest(`sha256:${"ab12".repeat(16)}`)).toBe("sha256:ab12ab12ab12…");
     expect(shortDigest("sha256:abcd")).toBe("sha256:abcd");
     expect(shortDigest("latest")).toBe("latest");
-  });
-
-  it("says a health flag as a sentence", () => {
-    const base = { message: "", firstSeenAtMs: null, lastSeenAtMs: null };
-    expect(flagWords({ ...base, kind: "xid", code: "79", device: "GPU-5" })).toBe("Xid 79 on GPU-5");
-    expect(flagWords({ ...base, kind: "allocatable_below_capacity", code: "", device: "" })).toBe("Allocatable below capacity");
   });
 
   it("orders findings worst first, then most recently seen", () => {

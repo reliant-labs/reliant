@@ -17,7 +17,7 @@ import { createTestQueryClient } from "@/test/renderWithQuery";
 import type { PromotionList } from "@/services/controlPlane/observability/deliveryTypes";
 import { ObservabilityApiProvider, type ObservabilityApi } from "@/services/controlPlane/observability/ObservabilityApiContext";
 import { observabilityFixtureTransport } from "@/test/observabilityFixtures";
-import { mockTransport } from "@/lib/test-utils";
+import { mockTransport, type MockHandlers } from "@/lib/test-utils";
 import { createTransportScope, TransportScopeProvider } from "@/lib/transportScope";
 
 import { createFixtureApi } from "../../Observability/__fixtures__/fixtureApi";
@@ -40,9 +40,22 @@ export function fixtureObsApi(over: Partial<ObservabilityApi> = {}): Observabili
 }
 
 // Both fixture families share one transport binding on the query client.
-export function ReleasesTestScope({ api, obs, client, children }: { api: ReleasesFixtureApi; obs: ObservabilityApi; client?: QueryClient; children: ReactNode }) {
+export function ReleasesTestScope({
+  api,
+  obs,
+  client,
+  rpcs = {},
+  children,
+}: {
+  api: ReleasesFixtureApi;
+  obs: ObservabilityApi;
+  client?: QueryClient;
+  /** Further rpcs, by "pkg.Service/Method". */
+  rpcs?: MockHandlers;
+  children: ReactNode;
+}) {
   const [scope] = useState(() => {
-    const handlers = releasesFixtureHandlers(api);
+    const handlers = { ...releasesFixtureHandlers(api), ...rpcs };
     const releases = mockTransport(handlers);
     const observability = observabilityFixtureTransport(() => obs, Date.now());
     const pick = (method: { parent: { typeName: string }; name: string }) =>
@@ -59,8 +72,8 @@ export function ReleasesTestScope({ api, obs, client, children }: { api: Release
   return <TransportScopeProvider scope={scope}><ObservabilityApiProvider api={obs}>{children}</ObservabilityApiProvider></TransportScopeProvider>;
 }
 
-function wrap(api: ReleasesFixtureApi, obs: ObservabilityApi, ui: ReactElement, client = createTestQueryClient()): RenderResult {
-  return render(<ReleasesTestScope api={api} obs={obs} client={client}>{ui}</ReleasesTestScope>);
+function wrap(api: ReleasesFixtureApi, obs: ObservabilityApi, ui: ReactElement, client = createTestQueryClient(), rpcs: MockHandlers = {}): RenderResult {
+  return render(<ReleasesTestScope api={api} obs={obs} client={client} rpcs={rpcs}>{ui}</ReleasesTestScope>);
 }
 
 export interface Harness<S> extends RenderResult {
@@ -112,7 +125,7 @@ export function renderList(
 export function renderDetail(
   api: ReleasesFixtureApi,
   version: string,
-  { env = "prod", search = {}, blocked = null }: { env?: string; search?: ReleaseDetailSearch; blocked?: string | null } = {}
+  { env = "prod", search = {}, blocked = null, rpcs }: { env?: string; search?: ReleaseDetailSearch; blocked?: string | null; rpcs?: MockHandlers } = {}
 ): Harness<ReleaseDetailSearch> {
   let latest = search;
   const promote = vi.fn();
@@ -140,5 +153,5 @@ export function renderDetail(
     );
   }
   const client = createTestQueryClient();
-  return { ...wrap(api, fixtureObsApi(), <Stateful />, client), client, current: () => latest, promote, selectEnv: vi.fn() };
+  return { ...wrap(api, fixtureObsApi(), <Stateful />, client, rpcs), client, current: () => latest, promote, selectEnv: vi.fn() };
 }

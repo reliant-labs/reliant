@@ -166,6 +166,19 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"claim_work_task": {
+		Bindable: map[string]struct{}{
+			"assignee": {},
+			"category": {},
+			"goal":     {},
+			"lane":     {},
+			"projects": {},
+			"role":     {},
+			"tag":      {},
+			"task":     {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"code_context": {
 		Bindable: map[string]struct{}{
 			"depth":          {},
@@ -2877,6 +2890,14 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"comment_work_task": {
+		Bindable: map[string]struct{}{
+			"body": {},
+			"goal": {},
+			"task": {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"component_library": {
 		Bindable: map[string]struct{}{
 			"action":           {},
@@ -3105,6 +3126,15 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"finish_work_claim": {
+		Bindable: map[string]struct{}{
+			"claim_id": {},
+			"fence":    {},
+			"outcome":  {},
+			"reason":   {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"fire_trigger": {
 		Bindable: map[string]struct{}{
 			"trigger_id": {},
@@ -3225,6 +3255,15 @@ var generatedToolParams = map[string]ToolParams{
 	"get_schema": {
 		Bindable: map[string]struct{}{
 			"name": {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"get_work_task": {
+		Bindable: map[string]struct{}{
+			"comment_id":         {},
+			"comment_page_token": {},
+			"task":               {},
+			"text_offset":        {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -4835,6 +4874,17 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"link_work_task": {
+		Bindable: map[string]struct{}{
+			"kind":           {},
+			"ref":            {},
+			"remove_link_id": {},
+			"task":           {},
+			"title":          {},
+			"url":            {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"list_changes": {
 		Bindable: map[string]struct{}{
 			"environment": {},
@@ -5074,6 +5124,35 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"list_work": {
+		Bindable: map[string]struct{}{
+			"assignee":    {},
+			"category":    {},
+			"claimed":     {},
+			"goal":        {},
+			"lane":        {},
+			"page_size":   {},
+			"page_token":  {},
+			"projects":    {},
+			"search":      {},
+			"show_board":  {},
+			"show_closed": {},
+			"tag":         {},
+			"waiting":     {},
+			"waiting_on":  {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"list_work_goals": {
+		Bindable: map[string]struct{}{
+			"goal":           {},
+			"include_closed": {},
+			"page_size":      {},
+			"page_token":     {},
+			"tag":            {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"list_workflows": {
 		Bindable:   map[string]struct{}{},
 		Unbindable: map[string]string{},
@@ -5158,6 +5237,17 @@ var generatedToolParams = map[string]ToolParams{
 			"source_start": {},
 			"target_file":  {},
 			"target_line":  {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"move_work_task": {
+		Bindable: map[string]struct{}{
+			"after":            {},
+			"before":           {},
+			"expected_version": {},
+			"fence":            {},
+			"lane":             {},
+			"task":             {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -5617,6 +5707,37 @@ var generatedToolParams = map[string]ToolParams{
 			"suggested_workflow_md": {},
 			"tailor_answers":        {},
 			"target_metric":         {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"save_work_goal": {
+		Bindable: map[string]struct{}{
+			"description":      {},
+			"done_when":        {},
+			"due_on":           {},
+			"expected_version": {},
+			"goal":             {},
+			"owner":            {},
+			"parent":           {},
+			"tags":             {},
+			"title":            {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"save_work_task": {
+		Bindable: map[string]struct{}{
+			"assignee":         {},
+			"clear_waits":      {},
+			"description":      {},
+			"done_when":        {},
+			"expected_version": {},
+			"goal":             {},
+			"priority":         {},
+			"projects":         {},
+			"tags":             {},
+			"task":             {},
+			"title":            {},
+			"wait_on":          {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -6133,6 +6254,7 @@ var generatedFeatureGated = map[string]string{
 	"cancel_wait":                                                "wait",
 	"check_gtm_claims":                                           "gtm",
 	"claim_gtm_work":                                             "gtm",
+	"claim_work_task":                                            "work",
 	"cogny__browse_targeting":                                    "gtm",
 	"cogny__call_integration_tool":                               "gtm",
 	"cogny__call_integration_write_tool":                         "gtm",
@@ -6375,18 +6497,22 @@ var generatedFeatureGated = map[string]string{
 	"cogny__x_ads_update_tailored_audience":                      "gtm",
 	"cogny__x_ads_update_tweet":                                  "gtm",
 	"cogny__x_ads_upload_media":                                  "gtm",
+	"comment_work_task":                                          "work",
 	"create_gtm_share_link":                                      "gtm",
 	"filter_new_gtm_prospects":                                   "gtm",
 	"filter_new_gtm_signals":                                     "gtm",
 	"finish_gtm_work":                                            "gtm",
+	"finish_work_claim":                                          "work",
 	"get_gtm_campaign_brief":                                     "gtm",
 	"get_gtm_drafting_brief":                                     "gtm",
 	"get_gtm_event_finder_config":                                "gtm",
 	"get_gtm_positioning":                                        "gtm",
 	"get_gtm_thread":                                             "gtm",
 	"get_gtm_workflow_template":                                  "gtm",
+	"get_work_task":                                              "work",
 	"link_gtm_event_contact":                                     "gtm",
 	"link_gtm_workflow":                                          "gtm",
+	"link_work_task":                                             "work",
 	"list_gtm_ads":                                               "gtm",
 	"list_gtm_angles":                                            "gtm",
 	"list_gtm_calendar":                                          "gtm",
@@ -6403,7 +6529,10 @@ var generatedFeatureGated = map[string]string{
 	"list_gtm_strategies":                                        "gtm",
 	"list_gtm_strategy_library":                                  "gtm",
 	"list_waits":                                                 "wait",
+	"list_work":                                                  "work",
+	"list_work_goals":                                            "work",
 	"mark_gtm_signals_digested":                                  "gtm",
+	"move_work_task":                                             "work",
 	"parse_gtm_event_feed":                                       "gtm",
 	"plan_gtm_crm_setup":                                         "gtm",
 	"read_product_analytics":                                     "gtm",
@@ -6426,6 +6555,8 @@ var generatedFeatureGated = map[string]string{
 	"save_gtm_signal_monitor":                                    "gtm",
 	"save_gtm_signals":                                           "gtm",
 	"save_gtm_strategy":                                          "gtm",
+	"save_work_goal":                                             "work",
+	"save_work_task":                                             "work",
 	"send_gtm_email":                                             "gtm",
 	"set_gtm_prospect_status":                                    "gtm",
 	"sync_gtm_ad_results":                                        "gtm",
@@ -6437,4 +6568,5 @@ var generatedFeatureGated = map[string]string{
 // feature-gated (tools.FeatureGatedTags).
 var generatedFeatureGatedTags = []string{
 	"gtm",
+	"work",
 }

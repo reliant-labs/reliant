@@ -35,7 +35,7 @@ export function subAgentState(
 ): SubAgentState {
   const child = call.childWorkflowId ? findWorkflowById(workflows, call.childWorkflowId) : undefined;
   const effective = call.childWorkflowId
-    ? workflowLifecycleToDisplayStatus(child?.state, child?.stopReason) ?? "executing"
+    ? workflowLifecycleToDisplayStatus(child?.state, child?.stopReason, child?.outcome) ?? "executing"
     : status || durableStatusToDisplayStatus(call.durableStatus) || (result ? (result.is_error ? "failed" : "completed") : "executing");
   if (effective === "failed") return "failed";
   if (effective === "completed") return "done";

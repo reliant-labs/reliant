@@ -21,7 +21,7 @@ func retirementFixture(t *testing.T) string {
 	return root
 }
 func TestRetirementTreeRejectsProtectedDescendants(t *testing.T) {
-	for _, rel := range []string{"tmp/local.sqlite", "tmp/.env", "node_modules/pkg/data/only-copy.csv", ".tools/secrets/key"} {
+	for _, rel := range []string{"tmp/local.sqlite", "tmp/.env", "tmp/repo/.forge/audit/prod.jsonl", "node_modules/pkg/data/only-copy.csv", ".tools/secrets/key"} {
 		t.Run(rel, func(t *testing.T) {
 			root := retirementFixture(t)
 			p := filepath.Join(root, rel)

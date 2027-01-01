@@ -184,12 +184,15 @@ type resumeAsker struct {
 	run bool
 	// ownerPresent: the chat's owner is there (CapacityWakeSignal.OwnerPresent).
 	ownerPresent bool
+	// withinBudget: a message, not Resume, so a sub-agent it was not sent to
+	// stays stopped on a used-up budget.
+	withinBudget bool
 }
 
 // with is the asker of one lookup made for both: another run only when both
 // are, and the owner is there when either says so.
 func (a resumeAsker) with(b resumeAsker) resumeAsker {
-	return resumeAsker{run: a.run && b.run, ownerPresent: a.ownerPresent || b.ownerPresent}
+	return resumeAsker{run: a.run && b.run, ownerPresent: a.ownerPresent || b.ownerPresent, withinBudget: a.withinBudget && b.withinBudget}
 }
 
 // reviveDurableStopped brings back failed descendants an earlier execution
@@ -302,13 +305,19 @@ func (t *ChildWorkflowTracker) lookupAndResumeStopped(ctx workflow.Context, chat
 		if t.adoptStoppedSpawn(&h) {
 			// If the root is already ending, its successor must carry the
 			// request rather than dropping the discovered agent.
-			t.recordThreadWake(ThreadWakeSignal{Thread: h.ChildThread, KeepsRunIdentity: asker.run, OwnerPresent: asker.ownerPresent})
+			// One nobody wrote to buys no turn on a used-up budget, as an own
+			// agent's message does not.
+			t.recordThreadWake(ThreadWakeSignal{Thread: h.ChildThread, KeepsRunIdentity: asker.run, OwnerPresent: asker.ownerPresent, FromOwnAgent: asker.withinBudget})
 		}
 	}
+	resume := t.resumeStopped
+	if asker.withinBudget && t.wakeStopped != nil {
+		resume = t.wakeStopped
+	}
 	for _, thread := range t.stoppedThreadsToWake(true) {
-		if !participated[thread] && t.resumeStopped != nil {
+		if !participated[thread] && resume != nil {
 			participated[thread] = true
-			t.resumeStopped(ctx, thread)
+			resume(ctx, thread)
 		}
 	}
 }

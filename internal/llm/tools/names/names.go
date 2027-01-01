@@ -281,6 +281,18 @@ const (
 	ToolClaimGtmWork          = "claim_gtm_work"
 	ToolFinishGtmWork         = "finish_gtm_work"
 	ToolFilterNewGtmProspects = "filter_new_gtm_prospects"
+
+	// The work tools: an org's shared tasks and goals (internal/work).
+	ToolListWork        = "list_work"
+	ToolGetWorkTask     = "get_work_task"
+	ToolSaveWorkTask    = "save_work_task"
+	ToolMoveWorkTask    = "move_work_task"
+	ToolCommentWorkTask = "comment_work_task"
+	ToolLinkWorkTask    = "link_work_task"
+	ToolListWorkGoals   = "list_work_goals"
+	ToolSaveWorkGoal    = "save_work_goal"
+	ToolClaimWorkTask   = "claim_work_task"
+	ToolFinishWorkClaim = "finish_work_claim"
 )
 
 // AllToolNames returns all known tool names for validation.
@@ -310,6 +322,7 @@ var AllToolNames = []string{
 	ToolListGtmEvents, ToolSaveGtmEvent, ToolLinkGtmEventContact, ToolGetGtmEventFinderConfig, ToolSaveGtmEvents,
 	ToolParseGtmEventFeed,
 	ToolClaimGtmWork, ToolFinishGtmWork, ToolFilterNewGtmProspects,
+	ToolListWork, ToolGetWorkTask, ToolSaveWorkTask, ToolMoveWorkTask, ToolCommentWorkTask, ToolLinkWorkTask, ToolListWorkGoals, ToolSaveWorkGoal, ToolClaimWorkTask, ToolFinishWorkClaim,
 	ToolProveTest,
 	ToolFetch, ToolWebSearch,
 	ToolCreatePlan, ToolUpdatePlan, ToolGetPlan,
@@ -537,7 +550,7 @@ var AllToolTags = []string{
 	"planning", "analysis", "workflow", "mcp", "media", "runs", "integration", "memory",
 	"coding:default", "coding:plan", "coding:core",
 	// Feature-gated (tools.HidesTag): accepted here, listed to nobody.
-	"gtm",
+	"gtm", "work",
 }
 
 // NodeExposedToolNames are the tools an invoke_tool node may name, for the
@@ -551,6 +564,7 @@ var NodeExposedToolNames = []string{
 	ToolParseGtmEventFeed, ToolPlanGtmCrmSetup, ToolRecordGtmPublishPR, ToolRecordGtmReply, ToolReportBug, ToolResolveGtmCrmStage, ToolRunGtmBlogPublisher, ToolSaveGtmEvent, ToolSaveGtmEvents, ToolSaveGtmSignals,
 	ToolSendToRun, ToolStartRun, ToolStopChangeArm, ToolSyncGtmAdResults,
 	ToolListTriggers, ToolPauseTrigger, ToolUpdateTriggerActivation,
+	ToolClaimWorkTask, ToolFinishWorkClaim, ToolGetWorkTask, ToolListWork, ToolListWorkGoals,
 }
 
 // IsNodeExposedToolName reports whether an invoke_tool node may name tool.

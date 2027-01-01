@@ -11,7 +11,7 @@ description: "Reliant Autopilot: seven built-in workflows that review and securi
 | **Security review** (`autopilot-security-review`) | A pull request opened, reopened, marked ready or given new commits (optionally only with a label); `/autopilot security-review`; Run now | Threat-models the diff read-only and posts one review comment: findings by severity, each confirmed or suspected, with evidence, an exploit sketch and a fix | Yes |
 | **Issue worker** (`autopilot-issue-worker`) | `agent:ready` added to an issue; an `@reliant` mention | Writes a failing test and the fix in a workspace, runs your fast checks, pushes a branch, opens a PR that closes the issue | Yes |
 | **Review responder** (`autopilot-review-responder`) | A review, an inline comment or a comment on an `agent:authored` PR | Changes the code to address the feedback, pushes to that PR's own branch, replies in each thread | Yes |
-| **On-call** (`autopilot-oncall`) | Your alerts, and new, regressed or spiking errors, as Reliant Cloud platform events | Files one issue per new alert or error, investigates it read-only, writes up severity, evidence, cause and a proposed fix | Yes |
+| **On-call** (`autopilot-oncall`) | Your alerts, and new, regressed or spiking errors, as Reliant Cloud platform events | Files one issue per new alert or error, investigates it read-only, writes up severity, evidence, cause and a proposed fix. For a [public repository](#public-repositories) the write-up stays in Reliant | Yes |
 | **Runbook ingest** (`autopilot-runbook-ingest`) | A person resolving an error (an issue in the console or `forge obs issue resolve`), as the `issue.resolved` platform event | Reads what happened and writes what was learned into the project's hosted runbook pages, at most five revisions, each unreviewed until a member reviews it | Yes |
 | **Runbook upkeep** (`autopilot-runbook-upkeep`) | Every Monday at 07:00 UTC | Reviews the project's runbook pages against the week's issues: reports contradictions, advice resolutions did not follow, pages untouched while their alert fired, and static lint findings; writes at most 10 unreviewed hosted revisions; batches reviewed field notes into one PR | Yes |
 
@@ -22,6 +22,7 @@ The three that touch code form a loop. The issue worker opens a PR labelled `age
 - **Merge, or cut a release.** No workflow in the pack calls a merge or a release. The GitHub integration does have a merge action, `github/pr.merge@1`, but it is a workflow step only, never an agent tool, so no agent in the pack can reach it. It exists for a pipeline you compose yourself: a custom workflow can call it in an [action node](/reference/nodes#action) when a person decides that workflow should merge, and it merges only the exact head commit the workflow passes it, so a push after the review is never merged.
 - **Approve.** PR review's verdict is `COMMENT` or `REQUEST_CHANGES`. The event is computed in one node from the reviewer's answer by an expression with exactly those two outcomes, so a reviewer that returns `APPROVE` (confused, or steered by text in the PR) still posts a `COMMENT`. The reviewer is also given no tool that can post a review.
 - **Push to your default branch, to a protected branch, to a fork, or with `--force`.** Pushes go through a `git_publish` node, which checks the branch against GitHub's own answers before anything leaves your machine and refuses a push that is not a plain fast-forward. The issue worker may only push `autopilot/*` branches; the review responder only the head branch of the PR it is answering, and only if the PR is in the same repository.
+- **Publish a production error.** On-call and the issue investigator write to GitHub only in a private or internal repository. A public one gets nothing from them: no report, no short notice, no comment, no fix pull request. See [Public repositories](#public-repositories).
 - **Add `agent:ready`.** On-call files issues as `agent:triage`. A human promotes them.
 - **Act for a stranger.** Who may start a run is a filter on the event (below), and the text of issues, PRs and comments reaches an agent only as quoted data from the people you trust.
 - **Hold a credential in a shell.** Every agent shell and every `run` node in the pack is declared `credentials: none`. The push credential exists for the one push, inside `git_publish`, and never reaches a shell, a file or the environment.
@@ -103,8 +104,8 @@ The workflow, not the model, writes the review: ONE comment, always a `COMMENT` 
 | `working_label`, `in_review_label`, `blocked_label`, `punted_label`, `authored_label` | `agent:working`, `agent:in-review`, `agent:blocked`, `agent:punted`, `agent:authored` | The state labels (see [Labels](#labels)) |
 | `max_turns` | 120 | The most agent turns for one attempt. A retry after a failed gate gets half |
 | `lease_minutes` | 90 | How long a lease lasts if a run dies without releasing it |
-| `gate_command` | gofmt, then `task test:short` or `make test-short` on the changed Go packages | The fast check run, without credentials, before anything is pushed. It must exit 0. Replace it for other languages |
-| `shell_network` | `inherit` | `none` runs the agent's commands and the gate with no network but their own loopback. A Go module or npm package that is not on the machine yet cannot be fetched then. It needs a Linux machine with Reliant v1.93.0 or later; on another one the issue is handed back, saying so |
+| `gate_command` | gofmt, then `task test:short` or `make test-short` on the changed Go packages | The fast check run, without credentials, before anything is pushed. It must exit 0. When no Go files changed, the default runs nothing and the pull request says that no tests ran. Replace it for other languages |
+| `shell_network` | `inherit` | `none` runs the agent's commands and the gate with no network but their own loopback. A Go module or npm package that is not on the machine yet cannot be fetched then: the agent is told to hand the issue back and name what is missing, not to change a dependency. It needs a Linux machine with Reliant v1.93.0 or later; on another one the issue is handed back, saying so |
 | `allow_deploy_config` | off | Let the agent edit deploy configuration files (`deploy/`, KCL, Helm values, alert rules) instead of handing the issue back. It still never deploys and never touches secrets, access rules or CI. Turn it on only where a person reads every pull request it opens |
 
 An issue is worked as it was when it was opted in. The worker hands it back without starting when:
@@ -157,7 +158,7 @@ Example `service_repos`:
 | `model` | `flagship` | The reviewer |
 | `max_turns` | 60 | Agent turns per run |
 
-Its reviewer reads the pages, the static lint and the week's issues in a shell with no credentials, and proposes; the workflow writes. Every revision it writes is a hosted revision, **unreviewed** until a member holding `runbooks:review` reviews it, citing the issues it was written from. It never edits a repo page, and never rewrites a reviewed page silently: a change to one is a new revision whose message says what it changes and why. Reviewed `*-notes` pages bound to an alert a repo page covers go into **one** pull request (`reliant forge runbook promote`, at the reviewed revision, on an `autopilot/` branch); nothing is archived until it merges, after which `reliant forge runbook promote --archive <name>` archives each hosted page. The steps that read and write hosted pages keep the machine's Reliant sign-in, as on-call's runbook lookup does; their commands are fixed, and what the model wrote reaches them only base64-encoded. When the hosted store does not answer, the run reviews the repo pages and writes nothing. Its report is the run's last message.
+Its reviewer reads the pages, the static lint and the week's issues in a shell with no credentials, and proposes; the workflow writes. Every revision it writes is a hosted revision, **unreviewed** until a member holding `runbooks:review` reviews it, citing the issues it was written from. It never edits a repo page, and never rewrites a reviewed page silently: a change to one is a new revision whose message says what it changes and why. Reviewed `*-notes` pages bound to an alert a repo page covers go into **one** pull request (`reliant forge runbook promote`, at the reviewed revision, on an `autopilot/` branch). In a repository that GitHub does not say is private or internal, a page that quotes production data in a ` ```telemetry ` block is not promoted: it stays hosted, and the report names it; nothing is archived until it merges, after which `reliant forge runbook promote --archive <name>` archives each hosted page. The steps that read and write hosted pages keep the machine's Reliant sign-in, as on-call's runbook lookup does; their commands are fixed, and what the model wrote reaches them only base64-encoded. When the hosted store does not answer, the run reviews the repo pages and writes nothing. Its report is the run's last message.
 
 ## Who may start work
 
@@ -242,6 +243,27 @@ The workflow de-duplicates in two layers. Each event is keyed by what it is abou
 
 An alert's key is its fingerprint. An error's key is its **issue id**, so an error's new, regressed and spiking events all land on the one GitHub issue filed for it while that is open.
 
+### Public repositories
+
+Error messages, stack traces and alert labels come from your production system, so Autopilot does not put them where anyone can read them. In each run, on-call and the issue investigator ask GitHub for the repository's visibility:
+
+| Visibility | What the repository gets |
+|------------|--------------------------|
+| Private or internal | Issues and comments, as described above |
+| Public | Nothing |
+| Not known, or GitHub could not be asked | Nothing. If GitHub could not be asked, the run also ends as failed and says so |
+
+The investigation still runs. Its report is in the run, under **Workflows → Runs**, and you don't have to look for it: a notice in your [Inbox](/automations/overview#the-inbox) links to it. The issue investigator also comments on the issue in Reliant Cloud, naming the run.
+
+Without a GitHub issue, on-call works a little differently:
+
+- **You get two notices per alert or error**: one when it fires, one with the result. If no result has come after two hours, the run stopped early. On-call does not look at that alert again the same day, so open the run, or start **Run investigation** in the console.
+- **An alert is investigated at most once a day** (UTC), however often it fires. The first notice is what on-call checks for, so there is no lease and no label. A resolved alert sends nothing.
+
+**No fix is offered for a public repository**, because the pull request would describe the error in public. The report still holds the proposed fix.
+
+Issues that Autopilot filed in a public repository before this rule stay as they are. Autopilot adds nothing more to them; close or delete them yourself if they show too much.
+
 ### Run an investigation by hand
 
 **Run investigation**, on an issue or a firing alert in the console's Observability views, opens **Run…** on **Autopilot · investigate an issue** (`autopilot-investigate-issue`) with the issue or alert, its environment and forge project filled in. Pick the machine and start it: it is your run, so when its report says a code change can fix it, you are the one asked whether to draft the fix. The same workflow can run on its own on `issue.*` and `alert.firing` events; see [Platform events](/automations/platform-events#the-built-ins-that-run-on-platform-events).
@@ -263,7 +285,7 @@ Error messages and alert labels can hold your customers' data. Before Autopilot 
 
 So `no user jane@example.com` is filed as `no user [email]`. Commits, issue keys, fingerprints, trace IDs, versions, times, measurements and `file:line` references stay as they are.
 
-**This is a filter, and it cannot catch everything.** It recognises the shape of a value, so it cannot find a person's name, a street address, or a customer described in words ("the clinic in Leeds that signed up on Monday"). Autopilot's investigators are told to describe such values and never copy them, but treat what they file as you would a colleague's write-up: anyone who can read the repository can read it. The filter does not check the code in a pull request, so review that as usual.
+**This is a filter, and it cannot catch everything.** It recognises the shape of a value, so it cannot find a person's name, a street address, or a customer described in words ("the clinic in Leeds that signed up on Monday"). Autopilot's investigators are told to describe such values and never copy them, but treat what they file as you would a colleague's write-up: anyone who can read the repository can read it. That is why a [public repository](#public-repositories) gets no reports at all. The filter does not check the code in a pull request, so review that as usual.
 
 The output of a failed `gate_command` is filtered whole before its end is quoted. In a runbook page, what an agent adds is filtered and what the page already said stays, so your team's own contacts are kept. The weekly upkeep removes only credentials from a page it edits. When a list or key under a credential's name is not closed, the filter removes everything after it. A runbook page that would lose its text that way is not written, and the run's report names it.
 

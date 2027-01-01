@@ -98,7 +98,7 @@ func (m *MockOrgFeatures) SetCalls() []MockOrgFeaturesSetCall {
 var _ OrgFeatures = (*MockOrgFeatures)(nil)
 
 // forge:section MockServiceService
-// forge:hash=773e26ea0df5f9b684b74ef4f3a8c4e1df40d6e1dc753bae10f0a3b868b27013
+// forge:hash=08d7a841ff3bfb09ae01c708da23186c077a3cb9cea783f76d8ebd5a936485e9
 
 // MockServiceService is a test mock for the ServiceService interface.
 //
@@ -148,6 +148,7 @@ type MockServiceService struct {
 	GetChannelFunc                 func(context.Context, gtm.Actor, gtm.GetChannelInput) (gtm.Channel, error)
 	GetItemFunc                    func(context.Context, gtm.Actor, gtm.GetItemInput) (gtm.Item, error)
 	ItemSenderFunc                 func(context.Context, gtm.Actor, string) (gtm.ItemSender, error)
+	ItemDrafterFunc                func(context.Context, gtm.Actor, string) (gtm.ItemDrafter, error)
 	GetPositioningFunc             func(context.Context, gtm.Actor) (gtm.Positioning, error)
 	GetStrategyFunc                func(context.Context, gtm.Actor, gtm.GetStrategyInput) (gtm.StrategyDetail, error)
 	GetStrategyLibraryEntryFunc    func(context.Context, gtm.Actor, gtm.GetStrategyLibraryEntryInput) (gtm.LibraryEntry, error)
@@ -161,6 +162,7 @@ type MockServiceService struct {
 	ListItemsFunc                  func(context.Context, gtm.Actor, gtm.ListItemsInput) (gtm.ListItemsResult, error)
 	ListStrategiesFunc             func(context.Context, gtm.Actor, gtm.ListStrategiesInput) (gtm.ListStrategiesResult, error)
 	ListStrategyLibraryFunc        func(context.Context, gtm.Actor, gtm.ListStrategyLibraryInput) (gtm.ListStrategyLibraryResult, error)
+	ListWorkflowsFunc              func(context.Context, gtm.Actor) (gtm.ListWorkflowsResult, error)
 	ListWorkflowTemplatesFunc      func(context.Context, gtm.Actor, gtm.ListWorkflowTemplatesInput) (gtm.ListWorkflowTemplatesResult, error)
 	ResolveInDoubtSendFunc         func(context.Context, gtm.Actor, gtm.ResolveInDoubtSendInput) (gtm.Item, error)
 	RecordItemPublicationFunc      func(context.Context, gtm.Actor, gtm.RecordItemPublicationInput) (gtm.Item, gtm.Publication, error)
@@ -592,6 +594,15 @@ func (m *MockServiceService) ItemSender(ctx context.Context, actor gtm.Actor, it
 	return *new(gtm.ItemSender), contractkit.MockNotSet("MockServiceService", "ItemSender")
 }
 
+// ItemDrafter records the call and delegates to ItemDrafterFunc when set.
+func (m *MockServiceService) ItemDrafter(ctx context.Context, actor gtm.Actor, itemID string) (gtm.ItemDrafter, error) {
+	m.Recorder.Record("ItemDrafter", ctx, actor, itemID)
+	if m.ItemDrafterFunc != nil {
+		return m.ItemDrafterFunc(ctx, actor, itemID)
+	}
+	return *new(gtm.ItemDrafter), contractkit.MockNotSet("MockServiceService", "ItemDrafter")
+}
+
 // GetPositioning records the call and delegates to GetPositioningFunc when set.
 func (m *MockServiceService) GetPositioning(ctx context.Context, actor gtm.Actor) (gtm.Positioning, error) {
 	m.Recorder.Record("GetPositioning", ctx, actor)
@@ -707,6 +718,15 @@ func (m *MockServiceService) ListStrategyLibrary(ctx context.Context, actor gtm.
 		return m.ListStrategyLibraryFunc(ctx, actor, in)
 	}
 	return *new(gtm.ListStrategyLibraryResult), contractkit.MockNotSet("MockServiceService", "ListStrategyLibrary")
+}
+
+// ListWorkflows records the call and delegates to ListWorkflowsFunc when set.
+func (m *MockServiceService) ListWorkflows(ctx context.Context, actor gtm.Actor) (gtm.ListWorkflowsResult, error) {
+	m.Recorder.Record("ListWorkflows", ctx, actor)
+	if m.ListWorkflowsFunc != nil {
+		return m.ListWorkflowsFunc(ctx, actor)
+	}
+	return *new(gtm.ListWorkflowsResult), contractkit.MockNotSet("MockServiceService", "ListWorkflows")
 }
 
 // ListWorkflowTemplates records the call and delegates to ListWorkflowTemplatesFunc when set.
@@ -2263,6 +2283,28 @@ func (m *MockServiceService) ItemSenderCalls() []MockServiceServiceItemSenderCal
 	return out
 }
 
+// MockServiceServiceItemDrafterCall is one recorded call of MockServiceService.ItemDrafter, one
+// field per parameter.
+type MockServiceServiceItemDrafterCall struct {
+	Ctx    context.Context
+	Actor  gtm.Actor
+	ItemID string
+}
+
+// ItemDrafterCalls returns every recorded ItemDrafter call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ItemDrafter").
+func (m *MockServiceService) ItemDrafterCalls() []MockServiceServiceItemDrafterCall {
+	var out []MockServiceServiceItemDrafterCall
+	for _, c := range m.Recorder.Calls("ItemDrafter") {
+		var r MockServiceServiceItemDrafterCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.ItemID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockServiceServiceGetPositioningCall is one recorded call of MockServiceService.GetPositioning, one
 // field per parameter.
 type MockServiceServiceGetPositioningCall struct {
@@ -2542,6 +2584,26 @@ func (m *MockServiceService) ListStrategyLibraryCalls() []MockServiceServiceList
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(gtm.Actor)
 		r.In, _ = c.Args[2].(gtm.ListStrategyLibraryInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceListWorkflowsCall is one recorded call of MockServiceService.ListWorkflows, one
+// field per parameter.
+type MockServiceServiceListWorkflowsCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+}
+
+// ListWorkflowsCalls returns every recorded ListWorkflows call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListWorkflows").
+func (m *MockServiceService) ListWorkflowsCalls() []MockServiceServiceListWorkflowsCall {
+	var out []MockServiceServiceListWorkflowsCall
+	for _, c := range m.Recorder.Calls("ListWorkflows") {
+		var r MockServiceServiceListWorkflowsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
 		out = append(out, r)
 	}
 	return out

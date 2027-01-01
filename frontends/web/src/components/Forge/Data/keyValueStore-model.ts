@@ -49,6 +49,7 @@ const SUSPENDED: Partial<Record<DeploySuspendReason, Omit<KeyValueStoreStatus, "
   [DeploySuspendReason.BILLING_LAPSED]: { tone: "warning", label: "Suspended — billing" },
   [DeploySuspendReason.CLAIMABLE_EXPIRED]: { tone: "neutral", label: "Expired (unclaimed)" },
   [DeploySuspendReason.SLEEPING]: { tone: "neutral", label: "Asleep" },
+  [DeploySuspendReason.ORG_SUSPENDED]: { tone: "warning", label: "Suspended — organization" },
 };
 
 export function keyValueStoreStatus(store: ManagedKeyValueStore): KeyValueStoreStatus {

@@ -30,6 +30,8 @@
 const path = require("path");
 const fs = require("fs");
 
+const { SNAPSHOT_PATH } = require("./changes-snapshot");
+
 const APP_SCHEME = "app";
 const APP_HOST = "bundle";
 const APP_ORIGIN = `${APP_SCHEME}://${APP_HOST}`;
@@ -215,6 +217,22 @@ function configResponse(configScript, log) {
   }
 }
 
+/**
+ * Whether a request is for the Forge Changes settings (changes-snapshot.js).
+ * Only the exact path: nothing else under `/_forge/` is fetched for anyone.
+ *
+ * @param {string} requestUrl
+ * @returns {boolean}
+ */
+function isChangesRequest(requestUrl) {
+  try {
+    const url = new URL(requestUrl);
+    return url.host === APP_HOST && url.pathname === SNAPSHOT_PATH;
+  } catch {
+    return false;
+  }
+}
+
 /** The named same-origin APIs (`/_api/@<name>/…`), the hosted origin's API routes. */
 const API_PATH_PREFIX = "/_api/";
 
@@ -241,15 +259,18 @@ function isApiRequest(requestUrl) {
  * @param {string} webRoot - Absolute path to the packaged web directory
  * @param {{ error: Function, warn: Function }} log
  * @param {{ configScript: () => string,
+ *           changesHandler?: () => Promise<Response>,
  *           apiHandler?: (request: Request) => Promise<Response> }} options -
  *   configScript answers `app://bundle/config.js` (runtime-config.js); called
  *   per request, so it sees the main process's endpoints as they are when the
- *   renderer loads. apiHandler, when given (forge sign-in, forge-auth.js),
- *   answers every `app://bundle/_api/…` request instead of the web root, so
- *   the renderer's API is same-origin and the session cookie stays in the main
- *   process. Without it (Supabase sign-in) those paths are files, as before.
+ *   renderer loads. changesHandler answers `app://bundle/_forge/changes.json`
+ *   (changes-snapshot.js); it is given nothing of the renderer's request.
+ *   apiHandler, when given (forge sign-in, forge-auth.js), answers every
+ *   `app://bundle/_api/…` request instead of the web root, so the renderer's
+ *   API is same-origin and the session cookie stays in the main process.
+ *   Without it (Supabase sign-in) those paths are files, as before.
  */
-function registerAppProtocol(protocol, webRoot, log, { configScript, apiHandler }) {
+function registerAppProtocol(protocol, webRoot, log, { configScript, changesHandler, apiHandler }) {
   if (typeof configScript !== "function") {
     throw new Error("app-protocol: registerAppProtocol needs options.configScript — the packaged renderer has no other source of config.js");
   }
@@ -260,6 +281,9 @@ function registerAppProtocol(protocol, webRoot, log, { configScript, apiHandler 
   protocol.handle(APP_SCHEME, async (request) => {
     if (isConfigRequest(request.url)) {
       return configResponse(configScript, log);
+    }
+    if (typeof changesHandler === "function" && isChangesRequest(request.url)) {
+      return changesHandler();
     }
     if (typeof apiHandler === "function" && isApiRequest(request.url)) {
       try {
@@ -314,6 +338,7 @@ module.exports = {
   configResponse,
   contentTypeFor,
   isApiRequest,
+  isChangesRequest,
   isConfigRequest,
   registerAppProtocol,
   registerSchemePrivileges,

@@ -12,6 +12,7 @@ type lane string
 const (
 	laneGo       lane = "go"
 	laneWeb      lane = "web"
+	laneMobile   lane = "mobile"
 	laneElectron lane = "electron"
 	// laneForgeGen is not a test runner: it runs the pinned `forge generate`
 	// and fails if that changes anything (task generate:check).
@@ -31,7 +32,7 @@ const (
 	laneWebBuild lane = "web-build"
 )
 
-var allLanes = []lane{laneGo, laneWeb, laneElectron, laneForgeGen, laneDocGen, laneMigOrder, laneWebBuild}
+var allLanes = []lane{laneGo, laneWeb, laneMobile, laneElectron, laneForgeGen, laneDocGen, laneMigOrder, laneWebBuild}
 
 // webBuildInputs are the files the renderer's release build reads that are
 // not web sources: its vite config, the plugins that config imports, and its
@@ -77,6 +78,10 @@ var forgeInputs = []string{
 	// frontends/web/src/hooks/*_gen.ts sits outside every directory below).
 	"**/*_gen.go", "**/*_gen_test.go", "**/*_gen.ts", "**/*_gen_test.ts", "**/*_gen.test.ts",
 	"**/*_gen.json", "**/*_gen.ndjson", "**/*_gen.k",
+	// The native app's buf output, its template, and the manifests that pin
+	// the local protoc-gen-es plugin forge generate runs.
+	"frontends/mobile/src/gen/**", "frontends/mobile/src/hooks/index.ts", "frontends/mobile/buf.gen.yaml",
+	"frontends/mobile/package.json", "frontends/mobile/pnpm-lock.yaml", "frontends/mobile/pnpm-workspace.yaml",
 	"gen/**", "frontends/web/src/gen/**", "internal/config/**", "deploy/**",
 	// The public protos are generated into the SDK module too
 	// (buf.gen.sdk-go.yaml), and proto/public-api.txt decides which rpcs get a
@@ -85,7 +90,7 @@ var forgeInputs = []string{
 	"sdk/go/gen/**",
 	".forge/hashes.json", ".forge/scaffolded.json", ".forge/disowned.json",
 	// generate.hooks: controlplane-client, sdk-ts-gen.
-	"proto-vendor/**", "buf.gen.controlplane.yaml", "scripts/proto-generate-atomic.sh",
+	"proto-vendor/**", "buf.gen.controlplane.yaml", "buf.gen.controlplane-mobile.yaml", "frontends/mobile/src/gen-controlplane/**", "scripts/proto-generate-atomic.sh",
 	"buf.gen.sdk-ts.yaml", "sdk/ts/src/gen/**",
 	// generate.hooks: sdk-engine-ts-gen, openapi-engine.
 	"buf.gen.sdk-engine-ts.yaml", "sdk/ts/engine/src/gen/**",
@@ -282,6 +287,14 @@ var rules = []rule{
 		reason: "a root Node manifest or toolchain pin changed",
 	},
 	{
+		// The app's own workspace: the root manifests are not its, the Node
+		// pin is.
+		id:       "node-version",
+		patterns: []string{".nvmrc"},
+		full:     []lane{laneMobile},
+		reason:   "the Node pin changed",
+	},
+	{
 		id: "web-config",
 		patterns: []string{
 			"frontends/web/package.json", "frontends/web/pnpm-lock.yaml", "frontends/web/pnpm-workspace.yaml", "frontends/web/.nvmrc",
@@ -310,7 +323,7 @@ var rules = []rule{
 		// lane for it cost three merge-queue gates the whole web suite.
 		id: "global-config",
 		patterns: []string{
-			"buf.yaml", "buf.gen.yaml", "buf.gen.controlplane.yaml", "buf.gen.sdk-ts.yaml", "buf.gen.sdk-engine-ts.yaml", "buf.gen.sdk-go.yaml",
+			"buf.yaml", "buf.gen.yaml", "buf.gen.controlplane.yaml", "buf.gen.controlplane-mobile.yaml", "buf.gen.sdk-ts.yaml", "buf.gen.sdk-engine-ts.yaml", "buf.gen.sdk-go.yaml",
 		},
 		full:   []lane{laneForgeGen},
 		reason: "buf's generation configuration changed: the generated code must match it",
@@ -365,7 +378,7 @@ var rules = []rule{
 		// clients (proto-source) and whose generated output forge-generate
 		// judges.
 		except: []string{"**/*.proto", "**/*.md", "proto/public-api.txt", "proto-vendor/controlplane/SOURCE"},
-		full:   []lane{laneGo, laneWeb},
+		full:   []lane{laneGo, laneWeb, laneMobile},
 		reason: "proto tooling configuration changed (it regenerates every client)",
 	},
 	{
@@ -397,14 +410,23 @@ var rules = []rule{
 		id:       "app-core-source",
 		patterns: []string{"packages/app-core/src/**"},
 		webSrc:   true,
-		note:     "shared web source; native Jest is not covered by the affected planner",
+		note:     "shared source: the web and native tests that import it run",
 	},
 	{
 		id:       "app-core-config",
 		patterns: []string{"packages/app-core/**"},
 		except:   []string{"packages/app-core/src/**"},
 		full:     []lane{laneWeb},
-		reason:   "shared package configuration changed; native Jest must be run separately",
+		reason:   "shared package configuration or fixtures changed",
+	},
+	{
+		// What the mobile lane runs is decided from the app's own import
+		// graph (mobilegraph.go); this claims the paths so they are not
+		// unknown to the other lanes.
+		id:       "mobile",
+		patterns: []string{"frontends/mobile/**"},
+		noGraph:  true,
+		note:     "the native app: the mobile lane judges it",
 	},
 	{
 		id:       "web-source",

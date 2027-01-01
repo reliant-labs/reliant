@@ -19,11 +19,11 @@ import { useRouterState } from "@tanstack/react-router";
 import type { ShellGuideProps } from "@/components/Layout/shell/AppShell";
 import { useGuideClearance } from "@/components/Onboarding/guideClearance";
 import { useTourNavigation } from "@/components/Onboarding/useTourNavigation";
-import { browserOptedOut, demoTelemetry, demoTelemetryNotice } from "@/lib/demoTelemetry";
 import { cn } from "@/lib/utils";
 
 import { signupHref, trackSignupClick } from "./signup";
 import { useDemoLayerState } from "./state";
+import { useDemoTelemetryNotice } from "./useDemoTelemetryNotice";
 import { WELCOME_TOUR } from "./Welcome";
 
 const ICON_BUTTON =
@@ -41,6 +41,7 @@ export function TryReliantCard(_props: ShellGuideProps) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const onWelcome = !welcomed && (pathname === "/" || /^\/o\/[^/]+\/?$/.test(pathname));
   const bottom = useGuideClearance(!onWelcome);
+  const notice = useDemoTelemetryNotice();
   if (onWelcome) return null;
 
   const signup = (
@@ -50,7 +51,6 @@ export function TryReliantCard(_props: ShellGuideProps) {
     </a>
   );
 
-  const notice = demoTelemetryNotice(demoTelemetry(), browserOptedOut());
   return (
     <div className="fixed right-4 z-40 flex max-w-[calc(100vw-2rem)] flex-col items-end font-sans" style={{ bottom }} data-testid="demo-card" data-state={folded ? "folded" : "open"}>
       {folded ? (

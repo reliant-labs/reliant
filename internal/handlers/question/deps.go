@@ -115,10 +115,8 @@ type UserRefetch interface {
 
 // ReplyGate is what the question service asks the chat service about a
 // person answering in someone else's chat (control-plane
-// docs/design/chat-collaboration.md §5.3, §6.1): whether a member's answer is
-// refused, and who an answer's message is recorded as from. *chat.Service
-// satisfies it.
+// docs/design/chat-collaboration.md §6.1): who an answer's message is
+// recorded as from. *chat.Service satisfies it.
 type ReplyGate interface {
-	MemberReplyRefusal(ctx context.Context, chat *db.Chat, sender string) error
 	ReplyAuthor(ctx context.Context, chat *db.Chat, sender string) db.MessageAuthor
 }

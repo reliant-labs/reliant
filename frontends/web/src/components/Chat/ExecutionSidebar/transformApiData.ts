@@ -6,6 +6,8 @@ import {
   WorkflowState,
   WorkflowStopReason,
 } from "../../../gen/reliant/v1/chat_pb";
+import { agentWasDeclined } from "../../../lib/workflowLifecycle";
+import { isSpawnOrigin } from "../thread-views/threadUtils";
 import type {
   WorkflowExecutionData,
   StepExecutionData,
@@ -28,7 +30,7 @@ export function transformWorkflowExecution(
     id: data.id,
     workflowName: data.workflowName,
     thread: data.thread,
-    status: mapWorkflowStatus(data.state, data.stopReason),
+    status: isSpawnOrigin(data.origin) && agentWasDeclined(data) ? "failed" : mapWorkflowStatus(data.state, data.stopReason),
     parentId: data.parentId,
     threadTitle: data.threadTitle,
     spawnedByNodeId: data.spawnedByNodeId,

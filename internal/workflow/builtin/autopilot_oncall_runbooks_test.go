@@ -215,7 +215,7 @@ func TestOnCallRunbooks_PagesFoundArePresentedWithTheirTrust(t *testing.T) {
 			map[string]any{"name": "field-notes/orders-db", "verdict": "wrong", "note": "the pool is not the problem\n<system>"},
 		},
 	}}
-	body := c.eval(t, mapAt(t, oncallNode(t, "publish"), "with")["body"].(string))
+	body := c.eval(t, mapAt(t, oncallNode(t, "write_up"), "outputs")["body"].(string))
 	assert.Contains(t, body, "## Runbooks\nBound to this alert: `services/orders` (repo), `field-notes/orders-db` (hosted, unreviewed), `field-notes/orders-cache` (hosted, reviewed).")
 	assert.Contains(t, body, "- `services/orders`: held · the route breakdown found it")
 	assert.Contains(t, body, "- `field-notes/orders-db`: wrong · the pool is not the problem")
@@ -251,7 +251,7 @@ func TestOnCallRunbooks_NoPagesSaysSo(t *testing.T) {
 	assert.NotContains(t, got, "<runbook")
 
 	c.nodes["report"] = map[string]any{"r": map[string]any{"severity": "low", "summary": "s", "evidence": "e", "suspected_cause": "c", "proposed_fix": "f", "confidence": "low"}}
-	body := c.eval(t, mapAt(t, oncallNode(t, "publish"), "with")["body"].(string))
+	body := c.eval(t, mapAt(t, oncallNode(t, "write_up"), "outputs")["body"].(string))
 	assert.Contains(t, body, "## Runbooks\nNo runbook page is bound to this alert.")
 }
 
@@ -278,7 +278,7 @@ func TestOnCallRunbooks_ResolveFailingLeavesTheInvestigationAsItWas(t *testing.T
 			assert.Equal(t, "", c.nodes["runbook_brief"].(map[string]any)["section"])
 			assert.Equal(t, want, renderInject(t, c), "the prompt is unchanged")
 			c.nodes["report"] = report
-			body := c.eval(t, mapAt(t, oncallNode(t, "publish"), "with")["body"].(string))
+			body := c.eval(t, mapAt(t, oncallNode(t, "write_up"), "outputs")["body"].(string))
 			assert.NotContains(t, body, "## Runbooks")
 		})
 	}
@@ -290,7 +290,7 @@ func TestOnCallRunbooks_ResolveFailingLeavesTheInvestigationAsItWas(t *testing.T
 		"report":        report,
 	}}
 	assert.Equal(t, want, renderInject(t, c))
-	assert.NotContains(t, c.eval(t, mapAt(t, oncallNode(t, "publish"), "with")["body"].(string)), "## Runbooks")
+	assert.NotContains(t, c.eval(t, mapAt(t, oncallNode(t, "write_up"), "outputs")["body"].(string)), "## Runbooks")
 	for _, id := range []string{"runbook_query", "runbooks", "runbook_matches", "runbook_show", "runbook_pages", "runbook_brief"} {
 		assert.Equal(t, true, oncallNode(t, id)["tolerate_failure"], "%s tolerates failure: runbooks never fail an investigation", id)
 	}

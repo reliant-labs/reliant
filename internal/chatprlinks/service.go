@@ -11,9 +11,11 @@
 // first appears (store.linkRecordedPR). Explicit beats the machine's report,
 // and that beats inferred; the store holds the rule, so every writer gets it.
 //
-// Links are the owner's: a shared chat's viewer, a collaborator and an
-// outsider read none (ListForChat), because which pull requests a chat
-// produced is the input to what it cost.
+// A chat's list of links is the owner's: a shared chat's viewer, a
+// collaborator and an outsider read none (ListForChat), because which pull
+// requests a chat produced is the input to what it cost. The other direction,
+// who made a given pull request, is internal/handlers/change_attribution, which
+// also answers members of the organization who can access the repository.
 package chatprlinks
 
 import (

@@ -164,6 +164,9 @@ var ErrRestartNotSupported = svcerr.FailedPrecondition(
 // drain protocol. It does not wait for the drain: the daemon reports progress on its
 // heartbeat.
 func (r *NATSDaemonRouter) RequestDaemonRestart(ctx context.Context, userID, daemonID string, req *reliantv1.RestartRequested) error {
+	if err := r.refuseNoMachine(ctx); err != nil {
+		return err
+	}
 	if strings.TrimSpace(daemonID) == "" {
 		return svcerr.InvalidArgument("a restart names one daemon")
 	}

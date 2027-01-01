@@ -14,7 +14,7 @@
  * every project's "main" into one group.
  */
 
-import { render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
@@ -170,6 +170,63 @@ describe("Sidebar: which project a chat is in", () => {
     expect(row).toBeInTheDocument();
     expect(row?.closest('[data-testid^="sidebar-project-header"]')).toBeNull();
     expect(screen.queryByRole("region", { name: "system" })).not.toBeInTheDocument();
+  });
+
+  describe("the Chats heading folds the chats in no project", () => {
+    const general = (id: string) => ({ ...chat(id, "system"), generalChat: true });
+    const toggle = () => screen.getByTestId("sidebar-chats-toggle");
+
+    it("hides and shows them, and leaves the projects' chats alone", async () => {
+      listed.chats = [...CHATS, general("general")];
+      renderSidebar();
+      expect(toggle()).toHaveAttribute("aria-expanded", "true");
+
+      await userEvent.click(toggle());
+      expect(toggle()).toHaveAttribute("aria-expanded", "false");
+      expect(screen.queryByText("Chat general")).toBeNull();
+      expect(chatIn(section("api"))).toEqual(["api-1", "api-2"]);
+
+      await userEvent.click(toggle());
+      expect(screen.getByText("Chat general")).toBeInTheDocument();
+    });
+
+    it("folds the open chat too, moving the list's tab stop to a row that is there", async () => {
+      listed.chats = [...CHATS, general("general")];
+      useChatStore.setState({ activeChatId: "general" });
+      renderSidebar();
+      await userEvent.click(toggle());
+      expect(screen.queryByText("Chat general")).toBeNull();
+      expect(document.querySelectorAll('[data-chat-row][tabindex="0"]')).toHaveLength(1);
+    });
+
+    it("opens again when one of them is opened from elsewhere", async () => {
+      listed.chats = [...CHATS, general("general")];
+      renderSidebar();
+      await userEvent.click(toggle());
+      act(() => useChatStore.setState({ activeChatId: "general" }));
+      expect(await screen.findByText("Chat general")).toBeInTheDocument();
+      expect(toggle()).toHaveAttribute("aria-expanded", "true");
+    });
+
+    it("shows a needs-you dot while folded, when no row can", async () => {
+      listed.chats = [...CHATS, general("general")];
+      useActivityStore.setState({ activities: new Map([["general", ChatActivity.AWAITING_INPUT]]) });
+      renderSidebar();
+      expect(screen.queryByTestId("sidebar-chats-needs-you")).toBeNull();
+      await userEvent.click(toggle());
+      expect(screen.getByTestId("sidebar-chats-needs-you")).toHaveAccessibleName("A chat needs you");
+    });
+
+    it("is a plain label with none of them, or in the flat list", () => {
+      renderSidebar();
+      expect(screen.queryByTestId("sidebar-chats-toggle")).toBeNull();
+      cleanup();
+      listed.chats = [...CHATS, general("general")];
+      useChatListPreferencesStore.setState({ viewMode: "flat" });
+      renderSidebar();
+      expect(screen.queryByTestId("sidebar-chats-toggle")).toBeNull();
+      expect(screen.getByText("Chat general")).toBeInTheDocument();
+    });
   });
 
   it("heads every project's chats with \"project · branch\", and marks the open chat on its row, not its project", () => {

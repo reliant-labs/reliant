@@ -52,8 +52,8 @@ func unansweredForkPoints(history []*db.Message, forkPoint *db.Message) []string
 			continue
 		}
 		// A chat member's message is not the owner's to have answered: a
-		// branch the owner makes would answer it as the owner, on the owner's
-		// account (chat-collaboration.md §5.3).
+		// branch the owner makes would answer it as the owner, unasked, in a
+		// chat only the owner reads.
 		if !fromPerson(m) || fromMember(m) {
 			return nil
 		}
@@ -94,8 +94,7 @@ func saidAfter(history []*db.Message, forkPoint *db.Message) bool {
 //
 // Only the owner's own rows are carried. A chat member's queued message is
 // never copied into the owner's branch: the copy would carry the member's
-// words as the owner's, and the branch would answer them on the owner's
-// account. The member's rows stay with the source chat, whose run delivers
+// words as the owner's, and the branch would answer them. The member's rows stay with the source chat, whose run delivers
 // them if it runs again; once the branch has taken the source's wait
 // (finishBranch, abandonMachineWait) that run ends, and the reconciler marks
 // them undelivered.
@@ -125,13 +124,13 @@ func (s *Service) strandedQueuedMessages(ctx context.Context, fromChat *db.Chat,
 }
 
 // ownersTurnIsLatest reports whether the turn a branch of chatID would answer
-// is the owner's by the funding span's rule (store.LatestHumanTurnAuthor),
+// is the owner's (store.LatestHumanTurnAuthor),
 // so that starting the branch by itself, as the owner, is the owner's turn.
 // carried are the owner's queued rows the branch takes, each a turn at its
 // queue time, which is when the owner sent it. A chat member's turn recorded
 // in the chat — a message, or an answer to one of its questions — that is
 // not older than every one of them makes it false: the branch would answer
-// the member on the owner's account. On equal times the member's turn wins,
+// the member unasked. On equal times the member's turn wins,
 // as it does there.
 func (s *Service) ownersTurnIsLatest(ctx context.Context, chatID string, carried []*db.AgentMessage) (bool, error) {
 	author, at, stamped, err := s.deps.Messages.LatestHumanTurn(ctx, chatID)

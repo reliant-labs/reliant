@@ -142,6 +142,102 @@ message GtmWorkflowTemplate {
   // A run needs a machine: for MCP (needs_mcp implies it) or for what is on
   // the machine, such as a checkout of the site repository.
   bool needs_machine = 18;
+  // Works for the whole org: its definition declares no inputs.campaign_id,
+  // so setting it up names no campaign. Read, not stored.
+  bool org_wide = 19;
+}
+
+// GtmWorkflowTriggerKind is what starts a workflow.
+enum GtmWorkflowTriggerKind {
+  GTM_WORKFLOW_TRIGGER_KIND_UNSPECIFIED = 0;
+  GTM_WORKFLOW_TRIGGER_KIND_SCHEDULE = 1;
+  // An integration's event (a new email, say).
+  GTM_WORKFLOW_TRIGGER_KIND_INTEGRATION = 2;
+  GTM_WORKFLOW_TRIGGER_KIND_WEBHOOK = 3;
+  // Another workflow's run ending.
+  GTM_WORKFLOW_TRIGGER_KIND_WORKFLOW_EVENT = 4;
+  GTM_WORKFLOW_TRIGGER_KIND_OTHER = 5;
+}
+
+// GtmWorkflowSchedule is the schedule a workflow runs on: the one it
+// declares, or the owner's own over it (own).
+message GtmWorkflowSchedule {
+  // 5-field cron expressions, a union with interval (a Go duration).
+  repeated string cron = 1;
+  string interval = 2;
+  // An IANA zone, empty for UTC, or "owner": the workflow owner's zone.
+  string timezone = 3;
+  // The owner set it over the schedule the workflow declares.
+  bool own = 4;
+}
+
+// GtmWorkflowTrigger is one thing that starts a workflow.
+message GtmWorkflowTrigger {
+  // Its activation (TriggerService's id). Set only for the workflow's owner,
+  // and only once the workflow has been set up.
+  string trigger_id = 1;
+  GtmWorkflowTriggerKind kind = 2;
+  bool enabled = 3;
+  // For SCHEDULE.
+  GtmWorkflowSchedule schedule = 4;
+  // For INTEGRATION: the integration ("gmail") and the events it fires on.
+  string integration = 5;
+  repeated string events = 6;
+}
+
+// GtmWorkflowCampaign is a campaign a workflow works for.
+message GtmWorkflowCampaign {
+  string campaign_id = 1;
+  string campaign_name = 2;
+  // What the workflow does for it, and its label there; unset for a campaign
+  // that only the workflow's own campaign_id input names (it is not linked).
+  GtmWorkflowPurpose purpose = 3;
+  string label = 4;
+}
+
+// GtmWorkflow is one of the org's GTM workflows, with what its activations
+// say about it. Like GtmCampaignWorkflow it carries no run content.
+message GtmWorkflow {
+  // The saved workflow (WorkflowService's id), and its name and slug.
+  string workflow_id = 1;
+  string workflow_name = 2;
+  string workflow_slug = 3;
+  string workflow_owner_id = 4;
+  // What it says it does. Set only for a caller who may read the workflow:
+  // empty for a teammate's private one that is listed because it is linked.
+  string description = 5;
+  // The campaigns it works for, by name.
+  repeated GtmWorkflowCampaign campaigns = 6;
+  // It takes a campaign (inputs.campaign_id) and none is set. With no
+  // campaigns and this false, it works for the whole org.
+  bool campaign_unset = 7;
+  // The workflow is complete (runnable), not a draft.
+  bool complete = 8;
+  // Any of its activations is enabled.
+  bool enabled = 9;
+  // How many activations (enabled or paused) it has in the org.
+  int32 activation_count = 10;
+  // What starts it: its activations' triggers, or before it is set up the
+  // ones it declares.
+  repeated GtmWorkflowTrigger triggers = 11;
+  // When it last fired, across its activations; unset if never.
+  google.protobuf.Timestamp last_fired_at = 12;
+  GtmWorkflowRunState last_run_state = 13;
+  // The run the latest firing launched (a chat id). Set only for the
+  // workflow's owner.
+  string last_run_chat_id = 14;
+}
+
+message ListGtmWorkflowsRequest {
+  string org_id = 1 [(buf.validate.field).required = true];
+}
+
+message ListGtmWorkflowsResponse {
+  // By name, at most 200.
+  repeated GtmWorkflow workflows = 1;
+  // The org has more than were read; the ones linked to a campaign come
+  // first, then the most recently changed.
+  bool truncated = 2;
 }
 
 message ListCampaignWorkflowsRequest {

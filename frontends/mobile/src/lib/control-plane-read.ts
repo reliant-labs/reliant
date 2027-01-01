@@ -1,4 +1,6 @@
+import { create, toJsonString } from "@bufbuild/protobuf";
 import { fetch as expoFetch } from "expo/fetch";
+import { AlertingService } from "../gen-controlplane/services/alerting/v1/alerting_pb";
 import { CLOUD_ISSUER } from "./auth/cloud";
 import { getIdentityEpoch, getSessionToken } from "./auth/session-token";
 import { emitAuthExpired } from "./events";
@@ -45,8 +47,9 @@ export async function controlPlaneRead(read: Read, signal: AbortSignal): Promise
     typeof read.alertsForOrg === "string" &&
     read.alertsForOrg.trim()
   ) {
-    method = "controlplane.v1.AlertingService/ListAlerts";
-    requestBody = JSON.stringify({ orgId: read.alertsForOrg });
+    const rpc = AlertingService.method.listAlerts;
+    method = `${rpc.parent.typeName}/${rpc.name}`;
+    requestBody = toJsonString(rpc.input, create(rpc.input, { orgId: read.alertsForOrg }));
   } else if (
     typeof read === "object" &&
     read !== null &&

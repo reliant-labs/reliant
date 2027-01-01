@@ -1,0 +1,155 @@
+# Hand-written (owner, 2026-12-31: grouped monthly).
+#
+# Every Dependabot PR runs the whole PR check, so each entry below is one group
+# a month: the aim is few PRs.
+#
+# Majors are done by hand, in every entry. The PR pipeline passes only minor and
+# patch Dependabot bumps (control-plane's scripts/pr-pipeline/dependabot-bump.sh),
+# so a major could only wait for a person.
+#
+# The pipeline never pushes to a Dependabot PR, so a bump that needs a second
+# edit can never land. Those are ignored, each with its reason. Ignoring a name
+# does not stop another module's update from raising it.
+#
+# Deliberately not covered:
+#   docker: Dockerfile and Dockerfile.debug pin bare digests from a private
+#     mirror (Dependabot would move them to `latest`, not bookworm), and
+#     deploy/gate/Dockerfile's images move with the versions written beside them.
+#   /: package.json has no dependencies.
+#   tools/protoc-gen-es: exact `npm:` aliases named for their version, which the
+#     buf.gen*.yaml templates name too.
+#   frontends/mobile/go.mod: a boundary marker with no requirements.
+#   sdk/ts, sdk/ts/engine, packages/app-core: members of frontends/web's pnpm
+#     workspace, installed from its lockfile, so no directory of their own.
+version: 2
+updates:
+  # Both Go modules in one entry: the app builds sdk/go from this tree, so a
+  # module both require moves in the same PR.
+  - package-ecosystem: gomod
+    directories:
+      - /
+      - /sdk/go
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    groups:
+      go-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      # forge is pinned by its own upgrade (dev-docs/forge-upgrade.md), with
+      # forge.yaml's forge_version; the SDK by scripts/sdk-release-pin.sh.
+      - dependency-name: github.com/reliant-labs/*
+      # protoc-gen-go stamps its version into every *.pb.go: bump it by hand and
+      # commit what `task generate` writes.
+      - dependency-name: google.golang.org/protobuf
+      # buf's version is written in ci.yml, cp-contract-drift.yml and
+      # deploy/gate/Dockerfile too.
+      - dependency-name: github.com/bufbuild/buf
+
+  - package-ecosystem: npm
+    directories:
+      - /frontends/web
+      - /electron
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    groups:
+      npm-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      # forge-web-runtime moves with the forge pin.
+      - dependency-name: "@reliantlabs/*"
+      # forge-web-runtime's exact peer dependencies (the replay wire format).
+      - dependency-name: rrweb
+      - dependency-name: "@rrweb/*"
+      - dependency-name: "@hyperdx/*"
+      # protoc-gen-es stamps its version into generated code, and needs exactly
+      # that @bufbuild/protobuf: moved by hand with tools/protoc-gen-es.
+      - dependency-name: "@bufbuild/protobuf"
+      - dependency-name: "@bufbuild/protoc-gen-es"
+      # The version is written in ci.yml's Playwright image,
+      # frontends/web/scripts/visual-docker.sh and deploy/gate/Dockerfile too.
+      - dependency-name: "@playwright/test"
+      - dependency-name: playwright
+      # Exact: the major picks the Stripe.js release the server's checkout
+      # sessions need (src/components/Billing/stripe.ts).
+      - dependency-name: "@stripe/*"
+      # Exact since a floating release broke the browser build (#2849).
+      - dependency-name: "@supabase/*"
+      # Patched at this version (pnpm-workspace.yaml's patchedDependencies).
+      - dependency-name: "@monaco-editor/loader"
+      # Exact: a dated preview build of the type checker.
+      - dependency-name: "@typescript/native-preview"
+      # Exact: index.css's "Geist Fallback" metrics match these font files.
+      - dependency-name: "@fontsource-variable/*"
+      # `~` holds the minor.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-minor"]
+      # Exact: signing is only exercised by a release, not by a PR.
+      - dependency-name: electron-builder
+
+  # An entry of its own because its ignores must not reach the web app. Neither
+  # the PR check nor the release gate runs this app's tests, lint or typecheck.
+  - package-ecosystem: npm
+    directory: /frontends/mobile
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    groups:
+      mobile-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      # One Expo SDK release: these move together (`expo install`).
+      - dependency-name: expo
+      - dependency-name: expo-*
+      - dependency-name: "@expo/*"
+      - dependency-name: babel-preset-expo
+      - dependency-name: jest-expo
+      - dependency-name: eslint-config-expo
+      - dependency-name: react
+      - dependency-name: react-dom
+      - dependency-name: react-test-renderer
+      - dependency-name: "@types/react"
+      - dependency-name: "@types/react-test-renderer"
+      - dependency-name: react-native
+      - dependency-name: react-native-*
+      - dependency-name: "@react-native/*"
+      - dependency-name: typescript
+      # protoc-gen-es stamps its version into src/gen (see above).
+      - dependency-name: "@bufbuild/*"
+      - dependency-name: "@reliantlabs/*"
+      # Exact, as forge's Expo scaffold pins it.
+      - dependency-name: prettier
+
+  # "/" is .github/workflows only, so the composite actions are listed too. The
+  # actions not ignored below are on major refs (@v1, @v3), so this opens nothing
+  # today; it covers a third-party action added later.
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    groups:
+      actions-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      # Privileged jobs pin these to commits that must also be rows of
+      # reviewedActionPins (dev-docs/action-pins.md).
+      - dependency-name: actions/*
+      - dependency-name: docker/*
+      - dependency-name: google-github-actions/*
+      - dependency-name: pnpm/action-setup

@@ -107,6 +107,8 @@
  * `withOrg` (the org segment of U3).
  */
 
+import { navigation, navigationSegment } from "@reliantlabs/app-core/navigation";
+
 import { settingsPath, withOrg, withSearch, type PathContext } from "@/lib/paths";
 import { orgFreePath } from "@/lib/paths/org";
 
@@ -140,7 +142,7 @@ export type ObsNavView = (typeof OBS_NAV_VIEWS)[number];
 export const OBS_NAV_LABELS: Record<ObsNavView, string> = {
   graph: "Service graph",
   rpc: "RPC explorer",
-  errors: "Errors",
+  errors: navigation.issues.label,
   sessions: "Sessions",
   logs: "Logs",
   traces: "Traces",
@@ -149,12 +151,20 @@ export const OBS_NAV_LABELS: Record<ObsNavView, string> = {
   metrics: "Metrics",
   profiles: "Profiles",
   dashboards: "Dashboards",
-  alerts: "Alerts",
+  alerts: navigation.alerts.label,
 };
 
 export function isObsNavView(value: string | undefined): value is ObsNavView {
   return (OBS_NAV_VIEWS as readonly string[]).includes(value ?? "");
 }
+
+/** The views native shares (app-core navigation) take their URL segment from it; the rest are their id. */
+const SHARED_OBS_SEGMENTS: Partial<Record<ObsNavView, string>> = { alerts: navigationSegment("alerts"), errors: navigationSegment("issues") };
+const obsSegment = (view: ObsNavView): string => SHARED_OBS_SEGMENTS[view] ?? view;
+const obsViewOfSegment = (segment: string | undefined): ObsNavView | undefined => OBS_NAV_VIEWS.find((view) => obsSegment(view) === segment);
+
+const RELEASES_SEGMENT = navigationSegment("releases");
+const ANALYTICS_SEGMENT = navigationSegment("analytics");
 
 /**
  * The ML tab's pages (Forge/Ml; ml-spec 02-views §1), in nav order. All are
@@ -211,7 +221,7 @@ export function orgPath(page: OrgPage, ctx?: PathContext): string {
     case "observability":
       return withOrg(`${FORGE_ROOT}/observability`, ctx);
     case "obs-view":
-      return withOrg(`${FORGE_ROOT}/observability/${page.view}`, ctx);
+      return withOrg(`${FORGE_ROOT}/observability/${obsSegment(page.view)}`, ctx);
     case "ml": {
       const sub = (page.sub ?? []).filter(Boolean).map((s) => `/${encodeURIComponent(s)}`).join("");
       return withOrg(`${FORGE_ROOT}/ml/${page.view}${sub}`, ctx);
@@ -230,7 +240,8 @@ export function orgPageOf(pathname: string): OrgPage | null {
   }
   if (parts[1] !== "observability") return null;
   if (parts.length === 2) return { kind: "observability" };
-  return parts.length === 3 && isObsNavView(parts[2]) ? { kind: "obs-view", view: parts[2] } : null;
+  const view = parts.length === 3 ? obsViewOfSegment(parts[2]) : undefined;
+  return view ? { kind: "obs-view", view } : null;
 }
 
 /** Every page of the console, as the nav and the breadcrumb name it. */
@@ -349,7 +360,7 @@ export const STATUS_PAGE_SEGMENT = "status-page";
  * the segments are exported for a reader of a pathname.
  */
 export const SECURITY_SEGMENT = "security";
-export const SECURITY_PAGES = { vulnerabilities: "vulnerabilities", sboms: "sboms" } as const;
+export const SECURITY_PAGES = { vulnerabilities: navigationSegment("vulnerabilities"), sboms: "sboms" } as const;
 /** The Security pages, in nav order. */
 export const SECURITY_PAGE_KINDS = ["vulnerabilities", "sboms"] as const satisfies readonly ConsolePage["kind"][];
 
@@ -397,7 +408,7 @@ export function isSiteInsightsView(value: string | undefined): value is SiteInsi
  * would need segments consolePageOf does not split.
  */
 export const TESTS_SEGMENT = "tests";
-export const TESTS_PAGES = { coverage: "coverage", runs: "runs", flaky: "flaky", cost: "cost" } as const;
+export const TESTS_PAGES = { coverage: "coverage", runs: navigationSegment("test-runs"), flaky: "flaky", cost: "cost" } as const;
 /** The Tests pages, in nav order, and the page kinds each lights (a run is under Runs, a test under Flaky tests). */
 export const TESTS_VIEWS = ["overview", "coverage", "runs", "flaky", "cost"] as const;
 export type TestsView = (typeof TESTS_VIEWS)[number];
@@ -408,7 +419,7 @@ export const TESTS_VIEW_KINDS: Record<TestsView, readonly ConsolePage["kind"][]>
   flaky: ["tests-flaky", "tests-flaky-test"],
   cost: ["tests-cost"],
 };
-export const TESTS_VIEW_LABELS: Record<TestsView, string> = { overview: "Overview", coverage: "Coverage", runs: "Runs", flaky: "Flaky tests", cost: "Cost" };
+export const TESTS_VIEW_LABELS: Record<TestsView, string> = { overview: "Overview", coverage: "Coverage", runs: navigation["test-runs"].label, flaky: "Flaky tests", cost: "Cost" };
 /** The page each Tests view is. */
 export const TESTS_VIEW_PAGE: Record<TestsView, ConsolePage> = {
   overview: { kind: "tests" },
@@ -468,11 +479,11 @@ export function consolePath(project: string, target: ConsoleTarget, ctx?: PathCo
     case "workload":
       return `${base}/workloads/${encodeURIComponent(page.env)}/${encodeURIComponent(page.name)}`;
     case "releases":
-      return `${base}/releases`;
+      return `${base}/${RELEASES_SEGMENT}`;
     case "release":
-      return `${base}/releases/${encodeURIComponent(page.version)}`;
+      return `${base}/${RELEASES_SEGMENT}/${encodeURIComponent(page.version)}`;
     case "obs-view":
-      return `${base}/observability/${page.view}`;
+      return `${base}/observability/${obsSegment(page.view)}`;
     case "dashboard":
       return `${base}/observability/dashboards/${page.dashKind}/${encodeURIComponent(page.key)}`;
     case "storage":
@@ -503,7 +514,7 @@ export function consolePath(project: string, target: ConsoleTarget, ctx?: PathCo
     case "events":
       return `${base}/events`;
     case "analytics":
-      return !page.tab || page.tab === ANALYTICS_TABS[0] ? `${base}/analytics` : `${base}/analytics/${page.tab}`;
+      return !page.tab || page.tab === ANALYTICS_TABS[0] ? `${base}/${ANALYTICS_SEGMENT}` : `${base}/${ANALYTICS_SEGMENT}/${page.tab}`;
     case "site-insights":
       return !page.view || page.view === SITE_INSIGHTS_VIEWS[0] ? `${base}/${SITE_INSIGHTS_SEGMENT}` : `${base}/${SITE_INSIGHTS_SEGMENT}/${page.view}`;
     case "speed-insights":
@@ -669,7 +680,7 @@ export function consolePageOf(pathname: string): { project: string; page: Consol
         return { kind: "overview" };
       case "workloads":
         return sub && dashKind && !dashKey ? { kind: "workload", env: safeDecode(sub), name: safeDecode(dashKind) } : null;
-      case "releases":
+      case RELEASES_SEGMENT:
         return sub ? { kind: "release", version: safeDecode(sub) } : { kind: "releases" };
       case "observability":
         if (!sub) return { kind: "obs-overview" };
@@ -681,7 +692,8 @@ export function consolePageOf(pathname: string): { project: string; page: Consol
           return name ? { kind: "runbook", name } : { kind: "runbooks" };
         }
         if (sub === STATUS_PAGE_SEGMENT) return dashKind ? null : { kind: "status-page" };
-        return isObsNavView(sub) && !dashKind ? { kind: "obs-view", view: sub } : null;
+        const view = obsViewOfSegment(sub);
+        return view && !dashKind ? { kind: "obs-view", view } : null;
       case "environments":
         return sub ? { kind: "environment", env: safeDecode(sub) } : { kind: "environments" };
       case "services":
@@ -690,7 +702,7 @@ export function consolePageOf(pathname: string): { project: string; page: Consol
       case "auth":
         if (!sub) return { kind: "auth" };
         return isAuthTab(sub) && !dashKind ? { kind: "auth", tab: sub } : null;
-      case "analytics":
+      case ANALYTICS_SEGMENT:
         if (!sub) return { kind: "analytics" };
         return isAnalyticsTab(sub) && !dashKind ? { kind: "analytics", tab: sub } : null;
       case ADMIN_ACTIONS_SEGMENT: {

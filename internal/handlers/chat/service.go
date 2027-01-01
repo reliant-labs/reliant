@@ -149,20 +149,6 @@ type Deps struct {
 	// transcript falls back to neutral ones.
 	// forge:optional-dep
 	Members MemberDirectory
-	// FundingLeases, PersonPicks and Settings say whether the owner put a chat on
-	// their own AI account, which a member's send is refused for (§5.3).
-	// Without them a member's send to a chat in an org is refused (fail
-	// closed); the owner's sends never read them.
-	// forge:optional-dep
-	FundingLeases FundingLeases
-	// forge:optional-dep
-	PersonPicks PersonPicks
-	// Settings reads the owner's per-org funding preference
-	// (orgfunding.SettingKey), which a chat with no order of its own follows.
-	// rowreads.Reads satisfies it.
-	// forge:optional-dep
-	Settings SettingsReader
-
 	// Workflows, Worktrees and ProjectRows are the by-id reads the run
 	// lifecycle and the launcher make (store.WorkflowExtStore,
 	// WorktreeExtStore, ProjectExtStore).

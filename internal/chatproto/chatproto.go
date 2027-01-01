@@ -86,6 +86,7 @@ func Chat(c *core.Chat) *reliantv1.Chat {
 		proto.AdoptedAt = &adopted
 	}
 	proto.Visibility = Visibility(authz.ChatVisibility(c))
+	proto.FollowsProject = authz.ChatFollowsProject(c)
 	if c.SharedAt != nil {
 		shared := c.SharedAt.UTC().Format(time.RFC3339)
 		proto.SharedAt = &shared
@@ -98,6 +99,7 @@ func Chat(c *core.Chat) *reliantv1.Chat {
 	proto.SourceGeneralChatId = c.SourceGeneralChatID
 	proto.GeneralChat = c.GeneralChat
 	proto.PhoneChat = c.PhoneChat
+	proto.HistoryUnattended = c.HistoryUnattended
 	return proto
 }
 
@@ -154,10 +156,11 @@ func ForReplyingMember(out *reliantv1.Chat) *reliantv1.Chat {
 	return out
 }
 
-// CollaboratorHoldWhy is the reason a chat member's turn waits for the org's
-// AI accounts (chat-collaboration.md §5.3 rule 2), as the workflow's hold
-// writes it into the wait's provider (activities/handlers collaboratorHoldWhy,
-// which a test there holds equal to this).
+// CollaboratorHoldWhy is the reason an older worker gave a chat member's turn
+// that waited for the org's AI accounts, written into the wait's provider. No
+// server writes it now (a member's message runs on the account the chat
+// already uses, chat-collaboration.md §5.3); it is still read so that a wait
+// stored during a rollout is named.
 const CollaboratorHoldWhy = "waiting for the organization's accounts; collaborators' messages never use a personal account"
 
 // UsageLimitWaitReason is the closed code for a wait whose provider the
@@ -175,10 +178,19 @@ func UsageLimitWaitReason(provider string) *reliantv1.UsageLimitWaitReason {
 // role is the grant the caller read the chat through (authz.Access.Role),
 // "" for an org-wide viewer, which is VIEW. viewer_access stays true at every
 // level, so a client that predates collaboration shows the chat read-only.
-func ForMember(out *reliantv1.Chat, role core.ChatMemberRole) *reliantv1.Chat {
+//
+// readsProject is whether the caller reads the chat's project too
+// (authz.ChatProjectShared). One who does not is told nothing of it: not its
+// id, nor the app or project group the chat was started on.
+func ForMember(out *reliantv1.Chat, role core.ChatMemberRole, readsProject bool) *reliantv1.Chat {
 	out = ForViewer(out)
 	if out == nil {
 		return nil
+	}
+	if !readsProject {
+		out.ProjectId = ""
+		out.AppName = nil
+		out.ProjectGroupId = nil
 	}
 	level := reliantv1.ChatAccessLevel_CHAT_ACCESS_LEVEL_VIEW
 	switch role {

@@ -2,10 +2,10 @@
 
 /**
  * The group editor's share step (GroupSharePrompt) on its own, for the places
- * that offer to share a group's private projects without opening Edit group:
- * the group's page (GroupShareWarning) and Settings › Members › Shared. It
- * sends the editor's request: the group (made org-visible if it was not) and
- * the ticked projects in one transaction.
+ * that offer to share a group without opening Edit group: the scope
+ * switcher's group row, the group's page (GroupShareWarning) and Settings ›
+ * Members › Shared. It sends the editor's request: the group (made
+ * org-visible if it was not) and the ticked projects in one transaction.
  */
 
 import { useState } from "react";
@@ -32,8 +32,9 @@ interface GroupShareDialogProps {
 export function GroupShareDialog({ group, orgName, candidates: initial, onClose }: GroupShareDialogProps) {
   const [candidates] = useState(() => initial.map(({ id, name }) => ({ id, name })));
   const [ticked, setTicked] = useState(() => candidates.map((project) => project.id));
-  // Pre-ticked, as the editor's share button does; a tag-rule group has no such setting.
-  const [shareAdded, setShareAdded] = useState(true);
+  // Pre-ticked when there are projects to share, as the editor's share button does; sharing the group
+  // alone leaves it off, as saving the editor does. A tag-rule group has no such setting.
+  const [shareAdded, setShareAdded] = useState(() => candidates.length > 0);
   const [becomesShared] = useState(group.visibility !== "org");
   const queryClient = useQueryClient();
   const update = useUpdateProjectGroup({ meta: { silenceErrorToast: true } });
@@ -70,7 +71,7 @@ export function GroupShareDialog({ group, orgName, candidates: initial, onClose 
             Cancel
           </Button>
           <Button variant="primary" loading={update.isPending} onClick={confirm} data-testid="group-share-confirm">
-            {shareConfirmLabel({ ticked: ticked.length, becomesShared })}
+            {candidates.length === 0 ? "Share group" : shareConfirmLabel({ ticked: ticked.length, becomesShared })}
           </Button>
         </div>
       }

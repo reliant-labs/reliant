@@ -1,0 +1,15 @@
+name: public_repository_claim_that_fails_is_reported
+description: >-
+  The notice that claims the alert cannot be sent: nothing is investigated or filed, and the run ends failed naming the alert.
+inputs: {"service_repos": {"web": "acme/shop", "billing": "acme/billing"}, "default_repo": "", "group_key": "g", "alerts": [{"status": "firing", "fingerprint": "1111111111111111", "labels": {"alertname": "WorkerDown", "app": "web", "severity": "critical"}, "annotations": {"summary": "queue stuck on order import"}, "startsAt": "2026-10-14T20:00:00Z", "endsAt": "2026-10-14T21:00:00Z"}]}
+events:
+  - node: visibility.repo
+    output: {"is_error": false, "data": {"private": false, "visibility": "public"}}
+  - node: classify.claim
+    output: {"tool": "notify", "is_error": true, "content": "unavailable"}
+expect:
+  outcome: "failed"
+  completed: ["classify.claim", "ended_failed"]
+  not_reached: ["classify.comment", "file.labels", "file.created", "file.lease", "file.publish", "file.release", "file.agent"]
+  node_outputs: {"verdicts": {"summary": "1111111111111111=claim_failed"}}
+  messages: {"ended_failed": {"content_contains": ["WorkerDown", "was not confirmed"]}}

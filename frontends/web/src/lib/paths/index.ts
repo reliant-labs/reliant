@@ -24,6 +24,7 @@
  * the same URL (`paths.test.ts` holds every builder to today's URL).
  */
 
+import { navigation } from "@reliantlabs/app-core/navigation";
 import type { SettingsSection } from "../../routeSchemas";
 import { orgRootPath, withOrg, type PathContext } from "./org";
 import { withSearch } from "./search";
@@ -56,7 +57,7 @@ const seg = (value: Segment): string => (typeof value === "string" ? encodeURICo
 
 /** The chat home: every project's chats (`/o/<org>` in the org form). */
 export function homePath(ctx?: PathContext): string {
-  return withOrg("/", ctx);
+  return withOrg(navigation.chats.path, ctx);
 }
 
 /**
@@ -144,7 +145,7 @@ export function consoleCheckoutSearch(projectId: string | undefined): { project:
 
 /** Everything waiting on the person, across every chat and project. */
 export function inboxPath(ctx?: PathContext): string {
-  return withOrg("/inbox", ctx);
+  return withOrg(navigation.inbox.path, ctx);
 }
 
 /** Voice calls: start one, and every chat a call began. */
@@ -152,8 +153,8 @@ export function phonePath(ctx?: PathContext): string {
   return withOrg("/phone", ctx);
 }
 
-/** A GTM page (components/Gtm): In review, Needs response, Strategies (with the strategy library), Campaigns, Calendar, Events, Channels, Positioning & facts, Signals, Settings. */
-export type GtmPage = "review" | "inbox" | "strategy" | "campaigns" | "calendar" | "events" | "channels" | "positioning" | "signals" | "settings";
+/** A GTM page (components/Gtm): In review, Needs response, Strategies (with the strategy library), Campaigns, Workflows, Calendar, Events, Channels, Positioning & facts, Voice, Signals, Settings. */
+export type GtmPage = "review" | "inbox" | "strategy" | "campaigns" | "workflows" | "calendar" | "events" | "channels" | "positioning" | "voice" | "signals" | "settings";
 
 /** The GTM area (`/gtm` is its Overview); `page` one of its pages. Gated per org (components/Gtm/shared/access.ts). */
 export function gtmPath(page?: GtmPage, ctx?: PathContext): string {
@@ -173,6 +174,45 @@ export function gtmCampaignPath(campaignId: Segment, tab?: "overview" | "prospec
 /** The strategy library (Strategy › Library), open on one entry when `entryKey` is given (`?entry=`). */
 export function gtmLibraryPath(entryKey?: string, ctx?: PathContext): string {
   return withSearch(gtmPath("strategy", ctx), { view: "library", entry: entryKey || undefined });
+}
+
+// ── Tasks and goals (components/Work) ──────────────────────────────────────
+// Gated per org (components/Work/shared/access.ts). Task numbers count per
+// org, so these are org-scoped: an org switch leaves a task for the list.
+
+/** Tasks: the Now page. */
+export function tasksPath(ctx?: PathContext): string {
+  return withOrg("/tasks", ctx);
+}
+
+/** Tasks: the lanes side by side. */
+export function tasksBoardPath(ctx?: PathContext): string {
+  return withOrg("/tasks/board", ctx);
+}
+
+/** Tasks: one list by lane, with the open task beside it. */
+export function tasksListPath(ctx?: PathContext): string {
+  return withOrg("/tasks/list", ctx);
+}
+
+/** Tasks' lanes and tags. */
+export function tasksSettingsPath(ctx?: PathContext): string {
+  return withOrg("/tasks/settings", ctx);
+}
+
+/** One task, by its number (`T-214` is `/tasks/214`) or its id. */
+export function taskPath(ref: Segment, ctx?: PathContext): string {
+  return withOrg(`/tasks/${seg(ref)}`, ctx);
+}
+
+/** The goals, as a tree. */
+export function goalsPath(ctx?: PathContext): string {
+  return withOrg("/tasks/goals", ctx);
+}
+
+/** One goal's page. */
+export function goalPath(goalId: Segment, ctx?: PathContext): string {
+  return withOrg(`/tasks/goals/${seg(goalId)}`, ctx);
 }
 
 // ── Apps (forge) ────────────────────────────────────────────────────────────
@@ -223,7 +263,7 @@ export function workflowDetailPath(workflowRef: Segment, ctx?: PathContext): str
 
 /** The Runs tab: every execution. */
 export function runsPath(ctx?: PathContext): string {
-  return withOrg("/workflows/runs", ctx);
+  return withOrg(navigation.runs.path, ctx);
 }
 
 /** One run's page. A run is a chat: `runId` is its chat id. */
@@ -259,7 +299,7 @@ export function workflowBuilderPath(workflowName: string, ctx?: PathContext): st
 
 /** Settings, at one section; bare `/settings` opens the last-visited one. */
 export function settingsPath(section?: SettingsSection): string {
-  return section ? `/settings/${section}` : "/settings";
+  return section ? `${navigation.settings.path}/${section}` : navigation.settings.path;
 }
 
 /**

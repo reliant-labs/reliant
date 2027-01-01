@@ -106,7 +106,7 @@ func TestEnsureProjectForApp(t *testing.T) {
 				req.Header.Set("Authorization", auth)
 			}
 			w := httptest.NewRecorder()
-			NewEnsureProjectForAppHandler(store, members, sec).ServeHTTP(w, req)
+			NewEnsureProjectForAppHandler(store, members, oneKey(t, sec)).ServeHTTP(w, req)
 			require.Equal(t, tt.want, w.Code, w.Body.String())
 			if tt.wantBody != "" {
 				assert.JSONEq(t, tt.wantBody, w.Body.String())
@@ -126,7 +126,7 @@ func TestEnsureProjectForAppNilMembershipFailsClosed(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, EnsureProjectForAppPath, strings.NewReader(ensureBody))
 	req.Header.Set("Authorization", "Bearer "+sign(t, "s"))
 	w := httptest.NewRecorder()
-	NewEnsureProjectForAppHandler(&fakeEnsureStore{}, nil, "s").ServeHTTP(w, req)
+	NewEnsureProjectForAppHandler(&fakeEnsureStore{}, nil, oneKey(t, "s")).ServeHTTP(w, req)
 	assert.Equal(t, http.StatusUnauthorized, w.Code)
 }
 
@@ -172,7 +172,7 @@ func TestEnsureProjectForAppFieldBounds(t *testing.T) {
 			req := httptest.NewRequest(http.MethodPost, EnsureProjectForAppPath, strings.NewReader(string(body)))
 			req.Header.Set("Authorization", "Bearer "+sign(t, "s"))
 			w := httptest.NewRecorder()
-			NewEnsureProjectForAppHandler(store, fakeMembership{member: true, ok: true}, "s").ServeHTTP(w, req)
+			NewEnsureProjectForAppHandler(store, fakeMembership{member: true, ok: true}, oneKey(t, "s")).ServeHTTP(w, req)
 			require.Equal(t, tt.want, w.Code, w.Body.String())
 			if tt.want == http.StatusOK {
 				require.Len(t, store.calls, 1)

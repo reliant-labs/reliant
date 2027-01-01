@@ -23,6 +23,7 @@ import React, {
   useRef,
   memo,
 } from "react";
+import { navigation } from "@reliantlabs/app-core/navigation";
 import { ChatState } from "../../gen/reliant/v1/chat_pb";
 import type { WorktreeSummary } from "../../gen/reliant/v1/worktree_pb";
 import { workspaceOfChat } from "../../lib/chatWorkspace";
@@ -58,10 +59,10 @@ import {
   PinOff,
   Eye,
   EyeOff,
+  ChevronRight,
   MoreHorizontal,
   Users,
 } from "lucide-react";
-import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
 import { useChatStore } from "../../store/chatStore";
 import { useProjectGroups } from "../../hooks/project-group-queries";
 import { useChat, useChatListWithWorkspaces, useGroupChatList, useArchivedChats, useArchiveChat, usePermanentlyDeleteChat, useRenameChat, useUnarchiveChat } from "../../hooks/chat-queries";
@@ -78,9 +79,7 @@ import { usePhoneNeedsYou } from "../../hooks/phone-queries";
 import { useNavDrawer } from "./shell/shellFrame";
 import { SharedWithOrgSection } from "../Sharing/SharedWithOrgSection";
 import { ShareChatDialog } from "../Sharing/ShareChatDialog";
-import { ShareWorkflowDialog } from "../Sharing/ShareWorkflowDialog";
-import { canShareChat, type ShareableWorkflow } from "../Sharing/shareTargets";
-import { useChatWorkflowShare } from "../Sharing/useChatWorkflowShare";
+import { canShareChat } from "../Sharing/shareTargets";
 import { useChatProjectFilter } from "../../hooks/useChatProjectFilter";
 import type { RunsSearch } from "../../routeSchemas";
 import { useMarkUnread } from "../../hooks/message-queries";
@@ -586,7 +585,7 @@ const ArchivedChatItem = memo(function ArchivedChatItem({
       <ConfirmationDialog
         open={confirmingDelete}
         title={`Delete "${chatTitle}" permanently?`}
-        description="The chat and all of its messages are deleted for good. This can't be undone. Restore it instead to keep it."
+        description="The conversation is deleted for good. This can't be undone. Some files and records connected to it can stay. Restore the chat instead to keep it."
         confirmLabel="Delete permanently"
         loading={deleteChatMutation.isPending}
         onConfirm={() => void handleDelete()}
@@ -1018,6 +1017,8 @@ export function ChatShellNav({
     Record<string, boolean>
   >({});
   const [isNoWorktreeExpanded, setIsNoWorktreeExpanded] = useState(true);
+  // The chats in no project, folded by the Chats heading above them.
+  const [generalChatsExpanded, setGeneralChatsExpanded] = useState(true);
   // Project sections of the All projects view. Unset: open while the project
   // has chats, closed while it has none.
   const [expandedProjects, setExpandedProjects] = useState<Record<string, boolean>>({});
@@ -1033,9 +1034,8 @@ export function ChatShellNav({
   const [editingTitle, setEditingTitle] = useState("");
   const [movingChatId, setMovingChatId] = useState<string | null>(null);
   const [continuingChatId, setContinuingChatId] = useState<string | null>(null);
-  // The chat, or the saved workflow behind one, whose share dialog is open.
+  // The chat whose share dialog is open.
   const [sharingChatId, setSharingChatId] = useState<string | null>(null);
-  const [sharingWorkflow, setSharingWorkflow] = useState<ShareableWorkflow | null>(null);
 
   // Ref for scroll container
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -1312,13 +1312,14 @@ export function ChatShellNav({
         : viewMode === "flat"
           ? flatList
           : [
-              ...generalChats,
+              // Folded, they have no row to tab to.
+              ...(generalChatsExpanded ? generalChats : []),
               ...groupChatSections.flatMap((section) => section.chats),
               ...(projectFilterId ? activeGroups : projectGroups.flatMap((group) => group.workspaces)).flatMap((group) => group.chats),
             ];
     if (activeChatId && ordered.some((chat) => chat.id === activeChatId)) return activeChatId;
     return ordered[0]?.id ?? null;
-  }, [chatListTab, filteredArchivedChats, viewMode, flatList, generalChats, groupChatSections, projectFilterId, activeGroups, projectGroups, activeChatId]);
+  }, [chatListTab, filteredArchivedChats, viewMode, flatList, generalChats, generalChatsExpanded, groupChatSections, projectFilterId, activeGroups, projectGroups, activeChatId]);
 
   // Whether chats can run yet (the host's ChatSetupGate). Until they can, the
   // Chats section is the Set up chats card, and New chat goes where the card does.
@@ -1432,11 +1433,6 @@ export function ChatShellNav({
     setEditingTitle("");
   }, []);
 
-  // The saved workflow the open chat menu's chat was started from, when its
-  // owner can share it: read only while that menu is open.
-  const menuChat = contextMenu?.type === "chat" ? chats.find((c) => c.id === contextMenu.chatId) : undefined;
-  const menuChatWorkflow = useChatWorkflowShare(menuChat);
-
   const getChatContextMenuItems = (chatId: string): MenuGroup[] => {
     const chat = chats.find((c) => c.id === chatId);
     if (!chat) return [];
@@ -1465,14 +1461,6 @@ export function ChatShellNav({
         label: chat.visibility === ResourceVisibility.ORG ? "Stop sharing…" : "Share…",
         icon: <Users className="w-4 h-4" />,
         onClick: () => setSharingChatId(chatId),
-      });
-    }
-    const chatWorkflow = menuChat?.id === chatId ? menuChatWorkflow : null;
-    if (chatWorkflow) {
-      menuItems.push({
-        label: chatWorkflow.shared ? "Stop sharing workflow…" : "Share workflow…",
-        icon: <WorkflowsIcon className="w-4 h-4" />,
-        onClick: () => setSharingWorkflow(chatWorkflow),
       });
     }
 
@@ -1649,6 +1637,8 @@ export function ChatShellNav({
     revealedChatKeyRef.current = revealKey;
 
     setChatListTab(isArchived ? "archived" : "active");
+
+    if (!isArchived && chat.generalChat) setGeneralChatsExpanded(true);
 
     // If in grouped view and not archived, expand the project section and the
     // worktree group containing this chat
@@ -2168,6 +2158,13 @@ export function ChatShellNav({
   const shownGroups = capped ? capChatGroups(activeGroups, CHATS_CAP, activeChatId) : activeGroups;
   const shownFlat = capped ? sortChats([...generalChats, ...capChats(flatList.filter((chat) => !chat.generalChat), CHATS_CAP, activeChatId)], sortOrder, chatNeedsAttention) : flatList;
 
+  // The chats in no project sit right under the Chats heading, so it folds them,
+  // as a project's heading folds its own. Flat, the list mixes them with the
+  // projects' chats, and there is no such section to fold.
+  const generalChatsFoldable =
+    !chatSetup && chatListTab === "active" && (viewMode === "grouped" || noChatsHere) && generalChats.length > 0;
+  const generalChatNeedsYou = generalChats.some((chat) => chat.liveActivity === ChatActivity.AWAITING_INPUT);
+
   // The chat list's controls: the machine filter and the list's menu (sort, view, archived, show all).
   const chatListActions = !setupNeeded && !noChatsHere && (
     <>
@@ -2234,7 +2231,37 @@ export function ChatShellNav({
           data-testid="sidebar-chats-heading"
         >
           {/* Which projects it lists is the switcher's (ProjectSwitcherRow), never a filter here. */}
-          <span className="flex min-w-0 flex-1 items-center gap-1 truncate">Chats</span>
+          {generalChatsFoldable ? (
+            <button
+              type="button"
+              onClick={() => setGeneralChatsExpanded((expanded) => !expanded)}
+              aria-expanded={generalChatsExpanded}
+              data-testid="sidebar-chats-toggle"
+              className="flex h-full min-w-0 flex-1 items-center gap-1 rounded-md text-left hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            >
+              <span className="min-w-0 truncate">{navigation.chats.label}</span>
+              {/* Folded, it says so at rest; open, only on hover (as ChatSectionHeading). */}
+              <ChevronRight
+                className={cn(
+                  "size-3 shrink-0 transition-transform",
+                  generalChatsExpanded ? "hidden rotate-90 group-hover/heading:block group-focus-within/heading:block" : "block",
+                )}
+                aria-hidden="true"
+              />
+              {/* Open, the chat's own row carries the dot. */}
+              {!generalChatsExpanded && generalChatNeedsYou && (
+                <span
+                  role="img"
+                  aria-label="A chat needs you"
+                  title="A chat needs you"
+                  className="size-2 shrink-0 rounded-full bg-warning"
+                  data-testid="sidebar-chats-needs-you"
+                />
+              )}
+            </button>
+          ) : (
+            <span className="flex min-w-0 flex-1 items-center gap-1 truncate">{navigation.chats.label}</span>
+          )}
           {chatListActions}
         </div>
         {/* No agent sandbox can run a chat yet: connect one (your machine, or a Reliant sandbox), in place of the list. */}
@@ -2263,7 +2290,7 @@ export function ChatShellNav({
                     ref={scrollContainerRef}
                     className="pb-1 pt-0.5"
                     onKeyDown={onChatListKeyDown}
-                    aria-label={chatListTab === "active" ? "Chats" : "Archived chats"}
+                    aria-label={chatListTab === "active" ? navigation.chats.label : "Archived chats"}
                     role="region"
                   >
                     {/* The pins and hides did not load: one quiet line. */}
@@ -2279,7 +2306,7 @@ export function ChatShellNav({
                         </button>
                       </div>
                     )}
-                    {(viewMode === "grouped" || noChatsHere) && (chatListTab === "active" ? generalChats : generalArchivedChats).map((chat) =>
+                    {(viewMode === "grouped" || noChatsHere) && (chatListTab === "active" ? (generalChatsExpanded ? generalChats : []) : generalArchivedChats).map((chat) =>
                       chatListTab === "active" ? (
                         <ChatItem key={chat.id} chat={chat} editingChatId={editingChatId} editingTitle={editingTitle}
                           activeChatId={activeChatId} isTabStop={chat.id === tabStopChatId}
@@ -2501,7 +2528,6 @@ export function ChatShellNav({
         />
       )}
       {sharingChatId && <ShareChatDialog chatId={sharingChatId} open onClose={() => setSharingChatId(null)} />}
-      <ShareWorkflowDialog workflow={sharingWorkflow} onClose={() => setSharingWorkflow(null)} />
       {movingChatId && (
         <MoveChatToProjectDialog chatId={movingChatId} open onClose={() => setMovingChatId(null)} />
       )}

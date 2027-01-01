@@ -60,6 +60,7 @@ func relayPending(orgID, id string, size int64) *store.GtmAsset {
 }
 
 type relayEnv struct {
+	t      *testing.T
 	srv    *httptest.Server
 	bucket gtm.AssetStore
 	rows   relayRows
@@ -68,7 +69,7 @@ type relayEnv struct {
 
 func newRelayEnv(t *testing.T) *relayEnv {
 	t.Helper()
-	e := &relayEnv{bucket: assetstore.New(blobstore.NewMemory()), rows: relayRows{}, gate: relayGate{{relayUploader, relayOrgA}: true}}
+	e := &relayEnv{t: t, bucket: assetstore.New(blobstore.NewMemory()), rows: relayRows{}, gate: relayGate{{relayUploader, relayOrgA}: true}}
 	e.srv = httptest.NewServer(NewGtmAssetRelayHandler(e.deps()))
 	t.Cleanup(e.srv.Close)
 	return e
@@ -76,7 +77,7 @@ func newRelayEnv(t *testing.T) *relayEnv {
 
 func (e *relayEnv) deps() GtmAssetRelayDeps {
 	return GtmAssetRelayDeps{
-		Assets: e.bucket, Rows: e.rows, Gate: e.gate, Secret: relaySecret,
+		Assets: e.bucket, Rows: e.rows, Gate: e.gate, Keys: oneKey(e.t, relaySecret),
 		Mutate: func(ctx context.Context, orgID, id string, fn func(context.Context, *store.GtmAsset) error) error {
 			row, err := e.rows.GetAsset(ctx, orgID, id)
 			if err != nil {
@@ -306,7 +307,7 @@ func TestGtmAssetRelay_DeletePendingSnapshotCannotDeleteFinalizedObject(t *testi
 }
 
 func TestGtmAssetRelay_NoBucketIsAssetsUnavailable(t *testing.T) {
-	srv := httptest.NewServer(NewGtmAssetRelayHandler(GtmAssetRelayDeps{Rows: relayRows{}, Gate: relayGate{}, Secret: relaySecret}))
+	srv := httptest.NewServer(NewGtmAssetRelayHandler(GtmAssetRelayDeps{Rows: relayRows{}, Gate: relayGate{}, Keys: oneKey(t, relaySecret)}))
 	t.Cleanup(srv.Close)
 	c, err := assetrelay.New(assetrelay.Deps{Worker: &configv1.WorkerConfig{GtmAssetsApiUrl: srv.URL}, Sign: func() (string, error) { return auth.SignInternalServiceToken(relaySecret) }})
 	require.NoError(t, err)

@@ -72,24 +72,16 @@ const desktopBridge = (): DesktopOAuthBridge | undefined =>
  * The redirect target handed to the provider.
  *
  * Desktop: the loopback URI its main process is listening on. Web: the app's
- * own `/auth/callback`, which is also the desktop's answer when its listener
- * cannot start — `getAppURL()` deliberately refuses a `file://` or loopback
- * document origin and falls back to the hosted app, because a packaged origin
- * is unreachable from the system browser.
+ * own `/auth/callback`. Desktop must fail closed if its listener cannot start:
+ * the hosted browser cannot access the originating renderer's PKCE verifier.
  */
-const resolveRedirectTarget = async (): Promise<string> => {
+export const resolveRedirectTarget = async (): Promise<string> => {
   const bridge = desktopBridge();
   if (bridge) {
     if (!bridge.startOAuthRedirect) throw new DesktopUpdateRequiredError("Signing in");
-    try {
-      const { redirectUri } = await bridge.startOAuthRedirect();
-      if (redirectUri) return redirectUri;
-      logger.warn("[OAuth] Desktop bridge returned no redirectUri; using hosted callback");
-    } catch (error) {
-      // A failed listener must not block sign-in: the hosted callback still
-      // works, it just cannot hand the session back to this renderer.
-      logger.warn("[OAuth] Desktop loopback listener unavailable; using hosted callback", error);
-    }
+    const { redirectUri } = await bridge.startOAuthRedirect();
+    if (!redirectUri) throw new Error("Desktop OAuth callback unavailable. Please try again.");
+    return redirectUri;
   }
   return `${getAppURL()}/auth/callback`;
 };

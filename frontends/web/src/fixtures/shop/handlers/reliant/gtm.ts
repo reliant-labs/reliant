@@ -63,10 +63,10 @@
  *     DRAFTED in the item's campaign; the CSV import is strict (known
  *     columns, each once; every row as many fields; no quoted fields here);
  *   - voice and messaging (gtm_voice.proto) start from a made-up org voice, a
- *     blog style and one ACTIVE angle; GetDraftingBrief assembles them as
- *     internal/gtm/brief.go does (guides broadest first, the item's angle
- *     else the campaign's default, a DRAFT angle only for a DRAFT campaign),
- *     without its size budget.
+ *     blog style, one ACTIVE angle and an agent's DRAFT; GetDraftingBrief
+ *     assembles them as internal/gtm/brief.go does (guides broadest first,
+ *     the item's angle else the campaign's default, a DRAFT angle only for a
+ *     DRAFT campaign), without its size budget.
  *
  * App layer only (../../app.ts): the demo pack never imports this.
  */
@@ -206,6 +206,7 @@ import {
 } from "@/gen/reliant/v1/gtm_events_pb";
 
 import { gtmAssetImageUrl, gtmSampleData, GTM_SAMPLE_PERSON } from "../../data/gtm";
+import { gtmDraftedBy, gtmOrgWorkflows } from "../../data/gtmCampaignWork";
 import { APP_USER } from "../../user";
 import { DEMO_CAST, DEMO_ORG, demoNow, MINUTE } from "../../shopStory";
 import { serve } from "../serve";
@@ -805,18 +806,29 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       create(GtmStyleGuideSchema, { id: nextId("gtm-guide"), orgId, scope, scopeRef, guideMd, revision: 1, createdBy: GTM_SAMPLE_PERSON, updatedBy: GTM_SAMPLE_PERSON, createdAt: at, updatedAt: at });
     const angle = create(GtmAngleSchema, {
       id: "gtm-angle-small-batch", orgId, key: "small-batch", name: "Small batch, picked for you",
-      audienceMd: "Curious drinkers who want a guide, not a catalogue.", keyPoints: ["Every bottle is tasted first", "Notes you can read in a minute"],
-      dos: ["Name the grower"], donts: ["No wine-snob words"], status: GtmAngleStatus.ACTIVE, source: GtmAngleSource.PERSON,
+      audienceMd: "Home brewers who want a guide, not a catalogue.", keyPoints: ["Every coffee is tasted before it is picked", "Notes you can read in a minute"],
+      dos: ["Name the farm"], donts: ["No coffee-snob words"], status: GtmAngleStatus.ACTIVE, source: GtmAngleSource.PERSON,
       revision: 1, createdBy: GTM_SAMPLE_PERSON, updatedBy: GTM_SAMPLE_PERSON, createdAt: at, updatedAt: at,
     });
-    const verified = all.claims.find((c) => c.status === GtmClaimStatus.VERIFIED);
+    // An agent's draft, waiting for a person to make it active.
+    const proposed = create(GtmAngleSchema, {
+      id: "gtm-angle-roast-date", orgId, key: "roast-date", name: "Fresh by the date on the bag",
+      audienceMd: "People who buy supermarket beans and wonder why the coffee tastes flat.", keyPoints: ["Coffee is at its best in the weeks after roasting", "The roast date is printed on every bag"],
+      dos: ["Lead with the date, then the taste"], donts: ["Never promise next-day delivery", "Don't run down other roasters"], status: GtmAngleStatus.DRAFT, source: GtmAngleSource.AGENT,
+      revision: 1, createdBy: GTM_SAMPLE_PERSON, updatedBy: GTM_SAMPLE_PERSON, createdAt: at, updatedAt: at,
+    });
+    const claimIds = (status: GtmClaimStatus) => all.claims.filter((c) => c.status === status).map((c) => c.id);
+    const verified = claimIds(GtmClaimStatus.VERIFIED);
     voice = {
       guides: [
         guide(GtmStyleScope.ORG, "", "(Sample voice for a fictional company.) Warm, plain and specific. Short sentences; one idea each."),
-        guide(GtmStyleScope.FORMAT, formatName(GtmItemFormat.LONG_POST), "Open with the bottle, then the story. Under 900 words. One photo per section."),
+        guide(GtmStyleScope.FORMAT, formatName(GtmItemFormat.LONG_POST), "Open with the coffee, then the story. Under 900 words. One photo per section."),
       ],
-      angles: [angle],
-      proofs: new Map([[angle.id, verified ? [verified.id] : []]]),
+      angles: [angle, proposed],
+      proofs: new Map([
+        [angle.id, verified.slice(0, 1)],
+        [proposed.id, [...verified.slice(2, 3), ...claimIds(GtmClaimStatus.UNVERIFIED).slice(0, 1)]],
+      ]),
       picks: new Map(),
     };
     return voice;
@@ -1659,10 +1671,11 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
     },
     getItem: (req) => {
       const found = item(req.orgId, req.id);
-      if (!isEmailType(found.format) || found.status === GtmItemStatus.SENT) return { item: found };
+      const draftedBy = gtmDraftedBy(found.id, gtmOrgWorkflows(workflows(req.orgId).links, (id) => campaign(req.orgId, id).name, Date.now()));
+      if (!isEmailType(found.format) || found.status === GtmItemStatus.SENT) return { item: found, draftedBy };
       const on = found.channelId ? channel(req.orgId, found.channelId) : undefined;
       const from = on?.connectionState === GtmConnectionState.NOT_CONNECTED ? { sendsFromProblem: "You can't use its channel's Gmail mailbox. Reconnect it, choose another channel, or assign the email to someone who can." } : { sendsFrom: "hello@brightwell-coffee.example" };
-      return { item: found, caller: { userId: APP_USER.id, ...from } };
+      return { item: found, draftedBy, caller: { userId: APP_USER.id, ...from } };
     },
     createItem: (req) => {
       org(req.orgId);
@@ -2373,6 +2386,9 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       campaign(req.orgId, req.campaignId);
       return { workflows: workflows(req.orgId).links.filter((l) => l.campaignId === req.campaignId) };
     },
+    listGtmWorkflows: (req) => ({
+      workflows: gtmOrgWorkflows(workflows(req.orgId).links, (id) => campaign(req.orgId, id).name, Date.now()),
+    }),
     linkCampaignWorkflow: (req) => {
       campaign(req.orgId, req.campaignId);
       if (!req.workflowId) throw invalid("workflow_id", "required");

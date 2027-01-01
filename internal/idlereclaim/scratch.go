@@ -34,8 +34,9 @@ import (
 // and only the daemon's own record of the chat's calls says it is alive (the
 // daemon cannot see whether the chat is archived; an archived chat makes no
 // calls, so its directory goes on the files' clock). And never while a git
-// working tree in it holds work that exists nowhere else (uniqueWork): then
-// only the strip runs, and the report names what holds it.
+// working tree in it holds work that exists nowhere else (uniqueWork), or it
+// holds a forge query record (isQueryRecord), in a git working tree or not:
+// then only the strip runs, and the report names what holds it.
 //
 // A KeepFile at the top keeps the directory and everything in it.
 
@@ -308,11 +309,15 @@ func gitRootAbove(dir, p string) *gitRoot {
 }
 
 // wholeRemovalHold is why the scratch directory dir may not go whole, or "":
-// a git checkout in it holding work only it has. Such work is never captured
-// and deleted here: a capture is a local ref, not a durable receipt. A linked
-// worktree's is proposed for approval by the machine-wide worktree reclaim,
-// which discovers every linked worktree, scratch ones included.
+// a forge query record in it, or a git checkout in it holding work only it
+// has. Such work is never captured and deleted here: a capture is a local
+// ref, not a durable receipt. A linked worktree's is proposed for approval by
+// the machine-wide worktree reclaim, which discovers every linked worktree,
+// scratch ones included.
 func wholeRemovalHold(ctx context.Context, dir string, s dirScan) string {
+	if s.QueryRecord != "" {
+		return s.QueryRecord + " is a forge query record"
+	}
 	for _, root := range s.GitRoots {
 		if hold := uniqueWork(ctx, dir, root); hold != "" {
 			return hold

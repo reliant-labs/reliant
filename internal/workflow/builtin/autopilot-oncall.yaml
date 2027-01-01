@@ -38,6 +38,11 @@ description: |
   replaced by placeholders such as [email] before anything is sent to GitHub. That filter matches shapes: it cannot
   recognise a person described in words, so the investigator is also told never to copy personal data.
 
+  Only a private or internal repository gets an issue. For a public one, or one whose visibility GitHub does not say,
+  nothing is written to GitHub: the alert and its investigation stay in the run. A notice in your Inbox says what fired
+  and links there, a second one brings the result, and the first is what de-duplicates: an alert or error is
+  investigated at most once a UTC day.
+
   It NEVER adds the ready label: a human promotes an issue. Part of the Autopilot pack.
 automation_only: true
 
@@ -250,6 +255,10 @@ nodes:
              cel.bind(fp, isIssue ? issueKey : string(a.?fingerprint.orValue('')),
              {
                'fp': fp,
+               'claim_scope': sha256(toJson([string(trigger.?trigger_id.orValue('')),
+                   string(trigger.?payload.?data.?org_id.orValue('')), repo,
+                   string(l.?project.orValue('')), string(l.?reliant_env_id.orValue('')),
+                   string(l.?env.orValue(''))])),
                'repo': repo,
                'status': string(a.?status.orValue('firing')),
                'name': redactPersonal(string(l.?alertname.orValue('alert'))),
@@ -302,12 +311,58 @@ nodes:
       display_style: warning
       content: "on-call: none of the {{ size(nodes.plan.alerts) }} alert(s) has a usable fingerprint and a repository in service_repos / default_repo, so nothing was filed."
 
+  # Whether each repository may be sent an alert: a production error report is filed only where GitHub says, in this
+  # run, that the repository is private or internal. Public, an answer that is neither, and no answer all keep the
+  # alert in the run.
+  - id: visibility
+    type: loop
+    parallel: true
+    items: "{{ nodes.plan.alerts.filter(a, a.valid).map(a, a.repo).distinct() }}"
+    key: "{{ iter.item }}"
+    on_failure: continue
+    inline:
+      entry: [repo]
+      outputs:
+        status: >-
+          {{ nodes.?repo.?is_error.orValue(true) != false ? 'unreadable'
+             : cel.bind(v, dyn(nodes.?repo.?data.?visibility.orValue('')), cel.bind(p, dyn(nodes.?repo.?data.?private.orValue('')),
+               v == 'public' || p == false ? 'public'
+               : (p == true && (v == 'private' || v == 'internal') ? string(v) : 'unknown'))) }}
+      nodes:
+        # lint:allow action-error-unread — status reads it: a read that failed files nothing
+        - id: repo
+          type: action
+          tolerate_failure: true
+          uses: github/repo.get@1
+          with:
+            owner: "{{ iter.item.split('/')[0] }}"
+            repo: "{{ iter.item.split('/')[1] }}"
+
+  # The usable alerts, each with whether it may be filed and, if not, why. All 20 supported alerts can claim
+  # a notice. If all 20 are newly claimed, the results stay in the linked run instead of sending a 21st notice.
+  - id: placed
+    type: compute
+    outputs:
+      alerts: >-
+        {{ nodes.plan.alerts.filter(a, a.valid).map(a,
+             cel.bind(v, a.repo in nodes.visibility._results ? string(nodes.visibility._results[a.repo].status) : 'unreadable',
+             merge(a, {
+               'may_file': v in ['private', 'internal'],
+               'visibility': v,
+               'result_notice': size(nodes.plan.alerts.filter(x, x.valid && x.status != 'resolved'
+                   && !(x.repo in nodes.visibility._results && nodes.visibility._results[x.repo].status in ['private', 'internal']))) < 20,
+               'why': v in ['private', 'internal'] ? ''
+                   : (v == 'public' ? a.repo + ' is a public repository, and Autopilot files production error reports only in private and internal ones'
+                   : 'GitHub did not say that ' + a.repo + ' is private (its visibility is ' + v + '), and Autopilot files production error reports only in private and internal repositories')
+             }))) }}
+
   # Pass 1, per alert and cheap: find the open issue that carries the fingerprint, and comment on it. The
-  # fingerprint is shown in the issue body as plain text, which is what issue.search finds.
+  # fingerprint is shown in the issue body as plain text, which is what issue.search finds. An alert that may not be
+  # filed has no issue to find: claim takes it instead.
   - id: classify
     type: loop
     parallel: true
-    items: "{{ nodes.plan.alerts.filter(a, a.valid) }}"
+    items: "{{ nodes.placed.alerts }}"
     key: "{{ iter.item.fp }}"
     on_failure: continue
     inline:
@@ -318,6 +373,7 @@ nodes:
       nodes:
         - id: search
           type: action
+          condition: "iter.item.may_file == true"
           uses: github/issue.search@1
           with:
             q: "repo:{{ iter.item.repo }} is:issue is:open in:body \"{{ iter.item.fp }}\""
@@ -325,14 +381,41 @@ nodes:
             order: asc
             per_page: 5
 
+        # The notice that tells the run's owner about an alert that may not be filed, and the claim on it: the Inbox
+        # stores one notice per owner and dedupe_key, so of any number of runs, at once or hours apart, exactly one is
+        # told it created the notice, and only that one investigates. The key holds the UTC day, so an alert that keeps
+        # firing costs at most one investigation a day (two when it fires on both sides of midnight UTC), and one that
+        # comes back another day is looked at again. Nothing releases a claim: a run that dies after it leaves the alert
+        # uninvestigated for that day, so the notice itself says what fired, that no result has come yet and what to do
+        # when none does. results sends the second notice.
+        - id: claim
+          type: invoke_tool
+          condition: "iter.item.may_file != true && iter.item.status != 'resolved'"
+          tolerate_failure: true
+          tool: notify
+          params:
+            title: "{{ untrustedText('On-call: ' + iter.item.prefix + iter.item.summary, 190) }}"
+            body: |
+              `{{ untrustedText(iter.item.name, 120) }}` fired · severity `{{ untrustedText(iter.item.severity, 40) }}` · since {{ untrustedText(iter.item.starts_at, 40) }}
+
+              **There is no result yet.** {{ iter.item.result_notice ? 'On-call sends a second notice when it is done with this alert.' : 'This notification has 20 alerts needing notices: to stay within the Inbox limit, the results may be in the linked run only. Open it to read the report.' }} If no result is in the run after two hours, the run stopped without a result, and on-call does not look at this alert again today (UTC): open the run this notice links to, or start **Run investigation** on the alert or issue in the console.
+
+              It was not filed on GitHub: {{ iter.item.why }}.
+            link: "{{ '/workflows/runs/' + workflow.chat_id }}"
+            dedupe_key: "{{ 'autopilot-oncall:' + iter.item.claim_scope + ':' + iter.item.fp + ':' + string(timestamp(now())).substring(0, 10) }}"
+
         - id: verdict
           type: compute
           outputs:
-            issue: "{{ !nodes.search.is_error && size(nodes.search.data.items) > 0 ? nodes.search.data.items[0].number : 0 }}"
+            issue: "{{ nodes.?search.?is_error.orValue(true) == false && size(nodes.?search.?data.?items.orValue([])) > 0 ? nodes.?search.?data.?items.orValue([{'number': 0}])[0].number : 0 }}"
             action: >-
               {{ iter.item.status == 'resolved' && size(iter.item.issue) > 0 ? 'issue_alert_ended'
-                 : nodes.search.is_error ? 'search_failed'
-                 : (size(nodes.search.data.items) > 0 ? (iter.item.status == 'resolved' ? 'resolved' : 'occurrence')
+                 : iter.item.may_file != true
+                   ? (iter.item.status == 'resolved' ? 'resolved_not_filed'
+                      : (nodes.?claim.?is_error.orValue(true) != false ? 'claim_failed'
+                      : (nodes.?claim.?data.?created.orValue(false) == true ? 'new' : 'already_reported')))
+                 : nodes.?search.?is_error.orValue(true) != false ? 'search_failed'
+                 : (size(nodes.?search.?data.?items.orValue([])) > 0 ? (iter.item.status == 'resolved' ? 'resolved' : 'occurrence')
                  : (iter.item.status == 'resolved' ? 'resolved_no_issue' : 'new')) }}
 
         # lint:allow action-error-unread — best effort: a comment that fails changes nothing else; the issue stays as filed and the next delivery of the alert comments again
@@ -355,10 +438,12 @@ nodes:
           type: save_message
           args:
             role: assistant
-            content: "{{ iter.item.name }} ({{ iter.item.fp }}): {{ nodes.verdict.action }}{{ nodes.verdict.issue > 0 ? ' on ' + iter.item.repo + '#' + string(nodes.verdict.issue) : '' }}"
+            content: "{{ iter.item.name }} ({{ iter.item.fp }}): {{ nodes.verdict.action }}{{ nodes.verdict.issue > 0 ? ' on ' + iter.item.repo + '#' + string(nodes.verdict.issue) : '' }}{{ iter.item.why != '' ? ' (not filed: ' + iter.item.why + ')' : '' }}"
 
       edges:
         - from: search
+          default: claim
+        - from: claim
           default: verdict
         - from: verdict
           cases:
@@ -377,17 +462,17 @@ nodes:
     type: compute
     outputs:
       summary: >-
-        {{ nodes.plan.alerts.filter(a, a.valid && a.fp in nodes.classify._results)
+        {{ nodes.placed.alerts.filter(a, a.fp in nodes.classify._results)
              .map(a, a.fp + '=' + string(nodes.classify._results[a.fp].action)).join(',') }}
 
   - id: fresh
     type: compute
     outputs:
       new: >-
-        {{ nodes.plan.alerts.filter(a, a.valid && a.status == 'firing'
+        {{ nodes.placed.alerts.filter(a, a.status == 'firing'
               && a.fp in nodes.classify._results && nodes.classify._results[a.fp].action == 'new') }}
       to_investigate: >-
-        {{ nodes.plan.alerts.filter(a, a.valid && a.status == 'firing'
+        {{ nodes.placed.alerts.filter(a, a.status == 'firing'
               && a.fp in nodes.classify._results && nodes.classify._results[a.fp].action == 'new')
               .map(a, a.fp) }}
 
@@ -396,7 +481,8 @@ nodes:
     outputs:
       to_investigate: "{{ nodes.fresh.to_investigate.slice(0, math.least(size(nodes.fresh.to_investigate), inputs.max_investigations)) }}"
 
-  # Pass 2, per NEW alert: file the issue, take its lease, investigate read-only, rewrite the issue.
+  # Pass 2, per NEW alert: file the issue, take its lease, investigate read-only, rewrite the issue. An alert that may
+  # not be filed is written to the run instead (kept_alert, kept_report), and reaches no step that writes to GitHub.
   - id: file
     type: loop
     parallel: true
@@ -404,11 +490,15 @@ nodes:
     key: "{{ iter.item.fp }}"
     on_failure: continue
     inline:
-      entry: [labels]
+      entry: [place]
       outputs:
         labels: "{{ has(nodes.issue_labels) ? nodes.issue_labels.names.join(',') : '' }}"
         issue: "{{ has(nodes.created) && has(nodes.created.data) ? nodes.created.data.number : 0 }}"
-        status: "{{ has(nodes.publish) ? 'published' : (has(nodes.lease) ? 'lease_' + nodes.lease.status : 'filed') }}"
+        status: "{{ has(nodes.kept) ? 'kept' : has(nodes.publish) ? 'published' : (has(nodes.lease) ? 'lease_' + nodes.lease.status : 'filed') }}"
+        # An alert that was not filed: what the results notice says of it. '' while nothing was found.
+        finding: >-
+          {{ has(nodes.kept_report) && has(nodes.agent) && has(nodes.agent.response) && nodes.agent.response != null
+             ? untrustedText(string(nodes.?report.?r.?summary.orValue('')), 200) + ' (severity ' + untrustedText(string(nodes.?report.?r.?severity.orValue('')), 20) + ', confidence ' + untrustedText(string(nodes.?report.?r.?confidence.orValue('')), 20) + ')' : '' }}
         # What went wrong for this alert, or '': the issue could not be filed, the investigator ended
         # without a result (a stub was published), or the blamed change could not be stopped (a refused stop is
         # an answer, not a problem). Read after the loop by `problems`.
@@ -422,6 +512,28 @@ nodes:
                 ? 'Autopilot could not stop change ' + untrustedText(string(nodes.?ai_pick.?arm.?key.orValue('?')), 64) + ', a person has to check it and stop it' : '']
              .filter(p, p != '').join('; ') }}
       nodes:
+        - id: place
+          type: compute
+          outputs:
+            file: "{{ iter.item.may_file == true }}"
+
+        - id: kept_alert
+          type: save_message
+          args:
+            role: assistant
+            content: |
+              ## On-call: {{ iter.item.prefix + untrustedText(iter.item.summary, 120) }}
+
+              > **Not filed on GitHub:** {{ iter.item.why }}. This run holds the alert{{ iter.item.investigate ? ' and, below, its investigation' : '; it was not investigated (this notification already started ' + string(inputs.max_investigations) + ' investigations)' }}.
+
+              **Alert:** `{{ iter.item.name }}` · **Severity (from labels):** `{{ iter.item.severity }}` · **Starts:** {{ iter.item.starts_at }}
+
+              {{ size(iter.item.issue) > 0 ? 'Issue key' : 'Alert fingerprint' }}: {{ iter.item.fp }}{{ size(iter.item.issue) > 0 && iter.item.issue.console_url != '' ? ' · [issue in the console](' + iter.item.issue.console_url + ')' : '' }}
+
+              ```json
+              {{ untrustedJson(redactPersonal({'labels': iter.item.labels, 'annotations': iter.item.annotations}), 300) }}
+              ```
+
         - id: labels
           type: workflow
           ref: builtin://autopilot-ensure-labels
@@ -510,8 +622,8 @@ nodes:
             display_style: warning
             content: >-
               {{ inputs.shell_network == 'none' && nodes.dir.exit_code in [1, 126]
-                 ? iter.item.name + ' was filed but not investigated: shell_network is none, but this machine cannot run commands without a network. That needs Linux and Reliant v1.93.0 or later: use such a machine, or set shell_network to inherit.'
-                 : 'No checkout of ' + iter.item.repo + ' was found under ' + workflow.path + ', so ' + iter.item.name + ' was filed but not investigated.' }}
+                 ? iter.item.name + (nodes.place.file == true ? ' was filed but not investigated:' : ' was not investigated:') + ' shell_network is none, but this machine cannot run commands without a network. That needs Linux and Reliant v1.93.0 or later: use such a machine, or set shell_network to inherit.'
+                 : 'No checkout of ' + iter.item.repo + ' was found under ' + workflow.path + ', so ' + iter.item.name + (nodes.place.file == true ? ' was filed but not investigated.' : ' was not investigated.') }}
 
         # The issue's telemetry, for an issue alert: what autopilot-investigate-issue reads too (the shared
         # autopilot-issue-context step). In the checkout, with the machine's Reliant sign-in, fixed commands only:
@@ -972,7 +1084,7 @@ nodes:
             inject:
               role: user
               content: |
-                Investigate alert `{{ iter.item.name }}` (severity label `{{ iter.item.severity }}`, {{ size(iter.item.issue) > 0 ? 'issue key' : 'fingerprint' }} `{{ iter.item.fp }}`), filed as {{ iter.item.repo }}#{{ nodes.created.data.number }}.
+                Investigate alert `{{ iter.item.name }}` (severity label `{{ iter.item.severity }}`, {{ size(iter.item.issue) > 0 ? 'issue key' : 'fingerprint' }} `{{ iter.item.fp }}`){{ has(nodes.created) ? ', filed as ' + iter.item.repo + '#' + string(nodes.created.data.number) : '. It is not filed on GitHub, and your report stays in this run' }}.
 
                 Your working directory is the main checkout of {{ iter.item.repo }}. Other agents use it; you can only read it.
                 {{ nodes.issue_detail.detail != '' ? '\n' + nodes.issue_detail.detail + '\n' : '' }}{{ nodes.runbook_brief.?section.orValue('') != '' ? '\n' + nodes.runbook_brief.section + '\n' : '' }}{{ has(nodes.ai_section) && has(nodes.ai_section.section) && nodes.ai_section.section != '' ? '\n' + nodes.ai_section.section + '\n' : '' }}{{ has(nodes.arm_stop) && has(nodes.arm_stop.data) && has(nodes.arm_stop.data.detail) ? '\nAutopilot\'s arm stop (stop_change_arm, already tried before you started): ' + untrustedText(string(nodes.arm_stop.data.detail), 600) + '\n' : '' }}
@@ -1068,21 +1180,12 @@ nodes:
                     'evidence': 'The investigating agent ended without a result; see the run transcript.',
                     'suspected_cause': 'Unknown.', 'proposed_fix': 'A human should investigate.'}) }}
 
-        # Rewrite the issue with the findings. The fingerprint stays in the body as plain text, so the next
-        # delivery of the same alert finds this issue.
-        # lint:allow action-error-unread — best effort: the issue is already filed with the alert and its fingerprint; a failed rewrite leaves that stub, which the next delivery still finds, and the lease is released either way
-        - id: publish
-          type: action
-          uses: github/issue.update@1
-          with:
-            owner: "{{ iter.item.repo.split('/')[0] }}"
-            repo: "{{ iter.item.repo.split('/')[1] }}"
-            issue_number: "{{ nodes.created.data.number }}"
+        # The write-up: the issue's body, or the run's report when the alert may not be filed.
+        - id: write_up
+          type: compute
+          outputs:
             title: "{{ iter.item.prefix + untrustedText(string(nodes.report.r.summary), 120 - size(iter.item.prefix)) }}"
             body: |
-              <!-- autopilot -->
-              > 🤖 Filed by **Autopilot on-call**. Labelled `{{ inputs.triage_label }}`: a human decides whether to promote it to the ready label. Autopilot never does.
-
               **Severity:** `{{ nodes.report.r.severity }}` · **Confidence:** `{{ nodes.report.r.confidence }}` · **Alert:** `{{ iter.item.name }}` · **Starts:** {{ iter.item.starts_at }}
 
               {{ size(iter.item.issue) > 0 ? 'Issue key' : 'Alert fingerprint' }}: {{ iter.item.fp }}{{ size(iter.item.issue) > 0 && iter.item.issue.console_url != '' ? ' · [issue in the console](' + iter.item.issue.console_url + ')' : '' }}
@@ -1101,9 +1204,9 @@ nodes:
               {{ redactPersonal(size(iter.item.?ai.orValue({})) == 0 ? '' : '\n## AI evidence\n'
                    + nodes.?ai_note.?arms_line.orValue('The AI telemetry could not be read from this machine, so the signal was not broken down by prompt arm.') + '\n\n'
                    + nodes.?ai_note.?content_line.orValue('METADATA ONLY: no GenAI content was read.') + '\n'
-                   + (nodes.?arm_stop.?data.?status.orValue('') == 'stopped' ? '\n**Change stopped by Autopilot:** ' + untrustedText(redactPersonal(string(nodes.arm_stop.data.detail)), 600) + '\n'
-                     : nodes.?arm_stop.?data.?status.orValue('') == 'refused' ? '\n**Change not stopped:** ' + untrustedText(redactPersonal(string(nodes.arm_stop.data.detail)), 600) + '\n'
-                     : has(nodes.arm_stop) ? '\n**Could not stop the change:** ' + untrustedText(redactPersonal(string(nodes.arm_stop.?data.?detail.orValue(nodes.arm_stop.?content.orValue('the stop step failed')))), 600) + ' A person has to check it on the Feature flags & experiments page, and turn it off there if it still runs.\n'
+                   + (nodes.?arm_stop.?data.?status.orValue('') == 'stopped' ? '\n**Change stopped by Autopilot:** ' + untrustedText(redactPersonal(string(nodes.?arm_stop.?data.?detail.orValue(''))), 600) + '\n'
+                     : nodes.?arm_stop.?data.?status.orValue('') == 'refused' ? '\n**Change not stopped:** ' + untrustedText(redactPersonal(string(nodes.?arm_stop.?data.?detail.orValue(''))), 600) + '\n'
+                     : has(nodes.arm_stop) ? '\n**Could not stop the change:** ' + untrustedText(redactPersonal(string(nodes.?arm_stop.?data.?detail.orValue(nodes.?arm_stop.?content.orValue('the stop step failed')))), 600) + ' A person has to check it on the Feature flags & experiments page, and turn it off there if it still runs.\n'
                      : '')) }}
               {{ nodes.?runbook_pages.?status.orValue('unavailable') == 'none' ? '\n## Runbooks\nNo runbook page is bound to this alert.\n'
                  : nodes.?runbook_pages.?status.orValue('unavailable') != 'found' ? ''
@@ -1119,26 +1222,76 @@ nodes:
               ```
               </details>
 
+        - id: kept_report
+          type: save_message
+          args:
+            role: assistant
+            content: |
+              ## On-call investigation: {{ nodes.write_up.title }}
+
+              > **Not filed on GitHub:** {{ iter.item.why }}.
+
+              {{ nodes.write_up.body }}
+
+        # Rewrite the issue with the findings. The fingerprint stays in the body as plain text, so the next
+        # delivery of the same alert finds this issue.
+        # lint:allow action-error-unread — best effort: the issue is already filed with the alert and its fingerprint; a failed rewrite leaves that stub, which the next delivery still finds, and the lease is released either way
+        - id: publish
+          type: action
+          uses: github/issue.update@1
+          with:
+            owner: "{{ iter.item.repo.split('/')[0] }}"
+            repo: "{{ iter.item.repo.split('/')[1] }}"
+            issue_number: "{{ nodes.created.data.number }}"
+            title: "{{ nodes.write_up.title }}"
+            body: |
+              <!-- autopilot -->
+              > 🤖 Filed by **Autopilot on-call**. Labelled `{{ inputs.triage_label }}`: a human decides whether to promote it to the ready label. Autopilot never does.
+
+              {{ nodes.write_up.body }}
+
         - id: release
           type: workflow
           ref: builtin://autopilot-lease-release
           args:
             repo: "{{ iter.item.repo }}"
-            number: "{{ nodes.created.data.number }}"
+            number: "{{ nodes.?created.?data.?number.orValue(0) }}"
             run_id: "{{ workflow.id }}"
             workflow_name: autopilot-oncall
-            lease_id: "{{ nodes.lease.lease_id }}"
+            lease_id: "{{ nodes.?lease.?lease_id.orValue(0) }}"
             note: "triage published"
             working_label: "{{ inputs.working_label }}"
-            since: "{{ nodes.lease.started_at }}"
+            since: "{{ nodes.?lease.?started_at.orValue('') }}"
 
         - id: done
           type: save_message
           args:
             role: assistant
-            content: "{{ iter.item.name }} ({{ iter.item.fp }}): filed {{ iter.item.repo }}#{{ nodes.created.data.number }}{{ has(nodes.publish) ? ' and investigated' : '' }}{{ has(nodes.arm_stop) && has(nodes.arm_stop.data) && nodes.arm_stop.data.?status.orValue('') == 'stopped' ? '; stopped change ' + untrustedText(string(nodes.arm_stop.data.?change_key.orValue('')), 64) : '' }}{{ has(nodes.arm_stop) && !(nodes.arm_stop.?data.?status.orValue('') in ['stopped', 'refused']) ? '; could NOT stop change ' + untrustedText(string(nodes.?ai_pick.?arm.?key.orValue('?')), 64) + ', a person has to check it and stop it' : '' }}."
+            content: "{{ iter.item.name }} ({{ iter.item.fp }}): filed {{ iter.item.repo }}#{{ nodes.?created.?data.?number.orValue(0) }}{{ has(nodes.publish) ? ' and investigated' : '' }}{{ has(nodes.arm_stop) && has(nodes.arm_stop.data) && nodes.arm_stop.data.?status.orValue('') == 'stopped' ? '; stopped change ' + untrustedText(string(nodes.arm_stop.data.?change_key.orValue('')), 64) : '' }}{{ has(nodes.arm_stop) && !(nodes.arm_stop.?data.?status.orValue('') in ['stopped', 'refused']) ? '; could NOT stop change ' + untrustedText(string(nodes.?ai_pick.?arm.?key.orValue('?')), 64) + ', a person has to check it and stop it' : '' }}."
+
+        - id: kept
+          type: save_message
+          args:
+            role: assistant
+            content: "{{ iter.item.name }} ({{ iter.item.fp }}): {{ has(nodes.kept_report) ? 'investigated; the report is in this run' : 'not investigated; the alert is in this run' }}, not on GitHub."
 
       edges:
+        - from: place
+          cases:
+            - to: [labels]
+              condition: "nodes.place.file == true"
+              label: file
+            - to: [kept_alert]
+              condition: "true"
+              label: keep
+        - from: kept_alert
+          cases:
+            - to: [dir]
+              condition: "iter.item.investigate == true"
+              label: investigate
+            - to: [kept]
+              condition: "true"
+              label: keep_only
         - from: labels
           default: issue_labels
         - from: issue_labels
@@ -1171,7 +1324,13 @@ nodes:
               condition: "true"
               label: missing
         - from: no_checkout
-          default: release
+          cases:
+            - to: [release]
+              condition: "nodes.place.file == true"
+              label: filed
+            - to: [kept]
+              condition: "true"
+              label: kept
         - from: issue_context
           default: issue_detail
         - from: issue_detail
@@ -1245,11 +1404,49 @@ nodes:
         - from: agent
           default: report
         - from: report
-          default: publish
+          default: write_up
+        - from: write_up
+          cases:
+            - to: [publish]
+              condition: "nodes.place.file == true"
+              label: filed
+            - to: [kept_report]
+              condition: "true"
+              label: kept
+        - from: kept_report
+          default: kept
         - from: publish
           default: release
         - from: release
           default: done
+
+  # The second notice for the alerts that were not filed: what was found, or that nothing was, also for one whose
+  # investigation failed. A notice cannot be changed once sent, so this is one of its own, with the run in its key.
+  - id: unfiled
+    type: compute
+    outputs:
+      lines: >-
+        {{ nodes.fresh.new.filter(a, a.may_file != true).map(a,
+             cel.bind(r, a.fp in nodes.file._results ? nodes.file._results[a.fp] : {},
+             cel.bind(found, string(r.?finding.orValue('')), cel.bind(problem, string(r.?problem.orValue('')),
+             '- `' + untrustedText(a.name, 120) + '` (' + untrustedText(a.summary, 120) + '): '
+               + (found != '' ? found : (a.fp in nodes.capped.to_investigate ? '**no result**, the investigation did not finish' : '**not investigated**, this notification already started ' + string(inputs.max_investigations) + ' investigations'))
+               + (problem != '' ? '. ' + untrustedText(problem, 300) : ''))))) }}
+
+  # lint:allow action-error-unread — best effort: the first notice links to this run, which holds the same report
+  - id: results
+    type: invoke_tool
+    condition: "size(nodes.unfiled.lines) > 0 && size(nodes.fresh.new.filter(a, a.may_file != true)) < 20"
+    tolerate_failure: true
+    tool: notify
+    params:
+      title: "{{ cel.bind(kept, nodes.fresh.new.filter(a, a.may_file != true), untrustedText('On-call result: ' + (size(kept) == 1 ? kept[0].prefix + kept[0].summary : string(size(kept)) + ' alerts'), 190)) }}"
+      body: |
+        {{ nodes.unfiled.lines.join('\n') }}
+
+        **The full report is in the run this notice links to.** It was not filed on GitHub: {{ nodes.fresh.new.filter(a, a.may_file != true).map(a, a.why).distinct().join('; ') }}.
+      link: "{{ '/workflows/runs/' + workflow.chat_id }}"
+      dedupe_key: "{{ 'autopilot-oncall-result:' + workflow.id }}"
 
   # What did not work, across both passes. A search that failed means the alert was neither deduplicated nor
   # filed; a create that failed means no issue exists for it; an investigator without a result left a stub.
@@ -1260,6 +1457,11 @@ nodes:
         {{ nodes.plan.alerts.filter(a, a.valid && a.fp in nodes.classify._results
                 && nodes.classify._results[a.fp].action == 'search_failed')
              .map(a, a.name + ' (' + a.fp + '): the open-issue search failed')
+           + nodes.placed.alerts.filter(a, a.fp in nodes.classify._results
+                && nodes.classify._results[a.fp].action == 'claim_failed')
+             .map(a, a.name + ' (' + a.fp + '): not filed (' + a.why + '), and not investigated, because the notice that keeps it from being investigated twice was not confirmed')
+           + nodes.placed.alerts.filter(a, a.visibility == 'unreadable').map(a, a.repo).distinct()
+             .map(r, 'the visibility of ' + r + ' could not be read, so its alerts were not filed there')
            + nodes.plan.alerts.filter(a, a.valid && a.fp in nodes.file._results
                 && string(nodes.file._results[a.fp].problem) != '')
              .map(a, a.name + ' (' + a.fp + '): ' + string(nodes.file._results[a.fp].problem))
@@ -1271,7 +1473,7 @@ nodes:
     type: save_message
     args:
       role: assistant
-      content: "on-call done: {{ size(nodes.plan.alerts) }} alert(s); {{ size(nodes.fresh.new) }} new ({{ size(nodes.capped.to_investigate) }} investigated)."
+      content: "on-call done: {{ size(nodes.plan.alerts) }} alert(s); {{ size(nodes.fresh.new) }} new ({{ size(nodes.capped.to_investigate) }} investigated).{{ cel.bind(kept, nodes.placed.alerts.filter(a, a.why != '').map(a, a.why).distinct(), size(kept) > 0 ? ' Not filed on GitHub: ' + kept.join('; ') + '.' : '') }}"
 
   - id: ended_failed
     type: save_message
@@ -1290,9 +1492,13 @@ edges:
       - to: [nothing]
         condition: "size(nodes.plan.alerts.filter(a, a.valid)) == 0"
         label: nothing_usable
-      - to: [classify]
+      - to: [visibility]
         condition: "true"
         label: usable
+  - from: visibility
+    default: placed
+  - from: placed
+    default: classify
   - from: classify
     default: verdicts
   - from: verdicts
@@ -1302,6 +1508,10 @@ edges:
   - from: capped
     default: file
   - from: file
+    default: unfiled
+  - from: unfiled
+    default: results
+  - from: results
     default: problems
   - from: problems
     default: summary

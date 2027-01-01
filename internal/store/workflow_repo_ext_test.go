@@ -872,3 +872,88 @@ func TestWorkflowStatus_FailureRecordGoesWithTheFailure(t *testing.T) {
 		}
 	}
 }
+
+// A sub-agent's verdict goes when its row is live again or cancelled, however
+// that is written: it may then end with none. A root run's is left alone.
+func TestWorkflowStatus_ChildVerdictGoesWithItsRun(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	seedChat(t, env, "chat-v")
+	if err := store.InsertWorkflowIfAbsent(ctx, env.ORM, newWorkflow("v-root", "chat-v", nil, core.Completed(), l2Base)); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetWorkflowOutcome(ctx, env.ORM, "v-root", "failure"); err != nil {
+		t.Fatal(err)
+	}
+	outcome := func(id string) *string {
+		t.Helper()
+		wf, err := store.LoadWorkflow(ctx, env.ORM, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return wf.Outcome
+	}
+	for i, tc := range []struct {
+		to   core.WorkflowStatus
+		keep bool
+	}{
+		{core.Active(), false}, {core.Pending(), false}, {core.Cancelled(), false},
+		{core.Completed(), true}, {core.Failed(), true}, {core.Paused(), true},
+	} {
+		for _, swap := range []bool{false, true} {
+			id := fmt.Sprintf("v-%d-%v", i, swap)
+			if err := store.InsertWorkflowIfAbsent(ctx, env.ORM, newWorkflow(id, "chat-v", ptr("v-root"), core.Completed(), l2Base)); err != nil {
+				t.Fatal(err)
+			}
+			if err := store.SetWorkflowOutcome(ctx, env.ORM, id, "failure"); err != nil {
+				t.Fatal(err)
+			}
+			var err error
+			if swap {
+				var swapped bool
+				if swapped, err = store.CompareAndSwapWorkflowStatus(ctx, env.ORM, id, tc.to, core.Completed()); err == nil && !swapped {
+					t.Fatalf("%s: not swapped", tc.to.Label())
+				}
+			} else {
+				err = store.UpdateWorkflowStatus(ctx, env.ORM, id, tc.to)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := outcome(id); (got != nil) != tc.keep {
+				t.Errorf("%s (swap %v): verdict %v; kept = %v wanted", tc.to.Label(), swap, got, tc.keep)
+			}
+		}
+	}
+	if err := store.UpdateWorkflowStatus(ctx, env.ORM, "v-root", core.Active()); err != nil {
+		t.Fatal(err)
+	}
+	if outcome("v-root") == nil {
+		t.Error("a root run's verdict stays until its next one")
+	}
+}
+
+// A run brought back by a reset has not ended, so how it ended goes.
+func TestReviveSubtreeLiveAt_DropsTheVerdict(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	seedTree(t, env, cascadeNodes(core.Failed()), l2Base)
+	if err := store.SetWorkflowOutcome(ctx, env.ORM, "b1", "failure"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetWorkflowRunOutcome(ctx, env.ORM, "b1", core.RunOutcomeFailed); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := store.ReviveSubtreeLiveAt(ctx, env.ORM, "root", l2Base.Add(30*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	wf, err := store.LoadWorkflow(ctx, env.ORM, "b1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wf.Outcome != nil || wf.RunOutcome != nil {
+		t.Errorf("revived with outcome %v, run_outcome %v; want none", wf.Outcome, wf.RunOutcome)
+	}
+}

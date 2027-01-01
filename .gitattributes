@@ -1,0 +1,30 @@
+# How git merges forge's generated and state files (owner, 2026-12-31: the merge
+# rules only).
+#
+# These are the routes forge's project template commits. In a clone that has
+# forge's driver (`reliant forge merge-driver install`), a merge keeps one side's
+# fingerprint lines instead of conflicting on them; run `task generate` after it.
+# A clone without the driver, and GitHub, merge these files as plain text.
+#
+# Never add `* text=auto eol=lf`: some test fixtures hold CRLF on purpose. forge's
+# template has it, so never take that template with `forge project upgrade
+# --force .gitattributes`.
+#
+# /AGENTS.md is left out: its Project Notes are hand-written.
+*_gen.go merge=forge-generated
+*_gen.ts merge=forge-generated
+*_gen.test.ts merge=forge-generated
+*_gen.json merge=forge-generated
+*_gen.ndjson merge=forge-generated
+*_gen.k merge=forge-generated
+*_gen.md merge=forge-generated
+forge_service_catalog.json merge=forge-generated
+.forge/scaffolded/** merge=forge-generated
+.forge/hashes/** merge=forge-generated
+.forge/disowned.json merge=forge-generated
+
+# Hand-written, though the name matches: two `go generate` directives and a
+# hand-kept copy of a forge scaffold.
+internal/llm/tools/catalog_gen.go !merge
+internal/workflow/yaml/bindings_gen.go !merge
+frontends/web/src/lib/auth/route-access_gen.ts !merge

@@ -51,7 +51,7 @@ func TestSecretExecRedeemAuthenticationAndWire(t *testing.T) {
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
 			store := &secretExecRedeemStore{}
-			h := NewSecretExecRedeemHandler(store, secret)
+			h := NewSecretExecRedeemHandler(store, oneKey(t, secret))
 			req := httptest.NewRequest(tt.method, secretexec.RedeemPath, strings.NewReader(tt.body))
 			if tt.token != "" {
 				req.Header.Set("Authorization", "Bearer "+tt.token)
@@ -80,7 +80,7 @@ func TestSecretExecRedeemAuthenticationAndWire(t *testing.T) {
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, secretexec.RedeemPath, strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+token)
-	NewSecretExecRedeemHandler(&secretExecRedeemStore{}, "").ServeHTTP(w, req)
+	NewSecretExecRedeemHandler(&secretExecRedeemStore{}, oneKey(t, "")).ServeHTTP(w, req)
 	require.Equal(t, 401, w.Code)
 }
 

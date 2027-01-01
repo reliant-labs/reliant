@@ -1,0 +1,26 @@
+name: public_repository_keeps_the_report_private
+description: >-
+  The checkout is a public GitHub repository: nothing is sent to GitHub and no fix is offered. The report is in the run, the platform issue points at the run, and the owner gets an Inbox notice that links to it.
+inputs: {"event": "issue.new", "event_project": "shop", "env": "prod", "issue_id": "ISS-7f3a01"}
+events:
+  - node: gather
+    black_box: true
+    output: {"status": "read", "dir": "/w/ws/shop", "brief": "Reliant Cloud telemetry", "unread": [], "release": "v1.4.0", "previous_release": "v1.3.9", "trace_id": "", "issue_status": "unresolved", "suspect_commits": []}
+  - node: repo
+    output: {"exit_code": 0, "stdout": "acme/shop"}
+  - node: agent
+    black_box: true
+    output: {"completed": true, "response": {"severity": "high", "summary": "addItem reads the cart before it loads", "root_cause": "The lazy cart load races addItem.", "evidence": "src/cart.tsx:41 reads cart.items before await.", "proposed_fix": "Await the load in addItem.", "fixable": true, "confidence": "high"}}
+  - node: repo_info
+    output: {"is_error": false, "data": {"private": false, "visibility": "public"}}
+  - node: platform_comment
+    output: {"exit_code": 0, "stdout": ""}
+  - node: told
+    output: {"tool": "notify", "is_error": false, "data": {"notice_id": "n1", "created": true}}
+expect:
+  outcome: "completed"
+  completed: ["report_message", "platform_comment", "told", "done"]
+  skipped: ["labels", "search", "posted", "filed", "approve"]
+  not_reached: ["fix"]
+  node_outputs: {"visibility": {"status": "public"}, "filing": {"repo": ""}, "gh": {"number": 0, "url": ""}}
+  messages: {"report_message": {"saved": true, "content_contains": ["Not filed on GitHub:", "acme/shop is a public repository", "No fix is offered", "addItem reads the cart before it loads", "src/cart.tsx:41"]}, "done": {"content_contains": ["the report is only in this run", "acme/shop is a public repository"]}}

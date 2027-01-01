@@ -3,8 +3,8 @@
 /**
  * GTM › In review over GtmService (a mock transport): every page of the items
  * in review, the sends whose outcome is unknown above them, a row opening its
- * item's dialog, the empty and error states, and API servers older than the
- * page.
+ * item's dialog, the filters, the empty and error states, and API servers
+ * older than the page.
  */
 
 import { create } from "@bufbuild/protobuf";
@@ -62,6 +62,110 @@ describe("ReviewView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Everyone" }));
     expect(await screen.findByRole("button", { name: /Email two.*No reviewer/ })).toBeInTheDocument();
     expect(router.state.location.search).toEqual({ show: "everyone" });
+  });
+
+  describe("filters", () => {
+    const inReview = (id: string, format: GtmItemFormat, campaignId = "", channelId = "") =>
+      create(GtmItemSchema, { id, orgId: TEST_ORG, title: `Item ${id}`, format, status: GtmItemStatus.REVIEW, campaignId, channelId, revision: 1 });
+    const items = [
+      inReview("post", GtmItemFormat.LONG_POST, "launch", "blog"),
+      inReview("cold", GtmItemFormat.COLD_OUTREACH, "launch"),
+      inReview("cold-2", GtmItemFormat.COLD_OUTREACH, "outbound"),
+      inReview("loose", GtmItemFormat.SHORT_POST),
+    ];
+    const names = {
+      "GtmService.ListCampaigns": { response: { campaigns: [{ id: "outbound", name: "Outbound" }, { id: "launch", name: "Launch" }] } },
+      "GtmService.ListChannels": { response: { channels: [{ id: "blog", name: "Blog" }] } },
+    };
+    const renderAt = (path: string, list = items) =>
+      renderGtm(<ReviewView />, { ...reads, ...names, "GtmService.ListItems": (req: unknown) => ({ items: (req as ListItemsRequest).sendInDoubt ? [held] : list }) }, { path });
+    const options = (label: string) => within(screen.getByLabelText(label)).getAllByRole("option").map((o) => o.textContent);
+    const listed = () => within(screen.getByTestId("gtm-review-list")).getAllByRole("button").map((b) => /Item [\w-]+?(?=Launch|Outbound|No campaign)/.exec(b.textContent ?? "")?.[0]);
+
+    it("offers the types, campaigns and channels in review, each with how many the other filters leave", async () => {
+      renderAt("/gtm/review");
+      await screen.findByRole("option", { name: "Launch (2)" });
+      expect(options("Type")).toEqual(["All types", "Short post (1)", "Long post (1)", "Cold outreach (2)"]);
+      expect(options("Campaign")).toEqual(["All campaigns", "Launch (2)", "Outbound (1)", "No campaign (1)"]);
+      expect(options("Channel")).toEqual(["All channels", "Blog (1)", "No channel (3)"]);
+
+      fireEvent.change(screen.getByLabelText("Type"), { target: { value: String(GtmItemFormat.COLD_OUTREACH) } });
+      await waitFor(() => expect(options("Campaign")).toEqual(["All campaigns", "Launch (1)", "Outbound (1)", "No campaign (0)"]));
+      expect(options("Type")).toEqual(["All types", "Short post (1)", "Long post (1)", "Cold outreach (2)"]);
+    });
+
+    it("narrows by every filter at once, in the URL beside Everyone, and never hides a send in doubt", async () => {
+      const { router } = renderAt("/gtm/review?show=everyone");
+      await screen.findByRole("option", { name: "Launch (2)" });
+      fireEvent.change(screen.getByLabelText("Type"), { target: { value: String(GtmItemFormat.COLD_OUTREACH) } });
+      await waitFor(() => expect(listed()).toEqual(["Item cold", "Item cold-2"]));
+      fireEvent.change(screen.getByLabelText("Campaign"), { target: { value: "launch" } });
+      await waitFor(() => expect(listed()).toEqual(["Item cold"]));
+      expect(router.state.location.search).toEqual({ show: "everyone", format: String(GtmItemFormat.COLD_OUTREACH), campaign: "launch" });
+      expect(screen.getByRole("button", { name: /Email held.*Send in doubt/ })).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Clear filters (2)" }));
+      await waitFor(() => expect(listed()).toHaveLength(4));
+      expect(router.state.location.search).toEqual({ show: "everyone" });
+    });
+
+    it("reads a bookmarked filter, and keeps one no longer in review selected, with a way out", async () => {
+      renderAt(`/gtm/review?format=${GtmItemFormat.VIDEO}`);
+      expect(await screen.findByTestId("gtm-review-no-match")).toHaveTextContent("4 in review are hidden.");
+      expect(screen.getByLabelText("Type")).toHaveDisplayValue("Video (0)");
+      fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+      await waitFor(() => expect(listed()).toHaveLength(4));
+    });
+
+    it.each([false, true])("keeps bookmarked zero-count filters clearable with no review items (sends in doubt: %s)", async (hasDoubt) => {
+      const { router } = renderGtm(<ReviewView />, {
+        ...reads,
+        ...names,
+        "GtmService.ListItems": (req: unknown) => ({ items: (req as ListItemsRequest).sendInDoubt && hasDoubt ? [held] : [] }),
+      }, { path: `/gtm/review?show=everyone&format=${GtmItemFormat.VIDEO}&campaign=launch&channel=blog` });
+      await screen.findByRole("button", { name: "Clear filters (3)" });
+      expect(screen.getByLabelText("Type")).toHaveDisplayValue("Video (0)");
+      expect(screen.getByLabelText("Campaign")).toHaveDisplayValue("Launch (0)");
+      expect(screen.getByLabelText("Channel")).toHaveDisplayValue("Blog (0)");
+      if (hasDoubt) expect(screen.getByRole("button", { name: /Email held.*Send in doubt/ })).toBeInTheDocument();
+      else expect(screen.getByTestId("gtm-review-empty")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Clear filters (3)" }));
+      await waitFor(() => expect(router.state.location.search).toEqual({ show: "everyone" }));
+      expect(screen.queryByRole("group", { name: "Filter what's in review" })).not.toBeInTheDocument();
+      if (hasDoubt) expect(screen.getByRole("button", { name: /Email held.*Send in doubt/ })).toBeInTheDocument();
+    });
+
+    it("keeps the selection at zero after approving the final review item", async () => {
+      let item = items[0]!;
+      const update = vi.fn(() => {
+        item = create(GtmItemSchema, { ...item, status: GtmItemStatus.APPROVED, revision: item.revision + 1 });
+        return { item };
+      });
+      const { router } = renderGtm(<ReviewView />, {
+        ...reads,
+        ...names,
+        "GtmService.ListItems": (req: unknown) => ({ items: (req as ListItemsRequest).sendInDoubt || item.status !== GtmItemStatus.REVIEW ? [] : [item] }),
+        "GtmService.GetItem": () => ({ item }),
+        "GtmService.UpdateItem": update,
+      }, { path: `/gtm/review?format=${GtmItemFormat.LONG_POST}` });
+      fireEvent.click(await screen.findByRole("button", { name: /Item post/ }));
+      fireEvent.click(await screen.findByRole("button", { name: "Approve: Item post" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
+      await waitFor(() => expect(update).toHaveBeenCalled());
+      await screen.findByTestId("gtm-review-empty");
+      fireEvent.click(screen.getByRole("button", { name: "Close dialog" }));
+      expect(screen.getByLabelText("Type")).toHaveDisplayValue("Long post (0)");
+      fireEvent.click(screen.getByRole("button", { name: "Clear filters (1)" }));
+      await waitFor(() => expect(router.state.location.search).toEqual({}));
+      expect(screen.queryByRole("group", { name: "Filter what's in review" })).not.toBeInTheDocument();
+    });
+
+    it("draws no filter when there is one thing to pick", async () => {
+      renderAt("/gtm/review", [items[1]!]);
+      await screen.findByRole("button", { name: /Item cold/ });
+      expect(screen.queryByRole("group", { name: "Filter what's in review" })).not.toBeInTheDocument();
+    });
   });
 
   it("opens a send in doubt where it is settled", async () => {

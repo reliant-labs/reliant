@@ -35,12 +35,27 @@ import (
 //
 // A loop always takes a turn before it looks, one resumed after a
 // continue-as-new included: its outputs are its last turn's, and the successor
-// holds none.
+// holds none. So nothing starts or restarts a sub-agent's loop on a used-up
+// budget, except the input of someone other than the run's own agents, which
+// buys one turn.
+//
+// Within a run, a sub-agent's own budget lasts until it has finished: when its
+// loop runs again, for a message, after a passing error or because it is resumed
+// after a failure, it goes on with what is left of it.
 
 // loopBudgetChangeID gates enforcing a loop's budget (workflow.GetVersion),
 // asked once when a loop that sets one starts: a run recorded by a worker that
 // did not know the field ran on past it.
 const loopBudgetChangeID = "loop-budget"
+
+// budgetHoldsForRestartsChangeID gates what keeps a sub-agent from taking turns
+// on a used-up budget (workflow.GetVersion), asked only where it changes what
+// the run does: a history recorded before it replays as it was.
+const budgetHoldsForRestartsChangeID = "budget-holds-for-restarts"
+
+func budgetHoldsForRestarts(ctx workflow.Context) bool {
+	return workflow.GetVersion(ctx, budgetHoldsForRestartsChangeID, workflow.DefaultVersion, 1) != workflow.DefaultVersion
+}
 
 const (
 	budgetReachedCost      = "cost"
@@ -67,6 +82,9 @@ type LoopBudgetState struct {
 	// Unmeasured: a model call reported no cost, so CostNanos is not what was
 	// spent.
 	Unmeasured bool `json:"unmeasured,omitempty"`
+	// Spawn is the tool call of the sub-agent whose loop this is, "" for a loop
+	// of the run itself.
+	Spawn string `json:"spawn,omitempty"`
 }
 
 // budgetMeter is one running loop's budget.
@@ -76,6 +94,8 @@ type budgetMeter struct {
 	// open: a loop is running on it. A carried one is not until its loop
 	// re-enters.
 	open bool
+	// ended: a sub-agent's loop is over, but the sub-agent is not.
+	ended bool
 }
 
 // budgetScope is the innermost budget a context runs under.
@@ -87,6 +107,13 @@ type budgetScope struct {
 }
 
 type budgetScopeKey struct{}
+
+type budgetSpawnKey struct{}
+
+// withBudgetSpawn marks ctx as the sub-agent's that toolCallID started.
+func withBudgetSpawn(ctx workflow.Context, toolCallID string) workflow.Context {
+	return workflow.WithValue(ctx, budgetSpawnKey{}, toolCallID)
+}
 
 func withBudgetScope(ctx workflow.Context, scope *budgetScope) workflow.Context {
 	return workflow.WithValue(ctx, budgetScopeKey{}, scope)
@@ -162,20 +189,44 @@ func chargeCost(meters []*budgetMeter, costUSD float64, noProviderCall bool, sto
 	}
 }
 
-// reached is the cap m has used up and how to say so, or "".
-func (m *budgetMeter) reached(now time.Time) (kind, message string) {
-	elapsed := now.Sub(time.UnixMilli(m.StartedAtMs))
+// reached is the cap m has used up, or "".
+func (m *budgetMeter) reached(now time.Time) string {
 	switch {
-	case m.MaxCostNanos > 0 && m.Unmeasured:
-		return budgetReachedCost, unmeasuredBudgetMessage
-	case m.MaxCostNanos > 0 && m.CostNanos >= m.MaxCostNanos:
-		return budgetReachedCost, fmt.Sprintf("the agent has spent %s of its %s budget", formatUSD(m.CostNanos), formatUSD(m.MaxCostNanos))
+	case m.MaxCostNanos > 0 && (m.Unmeasured || m.CostNanos >= m.MaxCostNanos):
+		return budgetReachedCost
 	case m.MaxToolCalls > 0 && m.ToolCalls >= m.MaxToolCalls:
-		return budgetReachedToolCalls, fmt.Sprintf("the agent has made %d tool calls and may make %d", m.ToolCalls, m.MaxToolCalls)
-	case m.MaxMinutes > 0 && elapsed >= time.Duration(m.MaxMinutes)*time.Minute:
-		return budgetReachedMinutes, fmt.Sprintf("the agent has run for %d minutes and may run for %d", int64(elapsed.Minutes()), m.MaxMinutes)
+		return budgetReachedToolCalls
+	case m.MaxMinutes > 0 && m.elapsed(now) >= time.Duration(m.MaxMinutes)*time.Minute:
+		return budgetReachedMinutes
 	}
-	return "", ""
+	return ""
+}
+
+func (m *budgetMeter) elapsed(now time.Time) time.Duration {
+	return now.Sub(time.UnixMilli(m.StartedAtMs))
+}
+
+// used says how much of the cap kind m has used.
+func (m *budgetMeter) used(kind string, now time.Time) string {
+	switch {
+	case kind == budgetReachedToolCalls:
+		return fmt.Sprintf("the agent has made %d tool calls and may make %d", m.ToolCalls, m.MaxToolCalls)
+	case kind == budgetReachedMinutes:
+		return fmt.Sprintf("the agent has run for %d minutes and may run for %d", int64(m.elapsed(now).Minutes()), m.MaxMinutes)
+	case m.Unmeasured:
+		return unmeasuredBudgetMessage
+	}
+	return fmt.Sprintf("the agent has spent %s of its %s budget", formatUSD(m.CostNanos), formatUSD(m.MaxCostNanos))
+}
+
+// firstUsedUp is the first of meters that is used up, and its cap.
+func firstUsedUp(meters []*budgetMeter, now time.Time) (*budgetMeter, string) {
+	for _, m := range meters {
+		if kind := m.reached(now); kind != "" {
+			return m, kind
+		}
+	}
+	return nil, ""
 }
 
 const unmeasuredBudgetMessage = "a model call reported no cost, so max_cost_usd cannot be kept. " + types.UnmeasurableBudgetAdvice
@@ -190,8 +241,10 @@ func formatUSD(nanos int64) string {
 
 // noteUsedUpBudget records why the loop, which would go on, ends instead.
 func (e *InlineLoopExecutor) noteUsedUpBudget() {
-	e.budgetReached, e.budgetMessage = e.usedUpBudget()
+	e.budgetUsedUp, e.budgetReached = firstUsedUp(budgetsOf(e.ctx), workflow.Now(e.ctx))
+	e.budgetMessage = ""
 	if e.budgetReached != "" {
+		e.budgetMessage = e.usedUpMessage()
 		if e.childTracker != nil && e.GetThread() == e.childTracker.rootThread {
 			e.childTracker.rootBudgetUsedUp = true
 		}
@@ -223,24 +276,39 @@ func (e *InlineLoopExecutor) awaitSpawnsBeforeExit() (bool, error) {
 		if !resume || e.budgetReached == "" {
 			return resume, nil
 		}
+		if e.owesTurnOnUsedUpBudget() {
+			e.budgetReached, e.budgetMessage = "", ""
+			return true, nil
+		}
 	}
 }
 
-// usedUpBudget is the budget this loop must end for: its own or one it runs
-// under.
-func (e *InlineLoopExecutor) usedUpBudget() (kind, message string) {
-	now := workflow.Now(e.ctx)
-	for _, m := range budgetsOf(e.ctx) {
-		kind, message := m.reached(now)
-		if kind == "" {
-			continue
-		}
-		if m != e.budget && !m.Unmeasured {
-			message += " (the budget it runs under, sub-agents included)"
-		}
-		return kind, message
+// owesTurnOnUsedUpBudget reports whether someone other than the run's own agents
+// wrote to this sub-agent during its last turn. The message is read here or not
+// at all: the end of the loop marks it undelivered. The root's starts a run.
+func (e *InlineLoopExecutor) owesTurnOnUsedUpBudget() bool {
+	return e.spawnHandoffRecord() != nil && !e.childTracker.wokenOnlyByOwnAgents(e.GetThread()) && budgetHoldsForRestarts(e.ctx)
+}
+
+// usedUpMessage says what the budget this loop ends for has used by now: its
+// own or one it runs under.
+func (e *InlineLoopExecutor) usedUpMessage() string {
+	message := e.budgetUsedUp.used(e.budgetReached, workflow.Now(e.ctx))
+	if e.budgetUsedUp != e.budget && !e.budgetUsedUp.Unmeasured {
+		message += " (the budget it runs under, sub-agents included)"
 	}
-	return "", ""
+	return message
+}
+
+// updateBudgetMessage counts what the sub-agents used while the loop waited for
+// them to end.
+func (e *InlineLoopExecutor) updateBudgetMessage() {
+	if e.budgetReached == "" {
+		return
+	}
+	if message := e.usedUpMessage(); message != e.budgetMessage && budgetHoldsForRestarts(e.ctx) {
+		e.budgetMessage = message
+	}
 }
 
 // unmeasuredBudgetError fails the loop whose own spend cap can no longer be
@@ -298,19 +366,29 @@ func (e *InlineLoopExecutor) enterBudget() (func(error), error) {
 		if parent := meter.parent.current(); parent != nil {
 			meter.Parent = parent.Key
 		}
+		e.childTracker.dropEndedBudget(key)
 		e.childTracker.budgets = append(e.childTracker.budgets, meter)
 	}
 	meter.open = true
+	meter.Spawn, _ = e.ctx.Value(budgetSpawnKey{}).(string)
 	e.budget = meter
 	e.ctx = withBudgetScope(e.ctx, &budgetScope{meter: meter})
 	return func(err error) {
 		meter.open = false
 		// Kept only for a loop that goes on: handed to a successor, parked
-		// for one, or re-entered after a cancelled wait. One that failed
-		// starts afresh if it is ever resumed, as its turns do.
-		if !isContinueAsNew(err) && !errors.Is(err, errSpawnHandoff) && !temporal.IsCanceledError(err) {
-			e.childTracker.dropBudget(meter)
+		// for one, or re-entered after a cancelled wait. A sub-agent's is kept
+		// until the sub-agent is done (keepSpawnBudgets).
+		if isContinueAsNew(err) || errors.Is(err, errSpawnHandoff) || temporal.IsCanceledError(err) {
+			return
 		}
+		if meter.Spawn == "" {
+			if m, _ := firstUsedUp(budgetsOf(e.ctx), workflow.Now(e.ctx)); m != nil {
+				e.childTracker.markBudgetUsedUp(key)
+			}
+			e.childTracker.dropBudget(meter)
+			return
+		}
+		meter.ended = true
 	}, nil
 }
 
@@ -386,7 +464,7 @@ func (e *InlineLoopExecutor) budgetCap(name, expr string, literal float64) (floa
 // one carried from a predecessor, or left by a cancelled wait.
 func (t *ChildWorkflowTracker) closedBudget(key string) *budgetMeter {
 	for _, m := range t.budgets {
-		if m.Key == key && !m.open {
+		if m.Key == key && !m.open && !m.ended {
 			return m
 		}
 	}
@@ -402,11 +480,131 @@ func (t *ChildWorkflowTracker) dropBudget(meter *budgetMeter) {
 	}
 }
 
+// dropEndedBudget drops what an earlier run of the loop named key left.
+func (t *ChildWorkflowTracker) dropEndedBudget(key string) {
+	t.budgets = slices.DeleteFunc(t.budgets, func(m *budgetMeter) bool { return m.Key == key && m.ended })
+}
+
+// dropSpawnBudgets drops the budgets of the sub-agent that toolCallID started.
+func (t *ChildWorkflowTracker) dropSpawnBudgets(toolCallID string) {
+	t.budgets = slices.DeleteFunc(t.budgets, func(m *budgetMeter) bool { return m.Spawn == toolCallID && !m.open })
+}
+
+// keepSpawnBudgets keeps the budgets of the sub-agent that toolCallID started,
+// whose loops have ended, until it runs again or is done.
+func (t *ChildWorkflowTracker) keepSpawnBudgets(toolCallID string) {
+	for _, m := range t.spawnBudgets(toolCallID) {
+		m.ended = false
+	}
+}
+
+// spawnBudgets is the budgets the sub-agent that toolCallID started set itself.
+func (t *ChildWorkflowTracker) spawnBudgets(toolCallID string) []*budgetMeter {
+	var out []*budgetMeter
+	for _, m := range t.budgets {
+		if m.Spawn == toolCallID && !m.open {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// reuseSpawnBudgets has the sub-agent that toolCallID started, which is about to
+// run again, go on with what is left of its own budgets.
+func (t *ChildWorkflowTracker) reuseSpawnBudgets(ctx workflow.Context, toolCallID string) {
+	if len(t.spawnBudgets(toolCallID)) > 0 && !budgetHoldsForRestarts(ctx) {
+		t.dropSpawnBudgets(toolCallID)
+	}
+}
+
+// usedUpForSpawn is why the sub-agent on ctx that toolCallID started, whose loop
+// has ended, may not run again: a budget it runs under, or its own, is used up.
+func (t *ChildWorkflowTracker) usedUpForSpawn(ctx workflow.Context, toolCallID string) string {
+	now := workflow.Now(ctx)
+	m, kind := firstUsedUp(append(budgetsOf(ctx), t.spawnBudgets(toolCallID)...), now)
+	if m == nil || !budgetHoldsForRestarts(ctx) {
+		return ""
+	}
+	return m.used(kind, now)
+}
+
+// wokenOnlyByOwnAgents reports whether nobody but the run's own agents wrote to
+// thread since its last turn, which buys no turn on a used-up budget.
+func (t *ChildWorkflowTracker) wokenOnlyByOwnAgents(thread string) bool {
+	return !t.wakeSinceLastTurn(thread) || t.unreadWakesFromOwnAgents(thread)
+}
+
+// budgetRefusesResume reports whether the stopped sub-agent h stays stopped
+// because a budget it would run under is used up.
+func (t *ChildWorkflowTracker) budgetRefusesResume(ctx workflow.Context, h SpawnHandoff) bool {
+	if !t.wokenOnlyByOwnAgents(h.ChildThread) {
+		return false
+	}
+	scoped := withBudgetScope(ctx, t.spawnBudgetScope(h))
+	if t.usedUpForSpawn(scoped, h.ToolCallID) == "" {
+		return false
+	}
+	if t.budgetRefusedResumes == nil {
+		t.budgetRefusedResumes = map[string]bool{}
+	}
+	t.budgetRefusedResumes[h.ChildThread] = true
+	workflow.GetLogger(ctx).Info("[SpawnResume] Not resuming a stopped sub-agent: the budget it runs under is used up",
+		"childThread", h.ChildThread, "toolCallID", h.ToolCallID)
+	return true
+}
+
+// markBudgetUsedUp records that the loop named key ended with its budget, or one
+// it ran under, used up.
+func (t *ChildWorkflowTracker) markBudgetUsedUp(key string) {
+	if t.usedUpBudgets == nil {
+		t.usedUpBudgets = map[string]bool{}
+	}
+	t.usedUpBudgets[key] = true
+}
+
+// endsStoppedOnBudget reports whether the run may end with a message waiting for
+// the stopped sub-agent h: the run's own agents sent it, and the budget h ran
+// under is used up.
+func (t *ChildWorkflowTracker) endsStoppedOnBudget(ctx workflow.Context, h SpawnHandoff) bool {
+	usedUp := t.rootBudgetUsedUp || t.usedUpBudgets[h.Budget] || t.budgetRefusedResumes[h.ChildThread]
+	if !usedUp {
+		// A wake during completion bypasses resumeStoppedSpawn's budget check.
+		// Inspect retained own and ancestor budgets even without a prior refusal.
+		scoped := withBudgetScope(ctx, t.spawnBudgetScope(h))
+		usedUp = t.usedUpForSpawn(scoped, h.ToolCallID) != ""
+	}
+	return usedUp && t.wokenOnlyByOwnAgents(h.ChildThread) && budgetHoldsForRestarts(ctx)
+}
+
+var budgetCapNames = map[string]string{
+	budgetReachedCost:      "max_cost_usd",
+	budgetReachedMinutes:   "max_minutes",
+	budgetReachedToolCalls: "max_tool_calls",
+}
+
+// refuseSpawnOnUsedUpBudget refuses to start a sub-agent, or to resume one, on
+// a used-up budget, or returns nil.
+func refuseSpawnOnUsedUpBudget(ctx workflow.Context, config *spawnChildWorkflowConfig) *spawnInlineResult {
+	now := workflow.Now(ctx)
+	m, kind := firstUsedUp(budgetsOf(ctx), now)
+	if m == nil || !budgetHoldsForRestarts(ctx) {
+		return nil
+	}
+	return &spawnInlineResult{
+		ToolCallID: config.toolCallID,
+		IsError:    true,
+		Content: fmt.Sprintf("No sub-agent was started: the %s budget is used up (%s). This is final, so do not try again: "+
+			"every further spawn is refused too. Finish with what you have.", budgetCapNames[kind], m.used(kind, now)),
+	}
+}
+
 // budgetHandoff is every budget a successor execution goes on with.
 func (t *ChildWorkflowTracker) budgetHandoff() []LoopBudgetState {
 	var out []LoopBudgetState
 	for _, m := range t.budgets {
-		out = append(out, m.LoopBudgetState)
+		if !m.ended {
+			out = append(out, m.LoopBudgetState)
+		}
 	}
 	return out
 }

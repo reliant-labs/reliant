@@ -1,0 +1,23 @@
+name: unknown_repository_keeps_the_alert_private
+description: >-
+  GitHub answers without saying what the visibility is: the repository is treated as public.
+inputs: {"service_repos": {"web": "acme/shop", "billing": "acme/billing"}, "default_repo": "", "group_key": "g", "alerts": [{"status": "firing", "fingerprint": "1111111111111111", "labels": {"alertname": "WorkerDown", "app": "web", "severity": "critical"}, "annotations": {"summary": "queue stuck on order import"}, "startsAt": "2026-10-14T20:00:00Z", "endsAt": "2026-10-14T21:00:00Z"}]}
+events:
+  - node: visibility.repo
+    output: {"is_error": false, "data": {"private": true, "visibility": null}}
+  - node: classify.claim
+    output: {"tool": "notify", "is_error": false, "data": {"notice_id": "n1", "created": true}}
+  - node: file.dir
+    output: {"exit_code": 0, "stdout": "/r/x"}
+  - node: file.agent
+    black_box: true
+    output: {"completed": true, "response": {"severity": "high", "summary": "the import holds the lock", "evidence": "src/import.go:12", "suspected_cause": "c", "proposed_fix": "f", "confidence": "medium"}, "model": "m"}
+  - node: results
+    output: {"tool": "notify", "is_error": false, "data": {"notice_id": "n2", "created": true}}
+expect:
+  outcome: "completed"
+  completed: ["classify.claim", "file.kept_alert", "file.agent", "file.kept_report", "results", "summary"]
+  skipped: ["classify.search"]
+  not_reached: ["classify.comment", "file.labels", "file.created", "file.lease", "file.publish", "file.release"]
+  node_outputs: {"verdicts": {"summary": "1111111111111111=new"}}
+  messages: {"file.kept_alert": {"content_contains": ["Not filed on GitHub:", "its visibility is unknown", "queue stuck on order import", "1111111111111111"]}, "file.kept_report": {"content_contains": ["the import holds the lock", "src/import.go:12", "its visibility is unknown"]}, "summary": {"content_contains": ["Not filed on GitHub", "its visibility is unknown"]}}
