@@ -421,7 +421,7 @@ func (s *Service) persistChatPresets(ctx context.Context, chat *db.Chat) {
 func (s *Service) SendMessage(
 	ctx context.Context,
 	req *connect.Request[reliantv1.SendMessageRequest],
-) (*connect.Response[reliantv1.SendMessageResponse], error) {
+) (_ *connect.Response[reliantv1.SendMessageResponse], sendErr error) {
 	// The sender is who asked; the run user is whose run this is. They differ
 	// only for a chat member's reply (chat_collaboration.go), and everything
 	// below that touches the run takes runUser.
@@ -463,13 +463,19 @@ func (s *Service) SendMessage(
 	member := sender != runUser
 	fromRun := sentByRun(ctx)
 	if member {
-		// A member's reply carries text only, and only to a chat on the
-		// org's accounts; everything else is refused before anything is
-		// written (chat-collaboration.md §5.2, §5.3, §6.4). Their client ids
-		// are their own (§6.3).
-		if err := s.memberSendChecks(ctx, req.Msg, chat, sender, systemMessages); err != nil {
+		// A member's reply carries text only; everything else is refused
+		// before anything is written (chat-collaboration.md §5.2, §6.4).
+		// Their client ids are their own (§6.3).
+		if err := memberSendChecks(req.Msg, systemMessages); err != nil {
 			return nil, err
 		}
+		// A send named for an undelivered message of theirs replaces it, once
+		// this one is accepted.
+		defer func(repeated string) {
+			if sendErr == nil {
+				s.clearResent(ctx, chat.ID, sender, repeated)
+			}
+		}(clientID)
 		clientID = memberMessageID(sender, clientID)
 	}
 	// Every human message this send saves or queues is recorded as the

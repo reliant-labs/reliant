@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 )
 
 // Dispatch runs this process as the shim and exits when its first argument
@@ -29,7 +30,8 @@ func Dispatch() {
 
 // Run is `<self> __gh-shim <shim dir> pr create|new [flags]`: append the
 // chat's marker to the pull request body, run the real gh (the first gh on
-// env's PATH that is not a shim) and return its exit status. Anything it
+// env's PATH that is not a shim), report the pull request it opened in the
+// command's receipt and return gh's exit status. Anything it
 // cannot do runs gh with the arguments as given.
 func Run(args []string, stdin io.Reader, stdout, stderr io.Writer, env []string, cwd string) int {
 	if len(args) < 1 {
@@ -47,14 +49,23 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer, env []string,
 
 	p := planCreate(ghArgs, env, cwd, stdin)
 	defer p.cleanup()
-	if !p.fillAfter {
+	receipt, _ := lookupEnv(env, ReceiptEnv)
+	if !opensPullRequest(ghArgs) || isTerminal(stdout) {
+		receipt = ""
+	}
+	if !p.fillAfter && receipt == "" {
 		return r.run(p.args, stdout)
 	}
-	// --fill: gh writes the body, so the marker goes on once the pull request
-	// exists. Its URL is the last line gh prints.
+	// The new pull request's URL is the last line gh prints.
 	var out bytes.Buffer
-	code := r.run(p.args, io.MultiWriter(stdout, &limitedWriter{w: &out, n: 1 << 20}))
-	if url := lastPullURL(out.String()); url != "" {
+	code := r.run(p.args, tee{w: stdout, keep: &limitedWriter{w: &out, n: 1 << 20}})
+	url := lastPullURL(out.String())
+	if url != "" && code == 0 && receipt != "" {
+		writeReceipt(receipt, url)
+	}
+	// --fill: gh writes the body, so the marker goes on once the pull request
+	// exists.
+	if url != "" && p.fillAfter {
 		if err := r.markAfter(url, p.chat); err != nil {
 			fmt.Fprintln(stderr, "reliant: the pull request was created, but naming this chat in its body failed: "+err.Error())
 		}
@@ -212,8 +223,10 @@ func stamp(text, chat string) string {
 }
 
 // markerRe finds any chat marker, whoever's (the same rule as
-// internal/llm/tools/owning_chat.go: the caller's own marker wins).
-var markerRe = regexp.MustCompile(`<!--\s*reliant-chat:\s*[^\s>]+\s*-->`)
+// internal/llm/tools/owning_chat.go: the caller's own marker wins). Options may
+// follow the id: control-plane's scripts/pr-open.sh writes
+// `reliant-chat: <id> fix:self thread:<id>`.
+var markerRe = regexp.MustCompile(`<!--\s*reliant-chat:\s*[^\s>]+(?:\s+[A-Za-z0-9:_-]+)*\s*-->`)
 
 // chatIDRe is a chat id: what control-plane's pr-fix reads from the marker.
 var chatIDRe = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -426,6 +439,9 @@ type runner struct {
 	stdout, stderr io.Writer
 }
 
+// outputWaitDelay is how long a finished gh's captured output is waited for.
+const outputWaitDelay = 5 * time.Second
+
 func (r runner) run(args []string, stdout io.Writer) int {
 	return r.runWith(args, r.stdin, stdout, r.stderr)
 }
@@ -440,6 +456,8 @@ func (r runner) runWith(args []string, stdin io.Reader, stdout, stderr io.Writer
 	cmd := exec.Command(r.gh, args...)
 	cmd.Env, cmd.Dir = r.env, r.cwd
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
+	// Something gh left running may hold a captured stdout open.
+	cmd.WaitDelay = outputWaitDelay
 	sigs := make(chan os.Signal, 4)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(sigs)
@@ -462,7 +480,7 @@ func (r runner) runWith(args []string, stdin io.Reader, stdout, stderr io.Writer
 	err := cmd.Wait()
 	var exitErr *exec.ExitError
 	switch {
-	case err == nil:
+	case err == nil, errors.Is(err, exec.ErrWaitDelay): // gh itself exited 0
 		return 0
 	case errors.As(err, &exitErr) && exitErr.ExitCode() >= 0:
 		return exitErr.ExitCode()

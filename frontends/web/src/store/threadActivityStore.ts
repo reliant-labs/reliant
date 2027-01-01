@@ -186,32 +186,4 @@ export function useChatCurrentActivity(chatId: string): string | null {
   });
 }
 
-/**
- * Map workflow activity names to user-friendly display text.
- *
- * This is the single client-side map — do not duplicate it in components.
- * Unknown names deliberately fall back to "Thinking" so new server-side
- * activities degrade gracefully.
- *
- * TODO: replace with server-driven display text (a protocol change: the
- * thread update would carry a display string instead of the internal
- * activity handler name, eliminating this V2_-prefixed name zoo).
- */
-export function getActivityDisplayText(activity: string | null): string | null {
-  if (!activity) return null;
-
-  const activityMap: Record<string, string> = {
-    Compact: "Summarizing conversation",
-    V2_Compact: "Summarizing conversation",
-    ProcessUserMessage: "Thinking",
-    ProcessToolCalls: "Running tools",
-    HandleApprovals: "Waiting for approval",
-    ExecuteToolCall: "Running tool",
-    CallLLM: "Thinking",
-    V2_CallLLM: "Thinking",
-    ExecuteTools: "Running tools",
-    V2_ExecuteTools: "Running tools",
-  };
-
-  return activityMap[activity] || "Thinking";
-}
+export { getActivityDisplayText } from "@reliantlabs/app-core/thread-activity";

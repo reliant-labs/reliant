@@ -2713,6 +2713,14 @@ func normalizeOutput(raw map[string]interface{}, activityName string) map[string
 	if activityName == "CallLLM" {
 		stopreason.FillDefault(out)
 	}
+	// A mock that names no cost is a free call, not one whose provider
+	// reported none: a scenario of a workflow with a spend cap need not price
+	// every turn. `cost: 0` mocks the unreported one.
+	if _, priced := raw["cost"]; !priced && (activityName == "CallLLM" || activityName == "Compact") {
+		if _, set := raw["no_provider_call"]; !set {
+			out["no_provider_call"] = true
+		}
+	}
 	return out
 }
 

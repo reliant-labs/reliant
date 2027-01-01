@@ -16,11 +16,11 @@ import (
 	"github.com/reliant-labs/forge/pkg/tdd"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	project "github.com/reliant-labs/reliant/internal/handlers/project"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // TestMergeProjects_Generated holds who may merge (as the preview admits),

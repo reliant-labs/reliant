@@ -158,6 +158,7 @@ function declarationOf(v: unknown): ChangeDeclaration | null {
     // `task contract:controlplane:sync` picks it up; the protojson read is
     // the same before and after, and an older control plane reads as none.
     previewUrl: str(d.previewUrl),
+    ...(d.visibility === "CHANGE_VISIBILITY_PRIVATE" ? { isPrivate: true } : {}),
   };
 }
 

@@ -12,6 +12,7 @@ import (
 
 	enginev1 "github.com/reliant-labs/reliant/gen/reliant/engine/v1"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	engine_run "github.com/reliant-labs/reliant/internal/handlers/engine_run"
@@ -21,7 +22,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflowcatalog"
 	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // Only Temporal is replaced: Engine goes through RunService, ChatService and

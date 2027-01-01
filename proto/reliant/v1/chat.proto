@@ -340,6 +340,11 @@ service ChatService {
   // SendAgentMessage or spawn_send but not yet drained into that thread's
   // history. This is what lets a human see what they queued instead of it
   // being invisible until the agent happens to drain it.
+  //
+  // The chat's owner reads the whole queue. A member who may reply reads only
+  // the messages they queued themselves, and those of theirs that were never
+  // delivered, in every thread of the chat: which thread a run reads their
+  // message on is the server's choice.
   rpc ListQueuedAgentMessages(ListQueuedAgentMessagesRequest) returns (ListQueuedAgentMessagesResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
@@ -348,6 +353,10 @@ service ChatService {
   // the target agent drains it. This is a race against the agent's own loop
   // boundary -- see CancelQueuedAgentMessageResponse for the honesty
   // contract when the message was already delivered.
+  //
+  // A member who may reply can remove only a message of their own that was
+  // never delivered (ListQueuedAgentMessagesResponse.undelivered). Any other
+  // id is NOT_FOUND to them.
   rpc CancelQueuedAgentMessage(CancelQueuedAgentMessageRequest) returns (CancelQueuedAgentMessageResponse) {
     option (forge.v1.method) = {
       activity: {none: "withdraws a queued mailbox message before delivery: per-turn agent traffic"}
@@ -656,6 +665,16 @@ service ChatService {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 
+  // ListChatPullRequests lists the pull requests opened from a chat, oldest
+  // first. It says only which pull requests they are, never their title or
+  // state, because one the chat's machine reported is not checked against the
+  // repository. The chat's owner only: a viewer of a shared chat is answered
+  // as anyone else who cannot read it (NOT_FOUND).
+  // forge:custom
+  rpc ListChatPullRequests(ListChatPullRequestsRequest) returns (ListChatPullRequestsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
   // Deprecated: start the chat on a project group instead
   // (StartChatRequest.project_group_id); clients no longer attach projects
   // one by one. It keeps working, unchanged, for older clients.
@@ -770,6 +789,30 @@ message ListChatProjectsRequest {
 // ListChatProjectsResponse lists the primary project first.
 message ListChatProjectsResponse {
   repeated ChatProject projects = 1;
+}
+
+message ListChatPullRequestsRequest {
+  string chat_id = 1;
+}
+
+message ListChatPullRequestsResponse {
+  repeated ChatPullRequest pull_requests = 1;
+}
+
+// ChatPullRequest is a pull request opened from a chat.
+message ChatPullRequest {
+  // owner/name, lowercased.
+  string repository = 1;
+  int32 number = 2;
+  string url = 3;
+  // How the chat came to be linked to it: "worktree_pr" (Reliant opened it
+  // from the chat's workspace), "integration" (a run of the chat opened it
+  // through the GitHub integration), "shim" (the chat's machine reported that
+  // a shell command opened it, which nothing verified) or "head_ref" (its
+  // branch is the chat's workspace's).
+  string source = 4;
+  // When the link was recorded.
+  google.protobuf.Timestamp linked_at = 5;
 }
 
 message AttachProjectToChatRequest {
@@ -918,9 +961,10 @@ message Chat {
 // closed code a client words itself (Chat.usage_limit_wait_reason).
 enum UsageLimitWaitReason {
   USAGE_LIMIT_WAIT_REASON_UNSPECIFIED = 0;
-  // A chat member's turn waits for the organization's AI accounts: a
-  // collaborator's message never runs on the owner's personal account.
-  USAGE_LIMIT_WAIT_REASON_COLLABORATOR_ORG_ACCOUNTS = 1;
+  // Deprecated: a member's message runs on the account the chat already uses,
+  // so no turn waits for this reason now. An older server sends it for a chat
+  // member's turn that waits for the organization's AI accounts.
+  USAGE_LIMIT_WAIT_REASON_COLLABORATOR_ORG_ACCOUNTS = 1 [deprecated = true];
 }
 
 // ChatAccessLevel is how far a person who is not a chat's owner may act in
@@ -1711,11 +1755,19 @@ message QueuedAgentMessage {
   // owner's own and for an agent's.
   optional string author_user_id = 6;
   optional string author_name = 7;
+  // The thread it was queued to, set only for a chat member reading their own
+  // messages, which are listed for every thread of the chat at once.
+  optional string thread_id = 8;
 }
 
 // ListQueuedAgentMessagesResponse lists queued entries in send order.
 message ListQueuedAgentMessagesResponse {
   repeated QueuedAgentMessage messages = 1;
+  // Messages the caller queued that the agent never read and never will: the
+  // run ended first, or the chat's owner withdrew them. In send order, the
+  // newest 50. Filled only for a chat member reading their own messages;
+  // always empty for the chat's owner.
+  repeated QueuedAgentMessage undelivered = 2;
 }
 
 // CancelQueuedAgentMessageRequest revokes one queued mailbox entry.

@@ -17,8 +17,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -232,7 +232,7 @@ func pinnedCatalogOf(row *store.WorkflowCatalogSnapshot) (*db.PinnedCatalog, err
 		catalog.DaemonID = *row.DaemonID
 	}
 	var err error
-	if catalog.RepoStates, err = config.ParseSyncedRepoStates(row.RepoStatesJSON); err != nil {
+	if catalog.RepoStates, err = projectconfig.ParseSyncedRepoStates(row.RepoStatesJSON); err != nil {
 		return nil, fmt.Errorf("read the git state of catalog %s: %w", row.ID, err)
 	}
 	if row.UserWorkflowsJSON != nil {

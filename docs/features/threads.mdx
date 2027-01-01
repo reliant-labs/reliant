@@ -150,22 +150,22 @@ thread:
 
 ## Accessing Thread Data in CEL
 
-The `thread.*` namespace provides access to the current thread:
+There is no `thread.*` namespace. Expressions read a thread through the output of the nodes that ran in it:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `thread.id` | string | Thread identifier (UUID) |
-| `thread.mode` | string | Thread mode (`new`, `inherit`, `fork`) |
-| `thread.forked_from` | string | Parent thread ID if forked |
-| `thread.messages` | array | All messages in the thread |
-| `thread.last_message` | object | Most recent message |
+| `nodes.<id>.thread` | string | Thread the message was saved to |
+| `nodes.<id>.thread_token_count` | integer | Tokens in the thread after the save |
+| `nodes.<id>.message_count` | integer | Messages in the thread after the save |
+
+`<id>` is a `SaveMessage` node here. `ExecuteTools` has `thread_token_count` too.
 
 ```yaml
-# Check if thread has messages
-condition: size(thread.messages) > 0
+# Compact when the thread gets long
+condition: nodes.save.thread_token_count > 185000
 
-# Access last message content
-content: "Previous message: {{thread.last_message.content}}"
+# Use an agent's last reply
+content: "Previous message: {{nodes.planner.response_text}}"
 ```
 
 ## Viewing Thread History

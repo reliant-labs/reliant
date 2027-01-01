@@ -253,7 +253,7 @@ Lint is separate from validation. Validation asks whether a workflow can run. Li
 
 - **It does not stop a workflow from running.** Lint never runs when a workflow is saved or started, so a rule added in a later release cannot stop an automation that already fires. Gate your repository on `validate` or `lint` yourself.
 - **It reads only the file.** Lint never runs the workflow, and it cannot see what a saved connection or a hosted secret can do. A clean lint does not mean every path works: that is what [scenarios](/guides/workflows/test-workflows-with-scenarios) test.
-- **It bounds steps, not spend.** `max_turns`, loop bounds and timeouts cap how long each step runs. They do not set a token budget for the run.
+- **It bounds steps, not spend.** `max_turns`, loop bounds and timeouts cap how long each step runs, not what it costs. To cap dollars, give the agent a [budget](/workflows/custom-workflows#budgets).
 
 ## Troubleshooting
 

@@ -178,6 +178,41 @@ describe("retryAcrossWake", () => {
     expect(action).toHaveBeenCalledTimes(3);
   });
 
+  it("preserves cadence and starts the timeout after the initial wake delay", async () => {
+    const lastError = offlineError();
+    const action = vi.fn().mockRejectedValueOnce(wakingError("daemon-b")).mockRejectedValue(lastError);
+    const onWaking = vi.fn();
+    const result = retryAcrossWake(action, { onWaking, timeoutMs: DAEMON_WAIT_POLL_MS });
+    const assertion = expect(result).rejects.toBe(lastError);
+    await vi.advanceTimersByTimeAsync(DAEMON_WAIT_POLL_MS - 1);
+    expect(action).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(action).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(DAEMON_WAIT_POLL_MS);
+    await assertion;
+    expect(action).toHaveBeenCalledTimes(3);
+    expect(onWaking).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not retry a waking detail without an ID", async () => {
+    const error = wakingError("");
+    const action = vi.fn().mockRejectedValue(error);
+    await expect(retryAcrossWake(action)).rejects.toBe(error);
+    expect(action).toHaveBeenCalledOnce();
+  });
+
+  it("cancels during the initial wake delay", async () => {
+    const controller = new AbortController();
+    const action = vi.fn().mockRejectedValue(wakingError("daemon-b"));
+    const result = retryAcrossWake(action, { signal: controller.signal });
+    const assertion = expect(result).rejects.toMatchObject({ name: "AbortError" });
+    await vi.advanceTimersByTimeAsync(0);
+    controller.abort();
+    await assertion;
+    await vi.runAllTimersAsync();
+    expect(action).toHaveBeenCalledOnce();
+  });
+
   it("fails at once when nothing was woken, as before", async () => {
     const err = offlineError();
     const action = vi.fn<() => Promise<void>>().mockRejectedValue(err);

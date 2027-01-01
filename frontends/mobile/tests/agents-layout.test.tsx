@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, jest } from "@jest/globals";
 import { Stack } from "expo-router";
 import { act, create } from "react-test-renderer";
-import HomeScreen from "../app/index";
+import HomeScreen from "../src/workspace-screen";
 import { KeyboardAvoidingView, StyleSheet, TextInput } from "react-native";
 import { ChatSearch } from "../src/components/chat-search";
 import { ChatInbox } from "../src/components/inbox";
@@ -9,6 +9,7 @@ import { NewChat, type NewChatHandle } from "../src/components/new-chat";
 import { saveOrganizationPreference } from "../src/lib/organization-preference";
 import { TranscriptJumpControls } from "../src/components/transcript-jump-controls";
 import { ProjectPicker } from "../src/components/workspace-panels";
+import { WorkspaceSidebar } from "../src/components/workspace-sidebar";
 import { Conversation, type TranscriptNavigation } from "../src/components/conversation";
 
 let mockModelId = "iPhone18,3";
@@ -120,7 +121,7 @@ jest.mock("@tanstack/react-query", () => ({
           ? mockMemberships
           : options.queryKey[0] === "chat-detail"
             ? mockChat
-            : { chats: [mockChat], projects: mockProjects },
+            : { chats: [mockChat], projects: mockProjects, runs: [] },
     };
   },
   useQueryClient: () => ({ invalidateQueries: mockInvalidate }),
@@ -217,6 +218,74 @@ it("does not re-register the native toolbar on an unrelated workspace render", a
     tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress(),
   );
   expect(mockRegisterToolbar).toHaveBeenCalled();
+  act(() => tree.unmount());
+});
+
+it("retains the selected chat and draft through route history", async () => {
+  const navigate = jest.fn();
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<HomeScreen pathname="/" navigate={navigate} />);
+  });
+  expect(mockOpen).toHaveBeenCalledTimes(1);
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Agent draft" }).props.onChangeText("unsent"),
+  );
+  await act(async () => tree.update(<HomeScreen pathname="/inbox" navigate={navigate} />));
+  expect(tree.root.findAllByType(ChatInbox)).toHaveLength(1);
+  await act(async () => tree.update(<HomeScreen pathname="/workflows/runs" navigate={navigate} />));
+  await act(async () => tree.update(<HomeScreen pathname="/" navigate={navigate} />));
+  expect(tree.root.findByProps({ accessibilityLabel: "Agent draft" }).props.value).toBe("unsent");
+  expect(mockOpen).toHaveBeenCalledTimes(1);
+  expect(navigate).not.toHaveBeenCalled();
+  act(() => tree.unmount());
+});
+
+it("pushes only user-selected route changes, not Settings", async () => {
+  const navigate = jest.fn();
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<HomeScreen pathname="/" navigate={navigate} />);
+  });
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress(),
+  );
+  await act(async () => tree.root.findByType(WorkspaceSidebar).props.onInbox());
+  expect(navigate).toHaveBeenCalledTimes(1);
+  expect(navigate).toHaveBeenCalledWith("/inbox");
+  await act(async () => tree.update(<HomeScreen pathname="/inbox" navigate={navigate} />));
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress(),
+  );
+  await act(async () => tree.root.findByType(WorkspaceSidebar).props.onSettings());
+  expect(navigate).toHaveBeenCalledTimes(1);
+  await act(async () => tree.update(<HomeScreen pathname="/" navigate={navigate} />));
+  expect(navigate).toHaveBeenCalledTimes(1);
+  expect(tree.root.findByProps({ accessibilityLabel: "Agent draft" })).toBeTruthy();
+  act(() => tree.unmount());
+});
+
+it("replaces read-only protected routes without fetching Inbox or Runs", async () => {
+  mockReadOnly = true;
+  const replace = jest.fn();
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<HomeScreen pathname="/inbox" replace={replace} />);
+  });
+  expect(replace).toHaveBeenCalledTimes(1);
+  expect(replace).toHaveBeenCalledWith("/");
+  expect(tree.root.findAllByType(ChatInbox)).toHaveLength(0);
+  expect(mockInbox).toHaveBeenLastCalledWith(false);
+  act(() => tree.unmount());
+});
+
+it("does not restore a prior chat on an initial Inbox route", async () => {
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<HomeScreen pathname="/inbox" />);
+  });
+  expect(mockLoad).not.toHaveBeenCalled();
+  expect(tree.root.findAllByType(ChatInbox)).toHaveLength(1);
   act(() => tree.unmount());
 });
 

@@ -25,18 +25,18 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/reliant-labs/forge/pkg/observe"
 	"github.com/reliant-labs/reliant/internal/cmdutil"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/mcp/catalog"
 	"github.com/reliant-labs/reliant/internal/mcp/compat"
 	mcpruntime "github.com/reliant-labs/reliant/internal/mcp/runtime"
 	mcpservice "github.com/reliant-labs/reliant/internal/mcp/service"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // client implements the MCP Client interface using the official SDK
 type client struct {
 	name       string
-	cfg        config.MCPServer
+	cfg        projectconfig.MCPServer
 	sdkClient  *mcp.Client
 	session    mcpruntime.Session
 	transport  mcp.Transport
@@ -57,13 +57,13 @@ type client struct {
 // NewClient creates a standalone MCP client, resolving references from the
 // caller's environment as before. Use NewManager for role-scoped clients;
 // a server managing tenant configuration must not use this standalone path.
-func NewClient(name string, cfg config.MCPServer) (Client, error) {
+func NewClient(name string, cfg projectconfig.MCPServer) (Client, error) {
 	return newClientWithEnvLookup(name, cfg, os.LookupEnv) //nolint:forbidigo // legacy standalone client runs in the caller's environment
 }
 
 // newClientWithEnvLookup resolves references with the supplied policy.
 // nil means no process lookup: each reference uses its default or is empty.
-func newClientWithEnvLookup(name string, cfg config.MCPServer, lookupEnv func(string) (string, bool)) (Client, error) {
+func newClientWithEnvLookup(name string, cfg projectconfig.MCPServer, lookupEnv func(string) (string, bool)) (Client, error) {
 	if lookupEnv == nil {
 		lookupEnv = resolveNoEnv
 	}
@@ -112,7 +112,7 @@ func (c *client) Initialize(ctx context.Context) error {
 	launch := resolveLaunchConfig(c.cfg, c.lookupEnv)
 
 	switch launch.Type {
-	case config.MCPStdio:
+	case projectconfig.MCPStdio:
 		if launch.Command == "" {
 			return fmt.Errorf("stdio transport requires command")
 		}
@@ -160,7 +160,7 @@ func (c *client) Initialize(ctx context.Context) error {
 		stdioCmd = cmd
 		transport = &mcp.CommandTransport{Command: cmd}
 
-	case config.MCPSse, config.MCPHTTP:
+	case projectconfig.MCPSse, projectconfig.MCPHTTP:
 		if launch.URL == "" {
 			return fmt.Errorf("HTTP transport requires URL")
 		}

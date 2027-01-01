@@ -124,6 +124,9 @@ func (s *Service) resolveMessagesFromCWOpts(ctx context.Context, cw *db.ContextW
 		if err != nil {
 			return nil, err
 		}
+		if parentCW == nil {
+			return messages, nil
+		}
 
 		// Recursively resolve parent (no maxOrdinal filter for parent - we'll filter below if branching)
 		parentMsgs, err := s.resolveMessagesFromCWOpts(ctx, parentCW, nil, visited, opts)
@@ -527,6 +530,9 @@ func (s *Service) recentDisplayMessagesBeforeFromCW(ctx context.Context, latest 
 		parent, err := s.parentWindow(ctx, cw)
 		if err != nil {
 			return nil, err
+		}
+		if parent == nil {
+			break
 		}
 		cw = parent
 	}

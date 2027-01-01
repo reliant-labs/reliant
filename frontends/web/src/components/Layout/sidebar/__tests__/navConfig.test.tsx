@@ -638,7 +638,7 @@ describe("GTM ›, gated per org", () => {
     const order = hybridNav.items.map((item) => item.id);
     expect(order.indexOf("gtm")).toBe(order.indexOf("security") + 1);
     const gtm = hybridNav.items.find((item) => item.id === "gtm")!;
-    expect(childrenOf(gtm, ctx).map((item) => item.id)).toEqual(["gtm-overview", "gtm-review", "gtm-inbox", "gtm-strategy", "gtm-library", "gtm-campaigns", "gtm-calendar", "gtm-events", "gtm-channels", "gtm-positioning", "gtm-signals", "gtm-settings"]);
+    expect(childrenOf(gtm, ctx).map((item) => item.id)).toEqual(["gtm-overview", "gtm-review", "gtm-inbox", "gtm-strategy", "gtm-library", "gtm-campaigns", "gtm-workflows", "gtm-calendar", "gtm-events", "gtm-channels", "gtm-positioning", "gtm-voice", "gtm-signals", "gtm-settings"]);
     const labelOf = (id: string) => {
       const row = childrenOf(gtm, ctx).find((item) => item.id === id);
       return row?.kind === "row" && row.label;

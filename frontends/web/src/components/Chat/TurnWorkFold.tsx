@@ -1,4 +1,5 @@
 import { Fragment, memo, useCallback, useEffect, useMemo, useState } from "react";
+import { turnWorkElapsed, turnWorkTimes } from "@reliantlabs/app-core/turn-work";
 import { ListTree, Loader2 } from "lucide-react";
 import { useCapability, useSurface } from "../../lib/surfaceContext";
 import { getProcessedMessage } from "../../lib/messageProcessor";
@@ -52,12 +53,6 @@ const workSlice = (part: TurnWork["parts"][number], ungrouped: boolean): Message
 
 /** How long each step stays on the live line before the next replaces it. */
 const STEP_MIN_DWELL_MS = 1200;
-
-function parseTime(value: string | undefined): number | null {
-  if (!value) return null;
-  const ms = Date.parse(value);
-  return Number.isNaN(ms) ? null : ms;
-}
 
 function TurnWorkFoldComponent({
   work,
@@ -134,7 +129,7 @@ function TurnWorkFoldComponent({
         spawnStatus: (call) => {
           if (!call.childWorkflowId) return undefined;
           const workflow = findWorkflowById(allWorkflows, call.childWorkflowId);
-          return workflowLifecycleToDisplayStatus(workflow?.state, workflow?.stopReason);
+          return workflowLifecycleToDisplayStatus(workflow?.state, workflow?.stopReason, workflow?.outcome);
         },
       }),
     [executions, allWorkflows],
@@ -149,36 +144,12 @@ function TurnWorkFoldComponent({
     return () => clearInterval(timer);
   }, [live]);
 
-  // A run can open on mail as well as on a tool call: it starts at whichever
-  // came first.
-  const startMs = useMemo(() => {
-    const times = [work.parts[0]?.message.createdAt, work.events?.[0]?.message.createdAt]
-      .map(parseTime)
-      .filter((time): time is number => time !== null);
-    return times.length ? Math.min(...times) : null;
-  }, [work.parts, work.events]);
-  const endMs = useMemo(() => {
-    let latest: number | null = null;
-    for (const { call } of executions) {
-      const done = parseTime(call.durableCompletedAt);
-      if (done !== null && (latest === null || done > latest)) latest = done;
-    }
-    for (const event of work.events ?? []) {
-      const time = parseTime(event.message.createdAt);
-      if (time !== null && (latest === null || time > latest)) latest = time;
-    }
-    if (latest !== null) return latest;
-    return parseTime(work.parts[work.parts.length - 1]?.message.createdAt);
-  }, [executions, work.parts, work.events]);
-
-  const elapsedMs =
-    startMs === null
-      ? null
-      : live
-        ? Math.max(0, now - startMs)
-        : endMs !== null && endMs >= startMs
-          ? endMs - startMs
-          : null;
+  const { startMs, endMs } = useMemo(() => turnWorkTimes(
+    work.parts.map((part) => part.message.createdAt),
+    (work.events ?? []).map((event) => event.message.createdAt),
+    executions.map(({ call }) => call.durableCompletedAt),
+  ), [work.parts, work.events, executions]);
+  const elapsedMs = turnWorkElapsed(startMs, endMs, live, now);
 
   // Hold each step on the live line long enough to read: a fast agent moves
   // through several reads a second, which otherwise flashes past unreadable.

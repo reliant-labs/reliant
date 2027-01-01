@@ -9,8 +9,11 @@
  * RECOMMEND MODE (§3.2 R4): Approve records the decision and answers the
  * commands to run, each kubectl with an explicit --context. Nothing runs in
  * the cluster: the person copies and runs them. The row keeps the commands on
- * screen until they say Done, then leaves. Decline asks why (the control plane
- * requires a reason) and puts the finding back to open.
+ * screen until they say Done, then leaves. In ACT MODE the cluster's executor can
+ * carry an approved action out. Whether it does (its budget may be 0, it may
+ * be halted) is not known here, so the row says what can happen and promises
+ * nothing. A mode this client does not know is named as unknown. Decline asks
+ * why (the control plane requires a reason) and puts the finding back to open.
  *
  * Someone else deciding it first, or the proposal expiring, comes back as
  * FailedPrecondition or NotFound: the row says so and leaves, like any other
@@ -34,11 +37,13 @@ const ACTION_LABEL: Record<string, string> = {
   cordon_node: "Cordon node",
   replace: "Replace pods",
   resume: "Resume run",
+  rewind: "Rewind run",
 };
 
 const RULE_LABEL: Record<string, string> = {
   gpu_error: "GPU error",
   node_lost: "node lost",
+  loss_spike: "loss spike",
 };
 
 /** "Cordon node", or the planner's own word for an action this client does not know. */
@@ -64,6 +69,28 @@ export function mlRemediationDetail(p: InboxMlRemediation, now: number = Date.no
 
 function sentence(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** What an approval does, by the mode the action was planned under: before it, and once it is given. */
+function approvalText(mode: string): { before: string; after: string } {
+  switch (mode) {
+    case "recommend":
+      return {
+        before: "Recommend mode: approving shows the commands; nothing runs.",
+        after: "Approved. Nothing runs in your cluster in recommend mode: run these yourself, in the context each names.",
+      };
+    case "act":
+      return {
+        before: "Act mode: once you approve, the cluster's executor can carry this out in your cluster.",
+        after:
+          "Approved. The cluster's executor can carry this out now, unless its policy allows no actions or it is halted. Check the cluster before you run anything yourself.",
+      };
+    default:
+      return {
+        before: "It isn't known whether approving runs something in your cluster. Approve only if it may.",
+        after: "Approved. It isn't known whether something now runs in your cluster. Check the cluster before you run anything yourself.",
+      };
+  }
 }
 
 /** The kube context a command names (`--context prod-east` or `--context=prod-east`), or "". */
@@ -107,6 +134,7 @@ export function MlRemediationAction({ itemId, proposal }: { itemId: string; prop
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const approval = approvalText(proposal.mode);
 
   const leave = () => {
     forgetApprovedMl(itemId, queryClient);
@@ -166,7 +194,7 @@ export function MlRemediationAction({ itemId, proposal }: { itemId: string; prop
       {phase.kind === "approved" ? (
         <div className="space-y-2" data-testid="ml-remediation-commands">
           <p role="status" className="font-medium text-foreground">
-            Approved. Nothing runs in your cluster in recommend mode: run these yourself, in the context each names.
+            {approval.after}
           </p>
           {phase.commands.length === 0 && <p className="text-muted-foreground">The control plane returned no commands.</p>}
           {phase.commands.map((command, i) => {
@@ -223,7 +251,7 @@ export function MlRemediationAction({ itemId, proposal }: { itemId: string; prop
           >
             {proposal.findingId ? "View finding" : "Open ML Recommendations"}
           </a>
-          <span className="text-muted-foreground">Recommend mode: approving shows the commands; nothing runs.</span>
+          <span className="text-muted-foreground">{approval.before}</span>
         </div>
       )}
       {error && (

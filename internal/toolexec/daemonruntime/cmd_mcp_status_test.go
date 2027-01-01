@@ -12,8 +12,8 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/mcp"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // statusFor is the daemon's mcp.server_status reply for one project path,
@@ -50,20 +50,20 @@ func listToolsFor(t *testing.T, projectPath, server string) mcpListToolsResponse
 type sharedServerFixture struct {
 	mgr     *mcp.Manager
 	url     string
-	configs map[string]map[string]config.MCPServer
+	configs map[string]map[string]projectconfig.MCPServer
 }
 
 func newSharedServerFixture(t *testing.T) *sharedServerFixture {
 	t.Helper()
-	config.UseUserConfigDirForTest(t, t.TempDir())
+	projectconfig.UseUserConfigDirForTest(t, t.TempDir())
 	server := sdk.NewServer(&sdk.Implementation{Name: "fake", Version: "1"}, nil)
 	ts := httptest.NewServer(sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return server }, nil))
 	t.Cleanup(ts.Close)
 
-	f := &sharedServerFixture{mgr: mcp.NewManager(mcp.RoleDaemon), url: ts.URL + "/mcp", configs: map[string]map[string]config.MCPServer{}}
+	f := &sharedServerFixture{mgr: mcp.NewManager(mcp.RoleDaemon), url: ts.URL + "/mcp", configs: map[string]map[string]projectconfig.MCPServer{}}
 	t.Cleanup(func() { _ = f.mgr.Close() })
-	f.mgr.SetProjectConfigResolver(func(_ context.Context, projectPath string) (*config.Config, error) {
-		servers := map[string]config.MCPServer{
+	f.mgr.SetProjectConfigResolver(func(_ context.Context, projectPath string) (*projectconfig.Config, error) {
+		servers := map[string]projectconfig.MCPServer{
 			// The built-in servers are left out of every project here.
 			"reliant-docs":    {Enabled: false},
 			"chrome-devtools": {Enabled: false},
@@ -71,7 +71,7 @@ func newSharedServerFixture(t *testing.T) *sharedServerFixture {
 		for name, cfg := range f.configs[projectPath] {
 			servers[name] = cfg
 		}
-		return &config.Config{MCPServers: servers}, nil
+		return &projectconfig.Config{MCPServers: servers}, nil
 	})
 	prev := mcpMgr()
 	SetMCPManager(f.mgr)
@@ -79,8 +79,8 @@ func newSharedServerFixture(t *testing.T) *sharedServerFixture {
 	return f
 }
 
-func (f *sharedServerFixture) linear() config.MCPServer {
-	return config.MCPServer{Type: config.MCPHTTP, URL: f.url, Enabled: true,
+func (f *sharedServerFixture) linear() projectconfig.MCPServer {
+	return projectconfig.MCPServer{Type: projectconfig.MCPHTTP, URL: f.url, Enabled: true,
 		Headers: map[string]string{"Authorization": "Bearer ${LINEAR_API_KEY}"}}
 }
 
@@ -91,8 +91,8 @@ func (f *sharedServerFixture) linear() config.MCPServer {
 func TestServerStatus_ReportsASharedServerAnotherCheckoutStarted(t *testing.T) {
 	f := newSharedServerFixture(t)
 	main, worktree := t.TempDir(), t.TempDir()
-	f.configs[main] = map[string]config.MCPServer{"linear": f.linear()}
-	f.configs[worktree] = map[string]config.MCPServer{"linear": f.linear()}
+	f.configs[main] = map[string]projectconfig.MCPServer{"linear": f.linear()}
+	f.configs[worktree] = map[string]projectconfig.MCPServer{"linear": f.linear()}
 
 	f.mgr.EnsureProjectServersLoaded(context.Background(), worktree)
 	require.Contains(t, statusFor(t, worktree), "linear")
@@ -118,40 +118,43 @@ func TestServerStatus_LeavesOutSharedServersThisCheckoutWouldNotRun(t *testing.T
 	cases := []struct {
 		name string
 		// other is what the checkout that did not load the server declares.
-		other func(f *sharedServerFixture) map[string]config.MCPServer
+		other func(f *sharedServerFixture) map[string]projectconfig.MCPServer
 		// running alters the server the worktree starts.
-		running func(cfg config.MCPServer) config.MCPServer
+		running func(cfg projectconfig.MCPServer) projectconfig.MCPServer
 	}{
 		{
 			name: "disabled in this checkout",
-			other: func(f *sharedServerFixture) map[string]config.MCPServer {
+			other: func(f *sharedServerFixture) map[string]projectconfig.MCPServer {
 				c := f.linear()
 				c.Enabled = false
-				return map[string]config.MCPServer{"linear": c}
+				return map[string]projectconfig.MCPServer{"linear": c}
 			},
 		},
 		{
 			name: "configured differently in this checkout",
-			other: func(f *sharedServerFixture) map[string]config.MCPServer {
+			other: func(f *sharedServerFixture) map[string]projectconfig.MCPServer {
 				c := f.linear()
 				c.Headers = map[string]string{"Authorization": "Bearer ${OTHER_KEY}"}
-				return map[string]config.MCPServer{"linear": c}
+				return map[string]projectconfig.MCPServer{"linear": c}
 			},
 		},
 		{
 			name:  "not configured in this checkout",
-			other: func(*sharedServerFixture) map[string]config.MCPServer { return nil },
+			other: func(*sharedServerFixture) map[string]projectconfig.MCPServer { return nil },
 		},
 		{
 			// The shared client of a dir-scoped server works on the tree that
 			// started it; this checkout gets its own.
 			name:    "dir-scoped",
-			running: func(c config.MCPServer) config.MCPServer { c.DirScoped = true; return c },
+			running: func(c projectconfig.MCPServer) projectconfig.MCPServer { c.DirScoped = true; return c },
 		},
 		{
 			// The worktree has the file the server needs; this checkout does not.
-			name:    "this checkout lacks the files it requires",
-			running: func(c config.MCPServer) config.MCPServer { c.RequiresFiles = []string{"go.mod"}; return c },
+			name: "this checkout lacks the files it requires",
+			running: func(c projectconfig.MCPServer) projectconfig.MCPServer {
+				c.RequiresFiles = []string{"go.mod"}
+				return c
+			},
 		},
 	}
 	for _, tc := range cases {
@@ -163,8 +166,8 @@ func TestServerStatus_LeavesOutSharedServersThisCheckoutWouldNotRun(t *testing.T
 			if tc.running != nil {
 				running = tc.running(running)
 			}
-			f.configs[worktree] = map[string]config.MCPServer{"linear": running}
-			f.configs[other] = map[string]config.MCPServer{"linear": running}
+			f.configs[worktree] = map[string]projectconfig.MCPServer{"linear": running}
+			f.configs[other] = map[string]projectconfig.MCPServer{"linear": running}
 			if tc.other != nil {
 				f.configs[other] = tc.other(f)
 			}

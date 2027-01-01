@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -50,7 +51,8 @@ func limited() scriptedCall {
 }
 
 // scripted is an action over the answers in order, the last one repeating,
-// and how many calls it has had. A write when mutates.
+// and how many calls it has had. A write when mutates. Steps may call it side
+// by side.
 func scripted(t *testing.T, mutates bool, answers ...scriptedCall) (*ActionActivity, types.ActivityInput, *int) {
 	t.Helper()
 	src := signManifest
@@ -59,11 +61,14 @@ func scripted(t *testing.T, mutates bool, answers ...scriptedCall) (*ActionActiv
 	}
 	m, err := manifest.Parse([]byte(src), manifest.TrustCurated)
 	require.NoError(t, err)
+	var mu sync.Mutex
 	calls := new(int)
 	reg := httpaction.NewExecutorRegistry()
 	require.NoError(t, reg.Register("signer.sign", func(context.Context, httpaction.ExecutorCall) (*httpaction.Result, error) {
+		mu.Lock()
 		next := answers[min(*calls, len(answers)-1)]
 		*calls++
+		mu.Unlock()
 		if next.res == nil {
 			return nil, next.err
 		}

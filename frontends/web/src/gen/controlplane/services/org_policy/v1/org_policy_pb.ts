@@ -23,8 +23,8 @@
 // NOTHING HERE ENFORCES. Each enforcement point reads the document and decides
 // by its own rollout (§7): this service only stores, validates and versions it.
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import { file_buf_validate_validate } from "../../../buf/validate/validate_pb";
 import type { OrgPolicy, OrgPolicyMode, SpendAppliesTo, SpendCap } from "../../../controlplane/v1/org_policy_pb";
 import { file_controlplane_v1_org_policy } from "../../../controlplane/v1/org_policy_pb";
@@ -37,7 +37,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file services/org_policy/v1/org_policy.proto.
  */
 export const file_services_org_policy_v1_org_policy: GenFile = /*@__PURE__*/
-  fileDesc("CidzZXJ2aWNlcy9vcmdfcG9saWN5L3YxL29yZ19wb2xpY3kucHJvdG8SD2NvbnRyb2xwbGFuZS52MSLEAQoPT3JnUG9saWN5UmVjb3JkEg4KBm9yZ19pZBgBIAEoCRIPCgd2ZXJzaW9uGAIgASgDEioKBnBvbGljeRgDIAEoCzIaLmNvbnRyb2xwbGFuZS52MS5PcmdQb2xpY3kSLgoKdXBkYXRlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASGgoSdXBkYXRlZF9ieV91c2VyX2lkGAUgASgJEhgKEHVwZGF0ZWRfYnlfZW1haWwYBiABKAkiLgoTR2V0T3JnUG9saWN5UmVxdWVzdBIXCgZvcmdfaWQYASABKAlCB7pIBHICEAEiSAoUR2V0T3JnUG9saWN5UmVzcG9uc2USMAoGcG9saWN5GAEgASgLMiAuY29udHJvbHBsYW5lLnYxLk9yZ1BvbGljeVJlY29yZCKAAQoWVXBkYXRlT3JnUG9saWN5UmVxdWVzdBIXCgZvcmdfaWQYASABKAlCB7pIBHICEAESKgoGcG9saWN5GAIgASgLMhouY29udHJvbHBsYW5lLnYxLk9yZ1BvbGljeRIhChBleHBlY3RlZF92ZXJzaW9uGAMgASgDQge6SAQiAigAIlwKF1VwZGF0ZU9yZ1BvbGljeVJlc3BvbnNlEjAKBnBvbGljeRgBIAEoCzIgLmNvbnRyb2xwbGFuZS52MS5PcmdQb2xpY3lSZWNvcmQSDwoHY2hhbmdlZBgCIAEoCCJeChdQcmV2aWV3T3JnUG9saWN5UmVxdWVzdBIXCgZvcmdfaWQYASABKAlCB7pIBHICEAESKgoGcG9saWN5GAIgASgLMhouY29udHJvbHBsYW5lLnYxLk9yZ1BvbGljeSI0ChJPcmdQb2xpY3lWaW9sYXRpb24SDQoFZmllbGQYASABKAkSDwoHbWVzc2FnZRgCIAEoCSJdChRPcmdQb2xpY3lGaWVsZENoYW5nZRIQCghyZXNvdXJjZRgBIAEoCRINCgVmaWVsZBgCIAEoCRIRCglvbGRfdmFsdWUYAyABKAkSEQoJbmV3X3ZhbHVlGAQgASgJIsUBChhQcmV2aWV3T3JnUG9saWN5UmVzcG9uc2USFwoPY3VycmVudF92ZXJzaW9uGAEgASgDEg0KBXZhbGlkGAIgASgIEjcKCnZpb2xhdGlvbnMYAyADKAsyIy5jb250cm9scGxhbmUudjEuT3JnUG9saWN5VmlvbGF0aW9uEjYKB2NoYW5nZXMYBCADKAsyJS5jb250cm9scGxhbmUudjEuT3JnUG9saWN5RmllbGRDaGFuZ2USEAoId2FybmluZ3MYBSADKAkiMgoXR2V0TXlQb2xpY3lVc2FnZVJlcXVlc3QSFwoGb3JnX2lkGAEgASgJQge6SARyAhABIsgBChBQb2xpY3lTcGVuZFVzYWdlEiYKA2NhcBgBIAEoCzIZLmNvbnRyb2xwbGFuZS52MS5TcGVuZENhcBIRCgl1bmxpbWl0ZWQYAiABKAgSFwoPc3BlbnRfdXNkX25hbm9zGAMgASgDEjAKDHBlcmlvZF9zdGFydBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKcGVyaW9kX2VuZBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiigIKGEdldE15UG9saWN5VXNhZ2VSZXNwb25zZRIWCg5wb2xpY3lfdmVyc2lvbhgBIAEoAxIsCgRtb2RlGAIgASgOMh4uY29udHJvbHBsYW5lLnYxLk9yZ1BvbGljeU1vZGUSEAoIZW5mb3JjZWQYAyABKAgSMQoGbWVtYmVyGAQgASgLMiEuY29udHJvbHBsYW5lLnYxLlBvbGljeVNwZW5kVXNhZ2USLgoDb3JnGAUgASgLMiEuY29udHJvbHBsYW5lLnYxLlBvbGljeVNwZW5kVXNhZ2USMwoKYXBwbGllc190bxgGIAEoDjIfLmNvbnRyb2xwbGFuZS52MS5TcGVuZEFwcGxpZXNUbyJPChtMaXN0T3JnUG9saWN5RGVuaWFsc1JlcXVlc3QSFwoGb3JnX2lkGAEgASgJQge6SARyAhABEhcKBGRheXMYAiABKAVCCbpIBhoEGFooACJ0ChRPcmdQb2xpY3lEZW5pYWxDb3VudBILCgNkYXkYASABKAkSDgoGcG9saWN5GAIgASgJEg4KBnJlYXNvbhgDIAEoCRIPCgd1c2VyX2lkGAQgASgJEg8KB291dGNvbWUYBSABKAkSDQoFY291bnQYBiABKAMigwEKHExpc3RPcmdQb2xpY3lEZW5pYWxzUmVzcG9uc2USNQoGY291bnRzGAEgAygLMiUuY29udHJvbHBsYW5lLnYxLk9yZ1BvbGljeURlbmlhbENvdW50EhUKDXJlZnVzZWRfdG90YWwYAiABKAMSFQoNYXVkaXRlZF90b3RhbBgDIAEoAzLZBwoQT3JnUG9saWN5U2VydmljZRJoCgxHZXRPcmdQb2xpY3kSJC5jb250cm9scGxhbmUudjEuR2V0T3JnUG9saWN5UmVxdWVzdBolLmNvbnRyb2xwbGFuZS52MS5HZXRPcmdQb2xpY3lSZXNwb25zZSILkAIBorsYBAgBGAESqwEKD1VwZGF0ZU9yZ1BvbGljeRInLmNvbnRyb2xwbGFuZS52MS5VcGRhdGVPcmdQb2xpY3lSZXF1ZXN0GiguY29udHJvbHBsYW5lLnYxLlVwZGF0ZU9yZ1BvbGljeVJlc3BvbnNlIkWiuxhBCAE6PQoGdXBkYXRlEhAKBnBvbGljeRIGb3JnX2lkIgZvcmdfaWQqF3Jlc3BvbnNlLnBvbGljeS52ZXJzaW9uMAISvgEKEFByZXZpZXdPcmdQb2xpY3kSKC5jb250cm9scGxhbmUudjEuUHJldmlld09yZ1BvbGljeVJlcXVlc3QaKS5jb250cm9scGxhbmUudjEuUHJldmlld09yZ1BvbGljeVJlc3BvbnNlIlWQAgGiuxhOCAEYATpIOkZyZWFkcyBvbmx5OiB2YWxpZGF0ZXMgYW5kIGNvbXBhcmVzIGEgcHJvcG9zZWQgZG9jdW1lbnQsIHdyaXRlcyBub3RoaW5nEq0BChBHZXRNeVBvbGljeVVzYWdlEiguY29udHJvbHBsYW5lLnYxLkdldE15UG9saWN5VXNhZ2VSZXF1ZXN0GikuY29udHJvbHBsYW5lLnYxLkdldE15UG9saWN5VXNhZ2VSZXNwb25zZSJEkAIBorsYPQgBGAE6Nzo1cmVhZHMgb25seTogdGhlIGNhbGxlcidzIHNwZW5kIGFnYWluc3QgdGhlIG9yZydzIGNhcHMSrgEKFExpc3RPcmdQb2xpY3lEZW5pYWxzEiwuY29udHJvbHBsYW5lLnYxLkxpc3RPcmdQb2xpY3lEZW5pYWxzUmVxdWVzdBotLmNvbnRyb2xwbGFuZS52MS5MaXN0T3JnUG9saWN5RGVuaWFsc1Jlc3BvbnNlIjmQAgGiuxgyCAEYATosOipyZWFkcyBvbmx5OiB0aGUgb3JnJ3MgcG9saWN5IGRlbmlhbCBjb3VudHMaigGCtRiFAQoQT3JnUG9saWN5U2VydmljZRIFMS4wLjAaakFuIG9yZydzIGFkbWluIHBvbGljaWVzOiB0aGUgbGltaXRzIG9uIG1vZGVscywgcHJvdmlkZXJzLCBzcGVuZCwgaW50ZWdyYXRpb25zLCBNQ1AsIGFwcHJvdmFscyBhbmQgbWFjaGluZXNC2gEKE2NvbS5jb250cm9scGxhbmUudjFCDk9yZ1BvbGljeVByb3RvUAFaVmdpdGh1Yi5jb20vcmVsaWFudC1sYWJzL3JlbGlhbnQvZ2VuL2NvbnRyb2xwbGFuZS9zZXJ2aWNlcy9vcmdfcG9saWN5L3YxO2NvbnRyb2xwbGFuZXYxogIDQ1hYqgIPQ29udHJvbHBsYW5lLlYxygIPQ29udHJvbHBsYW5lXFYx4gIbQ29udHJvbHBsYW5lXFYxXEdQQk1ldGFkYXRh6gIQQ29udHJvbHBsYW5lOjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_controlplane_v1_org_policy, file_forge_v1_forge, file_google_protobuf_timestamp]);
+  fileDesc("CidzZXJ2aWNlcy9vcmdfcG9saWN5L3YxL29yZ19wb2xpY3kucHJvdG8SD2NvbnRyb2xwbGFuZS52MSLEAQoPT3JnUG9saWN5UmVjb3JkEg4KBm9yZ19pZBgBIAEoCRIPCgd2ZXJzaW9uGAIgASgDEioKBnBvbGljeRgDIAEoCzIaLmNvbnRyb2xwbGFuZS52MS5PcmdQb2xpY3kSLgoKdXBkYXRlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASGgoSdXBkYXRlZF9ieV91c2VyX2lkGAUgASgJEhgKEHVwZGF0ZWRfYnlfZW1haWwYBiABKAkiLgoTR2V0T3JnUG9saWN5UmVxdWVzdBIXCgZvcmdfaWQYASABKAlCB7pIBHICEAEiiwEKFEdldE9yZ1BvbGljeVJlc3BvbnNlEjAKBnBvbGljeRgBIAEoCzIgLmNvbnRyb2xwbGFuZS52MS5PcmdQb2xpY3lSZWNvcmQSQQoLZW5mb3JjZW1lbnQYAiADKAsyLC5jb250cm9scGxhbmUudjEuT3JnUG9saWN5U2VjdGlvbkVuZm9yY2VtZW50ImoKG09yZ1BvbGljeVNlY3Rpb25FbmZvcmNlbWVudBIPCgdzZWN0aW9uGAEgASgJEjoKC2VuZm9yY2VtZW50GAIgASgOMiUuY29udHJvbHBsYW5lLnYxLk9yZ1BvbGljeUVuZm9yY2VtZW50IoABChZVcGRhdGVPcmdQb2xpY3lSZXF1ZXN0EhcKBm9yZ19pZBgBIAEoCUIHukgEcgIQARIqCgZwb2xpY3kYAiABKAsyGi5jb250cm9scGxhbmUudjEuT3JnUG9saWN5EiEKEGV4cGVjdGVkX3ZlcnNpb24YAyABKANCB7pIBCICKAAiXAoXVXBkYXRlT3JnUG9saWN5UmVzcG9uc2USMAoGcG9saWN5GAEgASgLMiAuY29udHJvbHBsYW5lLnYxLk9yZ1BvbGljeVJlY29yZBIPCgdjaGFuZ2VkGAIgASgIIl4KF1ByZXZpZXdPcmdQb2xpY3lSZXF1ZXN0EhcKBm9yZ19pZBgBIAEoCUIHukgEcgIQARIqCgZwb2xpY3kYAiABKAsyGi5jb250cm9scGxhbmUudjEuT3JnUG9saWN5IjQKEk9yZ1BvbGljeVZpb2xhdGlvbhINCgVmaWVsZBgBIAEoCRIPCgdtZXNzYWdlGAIgASgJIl0KFE9yZ1BvbGljeUZpZWxkQ2hhbmdlEhAKCHJlc291cmNlGAEgASgJEg0KBWZpZWxkGAIgASgJEhEKCW9sZF92YWx1ZRgDIAEoCRIRCgluZXdfdmFsdWUYBCABKAkixQEKGFByZXZpZXdPcmdQb2xpY3lSZXNwb25zZRIXCg9jdXJyZW50X3ZlcnNpb24YASABKAMSDQoFdmFsaWQYAiABKAgSNwoKdmlvbGF0aW9ucxgDIAMoCzIjLmNvbnRyb2xwbGFuZS52MS5PcmdQb2xpY3lWaW9sYXRpb24SNgoHY2hhbmdlcxgEIAMoCzIlLmNvbnRyb2xwbGFuZS52MS5PcmdQb2xpY3lGaWVsZENoYW5nZRIQCgh3YXJuaW5ncxgFIAMoCSIyChdHZXRNeVBvbGljeVVzYWdlUmVxdWVzdBIXCgZvcmdfaWQYASABKAlCB7pIBHICEAEiyAEKEFBvbGljeVNwZW5kVXNhZ2USJgoDY2FwGAEgASgLMhkuY29udHJvbHBsYW5lLnYxLlNwZW5kQ2FwEhEKCXVubGltaXRlZBgCIAEoCBIXCg9zcGVudF91c2RfbmFub3MYAyABKAMSMAoMcGVyaW9kX3N0YXJ0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpwZXJpb2RfZW5kGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKKAgoYR2V0TXlQb2xpY3lVc2FnZVJlc3BvbnNlEhYKDnBvbGljeV92ZXJzaW9uGAEgASgDEiwKBG1vZGUYAiABKA4yHi5jb250cm9scGxhbmUudjEuT3JnUG9saWN5TW9kZRIQCghlbmZvcmNlZBgDIAEoCBIxCgZtZW1iZXIYBCABKAsyIS5jb250cm9scGxhbmUudjEuUG9saWN5U3BlbmRVc2FnZRIuCgNvcmcYBSABKAsyIS5jb250cm9scGxhbmUudjEuUG9saWN5U3BlbmRVc2FnZRIzCgphcHBsaWVzX3RvGAYgASgOMh8uY29udHJvbHBsYW5lLnYxLlNwZW5kQXBwbGllc1RvIk8KG0xpc3RPcmdQb2xpY3lEZW5pYWxzUmVxdWVzdBIXCgZvcmdfaWQYASABKAlCB7pIBHICEAESFwoEZGF5cxgCIAEoBUIJukgGGgQYWigAInQKFE9yZ1BvbGljeURlbmlhbENvdW50EgsKA2RheRgBIAEoCRIOCgZwb2xpY3kYAiABKAkSDgoGcmVhc29uGAMgASgJEg8KB3VzZXJfaWQYBCABKAkSDwoHb3V0Y29tZRgFIAEoCRINCgVjb3VudBgGIAEoAyKDAQocTGlzdE9yZ1BvbGljeURlbmlhbHNSZXNwb25zZRI1CgZjb3VudHMYASADKAsyJS5jb250cm9scGxhbmUudjEuT3JnUG9saWN5RGVuaWFsQ291bnQSFQoNcmVmdXNlZF90b3RhbBgCIAEoAxIVCg1hdWRpdGVkX3RvdGFsGAMgASgDKqQBChRPcmdQb2xpY3lFbmZvcmNlbWVudBImCiJPUkdfUE9MSUNZX0VORk9SQ0VNRU5UX1VOU1BFQ0lGSUVEEAASHgoaT1JHX1BPTElDWV9FTkZPUkNFTUVOVF9PRkYQARIgChxPUkdfUE9MSUNZX0VORk9SQ0VNRU5UX0FVRElUEAISIgoeT1JHX1BPTElDWV9FTkZPUkNFTUVOVF9FTkZPUkNFEAMy2QcKEE9yZ1BvbGljeVNlcnZpY2USaAoMR2V0T3JnUG9saWN5EiQuY29udHJvbHBsYW5lLnYxLkdldE9yZ1BvbGljeVJlcXVlc3QaJS5jb250cm9scGxhbmUudjEuR2V0T3JnUG9saWN5UmVzcG9uc2UiC5ACAaK7GAQIARgBEqsBCg9VcGRhdGVPcmdQb2xpY3kSJy5jb250cm9scGxhbmUudjEuVXBkYXRlT3JnUG9saWN5UmVxdWVzdBooLmNvbnRyb2xwbGFuZS52MS5VcGRhdGVPcmdQb2xpY3lSZXNwb25zZSJForsYQQgBOj0KBnVwZGF0ZRIQCgZwb2xpY3kSBm9yZ19pZCIGb3JnX2lkKhdyZXNwb25zZS5wb2xpY3kudmVyc2lvbjACEr4BChBQcmV2aWV3T3JnUG9saWN5EiguY29udHJvbHBsYW5lLnYxLlByZXZpZXdPcmdQb2xpY3lSZXF1ZXN0GikuY29udHJvbHBsYW5lLnYxLlByZXZpZXdPcmdQb2xpY3lSZXNwb25zZSJVkAIBorsYTggBGAE6SDpGcmVhZHMgb25seTogdmFsaWRhdGVzIGFuZCBjb21wYXJlcyBhIHByb3Bvc2VkIGRvY3VtZW50LCB3cml0ZXMgbm90aGluZxKtAQoQR2V0TXlQb2xpY3lVc2FnZRIoLmNvbnRyb2xwbGFuZS52MS5HZXRNeVBvbGljeVVzYWdlUmVxdWVzdBopLmNvbnRyb2xwbGFuZS52MS5HZXRNeVBvbGljeVVzYWdlUmVzcG9uc2UiRJACAaK7GD0IARgBOjc6NXJlYWRzIG9ubHk6IHRoZSBjYWxsZXIncyBzcGVuZCBhZ2FpbnN0IHRoZSBvcmcncyBjYXBzEq4BChRMaXN0T3JnUG9saWN5RGVuaWFscxIsLmNvbnRyb2xwbGFuZS52MS5MaXN0T3JnUG9saWN5RGVuaWFsc1JlcXVlc3QaLS5jb250cm9scGxhbmUudjEuTGlzdE9yZ1BvbGljeURlbmlhbHNSZXNwb25zZSI5kAIBorsYMggBGAE6LDoqcmVhZHMgb25seTogdGhlIG9yZydzIHBvbGljeSBkZW5pYWwgY291bnRzGooBgrUYhQEKEE9yZ1BvbGljeVNlcnZpY2USBTEuMC4wGmpBbiBvcmcncyBhZG1pbiBwb2xpY2llczogdGhlIGxpbWl0cyBvbiBtb2RlbHMsIHByb3ZpZGVycywgc3BlbmQsIGludGVncmF0aW9ucywgTUNQLCBhcHByb3ZhbHMgYW5kIG1hY2hpbmVzQtoBChNjb20uY29udHJvbHBsYW5lLnYxQg5PcmdQb2xpY3lQcm90b1ABWlZnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9jb250cm9scGxhbmUvc2VydmljZXMvb3JnX3BvbGljeS92MTtjb250cm9scGxhbmV2MaICA0NYWKoCD0NvbnRyb2xwbGFuZS5WMcoCD0NvbnRyb2xwbGFuZVxWMeICG0NvbnRyb2xwbGFuZVxWMVxHUEJNZXRhZGF0YeoCEENvbnRyb2xwbGFuZTo6VjFiBnByb3RvMw", [file_buf_validate_validate, file_controlplane_v1_org_policy, file_forge_v1_forge, file_google_protobuf_timestamp]);
 
 /**
  * OrgPolicyRecord is one version of an org's policy document.
@@ -117,6 +117,23 @@ export type GetOrgPolicyResponse = Message<"controlplane.v1.GetOrgPolicyResponse
    * @generated from field: controlplane.v1.OrgPolicyRecord policy = 1;
    */
   policy?: OrgPolicyRecord | undefined;
+
+  /**
+   * enforcement is what control-plane's own enforcement points (the LLM
+   * gateway's) do with each section they apply, "models" and "spend", read
+   * from the platform switches (§7). It is the platform's side only: a section
+   * refuses a call when its enforcement here is ENFORCE and its own mode is
+   * ENFORCE too. The same for every org, and present for an org with no
+   * policy.
+   *
+   * A section that is not listed is one this server says nothing about, so a
+   * reader must not take it as enforced: reliant applies the other sections,
+   * and models once more where a run picks its model, and answers for those
+   * itself (reliant.v1.OrgPolicyImpactService.GetPolicyEnforcement).
+   *
+   * @generated from field: repeated controlplane.v1.OrgPolicySectionEnforcement enforcement = 2;
+   */
+  enforcement: OrgPolicySectionEnforcement[];
 };
 
 /**
@@ -125,6 +142,32 @@ export type GetOrgPolicyResponse = Message<"controlplane.v1.GetOrgPolicyResponse
  */
 export const GetOrgPolicyResponseSchema: GenMessage<GetOrgPolicyResponse> = /*@__PURE__*/
   messageDesc(file_services_org_policy_v1_org_policy, 2);
+
+/**
+ * OrgPolicySectionEnforcement is the platform's side of one policy section.
+ *
+ * @generated from message controlplane.v1.OrgPolicySectionEnforcement
+ */
+export type OrgPolicySectionEnforcement = Message<"controlplane.v1.OrgPolicySectionEnforcement"> & {
+  /**
+   * section is the OrgPolicy field's name: "models", "spend".
+   *
+   * @generated from field: string section = 1;
+   */
+  section: string;
+
+  /**
+   * @generated from field: controlplane.v1.OrgPolicyEnforcement enforcement = 2;
+   */
+  enforcement: OrgPolicyEnforcement;
+};
+
+/**
+ * Describes the message controlplane.v1.OrgPolicySectionEnforcement.
+ * Use `create(OrgPolicySectionEnforcementSchema)` to create a new message.
+ */
+export const OrgPolicySectionEnforcementSchema: GenMessage<OrgPolicySectionEnforcement> = /*@__PURE__*/
+  messageDesc(file_services_org_policy_v1_org_policy, 3);
 
 /**
  * @generated from message controlplane.v1.UpdateOrgPolicyRequest
@@ -156,7 +199,7 @@ export type UpdateOrgPolicyRequest = Message<"controlplane.v1.UpdateOrgPolicyReq
  * Use `create(UpdateOrgPolicyRequestSchema)` to create a new message.
  */
 export const UpdateOrgPolicyRequestSchema: GenMessage<UpdateOrgPolicyRequest> = /*@__PURE__*/
-  messageDesc(file_services_org_policy_v1_org_policy, 3);
+  messageDesc(file_services_org_policy_v1_org_policy, 4);
 
 /**
  * @generated from message controlplane.v1.UpdateOrgPolicyResponse
@@ -181,7 +224,7 @@ export type UpdateOrgPolicyResponse = Message<"controlplane.v1.UpdateOrgPolicyRe
  * Use `create(UpdateOrgPolicyResponseSchema)` to create a new message.
  */
 export const UpdateOrgPolicyResponseSchema: GenMessage<UpdateOrgPolicyResponse> = /*@__PURE__*/
-  messageDesc(file_services_org_policy_v1_org_policy, 4);
+  messageDesc(file_services_org_policy_v1_org_policy, 5);
 
 /**
  * @generated from message controlplane.v1.PreviewOrgPolicyRequest
@@ -203,7 +246,7 @@ export type PreviewOrgPolicyRequest = Message<"controlplane.v1.PreviewOrgPolicyR
  * Use `create(PreviewOrgPolicyRequestSchema)` to create a new message.
  */
 export const PreviewOrgPolicyRequestSchema: GenMessage<PreviewOrgPolicyRequest> = /*@__PURE__*/
-  messageDesc(file_services_org_policy_v1_org_policy, 5);
+  messageDesc(file_services_org_policy_v1_org_policy, 6);
 
 /**
  * OrgPolicyViolation is one reason validation refuses a document.
@@ -230,7 +273,7 @@ export type OrgPolicyViolation = Message<"controlplane.v1.OrgPolicyViolation"> &
  * Use `create(OrgPolicyViolationSchema)` to create a new message.
  */
 export const OrgPolicyViolationSchema: GenMessage<OrgPolicyViolation> = /*@__PURE__*/
-  messageDesc(file_services_org_policy_v1_org_policy, 6);
+  messageDesc(file_services_org_policy_v1_org_policy, 7);
 
 /**
  * OrgPolicyFieldChange is one field an edit changes, in the shape of the org's
@@ -270,7 +313,7 @@ export type OrgPolicyFieldChange = Message<"controlplane.v1.OrgPolicyFieldChange
  * Use `create(OrgPolicyFieldChangeSchema)` to create a new message.
  */
 export const OrgPolicyFieldChangeSchema: GenMessage<OrgPolicyFieldChange> = /*@__PURE__*/
-  messageDesc(file_services_org_policy_v1_org_policy, 7);
+  messageDesc(file_services_org_policy_v1_org_policy, 8);
 
 /**
  * @generated from message controlplane.v1.PreviewOrgPolicyResponse
@@ -318,7 +361,7 @@ export type PreviewOrgPolicyResponse = Message<"controlplane.v1.PreviewOrgPolicy
  * Use `create(PreviewOrgPolicyResponseSchema)` to create a new message.
  */
 export const PreviewOrgPolicyResponseSchema: GenMessage<PreviewOrgPolicyResponse> = /*@__PURE__*/
-  messageDesc(file_services_org_policy_v1_org_policy, 8);
+  messageDesc(file_services_org_policy_v1_org_policy, 9);
 
 /**
  * @generated from message controlplane.v1.GetMyPolicyUsageRequest
@@ -335,7 +378,7 @@ export type GetMyPolicyUsageRequest = Message<"controlplane.v1.GetMyPolicyUsageR
  * Use `create(GetMyPolicyUsageRequestSchema)` to create a new message.
  */
 export const GetMyPolicyUsageRequestSchema: GenMessage<GetMyPolicyUsageRequest> = /*@__PURE__*/
-  messageDesc(file_services_org_policy_v1_org_policy, 9);
+  messageDesc(file_services_org_policy_v1_org_policy, 10);
 
 /**
  * PolicySpendUsage is spend against one cap in its current period.
@@ -386,7 +429,7 @@ export type PolicySpendUsage = Message<"controlplane.v1.PolicySpendUsage"> & {
  * Use `create(PolicySpendUsageSchema)` to create a new message.
  */
 export const PolicySpendUsageSchema: GenMessage<PolicySpendUsage> = /*@__PURE__*/
-  messageDesc(file_services_org_policy_v1_org_policy, 10);
+  messageDesc(file_services_org_policy_v1_org_policy, 11);
 
 /**
  * @generated from message controlplane.v1.GetMyPolicyUsageResponse
@@ -443,7 +486,7 @@ export type GetMyPolicyUsageResponse = Message<"controlplane.v1.GetMyPolicyUsage
  * Use `create(GetMyPolicyUsageResponseSchema)` to create a new message.
  */
 export const GetMyPolicyUsageResponseSchema: GenMessage<GetMyPolicyUsageResponse> = /*@__PURE__*/
-  messageDesc(file_services_org_policy_v1_org_policy, 11);
+  messageDesc(file_services_org_policy_v1_org_policy, 12);
 
 /**
  * @generated from message controlplane.v1.ListOrgPolicyDenialsRequest
@@ -467,7 +510,7 @@ export type ListOrgPolicyDenialsRequest = Message<"controlplane.v1.ListOrgPolicy
  * Use `create(ListOrgPolicyDenialsRequestSchema)` to create a new message.
  */
 export const ListOrgPolicyDenialsRequestSchema: GenMessage<ListOrgPolicyDenialsRequest> = /*@__PURE__*/
-  messageDesc(file_services_org_policy_v1_org_policy, 12);
+  messageDesc(file_services_org_policy_v1_org_policy, 13);
 
 /**
  * OrgPolicyDenialCount is one day's count of one policy's refusals for one
@@ -524,7 +567,7 @@ export type OrgPolicyDenialCount = Message<"controlplane.v1.OrgPolicyDenialCount
  * Use `create(OrgPolicyDenialCountSchema)` to create a new message.
  */
 export const OrgPolicyDenialCountSchema: GenMessage<OrgPolicyDenialCount> = /*@__PURE__*/
-  messageDesc(file_services_org_policy_v1_org_policy, 13);
+  messageDesc(file_services_org_policy_v1_org_policy, 14);
 
 /**
  * @generated from message controlplane.v1.ListOrgPolicyDenialsResponse
@@ -553,7 +596,50 @@ export type ListOrgPolicyDenialsResponse = Message<"controlplane.v1.ListOrgPolic
  * Use `create(ListOrgPolicyDenialsResponseSchema)` to create a new message.
  */
 export const ListOrgPolicyDenialsResponseSchema: GenMessage<ListOrgPolicyDenialsResponse> = /*@__PURE__*/
-  messageDesc(file_services_org_policy_v1_org_policy, 14);
+  messageDesc(file_services_org_policy_v1_org_policy, 15);
+
+/**
+ * OrgPolicyEnforcement is what the platform does with a policy section,
+ * whatever the section's own mode says.
+ *
+ * @generated from enum controlplane.v1.OrgPolicyEnforcement
+ */
+export enum OrgPolicyEnforcement {
+  /**
+   * Read as not enforced.
+   *
+   * @generated from enum value: ORG_POLICY_ENFORCEMENT_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * The section is not read at all: nothing is refused or counted.
+   *
+   * @generated from enum value: ORG_POLICY_ENFORCEMENT_OFF = 1;
+   */
+  OFF = 1,
+
+  /**
+   * What the section would refuse is counted, and nothing is refused, even
+   * when its own mode is ENFORCE.
+   *
+   * @generated from enum value: ORG_POLICY_ENFORCEMENT_AUDIT = 2;
+   */
+  AUDIT = 2,
+
+  /**
+   * The section's own mode decides.
+   *
+   * @generated from enum value: ORG_POLICY_ENFORCEMENT_ENFORCE = 3;
+   */
+  ENFORCE = 3,
+}
+
+/**
+ * Describes the enum controlplane.v1.OrgPolicyEnforcement.
+ */
+export const OrgPolicyEnforcementSchema: GenEnum<OrgPolicyEnforcement> = /*@__PURE__*/
+  enumDesc(file_services_org_policy_v1_org_policy, 0);
 
 /**
  * OrgPolicyService reads, previews and edits an org's policy document.

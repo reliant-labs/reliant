@@ -66,7 +66,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
-	reliantconfig "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/daemonevents"
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
@@ -81,6 +80,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/automation_takeover"
 	"github.com/reliant-labs/reliant/internal/handlers/background"
 	"github.com/reliant-labs/reliant/internal/handlers/catalog"
+	"github.com/reliant-labs/reliant/internal/handlers/change_attribution"
 	"github.com/reliant-labs/reliant/internal/handlers/chat"
 	"github.com/reliant-labs/reliant/internal/handlers/chat_trace"
 	"github.com/reliant-labs/reliant/internal/handlers/connection"
@@ -133,6 +133,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/trigger"
 	"github.com/reliant-labs/reliant/internal/handlers/usage"
 	"github.com/reliant-labs/reliant/internal/handlers/wait"
+	svcWork "github.com/reliant-labs/reliant/internal/handlers/work"
 	workflowhandler "github.com/reliant-labs/reliant/internal/handlers/workflow"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim"
@@ -164,6 +165,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/previewtunnel"
 	"github.com/reliant-labs/reliant/internal/privacy"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
+	reliantconfig "github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/projectgroups"
 	"github.com/reliant-labs/reliant/internal/projectpurge"
 	"github.com/reliant-labs/reliant/internal/providerbackoff"
@@ -280,6 +282,7 @@ func (g *Graph) newToolsDaemon() (*tools_daemon.Service, error) {
 		Attachments:     store.NewDaemonAttachmentExtStore(g.ORM()),
 		Samples:         store.NewMachineSampleExtStore(g.ORM()),
 		Drives:          store.NewMachineDriveReportExtStore(g.ORM()),
+		DeletedChats:    store.NewChatExtStore(g.ORM()),
 		LocalModels:     store.NewDaemonExtStore(g.ORM()),
 		Checkouts:       store.NewProjectDaemonDetachmentExtStore(g.ORM()),
 		Dismissals:      store.NewProjectPathDismissalExtStore(g.ORM()),
@@ -682,6 +685,7 @@ func (g *Graph) newWorkerTrigger() (*WorkerTrigger, error) {
 		Owners:          g.Triggerowner(),
 		Gate:            g.FeatureGate(),
 		Publisher:       g.UpdatePublisher(),
+		Alerting:        g.TriggerAlerting(),
 	})
 }
 
@@ -745,7 +749,7 @@ func (g *Graph) newRemoteExecutor() (*toolexec.RemoteExecutor, error) {
 		Router: g.WorkerDaemonRouter(),
 		Tools:  g.WorkerToolsFactory(),
 		// Read here, not in the provider, so the worker root's config reach
-		// names them (pkg/config Roots).
+		// names them (internal/config Roots).
 		Egress: egresslimit.Limits{
 			Replicas:          int(g.WorkerConfig.GetEgressReplicas()),
 			UserPerMinute:     int(g.WorkerConfig.GetEgressUserPerMinute()),
@@ -784,6 +788,7 @@ func (g *Graph) newTemporalWorker() (*workersetup.Worker, error) {
 		Runs:               g.RunLifecycle(),
 		Credentials:        g.WorkerIntegrationCredentials(),
 		WriteLedger:        g.IntegrationsWriteledger(),
+		PRLinks:            g.Chatprlinks(),
 		Pollers:            g.TriggerPollers(),
 		ControlPlane:       g.ServerProcessConfig.GetControlPlane(),
 		Network:            g.ServerProcessConfig.GetNetwork(),
@@ -792,7 +797,7 @@ func (g *Graph) newTemporalWorker() (*workersetup.Worker, error) {
 		DB:                 g.ORM(),
 		Vault:              g.Vault(),
 		// Read here, not in workersetup, so the worker root's config reach
-		// names them (pkg/config Roots).
+		// names them (internal/config Roots).
 		WorkflowTaskSlots:   g.WorkerConfig.GetMaxConcurrentWorkflowTasks(),
 		WorkflowTaskPollers: g.WorkerConfig.GetWorkflowTaskPollers(),
 		Worker:              g.WorkerConfig,
@@ -875,7 +880,7 @@ func (g *Graph) newMergeQueue() (*MergeQueue, error) {
 		DB:     g.ORM(),
 		Router: g.WorkerDaemonRouter(),
 		// Read here, not in the provider, so the worker root's config reach
-		// names them (pkg/config Roots).
+		// names them (internal/config Roots).
 		Pipeline:     g.ServerProcessConfig.GetPipeline(),
 		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
 		Publisher:    g.UpdatePublisher(),
@@ -1044,6 +1049,8 @@ func (g *Graph) newHTTPRoutes() (*grpcserver.APIHTTPRoutes, error) {
 		Temporal:     g.TemporalClient(),
 		Publisher:    g.UpdatePublisher(),
 		Schedules:    g.ScheduleSyncer(),
+
+		TriggerSources: g.ApiServerConfig.GetControlPlaneTriggerSources(),
 
 		ProviderAccounts: g.CredentialsProvideraccounts(),
 		OrgAccounts:      g.CredentialsOrgaccounts(),
@@ -1279,6 +1286,7 @@ func (g *Graph) newWorkflowReconciler() (*WorkflowReconciler, error) {
 		Locks:       g.Locks(),
 		Publisher:   g.UpdatePublisher(),
 		Answers:     g.Question(),
+		PRLinks:     g.Chatprlinks(),
 	})
 }
 
@@ -1407,6 +1415,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		CoverageSource:        g.CoverageSource(),
 		PullRequestRecord:     g.PullRequestRecord(),
 		ChatTrace:             g.ChatTrace(),
+		ChangeAttribution:     g.ChangeAttribution(),
 		Pipeline:              g.Pipeline(),
 		SvcGtm:                g.SvcGtm(),
 		ProjectGroup:          g.ProjectGroup(),
@@ -1422,6 +1431,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		Notification:          g.Notification(),
 		LightTool:             g.LightTool(),
 		Push:                  g.Push(),
+		SvcWork:               g.SvcWork(),
 	})
 }
 
@@ -1608,9 +1618,7 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		// A chat's reply members send only with chat_collaboration.enabled.
 		Collaboration: g.ApiServerConfig.GetChatCollaboration(),
 		Members:       g.OrgResolver(),
-		FundingLeases: store.NewChatPersonalFundingExtStore(g.ORM()),
-		PersonPicks:   store.NewChatPersonPickExtStore(g.ORM()),
-		Settings:      rowreads.Of(g.ORM()),
+		PRLinks:       g.Chatprlinks(),
 	})
 }
 
@@ -2248,14 +2256,6 @@ func (g *Graph) newChatUpdateHeadsBackfill() (*ChatUpdateHeadsBackfill, error) {
 	})
 }
 
-// newPhoneChatMarking constructs the PhoneChatMarking provider (NewPhoneChatMarking, internal/app/providers_api.go).
-func (g *Graph) newPhoneChatMarking() (*PhoneChatMarking, error) {
-	return NewPhoneChatMarking(PhoneChatMarkingDeps{
-		DB:    g.ORM(),
-		Locks: g.DBLocks(),
-	})
-}
-
 // newSharing constructs the sharing handler (internal/handlers/sharing):
 // read-only sharing of chats, projects and saved workflows with their org's
 // live members.
@@ -2647,12 +2647,27 @@ func (g *Graph) newChatTrace() (*chat_trace.Service, error) {
 	})
 }
 
+// newChangeAttribution constructs the change-attribution handler
+// (internal/handlers/change_attribution): a release's "Made by" column. It
+// reads the access snapshots and never writes them (ChangeAttributionGitHub).
+func (g *Graph) newChangeAttribution() (*change_attribution.Service, error) {
+	return change_attribution.New(change_attribution.Deps{
+		Logger:  g.Log,
+		Config:  g.Cfg,
+		Changes: store.NewChangeAttributionExtStore(g.ORM()),
+		Grants:  store.NewPipelineStatusExtStore(g.ORM()),
+		GitHub:  ChangeAttributionGitHub(g.GitHubAccess()),
+		Now:     nil, // optional — no provider
+	})
+}
+
 // newChatprlinks constructs the chatprlinks package (internal/chatprlinks).
 func (g *Graph) newChatprlinks() (chatprlinks.Service, error) {
 	svc, err := chatprlinks.New(chatprlinks.Deps{
-		Store: store.NewChatPrLinkExtStore(g.ORM()),
-		Chats: store.NewChatsWithActivityExtStore(g.ORM()),
-		Now:   time.Now, // framework clock
+		Store:  store.NewChatPrLinkExtStore(g.ORM()),
+		Chats:  store.NewChatsWithActivityExtStore(g.ORM()),
+		Now:    time.Now,               // framework clock
+		Config: g.Cfg.GetChatPrLinks(), // defaults off until safe readers are the supported rollback baseline
 	})
 	if err != nil {
 		return nil, err
@@ -3193,18 +3208,19 @@ func (g *Graph) newLinearAccessLoop() (*LinearAccessLoop, error) {
 func (g *Graph) newLightTool() (*light_tool.Service, error) {
 	lt := g.LightTools()
 	deps := light_tool.Deps{
-		Logger:       g.Log,
-		Config:       g.Cfg,
-		Chats:        store.NewChatExtStore(g.ORM()),
-		Rows:         rowreads.Of(g.ORM()),
-		Projects:     g.Projectaccess(),
-		Orgs:         g.OrgResolver(),
-		ChatAudience: store.NewMemoryScopeExtStore(g.ORM()),
-		RuleFiles:    store.NewProjectConfigExtStore(g.ORM()),
-		Memory:       g.Memory(),
-		Executor:     lt.Executor,
-		Connections:  lt.Factory,
-		Forge:        nil, // optional — no provider
+		Logger:        g.Log,
+		Config:        g.Cfg,
+		Chats:         store.NewChatExtStore(g.ORM()),
+		Rows:          rowreads.Of(g.ORM()),
+		AmbientMemory: rowreads.Of(g.ORM()),
+		Projects:      g.Projectaccess(),
+		Orgs:          g.OrgResolver(),
+		ChatAudience:  store.NewMemoryScopeExtStore(g.ORM()),
+		RuleFiles:     store.NewProjectConfigExtStore(g.ORM()),
+		Memory:        g.Memory(),
+		Executor:      lt.Executor,
+		Connections:   lt.Factory,
+		Forge:         nil, // optional — no provider
 	}
 	if lt.Forge != nil {
 		// Assigned only when there is one: a nil pointer in the interface
@@ -3274,4 +3290,23 @@ func (g *Graph) newPush() (*push.Service, error) {
 		deps.Sessions = sessions.Manager
 	}
 	return push.New(deps)
+}
+
+// newSvcWork constructs the work handler (internal/handlers/work).
+func (g *Graph) newSvcWork() (*svcWork.Service, error) {
+	return svcWork.New(svcWork.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
+		Domain: g.WorkDomain().Service,
+	})
+}
+
+// newWorkDomain constructs the WorkDomain provider (NewWorkDomain, internal/app/providers_work.go).
+func (g *Graph) newWorkDomain() (*WorkDomain, error) {
+	return NewWorkDomain(WorkDomainDeps{
+		DB:         g.ORM(),
+		Authority:  g.TokenAuthority(),
+		Membership: g.OrgResolver(),
+		Logger:     g.Log,
+	})
 }

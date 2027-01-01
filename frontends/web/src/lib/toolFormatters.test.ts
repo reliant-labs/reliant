@@ -1,5 +1,10 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
+import { spawnToolFixture } from '@reliantlabs/app-core/spawn-tool-fixture';
+
+it.each(spawnToolFixture)('classifies %s consistently with native', (name, surfaced) => {
+  expect(isSpawnTool(name)).toBe(surfaced);
+});
 import { formatToolParams, generateReadOnlyToolsSummary, isReadOnlyTool, isSkillTool, isLoadToolTool, isSpawnSendTool, isSpawnTool } from './toolFormatters';
 
 describe('isSkillTool', () => {
@@ -95,6 +100,18 @@ describe('spawn_send', () => {
       message: '**Done.** All green\nsecond line',
     });
     expect(formatted?.summary).toBe('to agent: Done. All green');
+  });
+});
+
+describe('fetch formatting', () => {
+  it.each([
+    ['https://www.Example.com:443/path', 'example.com'],
+    ['https://bücher.example/path', 'xn--bcher-kva.example'],
+    ['https://[::1]:8080/path', '[::1]'],
+    ['not a valid URL', 'not a valid URL'],
+    [`invalid-${'x'.repeat(50)}`, `${`invalid-${'x'.repeat(50)}`.slice(0, 37)}...`],
+  ])('uses the host URL parser and the existing invalid-URL fallback for %s', (url, summary) => {
+    expect(formatToolParams('fetch', { url })?.summary).toBe(summary);
   });
 });
 

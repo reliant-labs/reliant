@@ -11,8 +11,8 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/projectcheckout"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 type bundleSend struct {
@@ -45,10 +45,10 @@ func installBundle(t *testing.T, router *bundleRouter, scope reliantv1.ConfigSco
 	t.Helper()
 	svc := NewTestMCP(t, WithMCPDeps(Deps{Router: router}))
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
-	rec := &config.RecommendedMCP{Name: "x", Bundles: &config.RecommendedBundle{Skills: []config.RecommendedSkillBundle{{
+	rec := &projectconfig.RecommendedMCP{Name: "x", Bundles: &projectconfig.RecommendedBundle{Skills: []projectconfig.RecommendedSkillBundle{{
 		Name:        "x",
 		TargetScope: targetScope,
-		Files:       []config.RecommendedSkillFile{{Path: "x/SKILL.md", Content: "# x"}},
+		Files:       []projectconfig.RecommendedSkillFile{{Path: "x/SKILL.md", Content: "# x"}},
 	}}}}
 	_, err := svc.installBundledSkillsForRecommended(ctx, projectcheckout.Target{DaemonID: "daemon-1", Path: "/work"}, scope, rec)
 	return err
@@ -102,7 +102,7 @@ func TestInstallBundledSkills_OlderDaemon(t *testing.T) {
 		require.NoError(t, installBundle(t, router, reliantv1.ConfigScope_CONFIG_SCOPE_PROJECT_LOCAL, ""))
 		require.Len(t, router.sends, 2)
 		assert.Equal(t, "mcp.install_bundle", router.sends[1].command)
-		assert.Equal(t, "/work/"+config.ReliantLocalDir+"/skills", router.sends[1].payload["target_dir"])
+		assert.Equal(t, "/work/"+projectconfig.ReliantLocalDir+"/skills", router.sends[1].payload["target_dir"])
 	})
 
 	t.Run("global scope is refused", func(t *testing.T) {

@@ -5,7 +5,7 @@
 // or an org, filed per workflow namespace, superseded rather than
 // overwritten, and searched with Postgres full-text search. It sits beside —
 // never instead of — the human-written rule files (reliant.md, global and
-// repo memory), which internal/config and call_llm keep injecting as before.
+// repo memory), which internal/projectconfig and call_llm keep injecting as before.
 //
 // call_llm injects the core memory block (CoreBlock) into every turn not
 // excluded from ambient memory, under the run's namespace policy
@@ -34,8 +34,8 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/authz"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/store"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // Limits on what one call reads or writes.

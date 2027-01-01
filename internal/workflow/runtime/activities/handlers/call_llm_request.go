@@ -13,12 +13,12 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/authz"
-	cfgpkg "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	cfgpkg "github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/toolbindings"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
@@ -258,7 +258,6 @@ func (a *CallLLMActivity) buildRequest(ctx context.Context, src requestSource) (
 		OrgID:               chatOrgID(chat),
 		Attended:            who.attended,
 		UnattendedAnySource: who.anySource,
-		Collaborator:        who.collaborator,
 		SessionID:           chat.ID,
 		ChatID:              chat.ID,
 		TurnStart:           src.compaction == nil && historyStartsTurn(history),
@@ -293,6 +292,10 @@ func (a *CallLLMActivity) buildRequest(ctx context.Context, src requestSource) (
 	})
 	if err != nil {
 		return nil, err
+	}
+	if provider := usageProvider(resolved, resolved.Driver); rtx.CostCapped && !reportsCost(provider) {
+		return nil, types.BudgetUnmeasurable("this run has a max_cost_usd budget, and %s does not report what a call costs. %s",
+			models.ProviderDisplayName(provider), types.UnmeasurableBudgetAdvice)
 	}
 	accountID := ""
 	if resolved.Account != nil {
@@ -790,7 +793,7 @@ func (r *llmRequest) prepare(ctx context.Context, chatID, thread string, history
 
 // failedCall describes the request to AccountRouting.providerFailure.
 func (r *llmRequest) failedCall(chat *db.Chat, thread string, policy types.FailoverPolicy) usageLimitContext {
-	scope := llmCallSpec{UserID: chat.UserID, OrgID: chatOrgID(chat), Attended: r.who.attended, UnattendedAnySource: r.who.anySource, Collaborator: r.who.collaborator}.scope()
+	scope := llmCallSpec{UserID: chat.UserID, OrgID: chatOrgID(chat), Attended: r.who.attended, UnattendedAnySource: r.who.anySource}.scope()
 	return usageLimitContext{
 		Scope: scope, ThreadID: thread, Driver: models.DriverID(r.resolved.ProviderDriver),
 		ModelID: definitionID(r.resolved.Definition), Account: r.resolved.Account, Policy: policy,

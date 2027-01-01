@@ -1371,6 +1371,7 @@ export const IdentityService: GenService<{
    * (the one written when the identity was withdrawn). NotFound when there is
    * none; FailedPrecondition where export is not enabled. Needs
    * identity:manage, as RequestExport does.
+   * forge:lint-disable-next-line forge-idempotency-secret-response-marked-read: POST only, never declared a read: mints a signed download link and audits it
    *
    * @generated from rpc controlplane.v1.IdentityService.GetExportURL
    */
@@ -1415,6 +1416,7 @@ export const IdentityService: GenService<{
    * --check-social` reads it. Admission is GetIdentityStatus's: any member,
    * or a machine credential with identity:read. Nothing returned is a secret:
    * a client id is public and the URL is the one a browser is sent to.
+   * forge:lint-disable-next-line forge-idempotency-read-undeclared: starts a sign-in intent at the issuer for each provider
    *
    * @generated from rpc controlplane.v1.IdentityService.CheckSocialSignIn
    */

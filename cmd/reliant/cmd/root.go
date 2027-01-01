@@ -28,12 +28,13 @@ import (
 
 	forgecli "github.com/reliant-labs/forge/cli"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/diskwatch"
 	"github.com/reliant-labs/reliant/internal/idlereclaim"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/runenv"
 	"github.com/reliant-labs/reliant/internal/worktreereclaim"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // verbose is the value of the persistent --verbose flag.
@@ -92,7 +93,7 @@ Reliant server components.`,
 
 	// Global persistent flags available to all subcommands. The target-selection
 	// flags (--server/--gateway) are CLIConfig's, persistent on each end-user
-	// command group (bindCLIConfig), and connection.go is the only place
+	// command group (cliconn.BindCLIConfig), and cliconn is the only place
 	// their values are read.
 	root.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "Enable verbose output")
 	enableVersionFlag(root)
@@ -102,11 +103,11 @@ Reliant server components.`,
 	config.RegisterReliantConfigFlags(root)
 
 	// Register subcommand groups. The end-user groups carry CLIConfig.
-	daemonCmd, authCmd, projectCmd, workflowCmd, triggerCmd := newDaemonCmd(), newAuthCmd(), newProjectCmd(), newWorkflowCmd(), newTriggerCmd()
-	machineCmd, githubCmd, providersCmd, previewCmd, chatCmd, integrationsCmd := newMachineCmd(), newGitHubCmd(), newProvidersCmd(), newPreviewCmd(), newChatCmd(), newIntegrationsCmd()
-	mcpCmd, modelsCmd, worktreeCmd, pipelineCmd, secretCmd := newMCPCmd(), newModelsCmd(), newWorktreeCmd(deps), newPipelineCmd(), newSecretCmd()
+	daemonCmd, authCmd, workflowCmd, triggerCmd := newDaemonCmd(), newAuthCmd(), newWorkflowCmd(), newTriggerCmd()
+	githubCmd := newGitHubCmd()
+	mcpCmd, pipelineCmd, secretCmd := newMCPCmd(), newPipelineCmd(), newSecretCmd()
 	waitCmd := newWaitCmd()
-	bindCLIConfig(authCmd, daemonCmd, projectCmd, triggerCmd, workflowCmd, machineCmd, githubCmd, providersCmd, previewCmd, chatCmd, mcpCmd, integrationsCmd, modelsCmd, worktreeCmd, pipelineCmd, secretCmd, waitCmd)
+	cliconn.BindCLIConfig(authCmd, daemonCmd, triggerCmd, workflowCmd, githubCmd, mcpCmd, pipelineCmd, secretCmd, waitCmd)
 	// `reliant auth` and `reliant update` also carry AuthConfig (RELIANT_DAEMON_TYPE).
 	updateCmd := newUpdateCmd()
 	config.RegisterAuthConfigFlags(authCmd)
@@ -116,26 +117,22 @@ Reliant server components.`,
 	}
 	root.AddCommand(daemonCmd)
 	root.AddCommand(authCmd)
-	root.AddCommand(projectCmd)
 	root.AddCommand(workflowCmd)
 	root.AddCommand(triggerCmd)
-	root.AddCommand(machineCmd)
 	root.AddCommand(secretCmd)
 	root.AddCommand(githubCmd)
-	root.AddCommand(providersCmd)
 	root.AddCommand(mcpCmd)
-	root.AddCommand(integrationsCmd)
-	root.AddCommand(modelsCmd)
 	root.AddCommand(newVersionCmd())
 	root.AddCommand(updateCmd)
 	root.AddCommand(newForgeCmd())
-	root.AddCommand(newPreviewURLCmd())
-	root.AddCommand(previewCmd)
-	root.AddCommand(chatCmd)
-	root.AddCommand(worktreeCmd)
 	root.AddCommand(pipelineCmd)
 	root.AddCommand(waitCmd)
 	root.AddCommand(newStorageCmd())
+
+	// Commands that need nothing from the server graph (usercmd).
+	for _, c := range userCommands(deps) {
+		root.AddCommand(c)
+	}
 
 	// Commands whose files register themselves (registerCommand): `db`.
 	for _, f := range registeredCommands {
@@ -150,7 +147,7 @@ Reliant server components.`,
 // forge's own resolution (forgecli.ExitCode): `reliant forge …` verbs print the
 // same number as their --json document's exit_code, and any other error is 1.
 // A server's refusal of this CLI's version replaces whatever wrapped it with
-// the upgrade command, and exits upgradeRequiredExitCode (upgrade_required.go).
+// the upgrade command, and exits 10 (cliconn, upgrade_required.go).
 //
 // `reliant forge …` in a project pinned to another forge is first handed to
 // that forge (handOffToPinnedForge); when it cannot be had, nothing runs.
@@ -161,7 +158,7 @@ func Execute() {
 		os.Exit(forgecli.ExitCode(err))
 	}
 	if err := root.Execute(); err != nil {
-		err = cliError(err)
+		err = cliconn.CLIError(err)
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(forgecli.ExitCode(err))
 	}

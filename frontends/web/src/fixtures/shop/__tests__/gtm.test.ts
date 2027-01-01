@@ -38,6 +38,7 @@ import {
   GtmStrategyStatus,
 } from "@/gen/reliant/v1/gtm_pb";
 import { GtmWorkflowPurpose } from "@/gen/reliant/v1/gtm_workflows_pb";
+import { TriggerService } from "@/gen/reliant/v1/trigger_pb";
 import { GtmCampaignStepKind, GtmCampaignStepStatus, GtmCampaignTemplateSource } from "@/gen/reliant/v1/gtm_steps_pb";
 import { GtmProspectOutcome, GtmProspectStatus, GtmWorkSubjectKind } from "@/gen/reliant/v1/gtm_prospects_pb";
 
@@ -894,6 +895,7 @@ describe("the writes", () => {
       addSuppression: () => client.addSuppression({ ...other, entry: "a@example.com" }), removeSuppression: () => client.removeSuppression({ ...other, entry: "a@example.com" }),
       listAutoActions: () => client.listAutoActions(other), listGmailSendAs: () => client.listGmailSendAs(other),
       listCampaignWorkflows: () => client.listCampaignWorkflows({ ...other, campaignId: "x" }),
+      listGtmWorkflows: () => client.listGtmWorkflows(other),
       linkCampaignWorkflow: () => client.linkCampaignWorkflow({ ...other, campaignId: "x", workflowId: "x", purpose: GtmWorkflowPurpose.OTHER }),
       unlinkCampaignWorkflow: () => client.unlinkCampaignWorkflow({ ...other, campaignId: "x", workflowId: "x" }),
       listWorkflowTemplates: () => client.listWorkflowTemplates(other), getWorkflowTemplate: () => client.getWorkflowTemplate({ ...other, key: "drafter" }),
@@ -971,8 +973,21 @@ describe("the writes", () => {
     // recorded metrics their list and upsert (gtm_metrics.proto),
     // RenderDeck renders a DECK item's preview (gtm_deck.proto),
     // link tagging GetCampaignAttribution, and the work ledger ResetWorkAttempt;
-    // ads (gtm_ads.proto) add six, the nav's counts (gtm_attention.proto) one.
-    expect(GtmService.methods.length).toBe(136);
+    // ads (gtm_ads.proto) add six, the nav's counts (gtm_attention.proto) one,
+    // and every GTM workflow ListGtmWorkflows.
+    expect(GtmService.methods.length).toBe(137);
+  });
+
+  it("serves the schedule of each of the shop user's GTM workflows, as the list shows it", async () => {
+    const transport = createFixtureTransport({ pack: shopAppPack({ now: NOW }), now: demoNow, readOnly: true, readOnlyMessage: SHOP_READ_ONLY_MESSAGE });
+    const { workflows } = await createClient(GtmService, transport).listGtmWorkflows(org);
+    const schedules = workflows.flatMap((w) => w.triggers.filter((t) => t.triggerId).map((t) => ({ slug: w.workflowSlug, t })));
+    expect(schedules.length).toBeGreaterThan(0);
+    for (const { slug, t } of schedules) {
+      const { trigger } = await createClient(TriggerService, transport).getTrigger({ id: t.triggerId });
+      expect(trigger).toMatchObject({ workflow: slug, enabled: t.enabled, source: { case: "schedule", value: { cron: t.schedule!.cron, timezone: t.schedule!.timezone } } });
+      expect(trigger!.workflowTrigger).toBeTruthy();
+    }
   });
 
   it("serves a signal inbox: best score first, a paste stored once, and a person's decisions", async () => {
@@ -1303,7 +1318,7 @@ describe("voice and messaging", () => {
     expect(draft.status).toBe(GtmAngleStatus.DRAFT);
     expect((await rejection(client.createAngle({ ...org, key: "a-gift", name: "Again" }))).code).toBe(Code.AlreadyExists);
     expect((await rejection(client.createAngle({ ...org, key: "b", name: "B", claimIds: ["no-such-claim"] }))).code).toBe(Code.NotFound);
-    expect((await client.listAngles(org)).angles.map((a) => a.key)).toEqual(["a-gift", "small-batch"]);
+    expect((await client.listAngles(org)).angles.map((a) => a.key)).toEqual(["a-gift", "roast-date", "small-batch"]);
 
     // A DRAFT campaign (being set up) drafts under a DRAFT angle.
     await client.setCampaignDefaultAngle({ ...org, campaignId: "gtm-cmp-tasting-club", angleId: draft.id });

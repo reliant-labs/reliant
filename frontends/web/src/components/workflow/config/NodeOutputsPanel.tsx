@@ -199,7 +199,18 @@ export function NodeOutputsPanel({
               description: "Whether the loop executed in parallel mode",
             },
           ]
-        : []),
+        : [
+            {
+              name: "_budget_reached",
+              type: "string",
+              description: "The budget cap that ended the loop: cost, minutes or tool_calls. Empty when none did",
+            },
+            {
+              name: "_budget_message",
+              type: "string",
+              description: "Why the budget ended the loop, as a sentence",
+            },
+          ]),
     ];
 
     const inline = getStepInline(step);
