@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rctx"
@@ -143,9 +142,14 @@ func (l *listRunsTool) Execute(rctx *rctx.ToolContext, params ListRunsParams) (T
 		filters.Workflows = []string{workflow}
 	}
 
-	// An end user's run lists that end user's runs alone.
-	if endUser := authz.ChatEndUser(caller.chat); endUser != "" {
-		filters.EndUserID = &endUser
+	// An end user's run lists that end user's runs alone, and the ones its
+	// chat started itself.
+	runLimit, err := callerLimit(rctx.Context, caller.chat)
+	if err != nil {
+		return NewTextErrorResponse("Could not list runs: " + err.Error()), nil
+	}
+	if runLimit.Limited {
+		filters.LimitedTo = &core.RunListLimit{EndUserID: runLimit.EndUserID, ChatID: caller.chat.ID}
 	}
 
 	runs, _, err := l.repo.ListRuns(rctx.Context, filters)

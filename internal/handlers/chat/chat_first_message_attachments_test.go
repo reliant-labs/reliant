@@ -3,6 +3,7 @@ package chat
 
 import (
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -11,6 +12,8 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -114,4 +117,38 @@ func TestStartChat_ABranchsFirstSendChecksItsAttachments(t *testing.T) {
 	require.NoError(t, send(own))
 	require.Contains(t, e.heldAttachments(t, branchID), own)
 	require.NotZero(t, historyReads.Load(), "a file from before the move is found in the history")
+}
+
+// A person may attach any file of theirs by hand, in a chat started from an end
+// user's run too: the send's check and the write both take it.
+func TestMarkedChat_APersonAttachesAFileByHand(t *testing.T) {
+	e := newStartDaemonEnv(t)
+	now := time.Now().UTC()
+	chatID := uuid.NewString()
+	require.NoError(t, rowreads.Of(e.repo).CreateChat(e.ctx, &db.Chat{ID: chatID, UserID: "test-user", ProjectID: e.projectID,
+		CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	_, err := rowreads.Of(e.repo).CreateThread(e.ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now})
+	require.NoError(t, err)
+	_, err = e.repo.ORM().Bun().NewRaw(`INSERT INTO trigger_events (id, user_id, kind, dedupe_key, occurred_at, outcome, chat_id, payload)
+		VALUES (?0, 'test-user', 'workflow_event', ?0, NOW(), 'launched', ?1, ?2::jsonb)`,
+		uuid.NewString(), chatID, `{"`+core.PayloadEndUserRun+`": true}`).Exec(e.ctx)
+	require.NoError(t, err)
+	id := e.attachment(t, "test-user", nil)
+
+	forARun, err := rowreads.WithRepo(e.repo).GetAttachmentsForChat(e.ctx, chatID, []string{id})
+	require.NoError(t, err)
+	require.Empty(t, forARun, "a run names only the chat's own files")
+
+	// An agent sending down the person's path names files as a run does.
+	agent := core.WithMessageOrigin(e.ctx, core.MessageOrigin{ThreadID: chatID})
+	_, err = messagewrite.Over(e.repo).SaveMessageToThread(agent, chatID, chatID, int32(pb.MessageRole_MESSAGE_ROLE_USER), "", nil, []string{id}, nil)
+	require.NoError(t, err)
+	require.Empty(t, e.heldAttachments(t, chatID))
+
+	chat, err := rowreads.WithRepo(e.repo).GetChat(e.ctx, chatID)
+	require.NoError(t, err)
+	require.NoError(t, e.svc.requireUsableAttachments(e.ctx, chat, []string{id}))
+	_, err = messagewrite.Over(e.repo).SaveMessageToThread(e.ctx, chatID, chatID, int32(pb.MessageRole_MESSAGE_ROLE_USER), "", nil, []string{id}, nil)
+	require.NoError(t, err)
+	require.Equal(t, []string{id}, e.heldAttachments(t, chatID))
 }

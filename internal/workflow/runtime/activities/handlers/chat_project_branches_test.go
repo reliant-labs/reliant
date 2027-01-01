@@ -80,6 +80,7 @@ func (f *multiProjectChat) callOn(t *testing.T, machine *branchMachine, name, in
 		WithChatProjects(store.NewChatProjectExtStore(f.h.Repo().ORM())).
 		WithDaemonRouter(machine).
 		WithChatBranches(NewChatBranchStore(rowreads.WithRepo(f.h.Repo()), store.NewChatProjectExtStore(f.h.Repo().ORM())))
+	act.triggers = NewTriggerReads(f.h.Repo().ORM())
 	call := message.ToolCall{ID: "toolu_" + uuid.NewString(), Name: name, Input: input}
 	var output ExecuteToolsOutput
 	require.NoError(t, f.h.ExecuteActivity(act.Execute, ExecuteToolsInput{
@@ -328,6 +329,7 @@ func TestChatBranches_PrimaryWorktreeCreationRelinksBeforeNextCall(t *testing.T)
 	act := NewExecuteToolsActivity(rowreads.WithRepo(f.h.Repo()), workspaceRowsOf(f.h.Repo()), toolCallsOf(f.h.Repo()), executor).
 		WithChatProjects(store.NewChatProjectExtStore(f.h.Repo().ORM())).WithDaemonRouter(machine).
 		WithChatBranches(NewChatBranchStore(rowreads.WithRepo(f.h.Repo()), store.NewChatProjectExtStore(f.h.Repo().ORM())))
+	act.triggers = NewTriggerReads(f.h.Repo().ORM())
 	// Calls in Execute run concurrently. Exercise a call that starts after
 	// create completes, keeping the same batch context and original run path.
 	ctx = withBatchGroupFolder(ctx, machine.folder)

@@ -12,6 +12,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/memory/memscope"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -231,9 +232,17 @@ func (s *service) chatGrant(ctx context.Context, g *memscope.Grant, chatID strin
 	if err != nil {
 		return nil, svcerr.NotFound("chat")
 	}
-	// Shared memory belongs to the account, so an end user's chat neither
-	// reads nor writes it.
-	if authz.ChatEndUser(row) != "" {
+	// Shared memory belongs to the account, so an end user's chat, and one
+	// whose run was started from an end user's run, neither reads nor writes
+	// it.
+	endUser, err := store.ChatHasEndUser(ctx, s.deps.DB, chatID)
+	if err != nil {
+		// The cause can quote the database, and a memory step's error
+		// reaches the run.
+		logging.WarnContext(ctx, "memory: could not read whether the chat has an end user", "chat_id", chatID, "error", err)
+		return nil, svcerr.WithCause(svcerr.Unavailable("could not check whether this chat has shared memory; try again"), err)
+	}
+	if endUser {
 		g.EndUser = true
 		return nil, nil
 	}

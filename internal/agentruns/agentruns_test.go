@@ -103,6 +103,27 @@ func TestStartRun_CarriesTheEndUserIntoTheLaunch(t *testing.T) {
 	assert.Equal(t, "owner", *launcher.spec.EngineAppID)
 }
 
+func TestStartRun_MarksARunStartedFromAnEndUsersRun(t *testing.T) {
+	launcher := &fakeLauncher{res: &launch.Result{Chat: &db.Chat{ID: "new-chat"}}}
+	req := tools.StartRunRequest{OwnerUserID: "owner", ProjectID: "proj", Workflow: "builtin://agent", Message: "do it", ParentChatID: "p", DedupeKey: "p:1"}
+	_, err := New(launcher, nil).StartRun(context.Background(), req)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"parent_chat_id": "p"}, launcher.event.Payload)
+
+	// An end user named without the mark is not written.
+	req.EndUserRunOf = "eu-a"
+	_, err = New(launcher, nil).StartRun(context.Background(), req)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"parent_chat_id": "p"}, launcher.event.Payload)
+
+	req.EndUserRun = true
+	_, err = New(launcher, nil).StartRun(context.Background(), req)
+	require.NoError(t, err)
+	assert.Equal(t, true, launcher.event.Payload["end_user_run"])
+	assert.Equal(t, "eu-a", launcher.event.Payload["end_user_run_of"])
+	assert.Equal(t, "p", launcher.event.Payload["parent_chat_id"])
+}
+
 // machineRows is a daemonchoice.Reader over fixed rows.
 type machineRows struct {
 	daemons  map[string]*db.Daemon
@@ -559,4 +580,16 @@ func TestStartRun_CarriesTheCallersOrgIntoTheLaunch(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "acme", launcher.spec.OrgID)
+}
+
+// A launch that failed for a reason of the server's is reported by what was not
+// done, never by what the database said: start_run quotes it to the model.
+func TestStartRun_AFailedLaunchDoesNotQuoteTheDatabase(t *testing.T) {
+	down := errors.New("dial tcp db-host:5432: connection refused")
+	launcher := &fakeLauncher{err: &launch.InternalError{Reason: "failed to look up workflow", Err: down}}
+	_, err := New(launcher, nil).StartRun(context.Background(), tools.StartRunRequest{
+		OwnerUserID: "owner", ProjectID: "proj", Workflow: "builtin://agent", Message: "do it", ParentChatID: "p", DedupeKey: "p:1"})
+	require.EqualError(t, err, "failed to look up workflow")
+	require.ErrorIs(t, err, down)
+	require.ErrorIs(t, err, launch.ErrInternal)
 }

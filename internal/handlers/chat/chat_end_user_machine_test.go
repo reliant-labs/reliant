@@ -98,3 +98,22 @@ func TestANewMessageInAnEndUsersChatRefusesADaemon(t *testing.T) {
 	assert.Equal(t, woke, e.wakes(), "nothing is woken on the way to the refusal")
 	e.requireNoMachine(t, branchID)
 }
+
+// A chat started from an end user's run records it on its launch event, which a
+// branch would not have, so it is not branched; nor is it connected to a
+// machine.
+func TestAChatFromAnEndUsersRunIsNotBranchedOrConnected(t *testing.T) {
+	e := newStartDaemonEnv(t)
+	chat := e.startNoMachine(t)
+	_, err := e.repo.ORM().Bun().NewRaw(`UPDATE trigger_events SET payload = payload || '{"end_user_run": true}'::jsonb WHERE chat_id = ?`, chat.ID).Exec(context.Background())
+	require.NoError(t, err)
+	daemonID := e.daemon(t, "test-user")
+
+	_, err = e.branch(t, chat.ID, nil)
+	require.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err), "%v", err)
+	assert.Contains(t, err.Error(), "This chat ran for one of your end users, so it can't be branched.")
+
+	_, err = e.setDaemon(chat.ID, daemonID)
+	require.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err), "%v", err)
+	e.requireNoMachine(t, chat.ID)
+}

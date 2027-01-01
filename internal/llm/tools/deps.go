@@ -21,6 +21,7 @@ import (
 	repopkg "github.com/reliant-labs/reliant/internal/repo"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
+	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowsource"
 	"github.com/reliant-labs/reliant/internal/workspacecreate"
 )
@@ -494,6 +495,8 @@ type listRunsStore interface {
 type getRunStore interface {
 	threads.Repository
 	runCallerStore
+	// How a run was started, for what a limited run may read.
+	runevents.LaunchEvents
 	ListRunNodeExecutions(ctx context.Context, workflowID string, limit int) ([]*db.StepExecution, error)
 	// CountUnreadRunMessages counts the messages other runs sent to an ended
 	// run's thread that it never answered.

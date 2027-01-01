@@ -72,3 +72,11 @@ func TestRecordDueIsNeverAnAdHocSource(t *testing.T) {
 	require.ErrorAs(t, err, &ce)
 	assert.Equal(t, "record_due", ce.Field)
 }
+
+func TestWorkflowEventConfigKeepsEndUserRuns(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		cfg, err := WorkflowEventConfigFromProto(&reliantv1.WorkflowEventSource{EndUserRuns: on})
+		require.NoError(t, err)
+		assert.Equal(t, on, cfg.EndUserRuns)
+	}
+}

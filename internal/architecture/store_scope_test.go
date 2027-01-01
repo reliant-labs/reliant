@@ -86,12 +86,17 @@ var storeCallAllowlist = map[string][]string{
 	// run owner's id, scope every row by it and refuse an empty one.
 	// CountUnreadRunMessages (get_run) takes the root thread of a run
 	// resolveOwnedRun has authorized, and refuses an empty one.
+	// GetTriggerEventByChat (get_run, in a limited run) reads the asked chat's
+	// launch event only to see whether the calling chat started it. The
+	// ownership check comes first: resolveRunWhere (run_tools.go) asks
+	// CanOwnChat right after it reads the chat, and reads nothing more about a
+	// chat that fails it. Nothing of the event reaches the caller.
 	// GetChatRow (start_run) reads the calling run's own chat, and finds
 	// nothing for an empty id.
 	// GetTriggerEventByChatID and PromptedFromOutside (the work tools) read
 	// the calling run's own chat, and refuse an empty id.
 	"internal/llm/tools": {"RetryTxAborted", "ListInboxPending", "ListDismissedInboxItemIDs", "CountUnreadRunMessages", "GetChatRow",
-		"GetTriggerEventByChatID", "PromptedFromOutside"},
+		"GetTriggerEventByChat", "GetTriggerEventByChatID", "PromptedFromOutside"},
 }
 
 // storeIdents classifies the exported identifiers of internal/store.

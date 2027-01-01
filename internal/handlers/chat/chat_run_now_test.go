@@ -382,3 +382,26 @@ func TestRunNow_EnforcesRequiredAndItemBounds(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEmpty(t, resp.Msg.GetChat().GetId())
 }
+
+// A replayed event's payload is the caller's: none of it reaches the launch
+// event's own keys.
+func TestRunNow_AReplayCannotNameAnEndUser(t *testing.T) {
+	t.Parallel()
+
+	f := newBuilderTestFixture(t)
+	f.saveWorkflow(t, "test-user", "triage", runNowDeclaringYAML)
+	payload, err := structpb.NewStruct(map[string]any{"end_user_run": true, "end_user_run_of": "eu-a"})
+	require.NoError(t, err)
+
+	resp, err := f.runNow(&reliantv1.RunNowRequest{
+		Workflow: "triage",
+		Message:  "Triage it.",
+		Replay:   &reliantv1.ReplayEvent{TriggerName: "new-issue", Kind: "workflow_event", Payload: payload},
+	})
+	require.NoError(t, err)
+
+	event, err := store.GetTriggerEventByChatID(f.ctx, f.repo.ORM(), resp.Msg.GetChat().GetId())
+	require.NoError(t, err)
+	assert.NotContains(t, event.Payload, "end_user_run")
+	assert.NotContains(t, event.Payload, "end_user_run_of")
+}

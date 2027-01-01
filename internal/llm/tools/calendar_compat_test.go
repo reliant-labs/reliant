@@ -44,7 +44,7 @@ func TestCalendarCompatibilityWritesResolveNotificationsBeforeApproval(t *testin
 				require.NotContains(t, ExpandToolFilter([]string{"google_calendar__*"}, nil), name)
 				tool := newIntegrationTool(m, a, &toolCredSource{}, nil, nil)
 				run := func(ctx context.Context, input string) ToolResponse {
-					resp, err := tool.Run(&rctx.ToolContext{Context: ctx, ChatID: "run", Thread: "run"}, ToolCall{ID: "tc-1", Name: name, Input: input})
+					resp, err := tool.Run(&rctx.ToolContext{Context: noLaunch(ctx), ChatID: "run", Thread: "run"}, ToolCall{ID: "tc-1", Name: name, Input: input})
 					require.NoError(t, err)
 					require.False(t, resp.IsError, resp.Content)
 					return resp

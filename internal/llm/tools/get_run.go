@@ -10,6 +10,8 @@ import (
 	"time"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/authz"
+	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/rctx"
@@ -109,7 +111,7 @@ func (g *getRunTool) Execute(rctx *rctx.ToolContext, params GetRunParams) (ToolR
 	if errResp != nil {
 		return *errResp, nil
 	}
-	chat, errResp := resolveOwnedRun(rctx, g.repo, caller, params.RunID)
+	chat, errResp := resolveRunWhere(rctx, g.repo, caller, params.RunID, authz.CanOwnChat[*db.Chat], g.repo)
 	if errResp != nil {
 		return *errResp, nil
 	}

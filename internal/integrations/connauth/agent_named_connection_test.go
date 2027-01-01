@@ -131,7 +131,7 @@ func namedGitHubTool(t *testing.T, source connauth.Service, connection string) t
 // the connection parameter, so it sends none.
 func callAsModel(t *testing.T, ctx context.Context, tool tools.Tool, run string) tools.ToolResponse {
 	t.Helper()
-	resp, err := tool.Run(&rctx.ToolContext{Context: ctx, ChatID: run, Thread: run}, tools.ToolCall{ID: "tc-" + uuid.NewString()[:6], Name: tool.Name(), Input: `{}`})
+	resp, err := tool.Run(&rctx.ToolContext{Context: noLaunch(ctx), ChatID: run, Thread: run}, tools.ToolCall{ID: "tc-" + uuid.NewString()[:6], Name: tool.Name(), Input: `{}`})
 	require.NoError(t, err)
 	return resp
 }
@@ -188,7 +188,7 @@ func TestAgentNamedOrgConnection_ServiceAccountRunCallsAGitHubTool(t *testing.T)
 	assert.Equal(t, 1, n)
 
 	// A model that tries to set the connection anyway is refused, not obeyed.
-	other, err := tool.Run(&rctx.ToolContext{Context: ctx, ChatID: run, Thread: run},
+	other, err := tool.Run(&rctx.ToolContext{Context: noLaunch(ctx), ChatID: run, Thread: run},
 		tools.ToolCall{ID: "tc-override", Name: tool.Name(), Input: `{"connection":"conn_somebody_else"}`})
 	require.NoError(t, err)
 	assert.True(t, other.IsError)

@@ -29,6 +29,8 @@ type fakeStore struct {
 	getErr      error
 	// runsErr fails the read of the chat's runs.
 	runsErr error
+	// namesErr fails the read of what a run of the chat may name.
+	namesErr error
 }
 
 func newStore(chats ...*db.Chat) *fakeStore {
@@ -56,6 +58,23 @@ func (s *fakeStore) GetAttachment(_ context.Context, id string) (*db.Attachment,
 		return nil, s.getErr
 	}
 	return s.attachments[id], nil
+}
+
+// GetAttachmentsForChat answers every row for every chat: which of them a run
+// may name is store.GetAttachmentsForChat's, tested on a real database.
+func (s *fakeStore) GetAttachmentsForChat(_ context.Context, _ string, ids []string) (map[string]*db.Attachment, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.namesErr != nil {
+		return nil, s.namesErr
+	}
+	found := map[string]*db.Attachment{}
+	for _, id := range ids {
+		if att := s.attachments[id]; att != nil {
+			found[id] = att
+		}
+	}
+	return found, nil
 }
 
 func (s *fakeStore) CreateAttachment(_ context.Context, a *db.Attachment) error {
@@ -276,4 +295,21 @@ func TestSaveStoresNothingWhenTheChatsRunsCannotBeRead(t *testing.T) {
 	require.ErrorIs(t, err, store.runsErr)
 	assert.ErrorContains(t, err, "so it is not stored")
 	assert.Empty(t, store.attachments)
+}
+
+// A read that fails refuses the file with an error to try again, never with
+// "no such attachment".
+func TestMarkedChatOpenThatCannotBeReadIsAnError(t *testing.T) {
+	t.Parallel()
+	store := newStore(&db.Chat{ID: "chat-1", UserID: "alice"})
+	store.put(&db.Attachment{ID: "a", UserID: "alice", Filename: "a.txt", Content: []byte("a")})
+	store.namesErr = errors.New("database is down")
+
+	_, err := chatattach.ForChat(store, "chat-1").Open(context.Background(), "a", 0)
+
+	require.ErrorIs(t, err, store.namesErr)
+	assert.NotErrorIs(t, err, httpaction.ErrAttachmentNotFound)
+	for layer := err; layer != nil; layer = errors.Unwrap(layer) {
+		assert.NotContains(t, layer.Error(), "database is down", "the step is not told what the database said")
+	}
 }

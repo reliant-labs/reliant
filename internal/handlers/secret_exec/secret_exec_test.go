@@ -474,3 +474,22 @@ func TestStaleSweepClosesACLICardOnlyPastItsDeadline(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, stale(), id, "past its deadline it is closed")
 }
+
+// A chat whose run was started from an end user's run takes no card, and a
+// ticket is not minted for one raised before that was known.
+func TestAChatStartedFromAnEndUsersRunTakesNoCard(t *testing.T) {
+	f := newFixture(t)
+	ctx := machineCtx(owner, f.daemonID)
+	resp, err := f.request(t, ctx, f.chatID)
+	require.NoError(t, err)
+	f.decide(t, resp.GetApprovalId(), reliantv1.ApprovalStatus_APPROVAL_STATUS_APPROVED)
+
+	_, err = f.repo.ORM().Exec(context.Background(), `INSERT INTO trigger_events (id, user_id, kind, dedupe_key, occurred_at, outcome, chat_id, payload)
+		VALUES ($1, $2, 'agent.start_run', $1, now(), 'launched', $3, '{"end_user_run": true}')`, uuid.NewString(), owner, f.chatID)
+	require.NoError(t, err)
+
+	_, _, _, err = f.resolve(ctx, resp.GetApprovalId(), f.prepare(t))
+	require.Error(t, err)
+	_, err = f.request(t, ctx, f.chatID)
+	assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err), "%v", err)
+}

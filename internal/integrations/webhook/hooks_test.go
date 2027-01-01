@@ -360,3 +360,22 @@ func TestHooksOnlyAcceptsPOST(t *testing.T) {
 	env.handler.ServeHTTP(rec, req)
 	assert.Equal(t, http.StatusMethodNotAllowed, rec.Code)
 }
+
+// The end-user keys are the server's: a body that names them stays a body.
+func TestHooksBodyCannotNameAnEndUser(t *testing.T) {
+	env := newHooksEnv(t, core.WebhookConfig{}, "")
+	rec := env.post("/hooks/trig-1/"+hookToken, `{"end_user_run":true,"end_user_run_of":"eu-a"}`, nil)
+	require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
+
+	payload := env.intake.all()[0].Event.Payload
+	assert.NotContains(t, payload, "end_user_run")
+	assert.NotContains(t, payload, "end_user_run_of")
+
+	// Nor does an app's event, whose data and attributes are the sender's.
+	app := toInbound("github", &core.Trigger{ID: "t"}, Event{
+		Data:       map[string]any{"end_user_run": true, "end_user_run_of": "eu-a"},
+		Attributes: map[string]string{"end_user_run_of": "eu-a"},
+	}).Payload
+	assert.NotContains(t, app, "end_user_run")
+	assert.NotContains(t, app, "end_user_run_of")
+}

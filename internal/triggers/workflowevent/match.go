@@ -52,6 +52,9 @@ type Source struct {
 	// Outcomes narrows the transitions that fire: any subset of finished,
 	// failed and blocked. Empty means all three.
 	Outcomes []string `json:"outcomes,omitempty"`
+	// EndUserRuns also fires for runs of the owner's end users. Off by
+	// default.
+	EndUserRuns bool `json:"end_user_runs,omitempty"`
 }
 
 // ValidOutcome reports whether s names a run-event outcome.

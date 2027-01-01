@@ -358,8 +358,8 @@ func buildHarness(t *testing.T, llmScript *ScriptedLLM, executor toolexec.ToolEx
 		ConfigProvider:  projectconfig.NewStoredConfigProvider(configadapter.NewRepoConfigStore(configadapter.NewORMRecordReader(s.Repo.ORM()))),
 		DriverResolver:  resolver,
 		TaskQueueSuffix: taskQueueSuffix,
-		// Inert for every workflow but the workflow_panic scenario's.
-		WorkflowInterceptors: []interceptor.WorkerInterceptor{&workflowPanicInjector{}},
+		// Each is inert for every workflow but its own scenario's.
+		WorkflowInterceptors: []interceptor.WorkerInterceptor{&workflowPanicInjector{}, &rootLoadOutageInjector{}},
 	})
 	require.NoError(t, err, "create scenario worker")
 	workerRun := make(chan error, 1)

@@ -3,6 +3,7 @@ package trigger
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -26,6 +27,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/machinepool"
 	"github.com/reliant-labs/reliant/internal/triggers"
+	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/workflow"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 	"github.com/reliant-labs/reliant/internal/workflow/validation"
@@ -249,7 +251,49 @@ func (s *Service) triggerFromDefinition(
 	if trigger.OwnSchedule, err = ownScheduleFor(def, existing, decl); err != nil {
 		return nil, err
 	}
+	if err := refuseEndUserRunsOnMachine(trigger, trigger.Config); err != nil {
+		return nil, err
+	}
 	return trigger, nil
+}
+
+// refuseEndUserRunsOnMachine refuses a workflow_event trigger that both takes
+// end users' runs, as config says, and names a machine or pool: such a run has
+// none.
+func refuseEndUserRunsOnMachine(t *core.Trigger, config json.RawMessage) error {
+	if t.Kind != core.TriggerKindWorkflowEvent || (t.DaemonID == "" && t.MachinePoolID == "") || len(config) == 0 {
+		return nil
+	}
+	var cfg core.WorkflowEventConfig
+	if err := json.Unmarshal(config, &cfg); err != nil {
+		return svcerr.WrapOr(err, svcerr.Internal("could not read the trigger's source"))
+	}
+	if !cfg.EndUserRuns {
+		return nil
+	}
+	return tools.RefuseActivation(runevents.EndUserRunsHaveNoMachine, svcerr.FailedPrecondition(runevents.EndUserRunsHaveNoMachine))
+}
+
+// requireNoEndUserRunsOnMachine is refuseEndUserRunsOnMachine for a stored
+// trigger. An activation's source is read from its declaration as it is now,
+// which may have gained end_user_runs since it was saved.
+func (s *Service) requireNoEndUserRunsOnMachine(ctx context.Context, t *core.Trigger) error {
+	if t.Kind != core.TriggerKindWorkflowEvent || (t.DaemonID == "" && t.MachinePoolID == "") {
+		return nil
+	}
+	config := t.Config
+	if t.WorkflowTrigger != nil {
+		decl, err := triggers.ResolveDeclaration(ctx, triggers.LaunchWorkflows{Repo: s.deps.Repo}, t)
+		if err != nil {
+			var broken *triggers.DeclarationError
+			if errors.As(err, &broken) {
+				return svcerr.FailedPrecondition(broken.Error())
+			}
+			return triggerDBError("resolve workflow", err)
+		}
+		config = decl.Source.Config
+	}
+	return refuseEndUserRunsOnMachine(t, config)
 }
 
 // actingIdentityFor decides who a trigger's integration writes speak as.

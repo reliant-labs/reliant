@@ -9,6 +9,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/rctx"
@@ -105,6 +106,17 @@ func (a *AutomationApprovalActivity) Execute(ctx context.Context, in types.Autom
 	}
 	if a.factory == nil {
 		return refuse(tools.RefuseActivation("activation management is unavailable on this server", fmt.Errorf("no tools factory")))
+	}
+	// No card is raised for a call that would be refused when it ran.
+	if a.executor != nil {
+		if refusal := a.executor.endUserStartedRefusal(ctx, in.ChatID, in.ToolName); refusal != "" {
+			return types.AutomationApprovalPreview{Refusal: refusal + "."}, nil
+		}
+	}
+	if a.executor != nil {
+		ctx = a.executor.limits.context(ctx, a.executor.triggers, in.ChatID)
+	} else {
+		ctx = authz.WithNoLaunch(ctx, noLaunchReader)
 	}
 	ctx, err := a.withSession(ctx, in)
 	if err != nil {

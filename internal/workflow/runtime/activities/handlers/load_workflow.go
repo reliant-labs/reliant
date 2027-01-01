@@ -23,6 +23,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/preset"
 	cfg "github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/telemetry"
+	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/workflow/builtin"
 	"github.com/reliant-labs/reliant/internal/workflow/closuredigest"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
@@ -78,6 +79,8 @@ type LoadWorkflowOutput struct {
 	EndUserID string `json:"end_user_id,omitempty"`
 	// EndUserInputs is where the run of a chat with an end user got its start
 	// inputs (types.EndUserInputsFromApp or FromElsewhere), from a root load.
+	// A run started from an end user's run says FromElsewhere with no
+	// EndUserID. Set at all, it limits the run as an end user's.
 	EndUserInputs string `json:"end_user_inputs,omitempty"`
 	// EngineAppID is the Engine app (service-account user) that started the
 	// run through reliant.engine.v1's StartRun (its chat's engine_app_id),
@@ -100,6 +103,17 @@ type LoadWorkflowActivity struct {
 	// starts reads how a chat was started (WithChatStarts); nil leaves an end
 	// user's run with no input counted as the app's.
 	starts ChatStartReader
+	// launches reads whether the chat's run was started from an end user's
+	// run (WithLaunchEvents); nil reads none as such.
+	launches runevents.LaunchEvents
+	limits   *launchLimits
+}
+
+// WithLaunchEvents sets where a root load reads whether the run was started
+// from an end user's run, which limits it as an end user's.
+func (a *LoadWorkflowActivity) WithLaunchEvents(launches runevents.LaunchEvents) *LoadWorkflowActivity {
+	a.launches, a.limits = launches, newLaunchLimits(chatviews.Of(a.repo))
+	return a
 }
 
 // WithEngineSwitch sets the switch a root load asks whether the run's org
@@ -176,6 +190,17 @@ func (a *LoadWorkflowActivity) Execute(ctx context.Context, input LoadWorkflowIn
 
 	wfCtx, err := a.resolveWorkflowContext(ctx, input.ChatID)
 	if err != nil {
+		// A root load takes from the chat whom the run is for, so one that
+		// could not read its chat fails and is retried. With no chat to
+		// read, there is nothing to take here; where launches are read, the
+		// root load then fails further on, since nothing says how the run was
+		// launched. A later load resolves refs alone.
+		if input.Root && input.ChatID != "" && a.repo != nil && !errors.Is(err, core.ErrChatNotFound) {
+			// The cause can quote the database, and this error's words
+			// reach the chat.
+			logging.WarnContext(ctx, "could not read the run's chat", "chat_id", input.ChatID, "error", err)
+			return nil, svcerr.WithCause(errors.New("load workflow: could not read the run's chat"), err)
+		}
 		wfCtx = &workflowContext{}
 	}
 	if err := a.pinCatalog(ctx, wfCtx, input.CatalogPin); err != nil {
@@ -258,7 +283,7 @@ func (a *LoadWorkflowActivity) Execute(ctx context.Context, input LoadWorkflowIn
 			return nil, err
 		}
 		out.EndUserID, out.EngineAppID = wfCtx.endUserID, wfCtx.engineAppID
-		out.EndUserInputs, err = a.endUserInputs(ctx, wfCtx)
+		out.EndUserInputs, err = a.endUserInputs(ctx, input.ChatID, wfCtx)
 		if err != nil {
 			return nil, err
 		}
@@ -663,11 +688,16 @@ const maxForkDepth = 64
 // and every chat it was branched from, can be followed back to one whose
 // launch record is an app's start: a branch keeps its source's stored inputs.
 // Where that cannot be told (no record, a source that was deleted) they count
-// as from elsewhere. "" for a chat with no end user. A read that fails fails
-// the load.
-func (a *LoadWorkflowActivity) endUserInputs(ctx context.Context, wfCtx *workflowContext) (string, error) {
+// as from elsewhere. A chat with no end user has "", or FromElsewhere when its
+// run was started from an end user's run. A read that fails fails the load.
+func (a *LoadWorkflowActivity) endUserInputs(ctx context.Context, chatID string, wfCtx *workflowContext) (string, error) {
 	if wfCtx.endUserID == "" {
-		return "", nil
+		// The inputs of a run another run started are never the app's.
+		limit, err := a.limits.read(ctx, a.launches, chatID)
+		if err != nil || !limit.Limited {
+			return "", err
+		}
+		return types.EndUserInputsFromElsewhere, nil
 	}
 	if a.starts == nil {
 		return types.EndUserInputsFromElsewhere, nil

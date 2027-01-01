@@ -331,6 +331,7 @@ func (a *DrainAgentMessagesActivity) Execute(ctx context.Context, input DrainAge
 				sent := m.CreatedAt
 				opts.SentAt = &sent
 				opts.OwnerVerified = m.OwnerVerified
+				opts.AttachedByAPerson = true
 			}
 			if _, err := a.threads.SaveMessage(txCtx, opts); err != nil {
 				return fmt.Errorf("failed to save drained agent message %s: %w", m.ID, err)

@@ -369,16 +369,17 @@ func UpdateChatUnread(ctx context.Context, db orm.Context, chatID string, unread
 // daemon puts the chat on a machine, so it ends no-machine in the same write
 // (chats_no_machine_has_no_daemon_check). Clearing the daemon never sets
 // no_machine: a chat that has had a machine does not become one without. A chat
-// with an end user takes no daemon (hasEndUser).
+// with an end user behind it takes no daemon (ChatHasEndUser).
 const updateChatActiveDaemonSQL = `
 UPDATE chats SET
     active_daemon_id = ?0,
     no_machine = no_machine AND ?0::text IS NULL,
     updated_at = NOW()
-WHERE id = ?1 AND (?0::text IS NULL OR end_user_id IS NULL)`
+WHERE id = ?1 AND (?0::text IS NULL OR (end_user_id IS NULL AND NOT ` + launchedFromEndUserRunSQL + `))`
 
 // UpdateChatActiveDaemon pins the chat to daemonID, or clears the pin when it
-// is nil. Pinning a chat with an end user is core.ErrEndUserChatNoMachine.
+// is nil. Pinning a chat with an end user behind it is
+// core.ErrEndUserChatNoMachine.
 func UpdateChatActiveDaemon(ctx context.Context, db orm.Context, chatID string, daemonID *string) error {
 	res, err := db.Bun().NewRaw(updateChatActiveDaemonSQL, daemonID, chatID).Exec(ctx)
 	if err != nil || daemonID == nil {
@@ -435,8 +436,8 @@ const (
 // was read in and its activity, as chats_with_activity derives it, is one a
 // move may happen in. The check and the write are one statement, under the
 // chat row lock withChatWorktreeAdmission takes (which a workflow's admission
-// takes too), so a run cannot start between them. A chat with an end user is
-// not moved onto a daemon (hasEndUser). last_active does not move:
+// takes too), so a run cannot start between them. A chat with an end user behind
+// it is not moved onto a daemon (ChatHasEndUser). last_active does not move:
 // the sidebar orders by it, and moving a chat is not activity in it.
 //
 // The org is re-decided here too, from the rows as they are now: the chat's
@@ -460,7 +461,7 @@ UPDATE chats SET
     updated_at = NOW()
 WHERE id = ?3
   AND project_id = ?4
-  AND (?2::text IS NULL OR end_user_id IS NULL)
+  AND (?2::text IS NULL OR (end_user_id IS NULL AND NOT ` + launchedFromEndUserRunSQL + `))
   AND EXISTS (
       SELECT 1 FROM chats_with_activity v
       WHERE v.id = ?3 AND v.activity IN (?5, ?6)
@@ -1066,11 +1067,28 @@ func hasEndUser(endUserID *string) bool {
 	return endUserID != nil
 }
 
-// chatHasEndUserSQL answers ChatHasEndUser.
-const chatHasEndUserSQL = `SELECT end_user_id IS NOT NULL FROM chats WHERE id = ?0`
+// launchedFromEndUserRunSQL is whether the event that launched the chats row it
+// is evaluated against marks its run as started from an end user's run
+// (core.PayloadEndUserRun). The launch writes the event in the chat's own
+// transaction.
+const launchedFromEndUserRunSQL = `EXISTS (SELECT 1 FROM trigger_events launch
+    WHERE launch.chat_id = chats.id AND ` + launchMarkedSQL + `)`
 
-// ChatHasEndUser reports whether chatID was started for an Engine end user. A
-// chat that does not exist is core.ErrChatNotFound, never "no".
+// launchMarkedSQL holds for a trigger_events row, called launch, that marks
+// its run.
+const launchMarkedSQL = `launch.payload->>'` + core.PayloadEndUserRun + `' = 'true'`
+
+// ownerChatSQL holds for a chats row, called c, that has no Engine end user
+// behind it (chatHasEndUserSQL).
+const ownerChatSQL = `c.end_user_id IS NULL AND NOT EXISTS (SELECT 1 FROM trigger_events launch
+    WHERE launch.chat_id = c.id AND ` + launchMarkedSQL + `)`
+
+// chatHasEndUserSQL answers ChatHasEndUser.
+const chatHasEndUserSQL = `SELECT end_user_id IS NOT NULL OR ` + launchedFromEndUserRunSQL + ` FROM chats WHERE id = ?0`
+
+// ChatHasEndUser reports whether chatID has an Engine end user behind it: it
+// was started for one, or from one's run. Such a chat has no machine. A chat that
+// does not exist is core.ErrChatNotFound, never "no".
 func ChatHasEndUser(ctx context.Context, db orm.Context, chatID string) (bool, error) {
 	var has bool
 	err := db.Bun().NewRaw(chatHasEndUserSQL, chatID).Scan(ctx, &has)

@@ -3,9 +3,10 @@ package workersetup
 
 import "github.com/reliant-labs/reliant/internal/store"
 
-// dispatchTriggerReads is what the workflow-event dispatcher reads of the stored
-// triggers: the event owner's triggers and the launch event of a run.
+// dispatchTriggerReads is what the workflow-event dispatcher reads: the event
+// owner's triggers, the launch event of a run and its chat's row.
 type dispatchTriggerReads struct {
 	store.TriggerExtStore
 	store.TriggerEventExtStore
+	store.ChatExtStore
 }

@@ -19,6 +19,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/daemonoffline"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
@@ -359,3 +360,31 @@ func (e *contextRecordingExecutor) ExecuteTool(ctx context.Context, req *toolexe
 }
 
 func (e *contextRecordingExecutor) Close() error { return nil }
+
+// markedLaunch answers that every chat was started from an end user's run.
+type markedLaunch struct{}
+
+func (markedLaunch) GetTriggerEventByChat(_ context.Context, kind core.TriggerEventKind, _ string) (*core.TriggerEvent, error) {
+	if kind != core.TriggerEventKindAgentStartRun {
+		return nil, core.ErrTriggerEventNotFound
+	}
+	return &core.TriggerEvent{Kind: kind, Payload: map[string]any{core.PayloadEndUserRun: true}}, nil
+}
+
+func (markedLaunch) GetTrigger(context.Context, string) (*core.Trigger, error) {
+	return nil, core.ErrTriggerNotFound
+}
+
+// No machine can be connected to a chat started from an end user's run, so it
+// is not offered the tool that asks for one.
+func TestCallLLM_AChatFromAnEndUsersRunCannotAskForAMachine(t *testing.T) {
+	t.Parallel()
+
+	f := setupNoMachineFixture(t, true)
+	f.callLLM.triggers = markedLaunch{}
+
+	offered := f.offeredTools(t, []string{"tag:coding:default"}, nil)
+
+	assert.Contains(t, offered, tools.ToolFetch, "control: the run has tools")
+	assert.NotContains(t, offered, tools.ToolRequestMachine)
+}

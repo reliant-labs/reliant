@@ -308,13 +308,19 @@ edges:
 // and the run's start time.
 func meteredRun(t *testing.T, metered bool, retry ...bool) (*reportRecorder, []types.RuntimeContext, *dispatchCounts, time.Time) {
 	t.Helper()
+	return runMetered(t, LoadedWorkflow{EngineMetered: metered, EndUserID: "eu-1"}, len(retry) > 0 && retry[0])
+}
+
+// runMetered is meteredRun from what its root load says.
+func runMetered(t *testing.T, loaded LoadedWorkflow, failFirst bool) (*reportRecorder, []types.RuntimeContext, *dispatchCounts, time.Time) {
+	t.Helper()
 	env := (&temporaltest.WorkflowTestSuite{}).NewTestWorkflowEnvironment()
 	wf, err := wfyaml.ParseWorkflow([]byte(meteredRunYAML))
 	require.NoError(t, err)
 	wfJSON, err := protojson.Marshal(wf)
 	require.NoError(t, err)
 
-	rec := &reportRecorder{failFirst: len(retry) > 0 && retry[0]}
+	rec := &reportRecorder{failFirst: failFirst}
 	rec.register(env)
 	dispatch := watchDispatch(env, reportNodeExecutionActivityName)
 	var mu sync.Mutex
@@ -323,7 +329,8 @@ func meteredRun(t *testing.T, metered bool, retry ...bool) (*reportRecorder, []t
 		env.RegisterActivityWithOptions(fn, activity.RegisterOptions{Name: name})
 	}
 	reg("ActivityLoadWorkflow", func(_ context.Context, _ types.LoadWorkflowInput) (LoadedWorkflow, error) {
-		return LoadedWorkflow{WorkflowJSON: wfJSON, OrgID: "org-1", EngineMetered: metered, EndUserID: "eu-1"}, nil
+		loaded.WorkflowJSON, loaded.OrgID = wfJSON, "org-1"
+		return loaded, nil
 	})
 	reg("ApprovalCreate", func(_ context.Context, _ map[string]interface{}) (map[string]interface{}, error) {
 		return map[string]interface{}{"approval_id": "appr-1", "already_resolved": false}, nil
@@ -406,6 +413,28 @@ func TestNodeMetering_AMeteredRunReportsEachCompletedNodeOnce(t *testing.T) {
 	for _, rtx := range llm {
 		require.NotNil(t, rtx.Attribution, "every model call carries the run's attribution")
 		assert.Equal(t, types.RunAttribution{OrgID: "org-1", RunID: runID, EndUserID: "eu-1", EngineMetered: true}, *rtx.Attribution)
+	}
+}
+
+// The limit the root load says reaches every step of the run, those of its loop
+// included, and changes nothing of whom it is billed to.
+func TestARunStartedFromAnEndUsersRunCarriesTheLimitToEveryStep(t *testing.T) {
+	t.Parallel()
+	for name, loaded := range map[string]LoadedWorkflow{
+		"started from an end user's run": {EndUserInputs: types.EndUserInputsFromElsewhere},
+		"ordinary":                       {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			_, llm, _, _ := runMetered(t, loaded, false)
+			require.Len(t, llm, 2)
+			for _, rtx := range llm {
+				assert.Equal(t, loaded.EndUserInputs != "", rtx.EndUserRun)
+				if rtx.Attribution != nil {
+					assert.Empty(t, rtx.Attribution.EndUserID)
+				}
+			}
+		})
 	}
 }
 

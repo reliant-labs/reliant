@@ -11,10 +11,13 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/types/known/durationpb"
 
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/dblock"
 )
 
@@ -195,4 +198,20 @@ func TestDBPoolsCloseEachPoolOnce(t *testing.T) {
 		require.NoError(t, pools.Close(ctx), "the shared pool is closed once, with the client")
 		require.ErrorContains(t, main.PingContext(ctx), "database is closed")
 	})
+}
+
+// A process with a database handle was given a URL: there is no running one
+// without a database. A worker decides what a run may do from what the database
+// records of how it was launched.
+func TestNewDBPoolsRefusesNoDatabase(t *testing.T) {
+	t.Parallel()
+	// Short waits, and the cases that carry them first: without the refusal the
+	// driver dials its default server, and the test says so instead of hanging.
+	short := func(url string) *config.DatabaseConfig {
+		return &config.DatabaseConfig{DatabaseUrl: url, DbConnectTimeout: durationpb.New(time.Second), DbSchemaWaitSeconds: 1}
+	}
+	for _, database := range []*config.DatabaseConfig{short(""), short("  "), {}, nil} {
+		_, err := NewDBPools(DBPoolsDeps{Database: database})
+		require.ErrorContains(t, err, "DATABASE_URL is required")
+	}
 }

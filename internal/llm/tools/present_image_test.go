@@ -80,6 +80,12 @@ func (r *presentImageTestRepo) GetChat(_ context.Context, id string) (*db.Chat, 
 	return r.chat, r.chatErr
 }
 
+func (r *presentImageTestRepo) GetAttachmentsForChat(ctx context.Context, chatID string, ids []string) (map[string]*db.Attachment, error) {
+	fake := *r.fakeAttachmentRepo
+	fake.chat = r.chat
+	return fake.GetAttachmentsForChat(ctx, chatID, ids)
+}
+
 func TestPresentImage_ChatOwnership(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {

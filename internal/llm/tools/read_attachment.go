@@ -8,6 +8,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
+	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/pdfutil"
 	"github.com/reliant-labs/reliant/internal/rctx"
@@ -109,7 +110,9 @@ func (t *ReadAttachmentTool) readableAttachment(tc *rctx.ToolContext, attachment
 	}
 	att, err := chatattach.Get(tc.Context, t.repo, tc.ChatID, attachmentID)
 	if err != nil {
-		return deny(fmt.Sprintf("Failed to load attachment %s: %v", attachmentID, err))
+		// The cause can quote the database, and this text reaches the model.
+		logging.WarnContext(tc.Context, "[ReadAttachment] could not read the attachment", "chat_id", tc.ChatID, "attachment_id", attachmentID, "error", err)
+		return deny(fmt.Sprintf("attachment %s could not be read; try again", attachmentID))
 	}
 	if att == nil {
 		return deny(fmt.Sprintf("Attachment %s not found", attachmentID))

@@ -79,6 +79,18 @@ func (s *Service) BranchChat(
 		return nil, svcerr.FailedPrecondition("general chats cannot be branched; continue in a project instead")
 	}
 
+	// A chat started from an end user's run records that on its launch event,
+	// which a branch would not have.
+	if sourceChat.EndUserID == nil {
+		fromEndUserRun, err := s.chatRows().ChatHasEndUser(ctx, sourceChatID)
+		if err != nil {
+			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get source chat"))
+		}
+		if fromEndUserRun {
+			return nil, svcerr.Wrap(core.ErrEndUserRunNoBranch)
+		}
+	}
+
 	// A chat for an end user has no machine, and neither does a branch of it.
 	if sourceChat.EndUserID != nil && (requestedWorktree || req.Msg.WorkspaceContext != nil) {
 		return nil, svcerr.Wrap(core.ErrEndUserChatNoMachine)

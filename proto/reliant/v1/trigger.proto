@@ -673,6 +673,9 @@ message WorkflowEventSource {
   // Outcomes to fire on: "finished", "failed", or "blocked" (waiting on an
   // approval or a question). Empty matches all three.
   repeated string outcomes = 2;
+
+  // Also run for runs of your end users. Off by default.
+  bool end_user_runs = 3;
 }
 
 // WorkflowTrigger is a trigger declared by a workflow definition (the

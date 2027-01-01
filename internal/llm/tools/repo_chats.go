@@ -64,6 +64,12 @@ func (r RepoWithChats) GetChatRow(ctx context.Context, id string) (*core.ChatRow
 	return store.GetChatRow(ctx, r.Client, id)
 }
 
+// GetTriggerEventByChat reads the event of kind that launched chatID
+// (store.GetTriggerEventByChat), for get_run.
+func (r RepoWithChats) GetTriggerEventByChat(ctx context.Context, kind core.TriggerEventKind, chatID string) (*core.TriggerEvent, error) {
+	return store.GetTriggerEventByChat(ctx, r.Client, kind, chatID)
+}
+
 // GetTriggerEventByChatID reads the chat's launch event.
 func (r RepoWithChats) GetTriggerEventByChatID(ctx context.Context, chatID string) (*core.TriggerEvent, error) {
 	return store.GetTriggerEventByChatID(ctx, r.Client, chatID)

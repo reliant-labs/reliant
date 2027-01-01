@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	activitytypes "github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
@@ -98,8 +99,26 @@ func TestLoadWorkflowActivity_RootLoadReportsWhereEndUserInputsCameFrom(t *testi
 	require.Equal(t, activitytypes.EndUserInputsFromElsewhere, source(chat(&endUser, "", "", nil)), "no record to read")
 	require.Equal(t, activitytypes.EndUserInputsFromElsewhere, source(chat(&endUser, "thread-gone", "", nil)), "the source is gone")
 
+	// A run started from an end user's run says so, with no end user to bill
+	// and no input of the app's.
+	marked := map[string]any{}
+	runevents.MarkEndUserRun(marked, true)
+	fromMarked := chat(nil, "", core.TriggerEventKindAgentStartRun, marked)
+	loads.WithLaunchEvents(NewTriggerReads(repo.ORM()))
+	out, err := loads.Execute(ctx, LoadWorkflowInput{WorkflowName: "builtin://agent", ChatID: fromMarked, Root: true})
+	require.NoError(t, err)
+	require.Equal(t, activitytypes.EndUserInputsFromElsewhere, out.EndUserInputs)
+	require.Empty(t, out.EndUserID)
+	require.Empty(t, source(chat(nil, "", core.TriggerEventKindChatStart, map[string]any{})), "an ordinary run is as before")
+	require.Empty(t, source(chat(nil, "", "", nil)), "one with no launch record too")
+
+	loads.WithLaunchEvents(&faultyLaunches{failures: 1000})
+	_, err = loads.Execute(ctx, LoadWorkflowInput{WorkflowName: "builtin://agent", ChatID: fromMarked, Root: true})
+	var retried interface{ RetriedByIdentity() }
+	require.ErrorAs(t, err, &retried, "the load is tried again, never taken for unmarked")
+
 	unconfigured := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo))
-	out, err := unconfigured.Execute(ctx, LoadWorkflowInput{WorkflowName: "builtin://agent", ChatID: fromApp, Root: true})
+	out, err = unconfigured.Execute(ctx, LoadWorkflowInput{WorkflowName: "builtin://agent", ChatID: fromApp, Root: true})
 	require.NoError(t, err)
 	require.Equal(t, activitytypes.EndUserInputsFromElsewhere, out.EndUserInputs, "with nothing to read the start from, no input counts")
 }

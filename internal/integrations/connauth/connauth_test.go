@@ -454,7 +454,7 @@ func TestToolFormUsesTheRunOwner(t *testing.T) {
 
 	call := func(run, conn string) tools.ToolResponse {
 		input, _ := json.Marshal(map[string]any{"url": srv.URL, "connection": conn})
-		resp, err := tool.Run(&rctx.ToolContext{Context: context.Background(), ChatID: run, Thread: run}, tools.ToolCall{ID: "tc1", Name: "http__request", Input: string(input)})
+		resp, err := tool.Run(&rctx.ToolContext{Context: noLaunch(context.Background()), ChatID: run, Thread: run}, tools.ToolCall{ID: "tc1", Name: "http__request", Input: string(input)})
 		require.NoError(t, err)
 		return resp
 	}

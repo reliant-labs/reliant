@@ -93,9 +93,13 @@ type OwnerTurnReader interface {
 // when the turn is a member's, when a machine's credential, a trigger or
 // another run wrote after the owner, when no turn is recorded (a command-line
 // or agent-started run nobody has written in), when it cannot be read, and in
-// a Reliant Engine end user's chat.
+// a Reliant Engine end user's chat or one whose run was started from an end
+// user's run.
 func ownerPrompted(ctx context.Context, store OwnerTurnReader, chat *db.Chat) bool {
-	if chat.EndUserID != nil {
+	if limit, err := authz.LimitOf(ctx, chat); err != nil || limit.Limited {
+		if err != nil {
+			logging.WarnContext(ctx, "Could not read whether an end user is behind the chat; showing the card", "chat_id", chat.ID, "error", err)
+		}
 		return false
 	}
 	author, stamped, err := store.LatestHumanTurnAuthor(ctx, chat.ID)

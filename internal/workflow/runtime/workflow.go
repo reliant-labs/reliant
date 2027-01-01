@@ -1443,6 +1443,9 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	rootPin := rootCatalogPin(input)
 	loadedWf, err := loadWorkflowDefinition(ctx, input)
 	if err != nil {
+		if errors.Is(err, errRootLoadStopped) {
+			return nil, ctx.Err()
+		}
 		// Notify user of the workflow parsing/loading error
 		notifyWorkflowError(ctx, input.ChatID, workflowID, input.WorkflowName, thread, "workflow_parse_error", err.Error())
 		return nil, fmt.Errorf("failed to load workflow definition: %w", err)
@@ -3978,7 +3981,7 @@ type LoadedWorkflow struct {
 	EndUserID     string `json:"end_user_id,omitempty"`
 	// EndUserInputs is where an end user's run got its start inputs
 	// (types.EndUserInputsFromApp or FromElsewhere); "" for a run with no end
-	// user.
+	// user and not started from an end user's run.
 	EndUserInputs string `json:"end_user_inputs,omitempty"`
 	EngineAppID   string `json:"engine_app_id,omitempty"`
 	// WorkflowSource is where the run's definitions come from (the
@@ -3991,16 +3994,6 @@ type LoadedWorkflow struct {
 // (for template resolution) and placeholder-resolved JSON (for input validation)
 func loadWorkflowDefinition(ctx workflow.Context, input WorkflowInput) (*LoadedWorkflow, error) {
 	logger := workflow.GetLogger(ctx)
-
-	activityOpts := workflow.ActivityOptions{
-		StartToCloseTimeout: 30 * time.Second,
-		RetryPolicy: &temporal.RetryPolicy{
-			InitialInterval:    time.Second,
-			BackoffCoefficient: 2.0,
-			MaximumInterval:    30 * time.Second,
-			MaximumAttempts:    3,
-		},
-	}
 
 	// Load workflow from database/file
 	// Pass ChatID to allow the activity to resolve project-relative workflow paths
@@ -4015,7 +4008,16 @@ func loadWorkflowDefinition(ctx workflow.Context, input WorkflowInput) (*LoadedW
 		Root: true,
 	}
 	var result LoadedWorkflow
-	if err := executeBookkeeping(ctx, activityOpts, "ActivityLoadWorkflow", loadInput).Get(ctx, &result); err != nil {
+	err := executeBookkeeping(ctx, rootLoadOptions(), "ActivityLoadWorkflow", loadInput).Get(ctx, &result)
+	if rootLoadWaitsForDatabase(ctx, err) {
+		logger.Warn("[Workflow Runtime] The database did not answer the root load; loading again, waiting for it", "error", err)
+		waitCtx := workflow.WithActivityOptions(ctx, rootLoadWaitOptions())
+		err = workflow.ExecuteActivity(waitCtx, "ActivityLoadWorkflow", loadInput).Get(ctx, &result)
+		if err != nil && ctx.Err() != nil {
+			return nil, errRootLoadStopped
+		}
+	}
+	if err != nil {
 		logger.Error("[Workflow Runtime] Failed to load workflow", "error", err)
 		return nil, err
 	}
@@ -5553,7 +5555,7 @@ func executeToolsWithSpawnSupport(
 		if err == nil && rtx.EndUserRun && (config.worktree != "" || config.worktreeProject != "") &&
 			// A history recorded without the refusal replays as it ran.
 			workflow.GetVersion(ctx, endUserSpawnPlaceChangeID, workflow.DefaultVersion, 1) == 1 {
-			err = errors.New("`worktree` and `project` are not available in an end user's run: leave them out")
+			err = errors.New("`worktree` and `project` are not available in an end user's run, or in a run started from one: leave them out")
 		}
 		if err != nil {
 			// Return error as a tool result so the LLM can learn and retry

@@ -2,9 +2,11 @@
 package memory_test
 
 import (
+	"errors"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/memory"
@@ -135,4 +137,54 @@ func TestNothingIsLearnedFromAnEndUsersChat(t *testing.T) {
 		learned = append(learned, th.ChatID)
 	}
 	require.Equal(t, []string{"person"}, learned)
+}
+
+// startedFromEndUserRun records that chat's run was started from an end user's
+// run.
+func (w *world) startedFromEndUserRun(chat, owner string) {
+	w.exec(`INSERT INTO trigger_events (id, user_id, kind, dedupe_key, occurred_at, outcome, chat_id, payload)
+		VALUES ($1, $2, 'agent.start_run', $1, now(), 'launched', $3, '{"end_user_run": true}')`, w.id(), owner, chat)
+}
+
+func TestARunStartedFromAnEndUsersRunHasNoSharedMemory(t *testing.T) {
+	w := appAccount(t)
+	ctx := w.agent()
+	w.chat("started", "app", "p", "o1", false)
+	require.Equal(t, appFacts, w.recall(ctx, "app", "started", "release"), "an ordinary chat first")
+
+	w.startedFromEndUserRun("started", "app")
+	require.Empty(t, w.recall(ctx, "app", "started", "release"))
+	require.Empty(t, w.core("app", "started", "cw-started", nil).Text)
+	_, err := w.svc.Remember(ctx, memory.RememberRequest{ActorUserID: "app", ChatID: "started", ThreadID: "started-t",
+		Scope: memory.ScopeProject, Kind: memory.KindFact, Subject: "New fact", Body: "Written in a run started from an end user's"})
+	require.ErrorIs(t, err, memory.ErrEndUserRun)
+}
+
+// Nothing is learned from such a chat.
+func TestNothingIsLearnedFromARunStartedFromAnEndUsersRun(t *testing.T) {
+	w := newWorld(t)
+	w.project("pc", "ada", "", false, "")
+	for _, id := range []string{"c-own", "c-started"} {
+		w.chat(id, "ada", "pc", "", false)
+		w.talk(id, "I prefer table-driven tests always", "Use testkit.Eventually, never sleep", "Keep the diff small")
+	}
+	w.startedFromEndUserRun("c-started", "ada")
+
+	require.Equal(t, []string{"c-own-t"}, threadIDs(w.prepare("ada")))
+}
+
+// A memory read that cannot tell whether the chat has an end user fails, and
+// does not quote the database.
+func TestAnEndUserCheckThatCannotBeReadDoesNotQuoteTheDatabase(t *testing.T) {
+	w := appAccount(t)
+	w.chat("c", "app", "p", "o1", false)
+	// The check alone reads launch events.
+	w.exec(`ALTER TABLE trigger_events RENAME TO trigger_events_away`)
+
+	_, err := w.svc.ScopeFor(w.agent(), memory.ScopeRequest{ActorUserID: "app", ChatID: "c"})
+
+	require.Error(t, err)
+	for layer := err; layer != nil; layer = errors.Unwrap(layer) {
+		assert.NotContains(t, layer.Error(), "trigger_events")
+	}
 }

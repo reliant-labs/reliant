@@ -534,7 +534,14 @@ func (t *generateVideoTool) lookupEdit(ctx context.Context, userID, chatID, hand
 		resp := NewTextErrorResponse(unavailable)
 		return nil, &resp
 	}
-	if usable, err := t.repo.GetAttachmentsForChat(ctx, chatID, []string{handle}); err != nil || usable[handle] == nil {
+	usable, err := t.repo.GetAttachmentsForChat(ctx, chatID, []string{handle})
+	if err != nil {
+		// Not "unavailable": that asks for a second billed clip.
+		logging.WarnContext(ctx, "[GenerateVideo] could not read the clip behind an edit handle", "chat_id", chatID, "attachment_id", handle, "error", err)
+		resp := NewTextErrorResponse("Could not read the clip behind the edit handle; try again.")
+		return nil, &resp
+	}
+	if usable[handle] == nil {
 		resp := NewTextErrorResponse(unavailable)
 		return nil, &resp
 	}
@@ -621,7 +628,12 @@ func tierOf(registry *models.ModelRegistry, modelID string) string {
 
 func (t *generateVideoTool) loadImage(ctx context.Context, chatID, attachmentID string) (*videogen.Image, error) {
 	att, err := chatattach.Get(ctx, t.repo, chatID, attachmentID)
-	if err != nil || att == nil {
+	if err != nil {
+		// The cause can quote the database, and this text reaches the model.
+		logging.WarnContext(ctx, "[GenerateVideo] could not read an input image", "chat_id", chatID, "attachment_id", attachmentID, "error", err)
+		return nil, fmt.Errorf("attachment %s could not be read; try again", attachmentID)
+	}
+	if att == nil {
 		return nil, fmt.Errorf("attachment %s was not found", attachmentID)
 	}
 	if att.AttachmentType != string(attachment.TypeImage) || len(att.Content) == 0 {

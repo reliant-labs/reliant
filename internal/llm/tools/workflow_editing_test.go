@@ -35,7 +35,7 @@ func setupTestDB(t *testing.T) (*db.TestDB, func()) {
 func createTestContext(t *testing.T, chatID string) *rctx.ToolContext {
 	t.Helper()
 	// Set user ID in context using the context key
-	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
+	ctx := noLaunch(context.WithValue(context.Background(), auth.UserIDContextKey, "test-user"))
 	// Use chatID as thread ID for test convenience (plan tools scope by thread)
 	return rctx.NewToolContext(ctx, chatID, chatID, nil, nil)
 }

@@ -39,6 +39,9 @@ func (s *Service) SetTriggerEnabled(
 		if err := s.requireSetupComplete(ctx, trigger); err != nil {
 			return nil, err
 		}
+		if err := s.requireNoEndUserRunsOnMachine(ctx, trigger); err != nil {
+			return nil, err
+		}
 		enabling := *trigger
 		enabling.Enabled = true
 		if err := s.refreshTriggerAccess(ctx, &enabling); err != nil {

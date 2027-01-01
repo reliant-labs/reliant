@@ -6973,7 +6973,7 @@ func (m *MocklistRunsStore) GetChatCalls() []MocklistRunsStoreGetChatCall {
 var _ listRunsStore = (*MocklistRunsStore)(nil)
 
 // forge:section MockgetRunStore
-// forge:hash=9959c925d816877bfd4a9e83f2fe1bfb5a4d7296ce7f112abc225c57ddbb0733
+// forge:hash=c2853a617eb2d94e8daeee6c20b959dbe1be83ccb4505fd58f655a2d6367ac11
 
 // MockgetRunStore is a test mock for the getRunStore interface.
 //
@@ -7025,6 +7025,7 @@ type MockgetRunStore struct {
 	SaveMessageAtomicFunc                                    func(context.Context, db.AtomicMessageWrite) (*db.AtomicMessageResult, error)
 	SeedSeqCounterForForkFunc                                func(context.Context, string, string) error
 	RunTxFunc                                                func(context.Context, orm.TxPolicy, func(ctx context.Context) error) error
+	GetTriggerEventByChatFunc                                func(context.Context, core.TriggerEventKind, string) (*core.TriggerEvent, error)
 	ListRunNodeExecutionsFunc                                func(context.Context, string, int) ([]*db.StepExecution, error)
 	CountUnreadRunMessagesFunc                               func(context.Context, string) (int64, error)
 }
@@ -7396,6 +7397,15 @@ func (m *MockgetRunStore) RunTx(p0 context.Context, policy orm.TxPolicy, f func(
 		return m.RunTxFunc(p0, policy, f)
 	}
 	return contractkit.MockNotSet("MockgetRunStore", "RunTx")
+}
+
+// GetTriggerEventByChat records the call and delegates to GetTriggerEventByChatFunc when set.
+func (m *MockgetRunStore) GetTriggerEventByChat(ctx context.Context, kind core.TriggerEventKind, chatID string) (*core.TriggerEvent, error) {
+	m.Recorder.Record("GetTriggerEventByChat", ctx, kind, chatID)
+	if m.GetTriggerEventByChatFunc != nil {
+		return m.GetTriggerEventByChatFunc(ctx, kind, chatID)
+	}
+	return nil, contractkit.MockNotSet("MockgetRunStore", "GetTriggerEventByChat")
 }
 
 // ListRunNodeExecutions records the call and delegates to ListRunNodeExecutionsFunc when set.
@@ -8267,6 +8277,28 @@ func (m *MockgetRunStore) RunTxCalls() []MockgetRunStoreRunTxCall {
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Policy, _ = c.Args[1].(orm.TxPolicy)
 		r.F, _ = c.Args[2].(func(ctx context.Context) error)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockgetRunStoreGetTriggerEventByChatCall is one recorded call of MockgetRunStore.GetTriggerEventByChat, one
+// field per parameter.
+type MockgetRunStoreGetTriggerEventByChatCall struct {
+	Ctx    context.Context
+	Kind   core.TriggerEventKind
+	ChatID string
+}
+
+// GetTriggerEventByChatCalls returns every recorded GetTriggerEventByChat call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetTriggerEventByChat").
+func (m *MockgetRunStore) GetTriggerEventByChatCalls() []MockgetRunStoreGetTriggerEventByChatCall {
+	var out []MockgetRunStoreGetTriggerEventByChatCall
+	for _, c := range m.Recorder.Calls("GetTriggerEventByChat") {
+		var r MockgetRunStoreGetTriggerEventByChatCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Kind, _ = c.Args[1].(core.TriggerEventKind)
+		r.ChatID, _ = c.Args[2].(string)
 		out = append(out, r)
 	}
 	return out

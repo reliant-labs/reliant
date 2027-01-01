@@ -25,7 +25,9 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/structpb"
 
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/daemonchoice"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -35,6 +37,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/workflow/capacitywake"
 )
 
@@ -169,11 +172,15 @@ func (r *Runs) StartRun(ctx context.Context, req tools.StartRunRequest) (tools.S
 		spec.UserJWT = jwt
 	}
 
+	payload := map[string]any{"parent_chat_id": req.ParentChatID}
+	if req.EndUserRun {
+		runevents.WriteEndUserMark(payload, runevents.EndUserMark{Marked: true, EndUserID: req.EndUserRunOf})
+	}
 	result, err := r.launcher.Launch(ctx, launch.Event{
 		Kind:       core.TriggerEventKindAgentStartRun,
 		DedupeKey:  req.DedupeKey,
 		OccurredAt: r.now(),
-		Payload:    map[string]any{"parent_chat_id": req.ParentChatID},
+		Payload:    payload,
 	}, spec)
 	if err != nil {
 		var already *launch.AlreadyLaunchedError
@@ -182,6 +189,13 @@ func (r *Runs) StartRun(ctx context.Context, req tools.StartRunRequest) (tools.S
 		}
 		if errors.As(err, &already) && already.ChatID != "" {
 			return tools.StartedRun{ChatID: already.ChatID, AlreadyStarted: true}, nil
+		}
+		var internal *launch.InternalError
+		if errors.As(err, &internal) {
+			// start_run quotes this error to the model, and the cause can
+			// quote the database.
+			logging.WarnContext(ctx, "agent-started run could not be launched", "parent_chat_id", req.ParentChatID, "error", err)
+			return tools.StartedRun{}, svcerr.WithCause(errors.New(internal.Reason), err)
 		}
 		return tools.StartedRun{}, err
 	}

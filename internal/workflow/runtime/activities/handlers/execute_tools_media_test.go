@@ -116,6 +116,8 @@ func TestPersistToolMedia(t *testing.T) {
 	att := created[0]
 	assert.Equal(t, ids[0], att.ID)
 	assert.Equal(t, "user-1", att.UserID)
+	require.NotNil(t, att.MadeInChatID)
+	assert.Equal(t, "chat-1", *att.MadeInChatID)
 	assert.Equal(t, "shot.png", att.Filename)
 	assert.Equal(t, "image/png", att.MimeType)
 	assert.Equal(t, string(attachment.TypeImage), att.AttachmentType)

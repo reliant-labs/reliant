@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/chatactivity"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
+	"github.com/reliant-labs/reliant/internal/chatviews"
 	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
 	"github.com/reliant-labs/reliant/internal/llm/drivers/local"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
@@ -323,7 +324,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	if deps.Repo != nil {
 		chatAttachments = tools.ChatsPublishing(deps.Repo, deps.Publisher)
 	}
-	v2.RegisterActivity(registry, handlers.NewActionActivity(deps.Connections).WithLedger(deps.WriteLedger).WithHostedExecutor(deps.HostedActions).WithSecretResolver(deps.SecretResolver).WithSecretRequests(deps.SecretRequests).WithServerActions(deps.ServerActions).WithAttachments(chatAttachments))
+	v2.RegisterActivity(registry, handlers.NewActionActivity(deps.Connections).WithLedger(deps.WriteLedger).WithHostedExecutor(deps.HostedActions).WithSecretResolver(deps.SecretResolver).WithSecretRequests(deps.SecretRequests).WithServerActions(deps.ServerActions).WithAttachments(chatAttachments).WithLaunches(attendanceTriggers, chatviews.Of(repoRows)))
 
 	// ========================================================================
 	// CONTEXT MANAGEMENT ACTIVITIES
@@ -412,7 +413,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 		chatRows = store.NewChatExtStore(deps.Repo)
 		chatStarts = chatStartReads{store.NewTriggerEventExtStore(deps.Repo), store.NewThreadExtStore(deps.Repo)}
 	}
-	v2.RegisterActivity(registry, handlers.NewLoadWorkflowActivity(repoRows, workspaceRows).WithEngineSwitch(deps.EngineSwitch).WithSources(runSources).WithChatRows(chatRows).WithChatStarts(chatStarts))
+	v2.RegisterActivity(registry, handlers.NewLoadWorkflowActivity(repoRows, workspaceRows).WithEngineSwitch(deps.EngineSwitch).WithSources(runSources).WithChatRows(chatRows).WithChatStarts(chatStarts).WithLaunchEvents(attendanceTriggers))
 	v2.RegisterActivity(registry, handlers.NewPreflightDaemonCheckActivity(repoRows, attendanceTriggers, workspaceRows, deps.ToolExecutor))
 	v2.RegisterActivity(registry, handlers.NewPreflightRequirementsActivity(repoRows, workspaceRows, deps.ToolExecutor, deps.Connections).WithDaemonRouter(deps.DaemonRouter).WithMachineMarker(repoRows))
 	v2.RegisterActivity(registry, handlers.NewMachineResumeWakeActivity(repoRows, attendanceTriggers, workspaceRows, deps.ToolExecutor))
@@ -451,6 +452,35 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	v2.RegisterActivity(registry, handlers.NewEnqueueAgentMessageActivity(handlers.EnqueueAgentMessageDeps{Mailbox: mailboxStore.enqueue}))
 	v2.RegisterActivity(registry, handlers.NewLookupStoppedSubAgentActivity(stoppedAgents))
 
+	if deps.Repo != nil {
+		requireRunLimitReads(registry)
+	}
+}
+
+// runLimitReader is an activity that decides by its run's limit.
+type runLimitReader interface {
+	// ReadsRunLimit reports whether it was given what the limit is read from.
+	ReadsRunLimit() bool
+}
+
+var (
+	_ runLimitReader = (*handlers.ActionActivity)(nil)
+	_ runLimitReader = (*handlers.AutomationApprovalActivity)(nil)
+	_ runLimitReader = (*handlers.CallLLMActivity)(nil)
+	_ runLimitReader = (*handlers.CompactActivity)(nil)
+	_ runLimitReader = (*handlers.ExecuteToolsActivity)(nil)
+	_ runLimitReader = (*handlers.InvokeToolActivity)(nil)
+	_ runLimitReader = (*handlers.LoadWorkflowActivity)(nil)
+)
+
+// requireRunLimitReads stops a worker whose wiring left an activity that
+// decides by its run's limit unable to read it: it would limit no run.
+func requireRunLimitReads(registry *v2.ActivityRegistry) {
+	for name, act := range registry.Instances() {
+		if reader, ok := act.(runLimitReader); ok && !reader.ReadsRunLimit() {
+			panic("activities: RegisterAll built " + name + " without what its run's limit is read from")
+		}
+	}
 }
 
 // initPreflightConfig sets up the PreflightConfig for RequiresDaemon.

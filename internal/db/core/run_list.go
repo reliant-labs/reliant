@@ -52,6 +52,13 @@ type UnlaunchedTriggerEvent struct {
 	OrgID *string
 }
 
+// RunListLimit is the runs a run limited as an end user's may list: the runs of
+// its end user's chats ("" has none), and the runs ChatID started itself.
+type RunListLimit struct {
+	EndUserID string
+	ChatID    string
+}
+
 // RunListFilters narrows the cross-cutting run list. UserID is mandatory and
 // is the only scoping: it is never taken from a request.
 //
@@ -79,9 +86,9 @@ type RunListFilters struct {
 	After         *RunCursor
 	// ParentChatID narrows to runs an agent started from this chat.
 	ParentChatID *string
-	// EndUserID narrows to the runs of this Engine end user's chats; nil does
-	// not. ListRuns only.
-	EndUserID *string
+	// LimitedTo narrows to what a run limited as an end user's may list; nil
+	// does not. ListRuns only.
+	LimitedTo *RunListLimit
 	// ByLastActive orders by most recent activity instead of start time: the
 	// later of the chat's last_active and its root workflow's last start,
 	// stop or completion (store.runRowsSQL's activity_at), which is not

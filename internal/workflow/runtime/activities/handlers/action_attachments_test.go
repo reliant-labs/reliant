@@ -25,6 +25,18 @@ type actionAttachmentStore struct {
 	attachments map[string]*db.Attachment
 }
 
+// GetAttachmentsForChat answers every row for every chat: which of them a run
+// may name is store.GetAttachmentsForChat's, tested on a real database.
+func (s *actionAttachmentStore) GetAttachmentsForChat(_ context.Context, _ string, ids []string) (map[string]*db.Attachment, error) {
+	found := map[string]*db.Attachment{}
+	for _, id := range ids {
+		if att := s.attachments[id]; att != nil {
+			found[id] = att
+		}
+	}
+	return found, nil
+}
+
 func (*actionAttachmentStore) ChatRunNamesEndUser(context.Context, string) (bool, error) {
 	return false, nil
 }

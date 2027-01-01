@@ -157,6 +157,8 @@ export function withSchedule(trigger: DeclaredTrigger, schedule: DeclaredSchedul
 
 export function withIntegration(trigger: DeclaredTrigger, integration: DeclaredIntegration): DeclaredTrigger {
   const value = {
+    // The fields the editor does not show are the author's: keep them.
+    ...sourceValue<Record<string, unknown>>(trigger, "integration"),
     integration: integration.integration,
     events: integration.events.filter(Boolean),
     match: Object.fromEntries(Object.entries(integration.match).filter(([k, v]) => k.trim() !== "" && v !== "")),
@@ -166,7 +168,9 @@ export function withIntegration(trigger: DeclaredTrigger, integration: DeclaredI
 }
 
 export function withWorkflowEvent(trigger: DeclaredTrigger, event: DeclaredWorkflowEvent): DeclaredTrigger {
-  return withSource(trigger, { case: "workflowEvent", value: { workflows: event.workflows.filter(Boolean), outcomes: event.outcomes } } as DeclaredSource);
+  const previous = sourceValue<Record<string, unknown>>(trigger, "workflowEvent");
+  const value = { ...previous, workflows: event.workflows.filter(Boolean), outcomes: event.outcomes };
+  return withSource(trigger, { case: "workflowEvent", value } as DeclaredSource);
 }
 
 export function withFilter(trigger: DeclaredTrigger, filter: string): DeclaredTrigger {

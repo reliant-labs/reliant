@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/nomachine"
 	"github.com/reliant-labs/reliant/internal/toolexec"
@@ -51,7 +52,10 @@ func (c *call) execute(name string, input map[string]any) (answer, error) {
 	if err != nil {
 		return answer{}, err
 	}
-	res, err := c.s.deps.Executor.ExecuteTool(nomachine.With(c.ctx), &toolexec.ToolRequest{
+	// No run is behind this call: the signed-in person makes it, so no launch
+	// limits it (authz.WithNoLaunch).
+	ctx := authz.WithNoLaunch(c.ctx, "a light tool is the signed-in person's own read, not a run's")
+	res, err := c.s.deps.Executor.ExecuteTool(nomachine.With(ctx), &toolexec.ToolRequest{
 		ToolName:    name,
 		ToolInput:   string(raw),
 		ToolCallID:  "light_" + uuid.NewString(),

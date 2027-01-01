@@ -160,7 +160,8 @@ func newFixture(t *testing.T) *fixture {
 	f.dispatcher = NewDispatcher(rowreads.WithRepo(repo), struct {
 		store.TriggerExtStore
 		store.TriggerEventExtStore
-	}{store.NewTriggerExtStore(repo.ORM()), store.NewTriggerEventExtStore(repo.ORM())}, launcher, nil)
+		store.ChatExtStore
+	}{store.NewTriggerExtStore(repo.ORM()), store.NewTriggerEventExtStore(repo.ORM()), store.NewChatExtStore(repo.ORM())}, launcher, nil)
 	return f
 }
 

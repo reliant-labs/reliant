@@ -17,9 +17,22 @@ import (
 // "chat not found" — and errors.Is(err, ErrChatNotFound) still holds.
 var ErrChatNotFound = svcerr.NotFound("chat")
 
-// ErrEndUserChatNoMachine is returned by a write that would put a chat started
-// for an Engine end user on a machine: such a chat has none.
+// ErrEndUserChatNoMachine is returned by a write that would put on a machine a
+// chat started for an Engine end user, or from such a chat's run: it has none.
 var ErrEndUserChatNoMachine = svcerr.FailedPrecondition("a chat for an end user has no machine")
+
+// ErrEndUserRunNoBranch refuses to branch a chat that was started from an end
+// user's run: a branch has no launch event to carry the mark.
+var ErrEndUserRunNoBranch = svcerr.FailedPrecondition("This chat ran for one of your end users, so it can't be branched.")
+
+// PayloadEndUserRun is the launch event payload key that marks a run started
+// from an end user's run (runevents.MarkEndUserRun). Such a run has no machine.
+const PayloadEndUserRun = "end_user_run"
+
+// PayloadEndUserRunOf is the launch event payload key that names the one end
+// user behind a run marked with PayloadEndUserRun. Without the mark it says
+// nothing (runevents.ReadEndUserMark).
+const PayloadEndUserRunOf = "end_user_run_of"
 
 // ChatState represents the notification/lifecycle state of a chat.
 type ChatState = reliantv1.ChatState

@@ -55,6 +55,9 @@ func (s *Service) ResumeAfterOrgMove(ctx context.Context, t *core.Trigger) (resu
 	if err := s.requireSetupComplete(ctx, t); err != nil {
 		return ownerFixes(err, "check the trigger's setup")
 	}
+	if err := s.requireNoEndUserRunsOnMachine(ctx, t); err != nil {
+		return ownerFixes(err, "check the trigger's machine")
+	}
 	if ok, why, err := s.installationLinked(ctx, t); err != nil || !ok {
 		return false, why, err
 	}

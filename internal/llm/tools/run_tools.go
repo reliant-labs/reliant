@@ -11,7 +11,9 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/rctx"
+	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 )
 
 // The run-management tools (start_run, list_runs, get_run, control_run,
@@ -69,6 +71,11 @@ type StartRunRequest struct {
 	// user and app.
 	EndUserID   string
 	EngineAppID string
+	// EndUserRun is set when the calling chat's run was started from an end
+	// user's run: the new run carries the same mark. EndUserRunOf is that
+	// end user, when there is exactly one.
+	EndUserRun   bool
+	EndUserRunOf string
 	// DedupeKey makes the launch idempotent: the same key never launches
 	// twice, so a retried tool call attaches to the run it already started.
 	DedupeKey string
@@ -225,18 +232,20 @@ func resolveRunCaller(rctx *rctx.ToolContext, repo runCallerStore) (*runCaller, 
 // A run that does not exist and a run someone else owns produce the SAME
 // response, so the tool cannot be used to probe for other users' chat ids.
 func resolveOwnedRun(rctx *rctx.ToolContext, repo runCallerStore, caller *runCaller, runID string) (*db.Chat, *ToolResponse) {
-	return resolveRunWhere(rctx, repo, caller, runID, authz.CanOwnChat[*db.Chat])
+	return resolveRunWhere(rctx, repo, caller, runID, authz.CanOwnChat[*db.Chat], nil)
 }
 
 // resolveRunToStop is resolveOwnedRun for pausing or cancelling a run, which
 // its owner can always do (authz.CanStopOwnChat).
 func resolveRunToStop(rctx *rctx.ToolContext, repo runCallerStore, caller *runCaller, runID string) (*db.Chat, *ToolResponse) {
-	return resolveRunWhere(rctx, repo, caller, runID, authz.CanStopOwnChat[*db.Chat])
+	return resolveRunWhere(rctx, repo, caller, runID, authz.CanStopOwnChat[*db.Chat], nil)
 }
 
-// resolveRunWhere loads the run runID when may allows the caller's user its chat.
+// resolveRunWhere loads the run runID when may allows the caller's user its
+// chat. started, when not nil, also lets a limited run reach a run its chat
+// started itself.
 func resolveRunWhere(rctx *rctx.ToolContext, repo runCallerStore, caller *runCaller, runID string,
-	may func(context.Context, string, *db.Chat) bool,
+	may func(context.Context, string, *db.Chat) bool, started runevents.LaunchEvents,
 ) (*db.Chat, *ToolResponse) {
 	notFound := func() (*db.Chat, *ToolResponse) {
 		resp := NewTextErrorResponse(fmt.Sprintf("Run %q not found. list_runs shows the runs you can manage.", runID))
@@ -257,13 +266,29 @@ func resolveRunWhere(rctx *rctx.ToolContext, repo runCallerStore, caller *runCal
 		resp := NewTextErrorResponse("Could not look up the run: " + err.Error())
 		return nil, &resp
 	}
-	// An end user's run has that end user's runs alone: what the caller may do
-	// with a chat is not enough.
-	if endUser := authz.ChatEndUser(caller.chat); endUser != "" && authz.ChatEndUser(chat) != endUser {
-		return notFound()
-	}
+	// Asked first: nothing more is read about a chat the caller may not have.
 	if !may(rctx.Context, caller.userID, chat) {
 		return notFound()
+	}
+	// An end user's run has that end user's runs alone: what the caller may do
+	// with a chat is not enough.
+	limit, err := callerLimit(rctx.Context, caller.chat)
+	if err != nil {
+		resp := NewTextErrorResponse("Could not look up the run: " + err.Error())
+		return nil, &resp
+	}
+	if limit.Limited && (limit.EndUserID == "" || authz.ChatEndUser(chat) != limit.EndUserID) {
+		var own bool
+		if started != nil {
+			if own, err = startedByChat(rctx.Context, started, caller.chat.ID, chat.ID); err != nil {
+				logging.WarnContext(rctx.Context, "could not read whether the calling chat started the run", "chat_id", caller.chat.ID, "run_id", chat.ID, "error", err)
+				resp := NewTextErrorResponse("Could not look up the run: whether this chat started it could not be read; try again.")
+				return nil, &resp
+			}
+		}
+		if !own {
+			return notFound()
+		}
 	}
 	return chat, nil
 }

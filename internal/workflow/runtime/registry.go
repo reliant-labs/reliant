@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"reflect"
 	"sort"
 	"strings"
@@ -193,6 +194,11 @@ func classifyError(err error) error {
 	if dbconn.Unavailable(err) {
 		return temporal.NewApplicationErrorWithOptions("database unavailable", DatabaseUnavailableErrType,
 			temporal.ApplicationErrorOptions{Cause: err})
+	}
+
+	var retried retriedByIdentity
+	if errors.As(err, &retried) {
+		return err
 	}
 
 	// A provider usage window (Anthropic's 5-hour / 7-day subscription limit)
@@ -642,6 +648,14 @@ type selfSchedulingRetry interface {
 	error
 	RetryAfter() (delay time.Duration, retry bool)
 	TemporalErrorType() string
+}
+
+// retriedByIdentity is an activity error that is always worth another attempt
+// of the step's policy, whatever it, its cause or the names wrapped around it
+// say: classifyError's text rules do not read it.
+type retriedByIdentity interface {
+	error
+	RetriedByIdentity()
 }
 
 // quietRetry is a selfSchedulingRetry the chat is told nothing about: the
@@ -2356,9 +2370,11 @@ func deriveRecordedVerdict(outputMap map[string]interface{}, execErr error) reco
 // ActivityRegistry manages activity registration and wrapping with middleware
 // Similar to tool registry but for Temporal activities
 type ActivityRegistry struct {
-	repo        ActivityStore
-	workflows   WorkflowRows
-	activities  map[string]interface{}  // activity name -> wrapped activity function
+	repo       ActivityStore
+	workflows  WorkflowRows
+	activities map[string]interface{} // activity name -> wrapped activity function
+	// instances is each activity as registered, before wrapping (Instances).
+	instances   map[string]any
 	outputTypes map[string]reflect.Type // activity name -> output type for schema introspection
 	// messageWriter writes a node's delegated save_message; see SetMessageWriter.
 	messageWriter MessageWriter
@@ -2401,6 +2417,7 @@ func NewActivityRegistry(deps ActivityRegistryDeps) *ActivityRegistry {
 		repo:                 deps.Store,
 		workflows:            deps.Workflows,
 		activities:           make(map[string]interface{}),
+		instances:            make(map[string]any),
 		outputTypes:          make(map[string]reflect.Type),
 		messageWriteRetry:    defaultMessageWriteRetry(),
 		messageSaveAfterStop: MessageSaveAfterStop,
@@ -2460,6 +2477,10 @@ func registerActivityInternal[TInput any, TOutput any](
 
 	// Store the wrapped function and output type
 	registry.activities[name] = wrappedFn
+	if registry.instances == nil {
+		registry.instances = map[string]any{}
+	}
+	registry.instances[name] = act
 
 	// Store output type for schema introspection (enables GetOutputDefaults)
 	var o TOutput
@@ -2556,6 +2577,12 @@ func reportedOnTheRun(activityName string, classified error) bool {
 	}
 	var app *temporal.ApplicationError
 	return errors.As(classified, &app) && strings.HasPrefix(app.Type(), "RunStep")
+}
+
+// Instances is each registered activity by name, as it was registered, for
+// wiring checks. The map is a copy.
+func (r *ActivityRegistry) Instances() map[string]any {
+	return maps.Clone(r.instances)
 }
 
 // RegisterWithWorker registers all activities with a Temporal worker

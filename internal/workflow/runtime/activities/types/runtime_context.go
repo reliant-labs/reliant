@@ -313,8 +313,9 @@ type RuntimeContext struct {
 	// from a workflow that predates it (its calls are charged unattributed).
 	Attribution *RunAttribution `json:"attribution,omitempty"`
 
-	// EndUserRun: the run's chat acts for an Engine end user, so its steps
-	// may do only what such a run may (tools.EndUserStepRefusal).
+	// EndUserRun: the run is limited as an Engine end user's (its chat was
+	// started for one, or from one's run), so its steps may do only what such
+	// a run may (tools.EndUserStepRefusal).
 	EndUserRun bool `json:"end_user_run,omitempty"`
 	// Written is what the node wrote itself, on an end user's run; nil names
 	// and fixes nothing.

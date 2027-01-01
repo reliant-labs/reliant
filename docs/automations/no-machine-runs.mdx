@@ -69,6 +69,18 @@ Reliant checks this before the automation is saved, and the workflow builder war
 
 If you try to turn on **No machine** for a workflow like this, the app refuses and names what needs one. Enabling a no-machine automation whose agent is given machine tools is refused for the same reason: dropping those tools silently would quietly change what an unattended automation does.
 
+## Runs for your end users
+
+A run for one of your [end users](/sdk/engine) has no machine, and neither does a run that a workflow-event automation or `start_run` starts from it.
+
+- A [workflow-event](/automations/workflow-events) automation with `end_user_runs` set is saved and turned on only with **No machine**.
+- Its workflow can read your repository with the GitHub steps instead of a checkout: `github/repo.get_tree@1` lists the files, `github/repo.get_content@1` reads one and `github/code.search@1` searches them.
+- A chat started from such a run cannot be branched or connected to a machine.
+- Such a run has none of the go-to-market tools.
+- It cannot run an automation or a scenario, and cannot create or change automations, workflows, scenarios, machines, machine pools or [Forge Changes](/forge/observability/changes).
+
+With `end_user_runs` and **No machine**, your own runs get no machine from that automation either. To keep one for yours, use two automations: one without `end_user_runs`, on your machine, and one with `end_user_runs`, **No machine** and `filter: "trigger.payload.end_user_run"`.
+
 ## Related topics
 
 - [Automations overview](/automations/overview)

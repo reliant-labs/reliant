@@ -107,7 +107,7 @@ func memoryLearnableQuery(scope memscope.ReadScope, f MemoryLearnableFilter, q *
     (SELECT max(m.seq) FROM messages m WHERE m.thread_id = th.id AND m.created_at <= ` + cut + `) AS through_seq,
     (SELECT max(m.created_at) FROM messages m WHERE m.thread_id = th.id AND m.created_at <= ` + cut + `) AS ended_at
   FROM cand JOIN threads th ON th.id = cand.thread_id JOIN chats c ON c.id = th.chat_id
-  WHERE c.user_id = ` + actor + ` AND c.end_user_id IS NULL AND c.engine_app_id IS NULL
+  WHERE c.user_id = ` + actor + ` AND ` + ownerChatSQL + ` AND c.engine_app_id IS NULL
     AND NOT EXISTS (
       WITH RECURSIVE lineage(id, parent, excluded, depth) AS (
           SELECT t.id, t.parent_thread_id, t.exclude_ambient_memory OR ` + threadSourceGone + `, 0 FROM threads t WHERE t.id = th.id

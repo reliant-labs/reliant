@@ -439,8 +439,9 @@ var (
 	// ErrNotLearning refuses an agent's write for a person who chose "don't
 	// learn"; their own writes still work.
 	ErrNotLearning = svcerr.FailedPrecondition("memory learning is turned off for this person")
-	// ErrEndUserRun is a write to memory from an end user's chat.
-	ErrEndUserRun = svcerr.FailedPrecondition("an end user's run has no shared memory")
+	// ErrEndUserRun is a write to memory from an end user's chat, or from one
+	// whose run was started from an end user's run.
+	ErrEndUserRun = svcerr.FailedPrecondition("an end user's run has no shared memory, nor has a run started from one")
 )
 
 func trimmed(s string) string { return strings.TrimSpace(s) }

@@ -7619,6 +7619,10 @@
               "name": "outcomes",
               "kind": "string",
               "repeated": true
+            },
+            {
+              "name": "end_user_runs",
+              "kind": "bool"
             }
           ]
         },
@@ -88148,6 +88152,10 @@
               "name": "outcomes",
               "kind": "string",
               "repeated": true
+            },
+            {
+              "name": "end_user_runs",
+              "kind": "bool"
             }
           ],
           "reliant.v1.WorkflowSecretRequest": [
@@ -98115,6 +98123,10 @@
               "name": "outcomes",
               "kind": "string",
               "repeated": true
+            },
+            {
+              "name": "end_user_runs",
+              "kind": "bool"
             }
           ],
           "reliant.v1.WorkflowListItem": [

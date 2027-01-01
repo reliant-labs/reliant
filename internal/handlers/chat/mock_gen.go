@@ -5517,7 +5517,7 @@ func (m *MockChatAttendance) RunMayHandSessionCalls() []MockChatAttendanceRunMay
 var _ ChatAttendance = (*MockChatAttendance)(nil)
 
 // forge:section MockChatRows
-// forge:hash=9f348a370ef46a661dd726f767094fbe4b73e124855b6d22ec11d835cf682433
+// forge:hash=5fe9ea70a06646268c0d79db1fc66829d14bda92c47c09bd2f236139740c663b
 
 // MockChatRows is a test mock for the ChatRows interface.
 //
@@ -5530,6 +5530,7 @@ type MockChatRows struct {
 	contractkit.Recorder
 	GetChatRowFunc              func(context.Context, string) (*db.ChatRow, error)
 	UpdateChatActiveDaemonFunc  func(context.Context, string, *string) error
+	ChatHasEndUserFunc          func(context.Context, string) (bool, error)
 	SetChatPausedForMachineFunc func(context.Context, string, bool) (bool, error)
 	FindNoMachineBranchesFunc   func(context.Context, string, []string) ([]string, error)
 }
@@ -5550,6 +5551,15 @@ func (m *MockChatRows) UpdateChatActiveDaemon(ctx context.Context, chatID string
 		return m.UpdateChatActiveDaemonFunc(ctx, chatID, daemonID)
 	}
 	return contractkit.MockNotSet("MockChatRows", "UpdateChatActiveDaemon")
+}
+
+// ChatHasEndUser records the call and delegates to ChatHasEndUserFunc when set.
+func (m *MockChatRows) ChatHasEndUser(ctx context.Context, chatID string) (bool, error) {
+	m.Recorder.Record("ChatHasEndUser", ctx, chatID)
+	if m.ChatHasEndUserFunc != nil {
+		return m.ChatHasEndUserFunc(ctx, chatID)
+	}
+	return false, contractkit.MockNotSet("MockChatRows", "ChatHasEndUser")
 }
 
 // SetChatPausedForMachine records the call and delegates to SetChatPausedForMachineFunc when set.
@@ -5607,6 +5617,26 @@ func (m *MockChatRows) UpdateChatActiveDaemonCalls() []MockChatRowsUpdateChatAct
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
 		r.DaemonID, _ = c.Args[2].(*string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockChatRowsChatHasEndUserCall is one recorded call of MockChatRows.ChatHasEndUser, one
+// field per parameter.
+type MockChatRowsChatHasEndUserCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// ChatHasEndUserCalls returns every recorded ChatHasEndUser call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ChatHasEndUser").
+func (m *MockChatRows) ChatHasEndUserCalls() []MockChatRowsChatHasEndUserCall {
+	var out []MockChatRowsChatHasEndUserCall
+	for _, c := range m.Recorder.Calls("ChatHasEndUser") {
+		var r MockChatRowsChatHasEndUserCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out

@@ -193,6 +193,7 @@ func TestInvokeTool_RecordsTheCall(t *testing.T) {
 	h, chatID := newValidationChat(t)
 	usage := &captureToolUsage{}
 	activity := NewInvokeToolActivity(rowreads.WithRepo(h.Repo()), workspaceRowsOf(h.Repo()), toolCallsOf(h.Repo()), newMockToolExecutor()).WithToolUsage(usage)
+	activity.executeTools.triggers = NewTriggerReads(h.Repo().ORM())
 
 	var out reliantv1.InvokeToolOutput
 	require.NoError(t, h.ExecuteActivity(activity.Execute, ActivityInput{

@@ -13,8 +13,10 @@ import (
 	"github.com/reliant-labs/reliant/internal/ctxkeys"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/rctx"
+	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 )
 
 type StartRunParams struct {
@@ -150,6 +152,12 @@ func (s *startRunTool) Execute(rctx *rctx.ToolContext, params StartRunParams) (T
 			live, MaxConcurrentAgentStartedRuns)), nil
 	}
 
+	mark, _, err := runevents.RunEndUserMark(rctx.Context, s.launched, s.repo, rctx.ChatID)
+	if err != nil {
+		logging.WarnContext(rctx.Context, "[StartRun] could not read how the calling run was launched", "chat_id", rctx.ChatID, "error", err)
+		return NewTextErrorResponse("Could not start the run: whether this run was started from an end user's run could not be read; try again."), nil
+	}
+
 	// The app's id is on the chat's row alone, and only an end user's run
 	// needs it: the app's own runs start theirs as before.
 	var engineAppID string
@@ -175,6 +183,8 @@ func (s *startRunTool) Execute(rctx *rctx.ToolContext, params StartRunParams) (T
 		OrgID:        ptr.From(caller.chat.OrgID),
 		EndUserID:    authz.ChatEndUser(caller.chat),
 		EngineAppID:  engineAppID,
+		EndUserRun:   mark.Marked,
+		EndUserRunOf: mark.EndUserID,
 		DedupeKey:    dedupeKey,
 	})
 	if err != nil {

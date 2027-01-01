@@ -12,7 +12,6 @@ import (
 	"go.temporal.io/sdk/temporal"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/models"
@@ -357,6 +356,15 @@ func (a *CallLLMActivity) buildRequest(ctx context.Context, src requestSource) (
 		responseToolName = model.CelStringValue(rt.GetName())
 	}
 
+	ctx = a.limits.context(ctx, a.triggers, chat.ID)
+
+	// A chat with an end user, and one started from an end user's run, get an
+	// end user's tools.
+	limited, err := a.limitedRun(ctx, rtx, chat)
+	if err != nil {
+		return nil, err
+	}
+
 	// Get available tools (filtered by tools_config). caps is this turn's
 	// capability set: the tool array below is built FROM it, and it is
 	// recorded in the output so execute_tools enforces exactly what the model
@@ -383,7 +391,7 @@ func (a *CallLLMActivity) buildRequest(ctx context.Context, src requestSource) (
 			NoMachine:    chat.NoMachine,
 			ResponseTool: responseToolName,
 			Unattended:   rtx.Unattended,
-			EndUserRun:   authz.ChatEndUser(chat) != "",
+			EndUserRun:   limited,
 		})
 	} else {
 		toolFilter := model.CelStringListValue(tc.GetPreloadedTools())
@@ -422,7 +430,7 @@ func (a *CallLLMActivity) buildRequest(ctx context.Context, src requestSource) (
 
 		// A tool no configuration gives an end user's run, written out by
 		// name, is a mistake in the workflow to report.
-		if authz.ChatEndUser(chat) != "" {
+		if limited {
 			named := tools.ResolveToolAccess(toolFilter, loadable, nil).Named
 			named = slices.DeleteFunc(named, func(name string) bool { return !slices.Contains(writtenTools(rtx.Written), name) })
 			if refusal := tools.EndUserNamingRefusal(named); refusal != "" {
@@ -453,6 +461,7 @@ func (a *CallLLMActivity) buildRequest(ctx context.Context, src requestSource) (
 			Withheld:             resolved.WithheldTools,
 			SpawnHistory:         src.compaction.spawnHistory(),
 			Written:              rtx.Written,
+			EndUserRun:           limited,
 		})
 		spawned = toolsResult.SpawnHistory
 		availableTools = toolsResult.Tools

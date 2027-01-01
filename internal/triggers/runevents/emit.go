@@ -21,14 +21,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
 
+	"github.com/reliant-labs/forge/pkg/svcerr"
+
 	"github.com/reliant-labs/reliant/internal/chatviews"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/ptr"
 )
 
 // TriggerKind is the stored trigger kind that fires on run events, and
@@ -39,6 +43,204 @@ const (
 	TriggerKind      = core.TriggerKindWorkflowEvent
 	TriggerEventKind = core.TriggerEventKindWorkflowEvent
 )
+
+// EndUserRunKey is the payload key that marks a run for an Engine end user,
+// or started from such a run; EndUserRunOfKey names that end user when there
+// is exactly one; EndUserFieldsKey names the fields of its payload that may
+// then carry that user's words.
+const (
+	EndUserRunKey    = core.PayloadEndUserRun
+	EndUserRunOfKey  = core.PayloadEndUserRunOf
+	EndUserFieldsKey = "end_user_fields"
+)
+
+// endUserFields are the payload's free-text fields about the run.
+var endUserFields = []string{"summary", "prompt", "error", "chat_title"}
+
+// EndUserMark says whether a run is for an end user, or started from such a
+// run, and which end user when there is exactly one.
+type EndUserMark struct {
+	Marked    bool
+	EndUserID string
+}
+
+// MarkOfEndUser is the mark of a run for endUserID; "" marks nothing.
+func MarkOfEndUser(endUserID string) EndUserMark {
+	return EndUserMark{Marked: endUserID != "", EndUserID: endUserID}
+}
+
+// With is the mark of a run that both m and other are behind. It names an end
+// user only when every marked one names the same.
+func (m EndUserMark) With(other EndUserMark) EndUserMark {
+	switch {
+	case !m.Marked:
+		return other
+	case !other.Marked, m.EndUserID == other.EndUserID:
+		return m
+	}
+	return EndUserMark{Marked: true}
+}
+
+// MarkEndUserRun sets payload's end-user keys for a run marked, or not, with
+// no end user named.
+func MarkEndUserRun(payload map[string]any, endUser bool) {
+	WriteEndUserMark(payload, EndUserMark{Marked: endUser})
+}
+
+// WriteEndUserMark sets payload's end-user keys, removing any it already had.
+func WriteEndUserMark(payload map[string]any, mark EndUserMark) {
+	fields := []any{}
+	if mark.Marked {
+		for _, field := range endUserFields {
+			fields = append(fields, field)
+		}
+	}
+	payload[EndUserRunKey] = mark.Marked
+	payload[EndUserFieldsKey] = fields
+	delete(payload, EndUserRunOfKey)
+	if mark.Marked && mark.EndUserID != "" {
+		payload[EndUserRunOfKey] = mark.EndUserID
+	}
+}
+
+// DropEndUserMark removes the end-user keys from payload.
+func DropEndUserMark(payload map[string]any) {
+	delete(payload, EndUserRunKey)
+	delete(payload, EndUserRunOfKey)
+	delete(payload, EndUserFieldsKey)
+}
+
+// ReadEndUserMark is the mark payload carries. An end user named without the
+// mark is not read.
+func ReadEndUserMark(payload map[string]any) EndUserMark {
+	if !IsEndUserRun(payload) {
+		return EndUserMark{}
+	}
+	endUserID, _ := payload[EndUserRunOfKey].(string)
+	return EndUserMark{Marked: true, EndUserID: endUserID}
+}
+
+// IsEndUserRun reports whether payload is marked (MarkEndUserRun).
+func IsEndUserRun(payload map[string]any) bool {
+	marked, _ := payload[EndUserRunKey].(bool)
+	return marked
+}
+
+// EndUserRunsHaveNoMachine tells the author of a trigger with end_user_runs
+// why it cannot name a machine, and what to choose instead.
+const EndUserRunsHaveNoMachine = "Runs for your end users have no machine, so choose no_machine " +
+	"(the GitHub steps can read your repository) or remove end_user_runs."
+
+// LaunchEvents reads the event that launched a chat.
+type LaunchEvents interface {
+	GetTriggerEventByChat(ctx context.Context, kind core.TriggerEventKind, chatID string) (*core.TriggerEvent, error)
+}
+
+// markedKinds are the launch event kinds that carry the mark.
+var markedKinds = []core.TriggerEventKind{core.TriggerEventKindWorkflowEvent, core.TriggerEventKindAgentStartRun}
+
+// CarriesEndUserMark reports whether a launch event of kind may carry the
+// mark. The server builds these events' payloads and writes it on them alone,
+// so it is read from no other kind.
+func CarriesEndUserMark(kind core.TriggerEventKind) bool {
+	return slices.Contains(markedKinds, kind)
+}
+
+// LaunchEndUserMark is the mark on the event that launched chatID.
+func LaunchEndUserMark(ctx context.Context, events LaunchEvents, chatID string) (EndUserMark, error) {
+	for _, kind := range markedKinds {
+		event, err := events.GetTriggerEventByChat(ctx, kind, chatID)
+		if errors.Is(err, core.ErrTriggerEventNotFound) {
+			continue
+		}
+		if err != nil {
+			return EndUserMark{}, err
+		}
+		return ReadEndUserMark(event.Payload), nil
+	}
+	return EndUserMark{}, nil
+}
+
+// ChatReader reads a chat; core.ErrChatNotFound for one that is gone.
+type ChatReader interface {
+	GetChat(ctx context.Context, id string) (*core.Chat, error)
+}
+
+// RunEndUserMark is LaunchEndUserMark asked while chatID's run may still be
+// going. A chat's delete takes the link to its launch event with it, so no
+// event means no mark only while the chat is there: the event is read first,
+// then the chat, and a chat that is gone, or that nothing can read, counts as
+// marked. settled reports an answer that will not change, which that one does
+// not claim.
+func RunEndUserMark(ctx context.Context, events LaunchEvents, chats ChatReader, chatID string) (mark EndUserMark, settled bool, err error) {
+	for _, kind := range markedKinds {
+		event, err := events.GetTriggerEventByChat(ctx, kind, chatID)
+		if errors.Is(err, core.ErrTriggerEventNotFound) {
+			continue
+		}
+		if err != nil {
+			return EndUserMark{}, false, err
+		}
+		return ReadEndUserMark(event.Payload), true, nil
+	}
+	if chats == nil {
+		return EndUserMark{Marked: true}, false, nil
+	}
+	switch _, err := chats.GetChat(ctx, chatID); {
+	case errors.Is(err, core.ErrChatNotFound):
+		return EndUserMark{Marked: true}, false, nil
+	case err != nil:
+		return EndUserMark{}, false, err
+	}
+	return EndUserMark{}, true, nil
+}
+
+// DropEndUserWords empties the payload's free-text fields.
+func DropEndUserWords(payload map[string]any) {
+	for _, field := range endUserFields {
+		if _, ok := payload[field]; ok {
+			payload[field] = ""
+		}
+	}
+}
+
+// endUserErrorText stands for the text of an error about an end user's run.
+const endUserErrorText = "its text is left out, because it can quote what an end user wrote"
+
+// ErrorFor is err as a firing of payload may keep it: in its record, a log, a
+// span or the error it returns. An evaluation, validation or launch error can
+// quote the values it was given, so for a marked payload the result says only
+// kind (what failed) and that the text is left out. It is still err to
+// errors.Is; it neither unwraps to it nor answers errors.As.
+func ErrorFor(payload map[string]any, kind string, err error) error {
+	if err == nil || !IsEndUserRun(payload) {
+		return err
+	}
+	var fixed *fixedTextError
+	if errors.As(err, &fixed) {
+		return fixed
+	}
+	return &endUserError{text: kind + ": " + endUserErrorText, cause: err}
+}
+
+// FixedText marks err's text as quoting nothing the failing step was given, so
+// ErrorFor keeps it for a marked payload too.
+func FixedText(err error) error { return &fixedTextError{err} }
+
+type fixedTextError struct{ error }
+
+func (e *fixedTextError) Unwrap() error { return e.error }
+
+type endUserError struct {
+	text  string
+	cause error
+}
+
+func (e *endUserError) Error() string        { return e.text }
+func (e *endUserError) Is(target error) bool { return errors.Is(e.cause, target) }
+
+// ErrorClass is the cause's, so who has to act on it does not change.
+func (e *endUserError) ErrorClass() svcerr.Class { return svcerr.Classify(e.cause) }
 
 // MaxTextBytes bounds every free-text payload field (summary, error, blocked
 // prompt). Payloads are templated into prompts and evaluated by CEL filters;
@@ -190,7 +392,7 @@ func basePayload(chat *core.Chat, workflowID, workflowName string, outcome core.
 	if name == "" && chat.WorkflowName != nil {
 		name = *chat.WorkflowName
 	}
-	return map[string]any{
+	payload := map[string]any{
 		"run_id":        chat.ID,
 		"chat_id":       chat.ID,
 		"workflow_id":   workflowID,
@@ -204,6 +406,8 @@ func basePayload(chat *core.Chat, workflowID, workflowName string, outcome core.
 		"blocked_on":    "",
 		"prompt":        "",
 	}
+	WriteEndUserMark(payload, MarkOfEndUser(ptr.From(chat.EndUserID)))
+	return payload
 }
 
 // WorkflowRef is the comparable reference of a workflow name: builtin

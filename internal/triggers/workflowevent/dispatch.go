@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -15,10 +16,26 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/triggers"
 	"github.com/reliant-labs/reliant/internal/triggers/lineage"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/triggers/triggerspec"
+)
+
+// sourceReadTimeout bounds the reads of the run an event came from.
+const sourceReadTimeout = 30 * time.Second
+
+// The reasons a firing's event shows when its source run kept it from firing.
+const (
+	endUserRunSkipped = "Not run: that run was for one of your end users. To include them, add end_user_runs: true to this workflow_event trigger."
+	sourceRunUnread   = "Not run: the run that caused this event could not be read, and Reliant stopped retrying."
+)
+
+// What failed, where an error's own text is left out (runevents.ErrorFor).
+const (
+	buildFailed  = "the run's inputs or prompt could not be built from this event"
+	launchFailed = "the run could not be launched"
 )
 
 // Repo is the slice of the repository dispatch reads and writes. The
@@ -29,12 +46,18 @@ type Repo interface {
 	GetTriggerEventByDedupe(ctx context.Context, kind core.TriggerEventKind, dedupeKey string) (*core.TriggerEvent, error)
 }
 
-// TriggerReads is what a dispatch reads of the stored triggers: the event
-// owner's triggers, and the launch event of a run (its lineage). The
-// generated trigger stores answer it: store.TriggerExtStore and
-// store.TriggerEventExtStore, which share no method names.
+// ChatRowReader reads a chat's row. store.ChatExtStore satisfies it.
+type ChatRowReader interface {
+	GetChatRow(ctx context.Context, id string) (*core.ChatRow, error)
+}
+
+// TriggerReads is what a dispatch reads: the event owner's triggers, the
+// launch event of a run (its lineage and end-user mark), and the chat of a run
+// that has no launch event or whose event does not say whose run it was. The
+// generated trigger and chat stores answer it.
 type TriggerReads interface {
 	lineage.LaunchEventReader
+	ChatRowReader
 	ListTriggersForUser(ctx context.Context, f core.TriggerFilters) ([]*core.Trigger, error)
 }
 
@@ -172,6 +195,13 @@ type Result struct {
 // is recorded as a failed event and does not fail the dispatch, so one broken
 // trigger cannot block the others.
 func (d *Dispatcher) Dispatch(ctx context.Context, ev *core.RunEvent) ([]Result, error) {
+	return d.dispatch(ctx, ev, false)
+}
+
+// dispatch is Dispatch. lastAttempt says there is no retry after this one: a
+// trigger whose source run cannot be read then records a failed event instead
+// of asking to be retried.
+func (d *Dispatcher) dispatch(ctx context.Context, ev *core.RunEvent, lastAttempt bool) ([]Result, error) {
 	// Same owner only. The listing is scoped by the EVENT's owner, so another
 	// user's trigger is never even considered.
 	candidates, err := d.reads.ListTriggersForUser(ctx, core.TriggerFilters{UserID: ev.UserID})
@@ -184,10 +214,9 @@ func (d *Dispatcher) Dispatch(ctx context.Context, ev *core.RunEvent) ([]Result,
 	workflows := triggers.ForOneArrival(d.workflows)
 	pools := triggers.PoolCatalogsForOneArrival(d.pools)
 	var (
-		chain       lineage.Lineage
-		chainLoaded bool
-		results     []Result
-		retryable   []error
+		source    *sourceRun
+		results   []Result
+		retryable []error
 	)
 	for _, trigger := range candidates {
 		if !candidate(trigger, ev) {
@@ -217,70 +246,148 @@ func (d *Dispatcher) Dispatch(ctx context.Context, ev *core.RunEvent) ([]Result,
 			recorded = prior.Definition
 		}
 		var spec Spec
-		bound, err := triggers.BoundToPoolCatalog(ctx, pools, trigger)
-		if err == nil {
+		bound, specErr := triggers.BoundToPoolCatalog(ctx, pools, trigger)
+		if specErr == nil {
 			trigger = bound
-			spec, err = d.specIn(ctx, triggers.PinnedTo(workflows, recorded), trigger)
+			spec, specErr = d.specIn(ctx, triggers.PinnedTo(workflows, recorded), trigger)
 		}
-		if err != nil {
-			var declErr *triggers.DeclarationError
+		var declErr *triggers.DeclarationError
+		switch {
+		case specErr == nil:
+			// Kind and workflow mismatches are filtered BEFORE any row is
+			// written: an hourly run of an unrelated workflow is not an
+			// event this trigger saw, and recording it would bury the ones
+			// it did.
+			if !spec.Source.Matches(ev.WorkflowName, ev.Outcome) {
+				continue
+			}
+		case errors.As(specErr, &declErr):
+			// A broken activation is recorded on every event it would have
+			// matched under its last projection, so the owner sees why it
+			// went quiet; it never fires.
+			if prev, prevErr := SpecOf(trigger); prevErr == nil && !prev.Source.Matches(ev.WorkflowName, ev.Outcome) {
+				continue
+			}
+		case bound == nil || trigger.WorkflowTrigger != nil:
+			// The pool or the workflow could not be READ: retry the
+			// dispatch.
+			retryable = append(retryable, fmt.Errorf("resolve trigger %s: %w", trigger.ID, specErr))
+			continue
+		}
+
+		if source == nil {
+			source = d.readSourceRun(ctx, ev)
+		}
+		if source.err != nil {
+			if !lastAttempt {
+				return results, errors.Join(append(retryable, source.err)...)
+			}
+			logging.ErrorContext(ctx, "[workflowevent] gave up reading a run event's source run",
+				"triggerID", trigger.ID, "runEventID", ev.ID, "chatID", ev.ChatID, "error", source.err)
+			res, recErr := d.traced(ctx, trigger, ev, recorded, func(ctx context.Context) (*Result, error) {
+				return d.record(ctx, trigger, source.event, nil, nil, core.TriggerEventFailed, sourceRunUnread)
+			})
+			results, retryable = appendResult(results, retryable, res, recErr)
+			continue
+		}
+
+		res, err := d.traced(ctx, trigger, ev, recorded, func(ctx context.Context) (*Result, error) {
 			switch {
-			case errors.As(err, &declErr):
-				// A broken activation is recorded on every event it would
-				// have matched under its last projection, so the owner
-				// sees why it went quiet; it never fires.
-				if prev, prevErr := SpecOf(trigger); prevErr == nil && !prev.Source.Matches(ev.WorkflowName, ev.Outcome) {
-					continue
-				}
+			case declErr != nil:
 				// A pool with no agreed catalog has no definition to record.
 				var def *core.TriggerEventDefinition
 				if bound != nil {
-					var defErr error
-					if def, defErr = triggers.DefinitionOf(ctx, workflows, trigger); defErr != nil {
-						retryable = append(retryable, defErr)
-						continue
+					var err error
+					if def, err = triggers.DefinitionOf(ctx, workflows, trigger); err != nil {
+						return nil, err
 					}
 				}
 				detail := declErr.Error()
 				if def.Broken() {
 					detail = triggers.RefusalDetail(def)
 				}
-				res, recErr := d.traced(ctx, trigger, ev, recorded, func(ctx context.Context) (*Result, error) {
-					return d.record(ctx, trigger, ev, nil, def, core.TriggerEventFailed, detail)
-				})
-				results, retryable = appendResult(results, retryable, res, recErr)
-			case bound == nil || trigger.WorkflowTrigger != nil:
-				// The pool or the workflow could not be READ: retry the
-				// dispatch.
-				retryable = append(retryable, fmt.Errorf("resolve trigger %s: %w", trigger.ID, err))
-			default:
-				detail := "trigger config is invalid: " + err.Error()
-				res, recErr := d.traced(ctx, trigger, ev, recorded, func(ctx context.Context) (*Result, error) {
-					return d.record(ctx, trigger, ev, nil, nil, core.TriggerEventFailed, detail)
-				})
-				results, retryable = appendResult(results, retryable, res, recErr)
+				return d.record(ctx, trigger, source.event, nil, def, core.TriggerEventFailed, detail)
+			case specErr != nil:
+				return d.record(ctx, trigger, source.event, nil, nil, core.TriggerEventFailed, "trigger config is invalid: "+specErr.Error())
 			}
-			continue
-		}
-		// Kind and workflow mismatches are filtered BEFORE any row is written:
-		// an hourly run of an unrelated workflow is not an event this trigger
-		// saw, and recording it would bury the ones it did.
-		if !spec.Source.Matches(ev.WorkflowName, ev.Outcome) {
-			continue
-		}
-
-		if !chainLoaded {
-			if chain, err = lineage.Of(ctx, d.reads, ev.ChatID); err != nil {
-				return results, err
-			}
-			chainLoaded = true
-		}
-		res, err := d.traced(ctx, trigger, ev, recorded, func(ctx context.Context) (*Result, error) {
-			return d.fire(ctx, workflows, trigger, spec, ev, chain, recorded)
+			return d.fire(ctx, workflows, trigger, spec, source.event, source.chain, recorded)
 		})
 		results, retryable = appendResult(results, retryable, res, err)
 	}
 	return results, errors.Join(retryable...)
+}
+
+// sourceRun is what dispatch reads of the run an event came from: once per
+// dispatch, for the first trigger the event concerns.
+type sourceRun struct {
+	// event is the run event with its end-user mark settled.
+	event *core.RunEvent
+	chain lineage.Lineage
+	// err is a failed read; the run then counts as an end user's.
+	err error
+}
+
+func (d *Dispatcher) readSourceRun(ctx context.Context, ev *core.RunEvent) *sourceRun {
+	// Bounded apart from the dispatch, so a read that hangs leaves time to
+	// record that it did.
+	ctx, cancel := context.WithTimeout(ctx, sourceReadTimeout)
+	defer cancel()
+	launched, launchErr := d.reads.GetTriggerEventByChatID(ctx, ev.ChatID)
+	chain, err := lineage.Of(ctx, readLaunchEvent{launched, launchErr}, ev.ChatID)
+	var mark runevents.EndUserMark
+	if launched != nil && runevents.CarriesEndUserMark(launched.Kind) {
+		mark = runevents.ReadEndUserMark(launched.Payload)
+	}
+	if err == nil {
+		var own runevents.EndUserMark
+		// Asked after the launch event, never before: see endUserRun.
+		own, err = d.endUserRun(ctx, ev, errors.Is(launchErr, core.ErrTriggerEventNotFound))
+		mark = mark.With(own)
+	}
+	if err != nil {
+		mark = runevents.EndUserMark{Marked: true}
+	}
+	marked := *ev
+	marked.Payload = make(map[string]any, len(ev.Payload)+3)
+	maps.Copy(marked.Payload, ev.Payload)
+	runevents.WriteEndUserMark(marked.Payload, mark)
+	return &sourceRun{event: &marked, chain: chain, err: err}
+}
+
+// readLaunchEvent hands lineage.Of the launch event already read.
+type readLaunchEvent struct {
+	event *core.TriggerEvent
+	err   error
+}
+
+func (r readLaunchEvent) GetTriggerEventByChatID(context.Context, string) (*core.TriggerEvent, error) {
+	return r.event, r.err
+}
+
+// endUserRun is the end user ev's own run was for: its stamp, else its chat's.
+// The chat is read for an event with no stamp, and for a run with no launch
+// event, and a chat that is gone counts as an end user's.
+//
+// noLaunchEvent says the launch event was looked for and not found. A deleted
+// chat takes the link to its launch event with it, so finding the chat after
+// that read shows the event was not lost to the chat's delete. It shows nothing
+// else: a launch event removed while its chat stays is not seen here.
+func (d *Dispatcher) endUserRun(ctx context.Context, ev *core.RunEvent, noLaunchEvent bool) (runevents.EndUserMark, error) {
+	_, stamped := ev.Payload[runevents.EndUserRunKey].(bool)
+	if stamped && !noLaunchEvent {
+		return runevents.ReadEndUserMark(ev.Payload), nil
+	}
+	chat, err := d.reads.GetChatRow(ctx, ev.ChatID)
+	if errors.Is(err, core.ErrChatNotFound) {
+		return runevents.EndUserMark{Marked: true}, nil
+	}
+	if err != nil {
+		return runevents.EndUserMark{}, fmt.Errorf("read whose run %s was: %w", ev.ChatID, err)
+	}
+	if stamped {
+		return runevents.ReadEndUserMark(ev.Payload), nil
+	}
+	return runevents.MarkOfEndUser(ptr.From(chat.EndUserID)), nil
 }
 
 // MayReach reports whether Dispatch could fire, or record anything for, any
@@ -366,7 +473,7 @@ func (d *Dispatcher) fire(ctx context.Context, workflows triggers.WorkflowResolv
 		scope := triggers.ActivationScope(ctx, d.repo, trigger, spec.Declaration, triggerRoot(launchEv))
 		launchSpec, err := d.buildSpec(trigger, ev, launchEv, spec, scope)
 		if err != nil {
-			return nil, fmt.Errorf("rebuild the recorded launch of trigger %s: %w", trigger.ID, err)
+			return nil, fmt.Errorf("rebuild the recorded launch of trigger %s: %w", trigger.ID, runevents.ErrorFor(ev.Payload, buildFailed, err))
 		}
 		launchSpec.CatalogPin = recorded.CatalogPin
 		return d.launch(ctx, trigger, ev, chain, recorded, launchEv, launchSpec)
@@ -405,6 +512,9 @@ func (d *Dispatcher) fire(ctx context.Context, workflows triggers.WorkflowResolv
 		}
 		spec = pinned
 	}
+	if runevents.IsEndUserRun(ev.Payload) && !spec.Source.EndUserRuns {
+		return d.record(ctx, trigger, ev, chain, def, core.TriggerEventSkipped, endUserRunSkipped)
+	}
 	if reason, blocked := chain.Blocked(trigger.ID); blocked {
 		return d.record(ctx, trigger, ev, chain, def, core.TriggerEventSkipped, reason)
 	}
@@ -424,7 +534,8 @@ func (d *Dispatcher) fire(ctx context.Context, workflows triggers.WorkflowResolv
 	scope := triggers.ActivationScope(ctx, d.repo, trigger, spec.Declaration, triggerRoot(launchEv))
 	pass, err := d.filter(spec.Filter, scope)
 	if err != nil {
-		return d.record(ctx, trigger, ev, chain, def, core.TriggerEventFailed, "filter error: "+err.Error())
+		err = runevents.ErrorFor(ev.Payload, "filter error", fmt.Errorf("filter error: %w", err))
+		return d.record(ctx, trigger, ev, chain, def, core.TriggerEventFailed, err.Error())
 	}
 	if !pass {
 		reason := "filter did not match"
@@ -434,8 +545,16 @@ func (d *Dispatcher) fire(ctx context.Context, workflows triggers.WorkflowResolv
 		return d.record(ctx, trigger, ev, chain, def, core.TriggerEventSkipped, reason)
 	}
 
+	// Refused, never dropped, and before the pool could wake a machine for
+	// it. Saving and switching on refuse this, so only a declaration that
+	// gained end_user_runs since reaches it.
+	if triggers.MachineForEndUserRun(trigger, ev.Payload) {
+		return d.record(ctx, trigger, ev, chain, def, core.TriggerEventFailed, runevents.EndUserRunsHaveNoMachine)
+	}
+
 	launchSpec, err := d.buildSpec(trigger, ev, launchEv, spec, scope)
 	if err != nil {
+		err = runevents.ErrorFor(ev.Payload, buildFailed, err)
 		return d.record(ctx, trigger, ev, chain, def, core.TriggerEventFailed, err.Error())
 	}
 	if def != nil {
@@ -535,9 +654,9 @@ func (d *Dispatcher) launch(ctx context.Context, trigger *core.Trigger, ev *core
 	var validation *launch.ValidationError
 	if errors.As(launchErr, &validation) || errors.Is(launchErr, launch.ErrNotFound) {
 		// Retrying cannot fix a spec that can never launch; record why.
-		return d.record(ctx, trigger, ev, chain, def, core.TriggerEventFailed, launchErr.Error())
+		return d.record(ctx, trigger, ev, chain, def, core.TriggerEventFailed, runevents.ErrorFor(ev.Payload, launchFailed, launchErr).Error())
 	}
-	return nil, fmt.Errorf("launch trigger %s for run event %s: %w", trigger.ID, ev.ID, launchErr)
+	return nil, fmt.Errorf("launch trigger %s for run event %s: %w", trigger.ID, ev.ID, runevents.ErrorFor(ev.Payload, launchFailed, launchErr))
 }
 
 // refuseCreatorLeftOrg records a firing whose trigger's creator has left its
@@ -624,6 +743,10 @@ func (d *Dispatcher) buildSpec(trigger *core.Trigger, ev *core.RunEvent, launchE
 
 // record writes the trigger_events row for a firing that did NOT launch.
 // Launched events are written by the launcher in the chat's transaction.
+// The row it writes for an end user's run has none of their words in its
+// payload, and a caller whose detail comes from an error passes it through
+// runevents.ErrorFor. A firing that was queued first keeps the payload it was
+// to launch with.
 func (d *Dispatcher) record(
 	ctx context.Context,
 	trigger *core.Trigger,
@@ -634,6 +757,9 @@ func (d *Dispatcher) record(
 	detail string,
 ) (*Result, error) {
 	row := d.eventRow(trigger, ev, chain, def, outcome, detail)
+	if runevents.IsEndUserRun(row.Payload) {
+		runevents.DropEndUserWords(row.Payload)
+	}
 	created, err := d.repo.CreateTriggerEvent(ctx, row)
 	if err != nil {
 		return nil, fmt.Errorf("record %s event for trigger %s: %w", outcome, trigger.ID, err)
@@ -698,7 +824,7 @@ func paramsToProto(params map[string]any) (map[string]*structpb.Value, error) {
 // one of finished, failed, blocked (deduplicated, lowercased), and blank
 // workflow refs are dropped.
 func (s Source) Validate() (Source, error) {
-	out := Source{}
+	out := Source{EndUserRuns: s.EndUserRuns}
 	seen := map[string]bool{}
 	for _, o := range s.Outcomes {
 		o = strings.ToLower(strings.TrimSpace(o))

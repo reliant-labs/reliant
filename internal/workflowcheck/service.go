@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 )
 
 // The syncer's pace.
@@ -106,7 +107,8 @@ func (s *service) Open(ctx context.Context, f Firing) error {
 	}
 	target, err := ResolveTarget(spec, f.Event.Payload, f.Scope)
 	if err != nil {
-		logging.WarnContext(ctx, "[workflowcheck] this firing posts no check", "trigger_id", f.Trigger.ID, "event_id", f.Event.ID, "check", spec.Name, "reason", err)
+		logging.WarnContext(ctx, "[workflowcheck] this firing posts no check", "trigger_id", f.Trigger.ID, "event_id", f.Event.ID, "check", spec.Name,
+			"reason", runevents.ErrorFor(f.Event.Payload, "the check's repository or commit could not be read", err))
 		return nil
 	}
 	now := s.now().UTC()

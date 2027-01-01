@@ -14,12 +14,12 @@ import (
 // approvals setting (core.StandingApproval): a tool-call approval, APPROVED (the system only ever closes
 // a card as expired or cancelled), decided by the owner (a NULL decided_by on
 // a decided row means the owner), not an engine end user's decision, in a
-// chat no engine end user belongs to and that is not archived.
+// chat with no engine end user behind it (ownerChatSQL) that is not archived.
 const execApprovedByChatOwner = `
  a.approval_type=3 AND a.status=2 AND a.resolved_at IS NOT NULL
  AND (a.decided_by IS NULL OR a.decided_by=c.user_id)
  AND strpos(COALESCE(a.metadata,''), '"engine_decision"')=0
- AND c.end_user_id IS NULL AND c.state IS DISTINCT FROM 3`
+ AND ` + ownerChatSQL + ` AND c.state IS DISTINCT FROM 3`
 
 // CreateSecretExecTicket mints the ticket for an approval the chat's owner
 // approved, on one of the owner's daemons. Owner and chat come from the

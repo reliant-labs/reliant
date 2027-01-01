@@ -72,6 +72,7 @@ func TestInvokeToolNodes_ManageTheWorkflowsOwnActivation(t *testing.T) {
 	a := activities.NewInvokeToolActivityWithDeps(activities.ExecuteToolsDeps{
 		Store: catalogpintest.Repo(t, env.repo), Rows: activities.NewWorkspaceRows(env.repo.ORM()), ToolCalls: activities.NewToolCalls(env.repo.ORM()),
 		ToolExecutor: executor, Preemption: store.NewAgentMessageExtStore(env.repo.ORM()),
+		Triggers: activities.NewTriggerReads(env.repo.ORM()),
 	})
 	var suite temporaltest.WorkflowTestSuite
 	activityEnv := suite.NewTestActivityEnvironment()

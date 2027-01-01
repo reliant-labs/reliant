@@ -334,6 +334,9 @@ type ChatAttendance interface {
 type ChatRows interface {
 	GetChatRow(ctx context.Context, id string) (*db.ChatRow, error)
 	UpdateChatActiveDaemon(ctx context.Context, chatID string, daemonID *string) error
+	// ChatHasEndUser reports whether the chat was started for an Engine end
+	// user, or from one's run.
+	ChatHasEndUser(ctx context.Context, chatID string) (bool, error)
 	SetChatPausedForMachine(ctx context.Context, chatID string, paused bool) (bool, error)
 	// FindNoMachineBranches is the user's live branches with no machine forked
 	// at one of these messages, newest first.
