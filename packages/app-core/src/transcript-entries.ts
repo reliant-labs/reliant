@@ -3,7 +3,7 @@
  * order, and where another thread starts or changes hands. Web and native both
  * call this over messages already in canonical (chat-global seq) order.
  */
-import { DISPLAY_STYLE, isBlankAssistantMessage, MESSAGE_ROLE, type TranscriptSource } from "./transcript-message";
+import { isBlankAssistantMessage, MESSAGE_ROLE, messageKind, type TranscriptSource } from "./transcript-message";
 import type { TranscriptPolicy } from "./transcript-policy";
 
 /** What the client knows about one thread. */
@@ -94,7 +94,7 @@ export function transcriptEntries<M extends TranscriptSource & { workflowId?: st
 
     // Hidden messages are context for the model only; an empty assistant row
     // has nothing to draw.
-    if (msg.displayStyle === DISPLAY_STYLE.HIDDEN || isBlankAssistantMessage(msg)) continue;
+    if (messageKind(msg) === "hidden" || isBlankAssistantMessage(msg)) continue;
 
     entries.push(opts.message(msg, thread, info));
   }
