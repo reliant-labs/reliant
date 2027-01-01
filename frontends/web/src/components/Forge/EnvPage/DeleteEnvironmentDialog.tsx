@@ -45,13 +45,24 @@
  * delete never waits for that read: until it answers, or when it can't, the
  * sentence is the one that is true either way.
  *
+ * ── A PROTECTED ENVIRONMENT ASKS FOR A CODE ─────────────────────────────────
+ *
+ * When the control plane refuses the delete for want of a code it emails
+ * (useStepUpGate, `deletesEnvironment`), the code panel takes the place of
+ * this content, and the same delete is then sent again. Someone can take
+ * minutes over that, so the held delete is judged again before it goes: a
+ * choice that became void sends nothing. Nor is a code asked for a choice that
+ * is void already, or made before the databases were loaded and void once they
+ * are: the dialog asks for the choice again first. A second refusal means the
+ * code no longer counted, and the dialog says so.
+ *
  * Deleting needs an org owner or admin (orgAuthority.ts). The menu item is
  * disabled for a known member; a PermissionDenied is still shown in words.
  * A keep-data delete that succeeds leaves a check (Overview/keptDataChecks.ts)
  * that confirms the databases are listed as kept, and warns if they are not.
  */
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import Button from "@/components/forge-ui/button";
 import { FormField } from "@/components/forge-ui/form";
@@ -63,8 +74,11 @@ import { useDeleteEnvironment } from "@/hooks/forge-queries";
 import { useRetainedDatabases } from "@/hooks/forge-teardown-queries";
 import { useEnvironmentAccounts, type EnvironmentAccounts } from "@/hooks/identity-queries";
 import { cloudErrorDetail, isDomainBoundRefusal, retainedReadFailureOf, type RetainedReadFailure } from "@/services/forge/cloudEnvs";
+import { isEnvironmentDeletionStepUpRequired } from "@/services/forge/stepUp";
 import { cn } from "@/lib/utils";
 
+import { StepUpPanel } from "../Secrets/StepUpDialog";
+import { StepUpCancelledError, useStepUpGate } from "../Secrets/useStepUpGate";
 import { RETAINED_READ_FAILURE_COPY, startKeptDataCheck } from "../Overview/keptDataChecks";
 import { DELETE_ENV_NEEDS_ADMIN, refusalText } from "../orgAuthority";
 import { useOpenAtTop } from "../useOpenAtTop";
@@ -76,6 +90,8 @@ type KeepSupport = "checking" | "supported" | RetainedReadFailure;
 interface DataChoice {
   kind: DataKind;
   basis: string;
+  /** Made before the status read had said which databases there are. */
+  unseen: boolean;
 }
 
 /** What the delete does to the sign-in accounts of the environment's users; null when it holds none. */
@@ -129,6 +145,7 @@ export function DeleteEnvironmentDialog({
   onManageDomains?: () => void;
 }) {
   const del = useDeleteEnvironment(environmentId);
+  const gate = useStepUpGate(environmentId, { deletesEnvironment: true });
   const domains = useForgeDomains({ enabled: isOpen });
   // Whether this control plane can keep (and list) databases at all.
   const keepProbe = useRetainedDatabases({ enabled: isOpen });
@@ -142,6 +159,7 @@ export function DeleteEnvironmentDialog({
   const content = useOpenAtTop(isOpen);
   const [typed, setTyped] = useState("");
   const [choice, setChoice] = useState<DataChoice | null>(null);
+  const [codeLapsed, setCodeLapsed] = useState(false);
   const matches = typed === envName;
 
   const needsChoice = databases === null || databases.length > 0;
@@ -150,36 +168,71 @@ export function DeleteEnvironmentDialog({
     choice.basis === basisOf(choice.kind, databases, keepSupport) &&
     (choice.kind === "delete" || keepSupport === "supported");
   const stale = choice !== null && !choiceValid;
+  // Void only because the databases have been loaded since, not because they changed.
+  const loadedSince = stale && choice.unseen && databases !== null;
   // Sent exactly as chosen. A void choice sends nothing: the confirm is off.
   const keepData = choiceValid && choice.kind === "keep";
   const ready = stale ? false : needsChoice ? choiceValid : true;
 
-  const choose = (kind: DataKind) => setChoice({ kind, basis: basisOf(kind, databases, keepSupport) });
+  const choose = (kind: DataKind) => setChoice({ kind, basis: basisOf(kind, databases, keepSupport), unseen: databases === null });
 
   const bound = (domains.data?.availability === "available" ? domains.data.domains : [])
     .filter((domain) => domain.binding?.environmentId === environmentId)
     .map((domain) => domain.hostname)
     .sort((a, b) => a.localeCompare(b));
   const refusedForDomains = del.isError && isDomainBoundRefusal(del.error);
-  const pending = del.isPending;
+  const refusedForCode = del.isError && isEnvironmentDeletionStepUpRequired(del.error);
+  // Any other failure may have come after the delete went through (a timeout), so nothing is claimed then.
+  const nothingDeleted = !del.isError || refusedForDomains || refusedForCode;
+  const stepping = gate.isOpen;
+  const pending = del.isPending || gate.state.phase === "retrying";
+  // What a delete held behind the code panel is judged by when it is sent.
+  const chosen = useRef({ ready, keepData });
+  useEffect(() => {
+    chosen.current = { ready, keepData };
+  }, [ready, keepData]);
+  const { cancel: closeCodePanel } = gate;
+  useEffect(() => {
+    if (stepping && loadedSince) closeCodePanel();
+  }, [stepping, loadedSince, closeCodePanel]);
 
   const reset = () => {
     setTyped("");
     setChoice(null);
+    setCodeLapsed(false);
     del.reset();
   };
   const close = () => {
     if (pending) return;
+    if (stepping) {
+      gate.cancel();
+      return;
+    }
     reset();
     onClose();
   };
   const confirm = () => {
     if (!matches || !ready || pending) return;
     const kept = keepData;
-    del.mutate(
-      { keepData: kept },
-      {
-        onSuccess: () => {
+    const stillChosen = () => chosen.current.ready && chosen.current.keepData === kept;
+    // The gate sends the delete a second time only once a code is confirmed.
+    let attempts = 0;
+    setCodeLapsed(false);
+    gate
+      .run(async () => {
+        attempts += 1;
+        // The choice went void while the code was on its way: the dialog says so and asks again.
+        if (!stillChosen()) throw new StepUpCancelledError();
+        try {
+          return await del.mutateAsync({ keepData: kept });
+        } catch (err) {
+          // Or while the delete was: no code is asked for a choice that has to be made again.
+          if (isEnvironmentDeletionStepUpRequired(err) && !stillChosen()) throw new StepUpCancelledError();
+          throw err;
+        }
+      })
+      .then(
+        () => {
           if (kept && (databases === null || databases.length > 0)) {
             startKeptDataCheck({ environmentId, envName, project, databases: databases ?? [] });
           }
@@ -187,13 +240,26 @@ export function DeleteEnvironmentDialog({
           onClose();
           onDeleted?.();
         },
-      }
-    );
+        // A refusal is `del.error`, shown below; a closed code panel sent nothing.
+        (err) => setCodeLapsed(attempts > 1 && isEnvironmentDeletionStepUpRequired(err))
+      );
   };
 
   return (
-    <Modal open={isOpen} onClose={close} size="md" title={`Delete ${envName}?`}>
-      <div ref={content} className="scroll-mt-4 space-y-4 text-sm text-ink" data-testid="delete-environment-dialog">
+    <Modal
+      open={isOpen}
+      onClose={close}
+      size="md"
+      title={stepping ? "Confirm it's you" : `Delete ${envName}?`}
+      // A misclick outside must not throw away a code halfway typed.
+      closeOnOverlay={!stepping}
+    >
+      {stepping && <StepUpPanel gate={gate} env={envName} />}
+      <div
+        ref={content}
+        className={cn("scroll-mt-4 space-y-4 text-sm text-ink", stepping && "hidden")}
+        data-testid="delete-environment-dialog"
+      >
         <div className="space-y-1.5" data-testid="delete-environment-removed">
           <p className="font-medium">Deleted</p>
           <ul className="list-disc space-y-1 pl-5 text-ink-muted">
@@ -255,16 +321,16 @@ export function DeleteEnvironmentDialog({
           />
         )}
 
-        {stale && (
+        {stale && !pending && (
           <p role="alert" className="text-xs text-ink" data-testid="delete-environment-choice-stale" data-kind={choice.kind}>
-            {choice.kind === "keep"
-              ? keepSupport !== "supported" && keepSupport !== "checking"
-                ? `You chose Keep data, but it can't be honoured now: ${RETAINED_READ_FAILURE_COPY[keepSupport]}`
-                : keepSupport === "checking"
-                  ? "You chose Keep data, and Reliant is checking again whether it can keep them."
-                  : "You chose Keep data, but the databases this environment runs changed since you chose."
-              : "You chose Delete the data, but the databases this environment runs changed since you chose."}{" "}
-            Nothing has been deleted. Choose again.
+            {choice.kind === "keep" && keepSupport !== "supported"
+              ? keepSupport === "checking"
+                ? "You chose Keep data, and Reliant is checking again whether it can keep them."
+                : `You chose Keep data, but it can't be honoured now: ${RETAINED_READ_FAILURE_COPY[keepSupport]}`
+              : `You chose ${choice.kind === "keep" ? "Keep data" : "Delete the data"}, but the databases this environment runs ${
+                  loadedSince ? "have only been loaded now" : "changed since you chose"
+                }.`}{" "}
+            {nothingDeleted && "Nothing has been deleted. "}Choose again.
           </p>
         )}
 
@@ -300,7 +366,12 @@ export function DeleteEnvironmentDialog({
             {bound.length === 0 && <DomainsFirst envName={envName} onManageDomains={onManageDomains} />}
           </div>
         )}
-        {del.isError && !refusedForDomains && (
+        {codeLapsed && (
+          <p role="alert" className="text-xs text-danger-ink" data-testid="delete-environment-code-lapsed">
+            The code was no longer valid for this delete. Nothing was deleted. Delete again to get a new code.
+          </p>
+        )}
+        {del.isError && !refusedForDomains && !refusedForCode && (
           <p role="alert" className="text-xs text-danger-ink" data-testid="delete-environment-error">
             {refusalText(del.error, DELETE_ENV_NEEDS_ADMIN)}
           </p>
