@@ -65,7 +65,8 @@ const composer = () => screen.getByLabelText<HTMLTextAreaElement>("Message");
 function pick(from: string, to: string) {
   const { value } = field();
   field().setSelectionRange(value.indexOf(from), value.indexOf(to) + to.length);
-  fireEvent.select(field());
+  // What a browser sends for any selection. fireEvent.select adds a keyup, which a phone's handles never send.
+  fireEvent(field(), new Event("selectionchange", { bubbles: true }));
 }
 
 describe("Reply to part", () => {

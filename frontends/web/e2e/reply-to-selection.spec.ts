@@ -81,6 +81,8 @@ test('Copy and the copy key both take the selection', async ({ page }) => {
   expect((await page.evaluate(() => navigator.clipboard.readText())).trim()).toBe(picked.trim());
   expect(await selected(page)).toBe(picked);
 
+  // The menu covers the line above its text until it closes by itself.
+  await expect(menu(page)).toBeHidden();
   await page.evaluate(() => navigator.clipboard.writeText(''));
   await dragAcross(page, FIRST);
   await expect(menu(page)).toBeVisible();

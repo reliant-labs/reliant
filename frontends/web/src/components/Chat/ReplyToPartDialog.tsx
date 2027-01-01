@@ -10,7 +10,7 @@
  * it was written.
  */
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Button from "../forge-ui/button";
 import Textarea from "../forge-ui/textarea";
 import { useSurface } from "../../lib/surfaceContext";
@@ -22,6 +22,18 @@ export function ReplyToPartDialog({ chatId, text, onClose }: { chatId: string; t
   const field = useRef<HTMLTextAreaElement>(null);
   const [picked, setPicked] = useState(false);
   const isMobile = useSurface() === "mobile";
+
+  // Not React's onSelect: browsers fire selectionchange on the field itself,
+  // which React drops, so a selection made without a mouse or a key (a phone's
+  // handles) would never be seen.
+  useEffect(() => {
+    const read = () => {
+      const { selectionStart = 0, selectionEnd = 0 } = field.current ?? {};
+      setPicked(selectionEnd > selectionStart);
+    };
+    document.addEventListener("selectionchange", read);
+    return () => document.removeEventListener("selectionchange", read);
+  }, []);
 
   const reply = () => {
     const { selectionStart = 0, selectionEnd = 0 } = field.current ?? {};
@@ -44,7 +56,6 @@ export function ReplyToPartDialog({ chatId, text, onClose }: { chatId: string; t
         rows={12}
         // 16px on a phone: iOS zooms into a smaller field.
         textareaSize={isMobile ? "lg" : "md"}
-        onSelect={(event) => setPicked(event.currentTarget.selectionEnd > event.currentTarget.selectionStart)}
       />
       <div className="flex justify-end">
         <Button onClick={reply} className={isMobile ? "min-h-[44px] w-full" : undefined}>
