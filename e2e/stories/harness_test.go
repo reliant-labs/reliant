@@ -514,6 +514,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		ApprovalWrites: approvalwrite.NewFromRepo(s.Repo, db.ChatActivity(s.Repo)),
 		Chats:          store.NewChatExtStore(s.Repo.ORM()),
 		Signals:        pause,
+		Deliveries:     store.NewApprovalDecisionDeliveryExtStore(s.Repo.ORM()),
 	})
 	require.NoError(t, err, "approval service")
 	triggerSyncer, triggerFires := trigger.TemporalBackend(s.Temporal, triggers.NewStores(s.Repo), taskQueue, nil, nil)
