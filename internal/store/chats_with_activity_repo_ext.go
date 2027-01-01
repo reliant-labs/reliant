@@ -503,6 +503,9 @@ func chatFromView(row *ChatsWithActivity) *core.Chat {
 			chat.RootStatus.StopReason = *row.RootWorkflowStopReason
 		}
 	}
+	if hasEndUser(chat.EndUserID) {
+		chat.NoMachine, chat.ActiveDaemonID = true, nil
+	}
 	return chat
 }
 

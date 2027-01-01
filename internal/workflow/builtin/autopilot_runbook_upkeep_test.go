@@ -3,6 +3,9 @@ package builtin_test
 
 import (
 	"encoding/base64"
+	"encoding/json"
+	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 
@@ -250,10 +253,44 @@ func TestRunbookUpkeep_OnlyReviewedNotesOnARepoAlertAreBatched(t *testing.T) {
 	assert.Equal(t, map[string]any{"name": "alerts/error-rate-notes", "revision": "rev-11", "reviewer": "lead@acme.test"}, notes[0])
 
 	// Promoted at exactly the reviewed revision.
-	c.nodes["derived"] = map[string]any{"notes": notes}
+	notes[0].(map[string]any)["state"] = "promote"
+	c.nodes["batch"] = map[string]any{"pages": notes}
 	c.nodes["wdir"] = map[string]any{"stdout": "/w/ws/app"}
 	cmd := c.evalAny(t, mapAt(t, upkeepNode(t, "promote"), "args")["command"].(string)).(string)
 	assert.Contains(t, cmd, "reliant forge runbook promote 'alerts/error-rate-notes' --revision 'rev-11' --json")
+}
+
+// A newer hosted revision (including one written earlier in this run) must not
+// replace the indexed, reviewed revision in the publication check.
+func TestRunbookUpkeep_ReadsReviewedRevisionAfterCurrentAdvances(t *testing.T) {
+	t.Parallel()
+	c := upkeepCtx{nodes: map[string]any{
+		"dir": map[string]any{"stdout": t.TempDir()},
+		"derived": map[string]any{"notes": []any{map[string]any{
+			"name": "alerts/error-rate-notes", "revision": "rev-11", "reviewer": "member",
+		}}},
+		"repo_info": map[string]any{"data": map[string]any{"private": false, "visibility": "public"}},
+	}}
+	command := c.evalAny(t, mapAt(t, upkeepNode(t, "notes_read"), "args")["command"].(string)).(string)
+	assert.Contains(t, command, "--store hosted --revision 'rev-11' --json")
+	// Model show's contract: without a selector it returns the newer current
+	// revision; selecting the historical reviewed revision still succeeds.
+	mock := `reliant() {
+  revision=rev-99
+  while [ "$#" -gt 0 ]; do
+    if [ "$1" = --revision ]; then shift; revision="$1"; fi
+    shift
+  done
+  printf '{"page":{"name":"alerts/error-rate-notes","revision":{"id":"%s"},"body":"Check the pool."}}\n' "$revision"
+}
+`
+	shown, err := exec.Command("bash", "-c", mock+command).Output()
+	require.NoError(t, err)
+	c.nodes["notes_read"] = map[string]any{"stdout": string(shown)}
+	pages := c.evalAny(t, mapAt(t, upkeepNode(t, "batch"), "outputs")["pages"].(string)).([]any)
+	require.Len(t, pages, 1)
+	assert.Equal(t, "promote", pages[0].(map[string]any)["state"])
+	assert.Equal(t, "rev-11", pages[0].(map[string]any)["revision"])
 }
 
 // cutPages are proposed pages, and whether what redaction leaves of them may be
@@ -370,4 +407,91 @@ func TestRunbookIngest_SkipsAPageRedactionCuts(t *testing.T) {
 	for _, text := range []string{"swordfish", "Restart the pool"} {
 		assert.NotContains(t, writes+report, text)
 	}
+}
+
+// A reviewed page that quotes production telemetry is promoted only into a
+// repository GitHub says is private or internal. Elsewhere it stays hosted and
+// the report names it; a reviewed page without a block is still promoted, and
+// a page that could not be read at the reviewed revision is held and reported
+// as a problem.
+func TestRunbookUpkeep_TelemetryPagesStayOutOfPublicRepositories(t *testing.T) {
+	t.Parallel()
+	const quoting, plain = "alerts/error-rate-notes", "alerts/p95-latency-notes"
+	show := func(name, revision, body string) string {
+		raw, err := json.Marshal(map[string]any{"page": map[string]any{"name": name, "revision": map[string]any{"id": revision}, "body": body}})
+		require.NoError(t, err)
+		return string(raw) + "\n\n@@note-end@@\n"
+	}
+	run := func(t *testing.T, visibility map[string]any, shown string, outcome wfscenario.ExpectedOutcome, notReached ...string) map[string][]string {
+		return sentByStep(t, "autopilot-runbook-upkeep", "reviewed_notes_batched_into_one_pr", func(sc *wfscenario.Scenario) {
+			var events []wfscenario.SimulatedEvent
+			for _, e := range sc.Events {
+				switch {
+				case slices.Contains(notReached, e.Node):
+					continue
+				case e.Node == "repo_info":
+					e.Output = map[string]any{"is_error": false, "data": visibility}
+					events = append(events, e)
+					if shown != "" {
+						events = append(events, wfscenario.SimulatedEvent{Node: "notes_read", Output: map[string]any{"exit_code": 0, "stdout": shown}})
+					}
+					continue
+				case e.Node == "promote" && shown != "":
+					e.Output["stdout"] = `{"name": "` + plain + `", "path": "docs/runbooks/` + plain + `.md"}` + "\n\n@@promote-end@@\n"
+				}
+				events = append(events, e)
+			}
+			sc.Events, sc.Expect = events, &wfscenario.Expectation{Outcome: outcome, NotReached: notReached}
+		})
+	}
+	public := map[string]any{"default_branch": "main", "private": false, "visibility": "public"}
+	unknown := map[string]any{"default_branch": "main", "private": true}
+	internal := map[string]any{"default_branch": "main", "private": true, "visibility": "internal"}
+	const block = "Check the pool.\n\n```telemetry\nboom at checkout\n```\n"
+
+	for name, repo := range map[string]map[string]any{"public": public, "unknown": unknown} {
+		t.Run(name, func(t *testing.T) {
+			sent := run(t, repo, show(quoting, "rev-11", block)+show(plain, "rev-12", "Check the pool."), wfscenario.OutcomeCompleted)
+			require.Len(t, sent["promote"], 1)
+			assert.NotContains(t, sent["promote"][0], quoting)
+			assert.Contains(t, sent["promote"][0], "runbook promote '"+plain+"' --revision 'rev-12'")
+			for _, step := range []string{"notes_publish", "notes_pr"} {
+				assert.NotContains(t, strings.Join(sent[step], "\n"), quoting, step)
+			}
+			report := strings.Join(sent["report"], "\n")
+			assert.Contains(t, report, "`"+quoting+"` stays a hosted page: it quotes production telemetry")
+			assert.NotContains(t, report, "boom at checkout")
+		})
+	}
+	writes := []string{"wt", "wdir", "promote", "notes_publish", "notes_pr"}
+	// Conservatively hold fences in nested list/blockquote containers, for
+	// both Markdown ordered-list markers and both fence delimiters.
+	for _, prefix := range []string{"1. ", "2) ", "> 1. ", "1. > - 2) ", "- ", "> "} {
+		for _, fence := range []string{"```", "~~~~"} {
+			t.Run(prefix+fence, func(t *testing.T) {
+				body := prefix + fence + "telemetry\nproduction detail\n" + fence + "\n"
+				sent := run(t, public, show(quoting, "rev-11", body)+show(plain, "rev-12", body), wfscenario.OutcomeCompleted, writes...)
+				for _, step := range writes {
+					assert.Empty(t, sent[step], step)
+				}
+				report := strings.Join(sent["report"], "\n")
+				assert.Contains(t, report, "`"+quoting+"` stays a hosted page: it quotes production telemetry")
+				assert.Contains(t, report, "none promoted.")
+				assert.NotContains(t, report, "production detail")
+			})
+		}
+	}
+	t.Run("every page held", func(t *testing.T) {
+		sent := run(t, public, show(quoting, "rev-11", block)+show(plain, "rev-12", "> ~~~~ Telemetry\n> boom\n"), wfscenario.OutcomeCompleted, writes...)
+		assert.Contains(t, strings.Join(sent["report"], "\n"), "none promoted.")
+	})
+	t.Run("unread or another revision", func(t *testing.T) {
+		sent := run(t, public, "\n@@note-end@@\n"+show(plain, "rev-99", "Check the pool."), wfscenario.OutcomeFailed, writes...)
+		assert.Contains(t, strings.Join(sent["report"], "\n"), "`"+plain+"` stays a hosted page: it could not be read")
+	})
+	t.Run("internal", func(t *testing.T) {
+		sent := run(t, internal, "", wfscenario.OutcomeCompleted)
+		assert.Empty(t, sent["notes_read"])
+		assert.Contains(t, sent["promote"][0], quoting)
+	})
 }

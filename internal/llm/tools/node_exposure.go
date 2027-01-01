@@ -173,6 +173,16 @@ var nodeExposedTools = []NodeExposure{
 	{Tool: ToolClaimGtmWork, OutputType: reflect.TypeOf(ClaimGtmWorkOutput{})},
 	{Tool: ToolFinishGtmWork, OutputType: reflect.TypeOf(FinishGtmWorkOutput{})},
 	{Tool: ToolFilterNewGtmProspects, OutputType: reflect.TypeOf(FilterNewGtmProspectsOutput{})},
+	// Shared tasks (work_claim_tools.go): "claim the next ready task" and
+	// "close the claim however the run ended" are the first and finally steps
+	// of a build or review workflow, and reading the task is what hands its
+	// text to the agent's step as data. No model decides any of it, and none
+	// accepts work: move_work_task is not here.
+	{Tool: ToolClaimWorkTask, OutputType: reflect.TypeOf(ClaimWorkTaskOutput{})},
+	{Tool: ToolFinishWorkClaim, OutputType: reflect.TypeOf(FinishWorkClaimOutput{})},
+	{Tool: ToolListWork, OutputType: reflect.TypeOf(ListWorkOutput{})},
+	{Tool: ToolGetWorkTask, OutputType: reflect.TypeOf(WorkTaskOutput{})},
+	{Tool: ToolListWorkGoals, OutputType: reflect.TypeOf(ListWorkGoalsOutput{})},
 	// stop_change_arm: "an AI alert pins a regression on one prompt arm, so
 	// stop that change" is autopilot-oncall's arm_stop step (forge
 	// llm-agent-observability §12, decision 14). It only stops, and only a

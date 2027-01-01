@@ -7,7 +7,7 @@ import { WorkflowState, WorkflowStopReason } from "../../../gen/reliant/v1/chat_
 // state, open while any runs, closed once all finished — and a failed one
 // stays on screen even when the group is closed.
 
-let mockAllWorkflows: Array<{ id: string; state: WorkflowState; stopReason: WorkflowStopReason; children: unknown[] }> = [];
+let mockAllWorkflows: Array<{ id: string; state: WorkflowState; stopReason: WorkflowStopReason; outcome?: string; children: unknown[] }> = [];
 
 vi.mock("../../../store/chatStoreHooks", () => ({
   useChat: () => undefined,
@@ -39,6 +39,7 @@ afterEach(() => {
 
 const DONE = { state: WorkflowState.STOPPED, stopReason: WorkflowStopReason.COMPLETED };
 const FAILED = { state: WorkflowState.STOPPED, stopReason: WorkflowStopReason.FAILED };
+const DECLINED = { ...DONE, outcome: "failure" };
 const RUNNING = { state: WorkflowState.ACTIVE, stopReason: WorkflowStopReason.UNSPECIFIED };
 
 function agents(states: Array<typeof DONE>) {
@@ -64,6 +65,15 @@ describe("SubAgentGroup", () => {
     expect(cancels).toHaveLength(3);
     cancels[0].focus();
     expect(cancels[0]).toHaveFocus();
+  });
+
+  it("counts an agent the model provider declined as failed", () => {
+    render(<SubAgentGroup executions={agents([DONE, DECLINED])} chatId="chat-1" />);
+
+    const group = screen.getByTestId("sub-agent-group");
+    expect(within(group).getByText("2 agents · 1 done · 1 failed")).toBeInTheDocument();
+    expect(within(group).getByText("Failed")).toBeInTheDocument();
+    expect(within(group).queryByText("Stopped")).not.toBeInTheDocument();
   });
 
   it("is closed once every agent finished, but keeps a failed one on screen", () => {

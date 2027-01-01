@@ -16,6 +16,8 @@ import React, { memo, useLayoutEffect, useMemo, useState } from "react";
 import { appScope, AppScopeProvider } from "@/fixtures/scope";
 import { useEngineAppsAccess } from "@/hooks/useEngineAppsAccess";
 import { useGtmOrgSwitch } from "@/components/Gtm/shared/orgEnablement";
+import { useWorkAccess } from "@/components/Work/shared/access";
+import { useWorkWaitingCount } from "@/components/Work/shared/waitingCount";
 import { settingsPath } from "@/lib/paths";
 
 import { useGtmAccess } from "../../Gtm/shared/access";
@@ -103,6 +105,10 @@ function NavBody({ config, shell, pathname, search, slots, onNavigate, flat, onB
   const gtm = gtmAccess.enabled;
   const gtmAttention = useGtmAttention(gtmAccess);
   usePublishGtmWaiting(gtmAttention);
+  // Tasks is org-gated the same way (Work/shared/access.ts).
+  const workAccess = useWorkAccess({ ask: config.items.some((item) => item.id === "tasks") });
+  const tasks = workAccess.enabled;
+  const tasksWaiting = useWorkWaitingCount(workAccess);
   // Settings › Engine apps is org-gated too (hooks/useEngineAppsAccess.ts):
   // asked only on a Settings page, where Settings' sections take the nav.
   const engineApps = useEngineAppsAccess({ ask: isAtOrBelow(pathname, settingsPath()) }).enabled;
@@ -120,10 +126,11 @@ function NavBody({ config, shell, pathname, search, slots, onNavigate, flat, onB
       console,
       page: consolePageOf(pathname)?.page ?? null,
       orgPage: orgPageOf(pathname),
-      features: { gtm, engineApps, gtmSwitch },
+      features: { gtm, engineApps, gtmSwitch, tasks },
       gtmAttention,
+      tasksWaiting,
     }),
-    [pathname, search, shell.mode, shell.projectId, shell.name, shell.app, console, gtm, gtmAttention, engineApps, gtmSwitch],
+    [pathname, search, shell.mode, shell.projectId, shell.name, shell.app, console, gtm, gtmAttention, engineApps, gtmSwitch, tasks, tasksWaiting],
   );
   return <NavRenderer config={config} ctx={ctx} slots={slots} onNavigate={onNavigate} flat={flat} onBack={onBack} topLevel={topLevel} appendix={appendix} />;
 }

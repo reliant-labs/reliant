@@ -115,6 +115,8 @@ const FORKS_POOL_FILES = [
   "src/components/Connectors/__tests__/Connectors.accounts.test.tsx",
   "src/components/Settings/cloud/github/__tests__/OrgGitHubPage.test.tsx",
   "src/components/__tests__/AppOutOfDateModal.test.tsx",
+  "src/components/__tests__/AuthGuard.return-to.test.tsx",
+  "src/components/__tests__/AuthScreen.return-to.landing.test.tsx",
   "src/components/__tests__/ConnectionOAuthCallback.test.tsx",
   "src/components/__tests__/GitHubOAuthCallback.desktopAndInstall.test.tsx",
   "src/components/__tests__/GitHubOAuthCallback.forgeAuth.test.tsx",
