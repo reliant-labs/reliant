@@ -1658,7 +1658,8 @@ A database with reliant's tables but no migration record is refused with
 nothing applied. `db migrate status` previews what `up` will do.
 
 --connect-wait keeps trying to connect for that long, for a Job that may start
-before its proxy is up or its login exists. Once connected, nothing is retried.
+before its proxy is up or its login exists. Once connected, only a migration
+that times out waiting for a lock is retried, up to five attempts in all.
 
 ```
 reliant db migrate up [flags]
@@ -36894,7 +36895,8 @@ Replace a webhook trigger's token, and print the new one once.
 
 The old token stops working at once, so give the new one to the sender. A
 webhook Reliant delivers to itself (a managed webhook, such as alerting) has
-no token to print: rotating re-provisions its sender with a new one.
+no token to print: rotating re-provisions its sender with a new one. Alerts
+sent right after that can arrive about 5 minutes late.
 
 ```
 reliant trigger rotate <id-or-name>

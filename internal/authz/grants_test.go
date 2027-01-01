@@ -401,3 +401,21 @@ func TestChatMemberChange(t *testing.T) {
 		})
 	}
 }
+
+// A grant on a chat that follows a private project reads it as it reads any
+// private chat, and tells nothing of the project.
+func TestGrantOnAFollowingChat(t *testing.T) {
+	acme := "acme"
+	c := &core.ChatRow{ID: "c", UserID: "bob", OrgID: &acme, Visibility: core.VisibilityProject, ProjectOrgID: &acme}
+	ctx := WithGrants(person(WithMembership(context.Background(), live)), grantTable{"c": {"alice": core.ChatMemberReply}})
+	access, err := ReadChatAccess(ctx, "alice", c)
+	if err != nil || access != AccessReply {
+		t.Fatalf("a reply member of a following chat in a private project reads %v, %v", access, err)
+	}
+	if ChatProjectShared(c) {
+		t.Fatal("a grant on the chat shares its project")
+	}
+	if !CanReplyChat(ctx, "alice", c) {
+		t.Fatal("a reply member replies")
+	}
+}

@@ -65,7 +65,7 @@ func (s *Service) ListSharedChats(
 		if access, err := authz.ReadChatAccess(ctx, userID, c); err == nil {
 			role = access.Role()
 		}
-		row := chatproto.ForMember(chatproto.Chat(c), role)
+		row := chatproto.ForMember(chatproto.Chat(c), role, authz.ChatProjectShared(c))
 		// A member who may write here reads a wait by its reason code, as
 		// GetChat answers them, never the owner's provider or its limits.
 		if GrantsAllowed(s.deps.Collaboration) && (role == core.ChatMemberReply || role == core.ChatMemberManage) {

@@ -63,7 +63,6 @@ import {
   MoreHorizontal,
   Users,
 } from "lucide-react";
-import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
 import { useChatStore } from "../../store/chatStore";
 import { useProjectGroups } from "../../hooks/project-group-queries";
 import { useChat, useChatListWithWorkspaces, useGroupChatList, useArchivedChats, useArchiveChat, usePermanentlyDeleteChat, useRenameChat, useUnarchiveChat } from "../../hooks/chat-queries";
@@ -80,9 +79,7 @@ import { usePhoneNeedsYou } from "../../hooks/phone-queries";
 import { useNavDrawer } from "./shell/shellFrame";
 import { SharedWithOrgSection } from "../Sharing/SharedWithOrgSection";
 import { ShareChatDialog } from "../Sharing/ShareChatDialog";
-import { ShareWorkflowDialog } from "../Sharing/ShareWorkflowDialog";
-import { canShareChat, type ShareableWorkflow } from "../Sharing/shareTargets";
-import { useChatWorkflowShare } from "../Sharing/useChatWorkflowShare";
+import { canShareChat } from "../Sharing/shareTargets";
 import { useChatProjectFilter } from "../../hooks/useChatProjectFilter";
 import type { RunsSearch } from "../../routeSchemas";
 import { useMarkUnread } from "../../hooks/message-queries";
@@ -1037,9 +1034,8 @@ export function ChatShellNav({
   const [editingTitle, setEditingTitle] = useState("");
   const [movingChatId, setMovingChatId] = useState<string | null>(null);
   const [continuingChatId, setContinuingChatId] = useState<string | null>(null);
-  // The chat, or the saved workflow behind one, whose share dialog is open.
+  // The chat whose share dialog is open.
   const [sharingChatId, setSharingChatId] = useState<string | null>(null);
-  const [sharingWorkflow, setSharingWorkflow] = useState<ShareableWorkflow | null>(null);
 
   // Ref for scroll container
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -1437,11 +1433,6 @@ export function ChatShellNav({
     setEditingTitle("");
   }, []);
 
-  // The saved workflow the open chat menu's chat was started from, when its
-  // owner can share it: read only while that menu is open.
-  const menuChat = contextMenu?.type === "chat" ? chats.find((c) => c.id === contextMenu.chatId) : undefined;
-  const menuChatWorkflow = useChatWorkflowShare(menuChat);
-
   const getChatContextMenuItems = (chatId: string): MenuGroup[] => {
     const chat = chats.find((c) => c.id === chatId);
     if (!chat) return [];
@@ -1470,14 +1461,6 @@ export function ChatShellNav({
         label: chat.visibility === ResourceVisibility.ORG ? "Stop sharing…" : "Share…",
         icon: <Users className="w-4 h-4" />,
         onClick: () => setSharingChatId(chatId),
-      });
-    }
-    const chatWorkflow = menuChat?.id === chatId ? menuChatWorkflow : null;
-    if (chatWorkflow) {
-      menuItems.push({
-        label: chatWorkflow.shared ? "Stop sharing workflow…" : "Share workflow…",
-        icon: <WorkflowsIcon className="w-4 h-4" />,
-        onClick: () => setSharingWorkflow(chatWorkflow),
       });
     }
 
@@ -2545,7 +2528,6 @@ export function ChatShellNav({
         />
       )}
       {sharingChatId && <ShareChatDialog chatId={sharingChatId} open onClose={() => setSharingChatId(null)} />}
-      <ShareWorkflowDialog workflow={sharingWorkflow} onClose={() => setSharingWorkflow(null)} />
       {movingChatId && (
         <MoveChatToProjectDialog chatId={movingChatId} open onClose={() => setMovingChatId(null)} />
       )}

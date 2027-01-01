@@ -334,7 +334,7 @@ tasks:
     # migration also runs the DB-backed packages it reaches. A FULL lane waits
     # for a host heavy slot; a scoped one does not. Design and the rule table:
     # dev-docs/testing-affected.md.
-    desc: "Run ONLY the tests and codegen checks your diff can reach, and say why (LANES=go,web,electron,forge-generate,docs-generate)"
+    desc: "Run ONLY the tests and codegen checks your diff can reach, and say why (LANES=go,web,mobile,electron,forge-generate,docs-generate)"
     cmds:
       - TEST_AFFECTED_SLOT='{{.SLOT}}' GO_TEST_VET='{{.GO_TEST_VET}}' go run ./tools/test-affected run {{if .LANES}}-lanes {{.LANES}} {{end}}{{.CLI_ARGS}}
 

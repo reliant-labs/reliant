@@ -2087,7 +2087,9 @@ type Chat struct {
 	OrgId *string `protobuf:"bytes,44,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
 	// Who besides its owner may read the chat (read-only sharing). Set on
 	// every read by a server that knows sharing; UNSPECIFIED from an older
-	// one, which means private.
+	// one, which means private. It is who can read it now, however that was
+	// set: ORG for a chat that follows its project while the project is shared
+	// (follows_project).
 	Visibility ResourceVisibility `protobuf:"varint,45,opt,name=visibility,proto3,enum=reliant.v1.ResourceVisibility" json:"visibility,omitempty"`
 	// True when the caller reads the chat as a VIEWER: a member of its org it
 	// was shared with, not its owner. A viewer's reads are read-only (every
@@ -2134,8 +2136,13 @@ type Chat struct {
 	// or a branch of such a chat. Set when the branch is made, and kept when its
 	// source is deleted. launch_kind still says what started this chat itself.
 	HistoryUnattended bool `protobuf:"varint,55,opt,name=history_unattended,json=historyUnattended,proto3" json:"history_unattended,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// The chat's access is "the same as its project": the org reads it while
+	// the project is shared with it, and only its owner otherwise. visibility
+	// says which of the two it is now. False for a chat shared or made private
+	// on its own, and from a server that predates it.
+	FollowsProject bool `protobuf:"varint,56,opt,name=follows_project,json=followsProject,proto3" json:"follows_project,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Chat) Reset() {
@@ -2465,6 +2472,13 @@ func (x *Chat) GetUsageLimitWaitReason() UsageLimitWaitReason {
 func (x *Chat) GetHistoryUnattended() bool {
 	if x != nil {
 		return x.HistoryUnattended
+	}
+	return false
+}
+
+func (x *Chat) GetFollowsProject() bool {
+	if x != nil {
+		return x.FollowsProject
 	}
 	return false
 }
@@ -9742,7 +9756,7 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\n" +
 	"project_id\x18\x02 \x01(\tR\tprojectId\"T\n" +
 	"\x1dDetachProjectFromChatResponse\x123\n" +
-	"\bprojects\x18\x01 \x03(\v2\x17.reliant.v1.ChatProjectR\bprojects\"\x81\x12\n" +
+	"\bprojects\x18\x01 \x03(\v2\x17.reliant.v1.ChatProjectR\bprojects\"\xaa\x12\n" +
 	"\x04Chat\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x14\n" +
@@ -9800,7 +9814,8 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"phone_chat\x184 \x01(\bR\tphoneChat\x12C\n" +
 	"\faccess_level\x185 \x01(\x0e2\x1b.reliant.v1.ChatAccessLevelH\x10R\vaccessLevel\x88\x01\x01\x12\\\n" +
 	"\x17usage_limit_wait_reason\x186 \x01(\x0e2 .reliant.v1.UsageLimitWaitReasonH\x11R\x14usageLimitWaitReason\x88\x01\x01\x12-\n" +
-	"\x12history_unattended\x187 \x01(\bR\x11historyUnattended\x1aB\n" +
+	"\x12history_unattended\x187 \x01(\bR\x11historyUnattended\x12'\n" +
+	"\x0ffollows_project\x188 \x01(\bR\x0efollowsProject\x1aB\n" +
 	"\x14SelectedPresetsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x0e\n" +

@@ -96,6 +96,9 @@ attribute contract). They come from two places, and each has its own rules:
   gateway writes the same two messages from them once a minute, with
   `machine_source=heartbeat` and the machine's `machine` (name), `daemon_id`
   and `org_id` (`internal/handlers/tools_daemon/tools_daemon_machine_stats.go`).
+  The health line also names the daemon's `version` and its `minors_behind`,
+  the minor versions it trails the latest release; each is left out when it is
+  not known.
   The lines land under `ServiceName = 'daemon-gateway'`. control-plane's
   heartbeat rules read exactly those (`ServiceName = 'daemon-gateway'`,
   `machine_source = 'heartbeat'`, keyed by `machine`): `MachineDiskFull`,

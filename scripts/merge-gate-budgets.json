@@ -3,6 +3,7 @@
   "steps": {
     "plan": 25,
     "pnpm-frontends-web": 60,
+    "pnpm-frontends-mobile": 60,
     "pnpm-electron": 60,
     "pnpm-tools-protoc-gen-es": 15,
     "pgtest": 15,

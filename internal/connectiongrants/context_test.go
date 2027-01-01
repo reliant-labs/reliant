@@ -310,7 +310,7 @@ func TestASharedParentDoesNotShowAPrivateChild(t *testing.T) {
 	_, _, err := f.svc.PreviewWorkflow(ctx, a, conn.ID, account(parent.ID), "")
 	requireCode(t, err, connect.CodeFailedPrecondition)
 	assert.Equal(t, connectiongrants.ReasonWorkflowNotReadable, reasonOf(err))
-	assert.Contains(t, svcMessage(err), "it runs a private workflow of its owner; share it, or run the workflow so it files an access request")
+	assert.Contains(t, svcMessage(err), "it runs a private workflow of its owner; the owner runs the workflow once so it files an access request")
 	_, err = f.svc.GrantWorkflow(ctx, a, conn.ID, connectiongrants.Grant{Principal: account(parent.ID), ReviewedDigest: "wfc1:x"})
 	assert.Equal(t, connectiongrants.ReasonWorkflowNotReadable, reasonOf(err))
 
