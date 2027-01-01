@@ -1,5 +1,10 @@
 import { expect, it, jest } from "@jest/globals";
-import { notifyManager, QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
+import {
+  notifyManager,
+  QueryClient,
+  QueryClientProvider,
+  QueryObserver,
+} from "@tanstack/react-query";
 import { create as createMessage } from "@bufbuild/protobuf";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { ChatActivity, ChatSchema } from "../src/gen/reliant/v1/chat_pb";
@@ -12,6 +17,15 @@ import type { WorktreeSummary } from "../src/gen/reliant/v1/worktree_pb";
 
 const mockRegistry = jest.fn<() => Promise<unknown>>();
 const mockOrgs = jest.fn<() => Promise<ReadonlyMap<string, string>>>();
+const mockLoadPreference = jest
+  .fn<(key: string) => Promise<readonly string[] | null>>()
+  .mockResolvedValue(null);
+const mockSavePreference = jest.fn();
+jest.mock("../src/lib/recent-machine-filter-preference", () => ({
+  recentMachinePreferenceKey: (subject: string, org: string) => `${subject}:${org}`,
+  loadRecentMachinePreference: (key: string) => mockLoadPreference(key),
+  saveRecentMachinePreference: (...args: unknown[]) => mockSavePreference(...args),
+}));
 jest.mock("../src/lib/connect", () => ({
   connectClient: () => ({ listDaemons: mockRegistry }),
   transportForIdentity: jest.fn(),
@@ -41,6 +55,7 @@ async function mount(enabled = true) {
     renders++;
     result = useRecentMachineFilter({
       enabled,
+      subject: "person",
       activeOrgId: "org-a",
       defaultOrgId: "org-a",
       multiOrg: true,
@@ -58,6 +73,63 @@ async function mount(enabled = true) {
   });
   return { client, tree, result: () => result, renders: () => renders };
 }
+
+it("ignores late reads and callbacks even after returning to the same scope", async () => {
+  mockRegistry.mockResolvedValue({ daemons: machines });
+  let resolveOld!: (value: readonly string[] | null) => void;
+  mockLoadPreference.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveOld = resolve;
+      }),
+  );
+  mockLoadPreference.mockResolvedValueOnce(["b"]).mockResolvedValueOnce(["c"]);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  let result!: Result;
+  function Probe({ subject, org }: { subject: string; org: string }) {
+    result = useRecentMachineFilter({
+      enabled: true,
+      subject,
+      activeOrgId: org,
+      multiOrg: false,
+      chats,
+    });
+    return null;
+  }
+  const renderOrg = (org: string) => (
+    <QueryClientProvider client={client}>
+      <Probe subject="one" org={org} />
+    </QueryClientProvider>
+  );
+  let tree!: ReactTestRenderer;
+  await act(async () => {
+    tree = create(renderOrg("a"));
+  });
+  try {
+    const staleSet = result.menu!.setFilter;
+    await act(async () => tree.update(renderOrg("b")));
+    expect(result.menu?.filter).toEqual(["b"]);
+    const saves = mockSavePreference.mock.calls.length;
+    await act(async () => staleSet(["a"]));
+    expect(result.menu?.filter).toEqual(["b"]);
+    expect(mockSavePreference).toHaveBeenCalledTimes(saves);
+
+    await act(async () => tree.update(renderOrg("a")));
+    expect(result.menu?.filter).toEqual(["c"]);
+    await act(async () => {
+      resolveOld(["a"]);
+      staleSet(["a"]);
+    });
+    expect(result.menu?.filter).toEqual(["c"]);
+    expect(mockSavePreference).toHaveBeenCalledTimes(saves);
+    await act(async () => result.menu?.setFilter(["b"]));
+    expect(result.menu?.filter).toEqual(["b"]);
+    expect(mockSavePreference).toHaveBeenLastCalledWith("one:a", ["b"]);
+  } finally {
+    await act(async () => tree.unmount());
+    client.clear();
+  }
+});
 
 it("reacts to worktree data changes, not the composer's observer options", async () => {
   mockRegistry.mockResolvedValue({ daemons: machines });
@@ -200,6 +272,7 @@ it("groups filtered branch chats while keeping general chats and search independ
   function Fixture() {
     result = useRecentMachineFilter({
       enabled: true,
+      subject: "person",
       activeOrgId: "org-a",
       multiOrg: false,
       chats: all,
