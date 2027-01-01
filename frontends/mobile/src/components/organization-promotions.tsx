@@ -1,3 +1,4 @@
+import { navigation } from "@reliantlabs/app-core/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { getIdentityEpoch, onSessionTokenChange } from "../lib/auth/session-token";
@@ -13,16 +14,19 @@ export function OrganizationPromotions({ org }: { org: Organization }) {
   const [initialEpoch] = useState(getIdentityEpoch);
   const epoch = useSyncExternalStore(onSessionTokenChange, getIdentityEpoch, getIdentityEpoch);
   if (epoch !== initialEpoch) return null;
+  const title = `Recent ${navigation.releases.records}`;
   return (
     <View style={styles.section}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Recent promotions"
+        accessibilityLabel={title}
         accessibilityState={{ expanded: open }}
         style={styles.trigger}
         onPress={() => setOpen((value) => !value)}
       >
-        <Text style={[styles.heading, { color: c.ink }]}>Recent promotions {open ? "−" : "+"}</Text>
+        <Text style={[styles.heading, { color: c.ink }]}>
+          {title} {open ? "−" : "+"}
+        </Text>
         <Text style={{ color: c.quiet }}>Last 30 days · {org.name || org.id}</Text>
       </Pressable>
       {open ? <PromotionList key={org.id} org={org} /> : null}

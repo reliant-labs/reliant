@@ -46,6 +46,9 @@ func (d *daemonLikeExecutor) ExecuteTool(ctx context.Context, req *toolexec.Tool
 	d.requests = append(d.requests, req)
 	d.gates = append(d.gates, tools.WorkspaceGateFrom(ctx))
 	d.mu.Unlock()
+	if !tools.NeedsMachine(req.ToolName) {
+		return &toolexec.ToolResult{Success: true, Content: "ran on the server"}, nil
+	}
 	if err := osutil.ValidateWorkingDir(req.WorktreePath); err != nil {
 		return &toolexec.ToolResult{Success: false, IsError: true, Content: err.Error(), RanOnDaemon: true}, nil
 	}

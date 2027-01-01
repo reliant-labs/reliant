@@ -74,7 +74,7 @@ it("loads lazily, labels a partial page, and clears rows on denial and session e
   await act(async () => {
     button(tree, "Refresh issues").props.onPress();
   });
-  expect(content(tree)).toContain("No open issues returned for this organization");
+  expect(content(tree)).toContain("No open issues seen in the last hour.");
   await act(async () => {
     tree.unmount();
   });
@@ -150,4 +150,24 @@ it("retires the panel on identity change and opens only the fixed Errors URL", a
     setSessionToken(null);
   });
   open.mockRestore();
+});
+
+it("says which window it covers, so older open issues are not reported as absent", async () => {
+  read.mockReset();
+  read.mockResolvedValueOnce({ issues: [], hasMore: false });
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<OrganizationIssues org={{ id: "a", name: "Acme", isDefault: false }} />);
+  });
+  expect(button(tree, "Organization issues").props.accessibilityValue).toEqual({
+    text: "All environments · Last hour · Acme",
+  });
+  await act(async () => {
+    button(tree, "Organization issues").props.onPress();
+  });
+  expect(content(tree)).toContain("No open issues seen in the last hour.");
+  expect(content(tree)).not.toContain("returned for this organization");
+  await act(async () => {
+    tree.unmount();
+  });
 });

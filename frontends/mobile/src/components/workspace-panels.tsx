@@ -175,10 +175,16 @@ export function WorkspaceSettings({
         Account
       </Text>
       <Text style={{ color: c.quiet }}>{email || "Signed in to Reliant"}</Text>
-      {organization ? <ForgeSelector key={organization.id} org={organization} /> : null}
-      {organization ? <OrganizationAlerts org={organization} /> : null}
-      {organization ? <OrganizationIssues key={organization.id} org={organization} /> : null}
-      {organization ? <OrganizationPromotions key={organization.id} org={organization} /> : null}
+      {organization ? <ForgeSelector key={`forge:${organization.id}`} org={organization} /> : null}
+      {organization ? (
+        <OrganizationAlerts key={`alerts:${organization.id}`} org={organization} />
+      ) : null}
+      {organization ? (
+        <OrganizationIssues key={`issues:${organization.id}`} org={organization} />
+      ) : null}
+      {organization ? (
+        <OrganizationPromotions key={`promotions:${organization.id}`} org={organization} />
+      ) : null}
       <LibraryFooter logout={logout} />
     </PanelBody>
   );

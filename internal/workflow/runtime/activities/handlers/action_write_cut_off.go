@@ -11,16 +11,21 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
+	"github.com/reliant-labs/reliant/internal/serveraction"
 	activitytypes "github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
 
 // A write whose step was cut off after its request may have gone out is not
-// sent again by the step's next attempt; the ledger recognises it
+// sent again by the step's next attempt or start; the ledger recognises it
 // (writeledger's cutoff.go). What the step ends with depends on what cut it
 // off:
 //
 //   - its worker died: it answers the graph with is_error and error_code
 //     outcome_unknown, and the run goes on;
+//   - the step was started again (after a pause, an interrupt, or when its
+//     retries had run out): it fails, so that the run pauses and a person
+//     decides; with nobody present it answers outcome_unknown, since the step
+//     did nothing wrong;
 //   - its own `timeout` ran out: it fails, as a step that runs out of time
 //     always has. The run pauses, and continuing it is a person's decision to
 //     send the request again; with nobody present the run ends.
@@ -50,6 +55,15 @@ func (e *unreadRetryError) RetryAfter() (time.Duration, bool) { return 0, true }
 // TemporalErrorType names this failure on the workflow side.
 func (e *unreadRetryError) TemporalErrorType() string { return "IntegrationWriteUnread" }
 
+// writeKey names the step's write across its executions, "" when the workflow
+// did not name it.
+func writeKey(inv serveraction.Invocation, rtx RuntimeContext) string {
+	if rtx.WriteID == "" {
+		return ""
+	}
+	return inv.PositionKey + "/" + rtx.WriteID
+}
+
 // writeCutOff is what the step ends with when runErr says that its write was
 // not sent because of an earlier attempt; cut is false for any other call.
 func writeCutOff(ctx context.Context, uses string, unattended bool, runErr error) (out *reliantv1.ActionOutput, failure error, cut bool) {
@@ -64,15 +78,19 @@ func writeCutOff(ctx context.Context, uses string, unattended bool, runErr error
 	if !errors.As(runErr, &earlier) {
 		return nil, nil, false
 	}
+	known := activitytypes.WriteCutOffMessage
+	if earlier.Forgotten {
+		known = activitytypes.WriteForgottenMessage
+	}
 	switch {
 	case earlier.WentThrough:
 		return failedAction(uses, ErrorCodeOutcomeUnknown, wentThroughMessage), nil, true
-	case !earlier.RanOutOfTime:
-		return failedAction(uses, ErrorCodeOutcomeUnknown, activitytypes.WriteCutOffMessage), nil, true
+	case earlier.Restarted && unattended, !earlier.Restarted && !earlier.RanOutOfTime:
+		return failedAction(uses, ErrorCodeOutcomeUnknown, known), nil, true
 	}
-	message, errType := activitytypes.WriteCutOffMessage+activitytypes.WriteCutOffResume, activitytypes.WriteCutOffErrType
+	message, errType := known+activitytypes.WriteCutOffResume, activitytypes.WriteCutOffErrType
 	if unattended {
-		message, errType = activitytypes.WriteCutOffMessage, activitytypes.WriteCutOffUnattendedErrType
+		message, errType = known, activitytypes.WriteCutOffUnattendedErrType
 	}
 	return nil, temporal.NewApplicationErrorWithOptions(message, errType,
 		temporal.ApplicationErrorOptions{NonRetryable: true, Category: temporal.ApplicationErrorCategoryBenign}), true

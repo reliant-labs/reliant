@@ -423,6 +423,27 @@ func TestSetWorkflowDraftSharing(t *testing.T) {
 	assert.True(t, authz.CanReadWorkflow(f.Owner, f.OwnerID, shared))
 }
 
+// The apps no longer offer to share a saved workflow, and the rpc is
+// deprecated, but a client that still asks for ORG is served as before: the
+// workflow is shared, the change is recorded and a teammate lists it.
+func TestSetWorkflowDraftSharingStillAcceptsORG(t *testing.T) {
+	svc, f := sharingFixture(t)
+	acme := viewertest.OrgID
+	wf := "wf-" + f.OwnerID
+	seedDraft(t, f, wf, f.OwnerID, &acme)
+
+	got, err := setDraft(svc, f.Owner, wf, org)
+	require.NoError(t, err)
+	assert.True(t, got.Changed)
+	assert.Equal(t, org, got.Workflow.GetVisibility())
+	assert.Len(t, events(t, f, core.ShareKindWorkflow, wf), 1)
+
+	listed, err := svc.ListSharedWorkflowDrafts(f.Viewer, connect.NewRequest(&pb.ListSharedWorkflowDraftsRequest{}))
+	require.NoError(t, err)
+	require.Len(t, listed.Msg.GetWorkflows(), 1)
+	assert.Equal(t, wf, listed.Msg.GetWorkflows()[0].GetId())
+}
+
 // A saved workflow that belongs to no org has no one to be shared with.
 func TestSetWorkflowDraftSharingNeedsAnOrg(t *testing.T) {
 	svc, f := sharingFixture(t)

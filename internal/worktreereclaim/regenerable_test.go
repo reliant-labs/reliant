@@ -102,6 +102,7 @@ func TestRebuildablePath_Entries(t *testing.T) {
 		"frontends/web/public/other.js":                                 false,
 		"web/public/config.js":                                          false,
 		".forge/audit/prod.jsonl":                                       false, // an audit log is a record, not output
+		"tmp/repo/.forge/audit/prod.jsonl":                              false, // and stays one under tmp
 		".forge/hosted-projects.json":                                   false, // a deploy binding
 		// The visual suite's Playwright output and report.
 		"frontends/web/test-results-visual/.last-run.json":  true,

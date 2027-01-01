@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -350,4 +351,35 @@ func TestMoveProjectOrgRestampsTheMovedTriggers(t *testing.T) {
 				"a trigger that did not move keeps its stamp")
 		})
 	}
+}
+
+// A move to another org unshares a following chat once, in the org that loses
+// it, and shares nothing in the target.
+func TestMoveProjectOrgReportsAFollowingChatUnshared(t *testing.T) {
+	f := newCredFixture(t)
+	ctx := context.Background()
+	f.mvProject("p-move")
+	f.mvChat("c-follow", "p-move")
+	f.exec(`UPDATE chats SET visibility = 'project' WHERE id = 'c-follow'`)
+	f.exec(`UPDATE projects SET visibility = 'org', shared_at = NOW() WHERE id = 'p-move'`)
+
+	move := f.mvPrepared("p-move")
+	_, err := f.commit(ctx, core.ProjectOrgMoveCommit{MoveID: move.ID})
+	require.NoError(t, err)
+
+	feed := func(org string) []reliantv1.OrgUpdateType {
+		rows, err := store.OrgUpdatesSince(ctx, f.env.ORM, org, 0, 100)
+		require.NoError(t, err)
+		out := []reliantv1.OrgUpdateType{}
+		for _, r := range rows {
+			if r.ResourceID == "c-follow" {
+				out = append(out, reliantv1.OrgUpdateType(r.UpdateType))
+			}
+		}
+		return out
+	}
+	assert.Equal(t, []reliantv1.OrgUpdateType{
+		reliantv1.OrgUpdateType_ORG_UPDATE_TYPE_SHARED, reliantv1.OrgUpdateType_ORG_UPDATE_TYPE_UNSHARED,
+	}, feed(mvSrc))
+	assert.Empty(t, feed(mvDst))
 }
