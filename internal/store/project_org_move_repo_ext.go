@@ -622,7 +622,8 @@ func MoveProjectOrg(ctx context.Context, db orm.Context, c core.ProjectOrgMoveCo
 // binding to an org connection is the source org's and is cleared, never
 // carried (§1.2); a personal connection is the owner's in every org and
 // stays. Each change is recorded in trigger_changes, as every trigger write
-// is.
+// is. An event still waiting that came through the source org's connection or
+// GitHub App installation is settled as skipped (skipMovedTriggerEvents).
 func moveProjectOrgTriggers(ctx context.Context, db orm.Context, move *core.ProjectOrgMove, counts *core.ProjectOrgMoveCounts) error {
 	// Locked before they are read, in id order: every other writer of a
 	// trigger's state (PauseTrigger, SetTriggerEnabled, a definition write)
@@ -645,7 +646,11 @@ func moveProjectOrgTriggers(ctx context.Context, db orm.Context, move *core.Proj
 		return err
 	}
 	to := move.ToOrgID
+	var throughSource []string
 	for _, t := range before {
+		if t.ConnectionID != nil && orgBound[*t.ConnectionID] || boundToOrgInstallation(t) {
+			throughSource = append(throughSource, t.ID)
+		}
 		after := *t
 		after.OrgID = &to
 		if t.Enabled {
@@ -674,6 +679,26 @@ func moveProjectOrgTriggers(ctx context.Context, db orm.Context, move *core.Proj
 		}
 	}
 	counts.Triggers = len(before)
+	return skipMovedTriggerEvents(ctx, db, throughSource)
+}
+
+// skipMovedTriggerEvents settles the events of triggerIDs that have not
+// launched yet: they came from the source org, and waiting for capacity (up to
+// a day) they would otherwise start a run in the target once the trigger is on
+// again. Conditional on pending, like SettlePendingTriggerEvent, so an event
+// whose launch won stays launched. A waiting event holds no capacity slot.
+func skipMovedTriggerEvents(ctx context.Context, db orm.Context, triggerIDs []string) error {
+	if len(triggerIDs) == 0 {
+		return nil
+	}
+	if _, err := db.Bun().NewUpdate().Model((*TriggerEvent)(nil)).
+		Set("outcome = ?", core.TriggerEventSkipped).
+		Set("outcome_detail = ?", core.TriggerEventOrgMovedDetail).
+		Where("trigger_id IN (?)", bun.List(triggerIDs)).
+		Where("outcome = ?", core.TriggerEventPending).
+		Exec(ctx); err != nil {
+		return fmt.Errorf("skip the moved triggers' waiting events: %w", err)
+	}
 	return nil
 }
 
