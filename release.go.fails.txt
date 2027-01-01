@@ -1,0 +1,3 @@
+--- FAIL: TestPnpmFrozenInstallRunsItsBuildsOnSupportedNodes
+--- FAIL: TestPnpmFrozenInstallRunsItsBuildsOnSupportedNodes/node_22.12.0
+FAIL github.com/reliant-labs/reliant/tools/test-affected

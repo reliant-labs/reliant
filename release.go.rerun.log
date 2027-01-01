@@ -1,0 +1,25 @@
+### rerun: the failed tests of release.go, run again alone, under -race, on the same commit, after the gate
+- go:github.com/reliant-labs/reliant/tools/test-affected:TestPnpmFrozenInstallRunsItsBuildsOnSupportedNodes: real failure (failed again on retry)
+=== FAIL go github.com/reliant-labs/reliant/tools/test-affected TestPnpmFrozenInstallRunsItsBuildsOnSupportedNodes/node_22.12.0 (results.json)
+=== RUN   TestPnpmFrozenInstallRunsItsBuildsOnSupportedNodes/node_22.12.0
+    ci_node_pnpm_pins_test.go:641: frozen install on Node 22.12.0 failed: exit status 1
+        Scope: all 4 workspace projects
+        Error: ERR_PNPM_UNSUPPORTED_ENGINE
+        
+          × installing dependencies
+          ╰─▶ Unsupported engine for eslint-visitor-keys@5.0.1: wanted:
+              {"node":"^20.19.0 || ^22.13.0 || >=24"} (current: {"node":"22.12.0"})
+        
+--- FAIL: TestPnpmFrozenInstallRunsItsBuildsOnSupportedNodes/node_22.12.0 (0.55s)
+=== FAIL go github.com/reliant-labs/reliant/tools/test-affected TestPnpmFrozenInstallRunsItsBuildsOnSupportedNodes (results.json)
+=== RUN   TestPnpmFrozenInstallRunsItsBuildsOnSupportedNodes
+--- FAIL: TestPnpmFrozenInstallRunsItsBuildsOnSupportedNodes (39.19s)
+=== FAIL go github.com/reliant-labs/reliant/tools/test-affected (results.json)
+FAIL
+FAIL	github.com/reliant-labs/reliant/tools/test-affected	39.286s
+### its log: the last lines
+forge test flakes confirm: 1 failing test(s) in the main gate of 20e23f524f54:
+  github.com/reliant-labs/reliant/tools/test-affected	TestPnpmFrozenInstallRunsItsBuildsOnSupportedNodes
+forge test flakes confirm: rerunning TestPnpmFrozenInstallRunsItsBuildsOnSupportedNodes in github.com/reliant-labs/reliant/tools/test-affected
+forge test flakes confirm:   TestPnpmFrozenInstallRunsItsBuildsOnSupportedNodes failed again: a real failure, not reported as a flake
+forge test flakes confirm: no test passed on retry
