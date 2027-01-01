@@ -34,7 +34,9 @@ type appsMove struct {
 	t    *testing.T
 	repo *db.TestDB
 	// apps is what control-plane lists; listErr, when set, its answer.
+	// purging is when each of apps scheduled for deletion may be purged.
 	apps    []string
+	purging map[string]time.Time
 	listErr error
 	lists   int
 	// afterFirstRead runs once, after whichever of the two reads (the
@@ -114,7 +116,11 @@ func (l appsList) ListHostedApps(_ context.Context, _, orgID string) ([]controlp
 	assert.Equal(f.t, "acme", orgID)
 	var out []controlplane.HostedApp
 	for _, name := range f.apps {
-		out = append(out, controlplane.HostedApp{Name: name})
+		app := controlplane.HostedApp{Name: name}
+		if at, ok := f.purging[name]; ok {
+			app.PurgeAfter = &at
+		}
+		out = append(out, app)
 	}
 	f.betweenReads()
 	if f.listErr != nil {
@@ -178,6 +184,7 @@ func (f *appsMove) service() *project.Service {
 		Merges:     &project.MockProjectMerges{},
 		Ledger:     appsLedger{ProjectOrgMoveExtStore: store.NewProjectOrgMoveExtStore(f.repo.ORM()), f: f},
 		Apps:       appsList{f: f},
+		AppLinks:   store.NewProjectHostedAppLinkExtStore(f.repo.ORM()),
 		Moves:      f,
 		OrgRollout: &configv1.OrgsConfig{ProjectMovesEnabled: true},
 	}))

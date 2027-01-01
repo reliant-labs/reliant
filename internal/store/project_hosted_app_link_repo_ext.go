@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/uptrace/bun/dialect/pgdialect"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -27,7 +28,8 @@ import (
 // Every writer of a link takes LockOrgApp first, then (when it has a remote)
 // LockOrgRemote, then (when it creates a project) LockUserProjectNames, in
 // that order: LinkAppToProject and EnsureProjectForApp both do. Last, it
-// locks the project it links to (lockAppLinkTarget).
+// locks the project it links to (lockAppLinkTarget). SetAppProject also
+// locks the project the app leaves.
 
 // How a link was made (project_hosted_apps.linked_by).
 const (
@@ -35,6 +37,8 @@ const (
 	AppLinkedByRemote   = "remote"
 	AppLinkedByName     = "name"
 	AppLinkedByCreated  = "created"
+	// AppLinkedByPerson: a person chose the project (SetAppProject).
+	AppLinkedByPerson = "person"
 )
 
 // What LinkAppToProject answered.
@@ -530,6 +534,106 @@ WHERE org_id = ?0 AND app_name = ?1`, in.OrgID, in.AppName, in.AppID).Exec(ctx);
 		return LinkAppToProjectResult{}, err
 	}
 	return LinkAppToProjectResult{Outcome: AppLinkCreated, ProjectID: projectID, LinkedBy: AppLinkedByCreated}, nil
+}
+
+// OrgAppProject is the project that holds the app now: the one its valid
+// link names, a project scheduled for deletion included; "" for none.
+func OrgAppProject(ctx context.Context, db orm.Context, orgID, appName string) (string, error) {
+	var ids []string
+	if err := db.Bun().NewRaw(`SELECT l.project_id
+FROM project_hosted_apps l JOIN projects p ON p.id = l.project_id AND p.org_id = l.org_id
+WHERE l.org_id = ?0 AND l.app_name = ?1`, orgID, appName).Scan(ctx, &ids); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("read the project that holds the app: %w", err)
+	}
+	if len(ids) == 0 {
+		return "", nil
+	}
+	return ids[0], nil
+}
+
+// SetAppProjectInput is a person's choice of the project that holds an app.
+// The caller decided who may on the two projects it names.
+type SetAppProjectInput struct {
+	OrgID, AppName string
+	// ProjectID is the project to hold it; ExpectedProjectID the one that
+	// holds it now, "" for none.
+	ProjectID, ExpectedProjectID string
+}
+
+// SetAppProject makes in.ProjectID the project that holds the app
+// in.AppName of in.OrgID, in one transaction, and only while
+// in.ExpectedProjectID still does (core.ErrAppProjectChanged otherwise).
+// Both projects must be in the org and not scheduled for deletion. It writes
+// the link alone: no repository, no forge.yaml record, no project.
+func SetAppProject(ctx context.Context, db orm.Context, in SetAppProjectInput) error {
+	if in.OrgID == "" || in.AppName == "" || in.ProjectID == "" {
+		return errors.New("set app project: org, app name and project are required")
+	}
+	err := db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		return setAppProject(ctx, db, in)
+	})
+	switch {
+	case errors.Is(err, errAppLinkProjectLeftOrg):
+		return ErrOrgChanged
+	// A refusal is a sentence for the person: it is returned as it is.
+	case err == nil, svcerr.IsClassified(err):
+		return err
+	}
+	return fmt.Errorf("set app project: %w", err)
+}
+
+func setAppProject(ctx context.Context, db orm.Context, in SetAppProjectInput) error {
+	if err := LockOrgApp(ctx, db, in.OrgID, in.AppName); err != nil {
+		return err
+	}
+	// Both projects, in id order and before the link's row, as a merge locks
+	// two projects before it rewrites their links. The one the app leaves is
+	// locked too: a deletion of it reads its apps, and must not read this one
+	// while it is leaving.
+	ids := []string{in.ProjectID}
+	if in.ExpectedProjectID != "" && in.ExpectedProjectID != in.ProjectID {
+		ids = append(ids, in.ExpectedProjectID)
+		slices.Sort(ids)
+	}
+	for _, id := range ids {
+		org, scheduled, found, err := LockProjectOrgForShare(ctx, db, id)
+		if err != nil {
+			return err
+		}
+		inOrg := found && org != nil && *org == in.OrgID
+		switch {
+		case !inOrg && id == in.ProjectID:
+			return errAppLinkProjectLeftOrg
+		case !inOrg:
+			return core.ErrAppProjectChanged
+		case scheduled && id == in.ProjectID:
+			return core.ErrProjectScheduledForDeletion
+		case scheduled:
+			return core.ErrAppProjectDeleted
+		}
+	}
+	// A link to a project outside the org is stale: no project holds the app.
+	var holders []string
+	if err := db.Bun().NewRaw(`SELECT l.project_id FROM project_hosted_apps l
+JOIN projects p ON p.id = l.project_id AND p.org_id = l.org_id
+WHERE l.org_id = ?0 AND l.app_name = ?1 FOR UPDATE OF l`, in.OrgID, in.AppName).Scan(ctx, &holders); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("read the app's link: %w", err)
+	}
+	holder := ""
+	if len(holders) == 1 {
+		holder = holders[0]
+	}
+	if holder != in.ExpectedProjectID {
+		return core.ErrAppProjectChanged
+	}
+	if holder == in.ProjectID {
+		return nil
+	}
+	// No app id, as the v1 route writes: the person chose by name, and the
+	// org's app list carries none. An id kept from the old link could be a
+	// deleted app's whose name was reused, and the next LinkAppToProject
+	// would then drop the person's choice; a link with none adopts it.
+	return insertAppLink(ctx, db, in.OrgID, in.AppName, nil, in.ProjectID, AppLinkedByPerson, false)
 }
 
 // ownRepoCandidate is one project of an org, with what its own repository
