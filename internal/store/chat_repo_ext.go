@@ -1039,6 +1039,8 @@ func chatToRow(chat *core.Chat) *Chat {
 		GeneralChat:    chat.GeneralChat,
 		// Insert only, like app_name: whether a call started the chat.
 		PhoneChat: chat.PhoneChat,
+		// Insert only: set on a branch, from what it was branched from.
+		HistoryUnattended: chat.HistoryUnattended,
 		// Insert only, like app_name: the Engine end user the chat was
 		// started for (internal/endusers). An end-user session reaches only
 		// its own end user's chats (internal/authz).
