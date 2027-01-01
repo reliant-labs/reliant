@@ -104,6 +104,44 @@ export function nativeWorkflowSettings(
   return groupWorkflowSettings(Object.fromEntries(flat), excludedNames, (field) => field.ui);
 }
 
+/** Validate an explicit scalar against the current supported schema. */
+function scalarError(field: WorkflowScalarField, value: unknown): string | undefined {
+  switch (field.type) {
+    case "boolean":
+      return typeof value === "boolean" ? undefined : "Enter a boolean.";
+    case "enum":
+      return typeof value === "string" && field.options.includes(value)
+        ? undefined
+        : "Choose an option.";
+    case "number":
+      if (typeof value !== "number" || !Number.isFinite(value)) return "Enter a finite number.";
+      if (field.min !== undefined && value < field.min) return `Enter ${field.min} or greater.`;
+      if (field.max !== undefined && value > field.max) return `Enter ${field.max} or less.`;
+      return undefined;
+    case "string": {
+      if (typeof value !== "string") return "Enter text.";
+      // Go's len(string) counts UTF-8 bytes, including replacement for unpaired surrogates.
+      let bytes = 0;
+      for (const char of value) {
+        const code = char.codePointAt(0)!;
+        bytes += code <= 0x7f ? 1 : code <= 0x7ff ? 2 : code <= 0xffff ? 3 : 4;
+      }
+      if (field.minLength !== undefined && bytes < field.minLength)
+        return `Use at least ${field.minLength} UTF-8 bytes.`;
+      if (field.maxLength !== undefined && bytes > field.maxLength)
+        return `Use at most ${field.maxLength} UTF-8 bytes.`;
+      return undefined;
+    }
+  }
+}
+
+export function validWorkflowScalar(
+  field: WorkflowScalarField,
+  value: unknown,
+): value is WorkflowScalarValue {
+  return scalarError(field, value) === undefined;
+}
+
 /** Resolve for display only; never materialize a default in the caller's values. */
 export function nativeWorkflowSettingValue(
   values: Readonly<Record<string, unknown>>,
@@ -111,16 +149,7 @@ export function nativeWorkflowSettingValue(
   field: WorkflowScalarField,
 ): WorkflowScalarValue | undefined {
   const value = workflowSettingValue(values, name, field.defaultValue);
-  switch (field.type) {
-    case "boolean":
-      return typeof value === "boolean" ? value : undefined;
-    case "number":
-      return typeof value === "number" && Number.isFinite(value) ? value : undefined;
-    case "enum":
-      return typeof value === "string" && field.options.includes(value) ? value : undefined;
-    case "string":
-      return typeof value === "string" ? value : undefined;
-  }
+  return validWorkflowScalar(field, value) ? value : undefined;
 }
 
 type TextEdit = { value: number | string } | { error: string };
@@ -132,24 +161,9 @@ export function parseWorkflowSettingText(field: TextField | NumberField, text: s
     const number = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(trimmed)
       ? Number(trimmed)
       : NaN;
-    if (!Number.isFinite(number)) return { error: "Enter a finite number." };
-    if (field.min !== undefined && number < field.min)
-      return { error: `Enter ${field.min} or greater.` };
-    if (field.max !== undefined && number > field.max)
-      return { error: `Enter ${field.max} or less.` };
-    return { value: number };
+    const error = scalarError(field, number);
+    return error ? { error } : { value: number };
   }
-  if (field.minLength !== undefined || field.maxLength !== undefined) {
-    // Go validates the UTF-8 byte length, not JavaScript's UTF-16 length.
-    let bytes = 0;
-    for (const char of text) {
-      const code = char.codePointAt(0)!;
-      bytes += code <= 0x7f ? 1 : code <= 0x7ff ? 2 : code <= 0xffff ? 3 : 4;
-    }
-    if (field.minLength !== undefined && bytes < field.minLength)
-      return { error: `Use at least ${field.minLength} UTF-8 bytes.` };
-    if (field.maxLength !== undefined && bytes > field.maxLength)
-      return { error: `Use at most ${field.maxLength} UTF-8 bytes.` };
-  }
-  return { value: text };
+  const error = scalarError(field, text);
+  return error ? { error } : { value: text };
 }

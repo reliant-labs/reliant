@@ -370,6 +370,58 @@ async function editScalars(tree: ReturnType<typeof create>) {
   }
 }
 
+it.each([
+  ["count", "10", "number", { max: 5 }],
+  ["note", "🙂", "string", { maxLength: 3 }],
+] as const)(
+  "prunes %s when refreshed constraints invalidate an override",
+  async (name, value, type, constraints) => {
+    mockDefinition = scalarDefinition();
+    let tree!: ReturnType<typeof create>;
+    await act(async () => {
+      tree = create(<NewChat initialProjectId="p" onStart={jest.fn()} />);
+    });
+    await openContext(tree);
+    await act(async () =>
+      tree.root.findByProps({ accessibilityLabel: "Workflow settings" }).props.onPress(),
+    );
+    await act(async () =>
+      tree.root.findByProps({ accessibilityLabel: name }).props.onChangeText(value),
+    );
+    await act(async () =>
+      tree.root.findByProps({ accessibilityLabel: `Apply ${name}` }).props.onPress(),
+    );
+    await act(async () => tree.root.findByProps({ accessibilityLabel: "Done" }).props.onPress());
+    mockDefinition = {
+      workflow: {
+        inputs: {
+          [name]: createMessage(
+            InputSchema,
+            type === "number"
+              ? { type, config: { case: "numberInput", value: constraints as { max: number } } }
+              : {
+                  type,
+                  config: { case: "stringInput", value: constraints as { maxLength: number } },
+                },
+          ),
+        },
+      },
+    };
+    await act(async () => tree.update(<NewChat initialProjectId="p" onStart={jest.fn()} />));
+    await act(async () =>
+      tree.root.findByProps({ accessibilityLabel: "First message" }).props.onChangeText("draft"),
+    );
+    mockStart.mockResolvedValueOnce({ chat: { id: "c", generalChat: false } });
+    await act(async () =>
+      tree.root.findByProps({ accessibilityLabel: "Start chat" }).props.onPress(),
+    );
+    expect(mockStart.mock.calls[0][0]).toEqual(
+      expect.objectContaining({ workflowParams: undefined }),
+    );
+    act(() => tree.unmount());
+  },
+);
+
 it("retains scalar edits and retry identity through an equivalent metadata refresh during a request", async () => {
   mockDefinition = scalarDefinition();
   let reject!: (error: Error) => void;

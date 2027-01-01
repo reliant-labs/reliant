@@ -22,7 +22,7 @@ import { catalog, chats, projects, workflows, worktrees } from "../lib/chats";
 import { modeInput } from "../lib/composer-options";
 import {
   nativeWorkflowSettings,
-  nativeWorkflowSettingValue,
+  validWorkflowScalar,
   type WorkflowScalarValue,
 } from "../lib/workflow-settings";
 import { modelChoice, modelLabelForId } from "../lib/model-choice";
@@ -347,10 +347,7 @@ export function NewChat({
     const values = Object.fromEntries(
       Object.entries(scalarDraftRef.current.values).filter(([name, value]) =>
         scalarGroups.some((group) =>
-          group.params.some(
-            ([key, field]) =>
-              key === name && nativeWorkflowSettingValue({ [name]: value }, name, field) === value,
-          ),
+          group.params.some(([key, field]) => key === name && validWorkflowScalar(field, value)),
         ),
       ),
     );
@@ -381,9 +378,7 @@ export function NewChat({
       !currentScalarGroups.current.some((group) =>
         group.params.some(
           ([key, field]) =>
-            key === name &&
-            (value === undefined ||
-              nativeWorkflowSettingValue({ [name]: value }, name, field) === value),
+            key === name && (value === undefined || validWorkflowScalar(field, value)),
         ),
       )
     )
@@ -445,8 +440,7 @@ export function NewChat({
       scalarGroups.flatMap(({ params }) =>
         params.flatMap(([name, field]) => {
           const value = scalarValues[name];
-          return value !== undefined &&
-            nativeWorkflowSettingValue({ [name]: value }, name, field) === value
+          return value !== undefined && validWorkflowScalar(field, value)
             ? [[name, fromJson(ValueSchema, value)]]
             : [];
         }),
