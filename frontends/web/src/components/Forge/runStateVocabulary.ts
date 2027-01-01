@@ -189,6 +189,11 @@ export function environmentStopped(workloads: ForgeHostedWorkload[]): boolean {
   return workloads.length > 0 && workloads.every((w) => w.declared_run_state === "suspended");
 }
 
+/** Whether the environment's organization is suspended: nobody in it can start or stop anything here. */
+export function environmentOrgSuspended(workloads: ForgeHostedWorkload[]): boolean {
+  return workloads.some((w) => runStateOf(w).kind === "org-suspended");
+}
+
 /** The workloads the platform holds asleep (scale-to-zero). */
 export function asleepWorkloads(workloads: ForgeHostedWorkload[]): ForgeHostedWorkload[] {
   return workloads.filter((w) => runStateOf(w).kind === "asleep");

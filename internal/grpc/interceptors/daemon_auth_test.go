@@ -231,7 +231,9 @@ func TestDaemonAuthInterceptorCountsAUsersRefusalAsTheUsers(t *testing.T) {
 		want svcerr.Class
 	}{
 		"refused with a reason": {&accesstokenclient.RPCError{Code: "permission_denied", Reason: "org_suspended"}, svcerr.ClassUser},
+		"a state with a reason": {&accesstokenclient.RPCError{Code: "failed_precondition", Reason: "org_suspended"}, svcerr.ClassUser},
 		"our request refused":   {&accesstokenclient.RPCError{Code: "permission_denied"}, svcerr.ClassServer},
+		"our calls limited":     {&accesstokenclient.RPCError{Code: "resource_exhausted"}, svcerr.ClassServer},
 		"authority failed":      {&accesstokenclient.RPCError{Code: "internal"}, svcerr.ClassServer},
 		"unreachable":           {errors.New("connection refused"), svcerr.ClassServer},
 	} {

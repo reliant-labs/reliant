@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 	fat "github.com/reliant-labs/forge/pkg/accesstoken"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/reliant/internal/accesstokenclient"
 	"github.com/reliant-labs/reliant/internal/auth"
 )
 
@@ -99,11 +100,14 @@ func (i *DaemonAuthInterceptor) authenticate(ctx context.Context, header func(st
 // authorityError is the Unavailable a caller gets while its credential cannot
 // be verified, with the authority's own error as the cause. The caller keeps
 // its credential either way, but only an authority that failed is our fault:
-// one that answered with a refusal the user must act on (svcerr.Classify) is
-// counted and logged as the user's, not as this server's errors.
+// one that answered with a refusal the user must act on is counted and logged
+// as the user's, not as this server's errors. Only a refusal that carries a
+// reason is one: a bare resource_exhausted or failed_precondition is an
+// authority that is overloaded or limits our own calls.
 func authorityError(msg string, err error) error {
 	out := svcerr.WithCause(svcerr.Unavailable(msg), err)
-	if svcerr.Classify(err) == svcerr.ClassUser {
+	var refusal *accesstokenclient.RPCError
+	if errors.As(err, &refusal) && refusal.Reason != "" && refusal.ErrorClass() == svcerr.ClassUser {
 		return svcerr.WithClass(out, svcerr.ClassUser)
 	}
 	return out
