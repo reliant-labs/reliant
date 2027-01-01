@@ -85,6 +85,8 @@ var defaultRebuildable = []string{
 // no matter what else is allowed.
 var neverRebuildable = []string{
 	"data", ".env", ".env.*", ".forge/hostinfra", "*.db", "*.sqlite", "secrets",
+	// The local record of each `forge db query`.
+	".forge/audit",
 }
 
 const maxDataNames = 20
