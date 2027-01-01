@@ -127,7 +127,7 @@ const (
 )
 
 // queueAttachments writes the attachments whose ids the query named selects to
-// attachment_delete_queue (20261230201004_attachment_delete_queue): deleting a
+// attachment_delete_queue (20270101035302_attachment_delete_queue): deleting a
 // chat removes the only link from it to its files. It deletes no attachment,
 // and another chat may still use one it lists. An id with no attachment is
 // passed over, and so is one whose attachment is deleted at this moment: FOR

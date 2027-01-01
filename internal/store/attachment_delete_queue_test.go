@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun/dialect/pgdialect"
 
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -71,7 +72,8 @@ func attachmentsDigest(t *testing.T, env *storetest.Env) string {
 	return digest
 }
 
-// Deleting a chat for good lists the attachments it names, and changes none.
+// Deleting a chat for good lists the attachments it names, and changes none,
+// in the deletion that also empties its launch event and GitHub check.
 func TestRemoveChatListsItsAttachments(t *testing.T) {
 	t.Parallel()
 	env := storetest.New(t)
@@ -81,11 +83,15 @@ func TestRemoveChatListsItsAttachments(t *testing.T) {
 	seedPurgeChat(t, env, storetest.SeedUserID, storetest.SeedProjectID, kept)
 	listed := seedNamedAttachments(t, env, chat, "a-")
 	seedNamedAttachments(t, env, kept, "b-")
+	seedStoreTrigger(t, env, "list-trigger", storetest.SeedProjectID)
+	seedLaunchEvent(t, env, launchEventSeed{id: "list-event", chat: chat, kind: core.TriggerEventKindWebhook, trigger: "list-trigger", dedupe: "list-key", check: "finished"})
 	before := attachmentsDigest(t, env)
 
 	require.NoError(t, store.RemoveChat(ctx, env.ORM, chat))
 	require.Equal(t, listed, queuedAttachments(t, env))
 	require.Equal(t, before, attachmentsDigest(t, env), "the attachments changed")
+	require.NotContains(t, rowText(t, env, "trigger_events", "list-event"), launchEventMarker)
+	require.NotContains(t, rowText(t, env, "workflow_check_runs", "list-event-check"), launchEventMarker)
 }
 
 // A project's delete lists the same attachments, although its slices remove

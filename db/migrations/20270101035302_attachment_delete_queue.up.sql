@@ -1,7 +1,7 @@
 -- forge:backward-compatible — a new table; the previous release neither reads nor writes it, and its deletes of attachments cascade into it.
 
 -- Migration: attachment_delete_queue
--- Created: 2026-12-30T20:10:04Z
+-- Created: 2027-01-01T03:53:02Z
 --
 -- The attachments of chats that were deleted for good. Deleting a chat
 -- removes the messages that name its attachments, and with them the only link
