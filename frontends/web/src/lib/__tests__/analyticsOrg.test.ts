@@ -134,6 +134,7 @@ beforeEach(() => {
 
 afterEach(() => {
   closePages.splice(0).forEach((close) => close());
+  vi.unstubAllGlobals();
 });
 
 describe("the org a product event names", () => {
@@ -192,6 +193,8 @@ describe("the org a product event names", () => {
   });
 
   it("is none on the public demo, whose org is the sample user's", async () => {
+    // The demo asks the host which country the visitor is in before it starts.
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ country: "US" })));
     const page = await loadPage({ ...CONFIG, FIXTURES_SCENARIO: "shop", FIXTURES_READ_ONLY: "true", DEMO_LAYER: "true", OTEL_REPLAY_SAMPLE_RATE: "0" });
     page.orgs.bindActiveOrgUser("user-acme");
     page.orgs.setEffectiveOrg("org_sample");
