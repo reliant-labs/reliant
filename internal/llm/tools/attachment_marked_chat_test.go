@@ -143,7 +143,7 @@ func TestMarkedChatToolsWhenTheReadFails(t *testing.T) {
 		Execute(createTestContext(t, "chat-1"), ReadAttachmentParams{AttachmentID: "a"})
 	require.NoError(t, err)
 	require.True(t, read.IsError)
-	assert.Contains(t, read.Content, "Failed to load attachment a")
+	assert.Contains(t, read.Content, "try again")
 
 	video := &generateVideoTool{repo: &MockgenerateVideoStore{GetChatFunc: chat, GetAttachmentsForChatFunc: named}}
 	for name, params := range map[string]GenerateVideoParams{
@@ -161,4 +161,37 @@ func TestMarkedChatToolsWhenTheReadFails(t *testing.T) {
 	_, refused := video.lookupEdit(context.Background(), "test-user", "chat-1", "a")
 	require.NotNil(t, refused)
 	assert.Contains(t, refused.Content, "try again")
+}
+
+// unreadableChat is a chat whose read of the files it may take fails.
+func unreadableChat(cause error) (func(context.Context, string) (*db.Chat, error), func(context.Context, string, []string) (map[string]*db.Attachment, error)) {
+	return func(context.Context, string) (*db.Chat, error) {
+			return &db.Chat{ID: "chat-1", UserID: "test-user"}, nil
+		}, func(context.Context, string, []string) (map[string]*db.Attachment, error) {
+			return nil, cause
+		}
+}
+
+func TestReadAttachment_AFailedReadDoesNotQuoteTheDatabase(t *testing.T) {
+	t.Parallel()
+	chat, named := unreadableChat(errors.New("dial tcp db-host:5432: connection refused"))
+	tool := &ReadAttachmentTool{repo: &MockreadAttachmentStore{GetChatFunc: chat, GetAttachmentsForChatFunc: named}}
+
+	resp, err := tool.Execute(createTestContext(t, "chat-1"), ReadAttachmentParams{AttachmentID: "a"})
+
+	require.NoError(t, err)
+	require.True(t, resp.IsError)
+	assert.Equal(t, "attachment a could not be read; try again", resp.Content)
+}
+
+func TestSaveAttachment_AFailedReadDoesNotQuoteTheDatabase(t *testing.T) {
+	t.Parallel()
+	chat, named := unreadableChat(errors.New("dial tcp db-host:5432: connection refused"))
+	tool := &saveAttachmentTool{repo: &MocksaveAttachmentStore{GetChatFunc: chat, GetAttachmentsForChatFunc: named}}
+
+	resp, err := tool.Execute(createTestContext(t, "chat-1"), SaveAttachmentParams{AttachmentID: "a", SaveTo: "out.png"})
+
+	require.NoError(t, err)
+	require.True(t, resp.IsError)
+	assert.Equal(t, "attachment a could not be read; try again", resp.Content)
 }
