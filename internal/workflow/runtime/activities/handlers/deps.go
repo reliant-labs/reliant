@@ -253,6 +253,13 @@ type ApprovalResolveStore interface {
 	ResolvePendingApproval(ctx context.Context, id string, status int32, reason, actionTaken string) (bool, error)
 }
 
+// ApprovalCloser is what ApprovalResolveActivity closes an approval through, and
+// reads the decision that was there first. approvalclose.Closer implements it.
+type ApprovalCloser interface {
+	ApprovalResolveStore
+	GetApproval(ctx context.Context, id string) (*db.Approval, error)
+}
+
 // ThreadMemoryRepos records the nested repos whose memory a thread's turns
 // carry in full (formatScopedRepoMemoryMessages). The set only grows, so it
 // survives compaction, which drops the tool calls that put a repo in it.

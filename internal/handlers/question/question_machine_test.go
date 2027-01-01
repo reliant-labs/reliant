@@ -5,6 +5,7 @@ import (
 	"context"
 	"log/slog"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
@@ -17,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	question "github.com/reliant-labs/reliant/internal/handlers/question"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // pendingQuestionFixture is a question service holding one pending,
@@ -39,7 +41,10 @@ func newPendingQuestionFixture(t *testing.T) *pendingQuestionFixture {
 			return &db.Question{ID: id, ChatID: "chat-1", ThreadID: "chat-1", WorkflowID: "chat-1",
 				TemporalWorkflowID: "chat-1", Status: db.QuestionStatusPending}, nil
 		}},
-		resolver: &question.MockResolver{ResolveQuestionFunc: func(context.Context, string, *string) error { return nil }},
+		resolver: &question.MockResolver{
+			AnswerQuestionOwingDeliveryFunc: func(context.Context, string, *string, string, bool, time.Duration) (bool, error) { return true, nil },
+			OwedAnswerFunc:                  func(context.Context, string) (*store.DueAnswer, error) { return nil, nil },
+		},
 		signals: &question.MockSignaler{RefuseWhileHeldFunc: func(context.Context, string) error { return nil }, SignalWithRecoveryFunc: func(context.Context, string, string, interface{}, map[string]interface{}) error {
 			return nil
 		}},
@@ -98,7 +103,7 @@ func TestResolveQuestion_RefusesAMachineBoundCredential(t *testing.T) {
 			require.Equal(t, auth.ReasonMachineCredentialCannotDecide, svcerr.ToConnect(err).Meta().Get(svcerr.ReasonHeader))
 			require.Contains(t, svcerr.ToConnect(err).Message(), "answer a question")
 			require.Zero(t, f.repo.CallCount("GetQuestionByID"), "nothing is read for a refused caller")
-			require.Zero(t, f.resolver.CallCount("ResolveQuestion"), "nothing is resolved for a refused caller")
+			require.Zero(t, f.resolver.CallCount("AnswerQuestionOwingDelivery"), "nothing is resolved for a refused caller")
 			require.Zero(t, f.signals.CallCount("SignalWithRecovery"), "the run is not signalled for a refused caller")
 		})
 	}
@@ -126,7 +131,7 @@ func TestResolveQuestion_APersonsOwnCredentialStillAnswers(t *testing.T) {
 
 			require.NoError(t, err)
 			require.True(t, resp.Msg.GetSuccess())
-			require.Equal(t, 1, f.resolver.CallCount("ResolveQuestion"))
+			require.Equal(t, 1, f.resolver.CallCount("AnswerQuestionOwingDelivery"))
 			require.Equal(t, 1, f.signals.CallCount("SignalWithRecovery"))
 		})
 	}

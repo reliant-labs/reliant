@@ -66,6 +66,10 @@ type QuestionResolveOutput struct {
 	// returned in ResponseData rather than overwritten with this resolution.
 	AlreadyResolved bool   `json:"already_resolved,omitempty"`
 	ResponseData    string `json:"response_data,omitempty"`
+	// Answer is the same answer, set only when there was one. A wait that
+	// reached its time limit goes on with it; histories recorded before it
+	// have the two fields above and went on without.
+	Answer *string `json:"answer,omitempty"`
 }
 
 // ============================================================================
@@ -338,6 +342,7 @@ func (a *QuestionResolveActivity) Execute(ctx context.Context, input QuestionRes
 		out := QuestionResolveOutput{Success: true, AlreadyResolved: true}
 		if question.ResponseData != nil {
 			out.ResponseData = *question.ResponseData
+			out.Answer = question.ResponseData
 		}
 		return out, nil
 	}

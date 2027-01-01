@@ -5917,13 +5917,18 @@ func executeAskUserInline(
 			StartToCloseTimeout: 30 * time.Second,
 			RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: 3},
 		})
-		var resolveOutput map[string]interface{}
+		var closed closedQuestion
 		if err := workflow.ExecuteActivity(resolveCtx, "QuestionResolve", map[string]interface{}{
 			"question_id":   createOutput.QuestionID,
 			"response_data": "",
-		}).Get(ctx, &resolveOutput); err != nil {
+		}).Get(ctx, &closed); err != nil {
 			logger.Warn("[AskUser] Failed to resolve question as timeout",
 				"questionID", createOutput.QuestionID, "error", err)
+		} else if closed.Answer != nil && takesSavedDecision(ctx) {
+			return map[string]interface{}{
+				"tool_call_id": toolCallID,
+				"content":      formatAskUserResult("reply", *closed.Answer, task),
+			}
 		}
 		content := "The user did not respond in time."
 		if task {

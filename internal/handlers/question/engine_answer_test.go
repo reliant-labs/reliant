@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/store"
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
@@ -64,17 +65,17 @@ func newAnswerFixture(t *testing.T) *answerFixture {
 			defer f.mu.Unlock()
 			return f.chats[id], nil
 		}},
-		Resolver: &MockResolver{ResolveQuestionFunc: func(_ context.Context, id string, data *string) error {
+		Resolver: &MockResolver{OwedAnswerFunc: func(context.Context, string) (*store.DueAnswer, error) { return nil, nil }, AnswerQuestionOwingDeliveryFunc: func(_ context.Context, id string, data *string, _ string, _ bool, _ time.Duration) (bool, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			q := f.questions[id]
 			if q.Status != db.QuestionStatusPending {
-				return svcerr.FailedPrecondition("question already resolved")
+				return false, nil
 			}
 			q.Status, q.ResponseData = db.QuestionStatusResolved, data
 			now := time.Now()
 			q.ResolvedAt = &now
-			return nil
+			return true, nil
 		}},
 		Signals: &MockSignaler{RefuseWhileHeldFunc: func(context.Context, string) error { return nil }, SignalWithRecoveryFunc: func(_ context.Context, wf, name string, _ interface{}, _ map[string]interface{}) error {
 			f.mu.Lock()

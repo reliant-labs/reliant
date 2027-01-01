@@ -346,7 +346,7 @@ func (m *MockRepository) GetQuestionByIDCalls() []MockRepositoryGetQuestionByIDC
 var _ Repository = (*MockRepository)(nil)
 
 // forge:section MockMessageWriter
-// forge:hash=293bc1ff502dbd28a8f1562252fe85b76b7c128ad2601ce59002ba6789b9c4f1
+// forge:hash=7c4c3b31a8f1ca72fef10f22f95f1a6c5c46dcf4d2eda6afb0e0c02994e3d15b
 
 // MockMessageWriter is a test mock for the MessageWriter interface.
 //
@@ -357,21 +357,21 @@ var _ Repository = (*MockRepository)(nil)
 // canonical "MockMessageWriter.<Method>Func not set" error.
 type MockMessageWriter struct {
 	contractkit.Recorder
-	SaveMessageToThreadFunc func(context.Context, string, string, int32, string, *string, []string, *int32) (*db.Message, error)
+	SaveMessageToThreadOnceFunc func(context.Context, string, string, int32, string, *string, []string, *int32, string) (*db.Message, bool, error)
 }
 
-// SaveMessageToThread records the call and delegates to SaveMessageToThreadFunc when set.
-func (m *MockMessageWriter) SaveMessageToThread(ctx context.Context, chatID string, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32) (*db.Message, error) {
-	m.Recorder.Record("SaveMessageToThread", ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle)
-	if m.SaveMessageToThreadFunc != nil {
-		return m.SaveMessageToThreadFunc(ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle)
+// SaveMessageToThreadOnce records the call and delegates to SaveMessageToThreadOnceFunc when set.
+func (m *MockMessageWriter) SaveMessageToThreadOnce(ctx context.Context, chatID string, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32, messageID string) (*db.Message, bool, error) {
+	m.Recorder.Record("SaveMessageToThreadOnce", ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle, messageID)
+	if m.SaveMessageToThreadOnceFunc != nil {
+		return m.SaveMessageToThreadOnceFunc(ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle, messageID)
 	}
-	return nil, contractkit.MockNotSet("MockMessageWriter", "SaveMessageToThread")
+	return nil, false, contractkit.MockNotSet("MockMessageWriter", "SaveMessageToThreadOnce")
 }
 
-// MockMessageWriterSaveMessageToThreadCall is one recorded call of MockMessageWriter.SaveMessageToThread, one
+// MockMessageWriterSaveMessageToThreadOnceCall is one recorded call of MockMessageWriter.SaveMessageToThreadOnce, one
 // field per parameter.
-type MockMessageWriterSaveMessageToThreadCall struct {
+type MockMessageWriterSaveMessageToThreadOnceCall struct {
 	Ctx           context.Context
 	ChatID        string
 	Thread        string
@@ -380,14 +380,15 @@ type MockMessageWriterSaveMessageToThreadCall struct {
 	WorkflowID    *string
 	AttachmentIDs []string
 	DisplayStyle  *int32
+	MessageID     string
 }
 
-// SaveMessageToThreadCalls returns every recorded SaveMessageToThread call, oldest first, with
-// its arguments typed. It reads the same log as Calls("SaveMessageToThread").
-func (m *MockMessageWriter) SaveMessageToThreadCalls() []MockMessageWriterSaveMessageToThreadCall {
-	var out []MockMessageWriterSaveMessageToThreadCall
-	for _, c := range m.Recorder.Calls("SaveMessageToThread") {
-		var r MockMessageWriterSaveMessageToThreadCall
+// SaveMessageToThreadOnceCalls returns every recorded SaveMessageToThreadOnce call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SaveMessageToThreadOnce").
+func (m *MockMessageWriter) SaveMessageToThreadOnceCalls() []MockMessageWriterSaveMessageToThreadOnceCall {
+	var out []MockMessageWriterSaveMessageToThreadOnceCall
+	for _, c := range m.Recorder.Calls("SaveMessageToThreadOnce") {
+		var r MockMessageWriterSaveMessageToThreadOnceCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
 		r.Thread, _ = c.Args[2].(string)
@@ -396,6 +397,7 @@ func (m *MockMessageWriter) SaveMessageToThreadCalls() []MockMessageWriterSaveMe
 		r.WorkflowID, _ = c.Args[5].(*string)
 		r.AttachmentIDs, _ = c.Args[6].([]string)
 		r.DisplayStyle, _ = c.Args[7].(*int32)
+		r.MessageID, _ = c.Args[8].(string)
 		out = append(out, r)
 	}
 	return out
@@ -988,7 +990,7 @@ func (m *MockResolver) ClaimDueAnswerDeliveriesCalls() []MockResolverClaimDueAns
 var _ Resolver = (*MockResolver)(nil)
 
 // forge:section MockSignaler
-// forge:hash=391f96d176a660e59bb5ad454bc343430a6e29002c3bd0c5d6ac201750ffcb1c
+// forge:hash=4eb89a8980c2bc86b35f53a444e8241d6f2af96c563b4b2fb035fe51cbdf877b
 
 // MockSignaler is a test mock for the Signaler interface.
 //
@@ -999,8 +1001,18 @@ var _ Resolver = (*MockResolver)(nil)
 // canonical "MockSignaler.<Method>Func not set" error.
 type MockSignaler struct {
 	contractkit.Recorder
+	SignalOpenRunFunc      func(context.Context, string, string, interface{}) (bool, error)
 	SignalWithRecoveryFunc func(context.Context, string, string, interface{}, map[string]interface{}) error
 	RefuseWhileHeldFunc    func(context.Context, string) error
+}
+
+// SignalOpenRun records the call and delegates to SignalOpenRunFunc when set.
+func (m *MockSignaler) SignalOpenRun(ctx context.Context, workflowID string, signalName string, signalData interface{}) (bool, error) {
+	m.Recorder.Record("SignalOpenRun", ctx, workflowID, signalName, signalData)
+	if m.SignalOpenRunFunc != nil {
+		return m.SignalOpenRunFunc(ctx, workflowID, signalName, signalData)
+	}
+	return false, contractkit.MockNotSet("MockSignaler", "SignalOpenRun")
 }
 
 // SignalWithRecovery records the call and delegates to SignalWithRecoveryFunc when set.
@@ -1019,6 +1031,30 @@ func (m *MockSignaler) RefuseWhileHeld(ctx context.Context, chatID string) error
 		return m.RefuseWhileHeldFunc(ctx, chatID)
 	}
 	return contractkit.MockNotSet("MockSignaler", "RefuseWhileHeld")
+}
+
+// MockSignalerSignalOpenRunCall is one recorded call of MockSignaler.SignalOpenRun, one
+// field per parameter.
+type MockSignalerSignalOpenRunCall struct {
+	Ctx        context.Context
+	WorkflowID string
+	SignalName string
+	SignalData interface{}
+}
+
+// SignalOpenRunCalls returns every recorded SignalOpenRun call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SignalOpenRun").
+func (m *MockSignaler) SignalOpenRunCalls() []MockSignalerSignalOpenRunCall {
+	var out []MockSignalerSignalOpenRunCall
+	for _, c := range m.Recorder.Calls("SignalOpenRun") {
+		var r MockSignalerSignalOpenRunCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.WorkflowID, _ = c.Args[1].(string)
+		r.SignalName, _ = c.Args[2].(string)
+		r.SignalData, _ = c.Args[3].(interface{})
+		out = append(out, r)
+	}
+	return out
 }
 
 // MockSignalerSignalWithRecoveryCall is one recorded call of MockSignaler.SignalWithRecovery, one

@@ -7,6 +7,7 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
+
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
@@ -138,21 +139,36 @@ func (s *Service) resolvePending(
 		responseData = &response
 	}
 
-	resolved, err := s.resolve(ctx, chat, question.ID, responseData, userID)
+	// With collaboration on, a member's answer is recorded as theirs; the
+	// owner's leaves answered_by NULL.
+	answeredBy := ""
+	if s.deps.Collaboration.GetEnabled() && !authz.IsChatOwner(userID, chat) {
+		answeredBy = userID
+	}
+	resolved, err := s.deps.Resolver.AnswerQuestionOwingDelivery(ctx, question.ID, responseData, answeredBy, false, waitingAnswerLease)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to resolve question"))
 	}
 	if !resolved {
-		// Another person's answer resolved it first: theirs is the one
-		// recorded and signalled, and nothing of this one is saved.
-		return nil, svcerr.FailedPrecondition("question already resolved")
+		// Another answer resolved it first, or the run stopped waiting: that
+		// is what stands, and nothing of this one is saved.
+		return nil, svcerr.WithReason(svcerr.FailedPrecondition("question already resolved"), ReasonQuestionNotPending)
 	}
+
+	// The answer is saved. What follows takes it to the run that waits for it,
+	// so it does not stop with a client that hangs up now. What it does not get
+	// to, the reconciler sends (waiting_answer.go).
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), afterAnswerTimeout)
+	defer cancel()
 
 	// For "reply" action with response_data and ask_user metadata: save user message to thread
 	if action == "reply" && responseData != nil && question.Metadata != nil {
 		if isAskUserQuestion(question.Metadata) {
 			if err := s.saveUserReplyMessage(ctx, question, *responseData); err != nil {
-				logging.WarnContext(ctx, "[Question] Failed to save user reply message", "error", err, "questionID", question.ID)
+				// The run must not get the answer before the message it
+				// reads next: the reconciler tries that once more.
+				logging.WarnContext(ctx, "[Question] Failed to save user reply message; the reconciler sends the answer", "error", err, "questionID", question.ID)
+				return connect.NewResponse(&reliantv1.ResolveQuestionResponse{Success: true}), nil
 			}
 		}
 	}
@@ -161,10 +177,7 @@ func (s *Service) resolvePending(
 	// sign-in when the owner answered (auth.OwnerSession) and may hand it
 	// (auth.WithHandedSession).
 	ctx, _ = auth.WithHandedSession(ctx, chat.UserID, s.deps.Attendance.ChatUnattended(ctx, chat))
-	signal := map[string]interface{}{
-		"status":        "resolved",
-		"response_data": stringPtrToString(responseData),
-	}
+	signal := waitingAnswerSignal(responseData)
 	if session := auth.OwnerSession(ctx, chat.UserID); session != "" {
 		signal[auth.SessionSignalKey] = session
 	}
@@ -173,23 +186,6 @@ func (s *Service) resolvePending(
 	return connect.NewResponse(&reliantv1.ResolveQuestionResponse{
 		Success: true,
 	}), nil
-}
-
-// resolve resolves the question id with responseData as userID's answer,
-// and reports whether it did. With collaboration on, the answer is recorded
-// as the answerer's (questions.answered_by; NULL for the chat's owner) and
-// only a question still pending is answered, so of two people answering
-// exactly one wins (chat-collaboration.md §6.1, §7). Off, only the owner
-// answers and the question resolves as it always has.
-func (s *Service) resolve(ctx context.Context, chat *db.Chat, id string, responseData *string, userID string) (bool, error) {
-	if !s.deps.Collaboration.GetEnabled() {
-		return true, s.deps.Resolver.ResolveQuestion(ctx, id, responseData)
-	}
-	answeredBy := ""
-	if !authz.IsChatOwner(userID, chat) {
-		answeredBy = userID
-	}
-	return s.deps.Resolver.AnswerQuestion(ctx, id, responseData, answeredBy)
 }
 
 // mayAnswer reports whether userID may answer chat's questions: its owner,
@@ -201,19 +197,29 @@ func (s *Service) mayAnswer(ctx context.Context, userID string, chat *db.Chat) b
 	return authz.CanOwnChat(ctx, userID, chat)
 }
 
-// signalQuestion sends a signal to the workflow using PauseService.SignalWithRecovery
+// signalQuestion sends an answer to the run waiting for it, using
+// PauseService.SignalWithRecovery, and records it as sent. One that fails stays
+// owed.
 func (s *Service) signalQuestion(ctx context.Context, question *db.Question, signalData map[string]interface{}) {
 	if question.TemporalWorkflowID == "" {
 		logging.WarnContext(ctx, "[Question] No temporal_workflow_id on question, cannot signal", "questionID", question.ID)
 		return
 	}
-	signalName := "signal.question." + question.ID
-	if err := s.deps.Signals.SignalWithRecovery(ctx, question.TemporalWorkflowID, signalName, signalData, nil); err != nil {
-		logging.WarnContext(ctx, "[Question] Failed to signal question resolution",
+	if err := s.deps.Signals.SignalWithRecovery(ctx, question.TemporalWorkflowID, questionSignalName(question), signalData, nil); err != nil {
+		logging.WarnContext(ctx, "[Question] Failed to signal question resolution; the reconciler sends it",
 			"error", err,
 			"questionID", question.ID,
 			"temporalWorkflowID", question.TemporalWorkflowID,
 		)
+		return
+	}
+	owed, err := s.deps.Resolver.OwedAnswer(ctx, question.ID)
+	if err == nil && owed != nil {
+		err = s.deps.Resolver.SettleAnswerDelivery(ctx, question.ID, owed.RecordedAt)
+	}
+	if err != nil {
+		logging.WarnContext(ctx, "[Question] Sent an answer but could not record it as sent; the reconciler sends it again, which does nothing",
+			"questionID", question.ID, "error", err)
 	}
 }
 
@@ -232,14 +238,15 @@ func isAskUserQuestion(metadata *string) bool {
 	return false
 }
 
-// saveUserReplyMessage saves the user's reply as a user message in the question's thread
+// saveUserReplyMessage saves the user's reply as a user message in the
+// question's thread, once: sent again, it finds the one there is.
 func (s *Service) saveUserReplyMessage(ctx context.Context, question *db.Question, responseData string) error {
 	// Parse response data to get the user's reply text
 	var response map[string]interface{}
 	if err := json.Unmarshal([]byte(responseData), &response); err != nil {
 		// If not JSON, use the raw string as the reply
-		_, err := s.deps.Writer.SaveMessageToThread(ctx, question.ChatID, question.ThreadID,
-			int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), responseData, &question.WorkflowID, nil, nil)
+		_, _, err := s.deps.Writer.SaveMessageToThreadOnce(ctx, question.ChatID, question.ThreadID,
+			int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), responseData, &question.WorkflowID, nil, nil, replyMessageID(question))
 		return err
 	}
 
@@ -261,8 +268,8 @@ func (s *Service) saveUserReplyMessage(ctx context.Context, question *db.Questio
 		return nil
 	}
 
-	_, err := s.deps.Writer.SaveMessageToThread(ctx, question.ChatID, question.ThreadID,
-		int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), replyText, &question.WorkflowID, nil, nil)
+	_, _, err := s.deps.Writer.SaveMessageToThreadOnce(ctx, question.ChatID, question.ThreadID,
+		int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), replyText, &question.WorkflowID, nil, nil, replyMessageID(question))
 	return err
 }
 

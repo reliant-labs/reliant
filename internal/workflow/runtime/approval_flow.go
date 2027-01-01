@@ -5,12 +5,13 @@ import (
 	"fmt"
 	"time"
 
-	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/db/core"
-	"github.com/reliant-labs/reliant/internal/workflow/model"
 	"go.temporal.io/sdk/log"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
+
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/workflow/model"
 )
 
 // defaultApprovalTimeout is how long an approval node waits for a human before
@@ -346,13 +347,16 @@ func executeApprovalSignalFlow(ctx workflow.Context, input approvalExecution) (m
 			"approval_id": createOutput.ApprovalID,
 			"status":      "timeout",
 		}
-		var resolveOutput map[string]interface{}
-		if err := workflow.ExecuteActivity(resolveCtx, "ApprovalResolve", resolveInput).Get(ctx, &resolveOutput); err != nil {
+		var closed closedApproval
+		if err := workflow.ExecuteActivity(resolveCtx, "ApprovalResolve", resolveInput).Get(ctx, &closed); err != nil {
 			input.Logger.Warn("[Approval] Failed to resolve approval as timeout in DB",
 				"stepID", input.StepID,
 				"approvalID", createOutput.ApprovalID,
 				"error", err,
 			)
+		} else if d := closed.Decision; d != nil && takesSavedDecision(ctx) {
+			status, actionTaken, denialReason = d.Status, d.ActionTaken, d.DenialReason
+			connectionID, changeGrantID = d.ConnectionID, d.ChangeGrantID
 		}
 	}
 

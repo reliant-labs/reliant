@@ -52,7 +52,8 @@ type Repository interface {
 // MessageWriter saves the user's reply after the question is authorized.
 // messagewrite.Service satisfies it.
 type MessageWriter interface {
-	SaveMessageToThread(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32) (*db.Message, error)
+	// SaveMessageToThreadOnce saves at most once under messageID.
+	SaveMessageToThreadOnce(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32, messageID string) (*db.Message, bool, error)
 }
 
 // Resolver resolves a question and announces the chat's activity; AnswerQuestion
@@ -87,6 +88,9 @@ type Resolver interface {
 // Signaler signals a workflow run, resetting an interrupted one so the
 // signal still lands. *workflow.PauseService implements it.
 type Signaler interface {
+	// SignalOpenRun signals a run that is still open and reports whether it
+	// was; it resets none.
+	SignalOpenRun(ctx context.Context, workflowID, signalName string, signalData interface{}) (bool, error)
 	SignalWithRecovery(ctx context.Context, workflowID, signalName string, signalData interface{}, inputUpdate map[string]interface{}) error
 	// RefuseWhileHeld refuses while the chat is held, asked before a decision
 	// is saved that could then not be delivered.

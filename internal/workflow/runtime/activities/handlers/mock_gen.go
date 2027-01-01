@@ -3096,6 +3096,89 @@ func (m *MockApprovalResolveStore) ResolvePendingApprovalCalls() []MockApprovalR
 // Compile-time check.
 var _ ApprovalResolveStore = (*MockApprovalResolveStore)(nil)
 
+// forge:section MockApprovalCloser
+// forge:hash=5a33fccfd9bc71ff1fdc63653409650011065efa73a178fa9e90c0726619a756
+
+// MockApprovalCloser is a test mock for the ApprovalCloser interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockApprovalCloser.<Method>Func not set" error.
+type MockApprovalCloser struct {
+	contractkit.Recorder
+	GetApprovalFunc            func(context.Context, string) (*db.Approval, error)
+	ResolvePendingApprovalFunc func(context.Context, string, int32, string, string) (bool, error)
+}
+
+// GetApproval records the call and delegates to GetApprovalFunc when set.
+func (m *MockApprovalCloser) GetApproval(ctx context.Context, id string) (*db.Approval, error) {
+	m.Recorder.Record("GetApproval", ctx, id)
+	if m.GetApprovalFunc != nil {
+		return m.GetApprovalFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockApprovalCloser", "GetApproval")
+}
+
+// ResolvePendingApproval records the call and delegates to ResolvePendingApprovalFunc when set.
+func (m *MockApprovalCloser) ResolvePendingApproval(ctx context.Context, id string, status int32, reason string, actionTaken string) (bool, error) {
+	m.Recorder.Record("ResolvePendingApproval", ctx, id, status, reason, actionTaken)
+	if m.ResolvePendingApprovalFunc != nil {
+		return m.ResolvePendingApprovalFunc(ctx, id, status, reason, actionTaken)
+	}
+	return false, contractkit.MockNotSet("MockApprovalCloser", "ResolvePendingApproval")
+}
+
+// MockApprovalCloserGetApprovalCall is one recorded call of MockApprovalCloser.GetApproval, one
+// field per parameter.
+type MockApprovalCloserGetApprovalCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetApprovalCalls returns every recorded GetApproval call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetApproval").
+func (m *MockApprovalCloser) GetApprovalCalls() []MockApprovalCloserGetApprovalCall {
+	var out []MockApprovalCloserGetApprovalCall
+	for _, c := range m.Recorder.Calls("GetApproval") {
+		var r MockApprovalCloserGetApprovalCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockApprovalCloserResolvePendingApprovalCall is one recorded call of MockApprovalCloser.ResolvePendingApproval, one
+// field per parameter.
+type MockApprovalCloserResolvePendingApprovalCall struct {
+	Ctx         context.Context
+	ID          string
+	Status      int32
+	Reason      string
+	ActionTaken string
+}
+
+// ResolvePendingApprovalCalls returns every recorded ResolvePendingApproval call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ResolvePendingApproval").
+func (m *MockApprovalCloser) ResolvePendingApprovalCalls() []MockApprovalCloserResolvePendingApprovalCall {
+	var out []MockApprovalCloserResolvePendingApprovalCall
+	for _, c := range m.Recorder.Calls("ResolvePendingApproval") {
+		var r MockApprovalCloserResolvePendingApprovalCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		r.Status, _ = c.Args[2].(int32)
+		r.Reason, _ = c.Args[3].(string)
+		r.ActionTaken, _ = c.Args[4].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ ApprovalCloser = (*MockApprovalCloser)(nil)
+
 // forge:section MockThreadMemoryRepos
 // forge:hash=466d50a9f08d44437f5c15a88fdb1102e33f8f09d4d1d086c4d94ad660dcbdb1
 
