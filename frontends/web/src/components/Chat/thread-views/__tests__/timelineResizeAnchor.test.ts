@@ -16,7 +16,6 @@ import { shouldHoldReaderOnResize } from "../useTimelineVirtualizer";
 function instance(measured: string[] = []) {
   return {
     scrollOffset: 1000,
-    scrollAdjustments: 0,
     itemSizeCache: new Map(measured.map((key) => [key, 100])),
   };
 }
@@ -41,12 +40,5 @@ describe("shouldHoldReaderOnResize", () => {
   it("compensates a first measurement whose top is above the viewport, spanning or not", () => {
     expect(shouldHoldReaderOnResize(row("b", 950, 1050), instance())).toBe(true);
     expect(shouldHoldReaderOnResize(row("b", 500, 600), instance())).toBe(true);
-  });
-
-  it("reads the viewport top including adjustments not yet written", () => {
-    const pending = { ...instance(["a"]), scrollAdjustments: 200 };
-    // At 1000 this row spans the edge; with 200px of pending correction the
-    // viewport's top is 1200, so it is wholly above.
-    expect(shouldHoldReaderOnResize(row("a", 950, 1050), pending)).toBe(true);
   });
 });

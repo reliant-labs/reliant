@@ -93,6 +93,7 @@ that shape.
 | `2026-12-25-reliant-credit-pause-ignores-wake` | A turn refused for spent Reliant credit and recorded before a capacity wake retried it: the root self-paused after five attempts, and a sub-agent stopped, each ignoring the wake | `reliantCreditWakeChangeID` (`runtime/capacity_wake.go`), asked at the failure |
 | `2026-12-30-continue-option-left-out` | `continue_option_left_out.json`: "Continue" picked from a question that lists it, left out of `selected`, and the run branched on that | `continueOptionChangeID` (`runtime/question_async_flow.go`), asked only for an answer it changes |
 | `2027-01-01-late-message-on-used-up-budget` | `late_message_on_used_up_budget.json`: a sub-agent on a used-up budget, with one `CallLLM` more than it has now | `budgetHoldsForRestartsChangeID` (`runtime/loop_budget.go`), asked only where it changes what the run does |
+| `2027-01-01-pause-restarts-router-and-parallel` | Three runs paused with an activity out: a router inside a sub-workflow (the resume ran the sub-workflow from its first step), and a parallel loop with `fail_fast` (ran every iteration again) and with `continue` (counted the cut-off iteration as failed) | `resumeInPlaceChangeID` (`runtime/resume_in_place.go`), asked only once a pause cut something off there |
 
 Retire a set only together with its gate, once no run older than the gate's
 deploy can still be open.

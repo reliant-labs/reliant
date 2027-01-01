@@ -237,55 +237,5 @@ export function isNeverDeployed(app: Pick<AppSummary, "envs" | "lastDeployedAt">
 
 // ── A deploy in a chat ──────────────────────────────────────────────────────
 
-/** Flags of `forge env deploy|promote` that take a value as the next word. */
-const VALUE_FLAGS = new Set(["--target", "-t", "--release", "--version", "--to", "--from", "--project", "--dir", "-C", "--config", "--timeout"]);
-
-/**
- * The environment a shell command deployed to, when it is a forge deploy:
- * `forge env deploy <env>` (with or without the `reliant` launcher), or
- * `forge env promote --to <env>`. Null for anything else.
- *
- * Read from the command an agent ran rather than from its output: the output
- * is forge's prose and free to change, while the command line is the
- * documented interface. What the deploy PRODUCED — its URLs, its health — is
- * then read from the control plane, never parsed out of a log.
- */
-export function deployedEnvOf(command: string): string | null {
-  // Each `&&`/`;`/`|` segment is its own command; the last deploy in the line wins.
-  let found: string | null = null;
-  for (const segment of command.split(/&&|\|\||;|\||\n/)) {
-    const words = segment.trim().split(/\s+/);
-    const at = words.findIndex((word, i) => word === "forge" && words[i + 1] === "env" && (words[i + 2] === "deploy" || words[i + 2] === "promote"));
-    if (at < 0) continue;
-    const verb = words[at + 2];
-    const rest = words.slice(at + 3);
-    const env = verb === "promote" ? flagValue(rest, "--to") : firstPositional(rest);
-    if (env) found = env;
-  }
-  return found;
-}
-
-function flagValue(words: string[], flag: string): string | null {
-  for (let i = 0; i < words.length; i++) {
-    if (words[i] === flag) return clean(words[i + 1]);
-    if (words[i].startsWith(`${flag}=`)) return clean(words[i].slice(flag.length + 1));
-  }
-  return null;
-}
-
-function firstPositional(words: string[]): string | null {
-  for (let i = 0; i < words.length; i++) {
-    const word = words[i];
-    if (word.startsWith("-")) {
-      if (!word.includes("=") && VALUE_FLAGS.has(word)) i++;
-      continue;
-    }
-    return clean(word);
-  }
-  return null;
-}
-
-function clean(word: string | undefined): string | null {
-  const value = (word ?? "").replace(/^['"]|['"]$/g, "");
-  return /^[A-Za-z0-9][\w.-]*$/.test(value) ? value : null;
-}
+/** The environment a shell command deployed to (the transcript's rule, shared with native). */
+export { deployedEnvOf } from "@reliantlabs/app-core/deploy-command";

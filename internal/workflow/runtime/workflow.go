@@ -2202,7 +2202,13 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 		// PausedForMachine marks the chat so the api-server resumes it when
 		// the machine connects (internal/queueddelivery) — and only this pause:
 		// a user's own pause must stay paused.
-		_ = notifyWorkflowStatus(callerCtx, input.ChatID, workflowID, input.WorkflowName, "paused", parentWorkflowID, thread, &workflowStatusOpts{PausedForMachine: true})
+		forMachine := !pauser.pausedFromOutside()
+		_ = notifyWorkflowStatus(callerCtx, input.ChatID, workflowID, input.WorkflowName, "paused", parentWorkflowID, thread, &workflowStatusOpts{PausedForMachine: forMachine})
+		if forMachine && pauser.keepsOutsidePause() {
+			// The user paused during that write, which may have put the mark
+			// back after their pause cleared it.
+			_ = notifyWorkflowStatus(callerCtx, input.ChatID, workflowID, input.WorkflowName, "paused", parentWorkflowID, thread, nil)
+		}
 
 		// Signal-based pause: arm the pause and block until resume.
 		// Mirrors the retry-exhaustion self-pause. We deliberately do NOT
@@ -5048,7 +5054,7 @@ func startDetachedSpawn(
 	prep *spawnPrepResult,
 ) {
 	logger := workflow.GetLogger(ctx)
-	workflow.Go(ctx, func(gCtx workflow.Context) {
+	workflow.Go(outsideParallelLoops(ctx), func(gCtx workflow.Context) {
 		// A panic inside this coroutine cannot be caught by DynamicWorkflow's
 		// deferred recover() — recover only works within the goroutine that
 		// panicked. Left unguarded, the Temporal dispatcher surfaces it

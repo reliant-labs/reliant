@@ -76,7 +76,7 @@ func newAnswerFixture(t *testing.T) *answerFixture {
 			q.ResolvedAt = &now
 			return nil
 		}},
-		Signals: &MockSignaler{SignalWithRecoveryFunc: func(_ context.Context, wf, name string, _ interface{}, _ map[string]interface{}) error {
+		Signals: &MockSignaler{RefuseWhileHeldFunc: func(context.Context, string) error { return nil }, SignalWithRecoveryFunc: func(_ context.Context, wf, name string, _ interface{}, _ map[string]interface{}) error {
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			f.signals = append(f.signals, wf+" "+name)

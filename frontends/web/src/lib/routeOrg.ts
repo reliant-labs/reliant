@@ -1,6 +1,6 @@
 // Copyright (c) 2025 Reliant Labs
 
-import type { ParsedLocation } from "@tanstack/react-router";
+import type { ParsedLocation, RegisteredRouter } from "@tanstack/react-router";
 import { create } from "zustand";
 
 import { chooseActiveOrg, learnOrgSegments, useActiveOrgStore } from "@/store/activeOrgStore";
@@ -44,12 +44,11 @@ import { announceOrgArrival } from "./orgArrivalNotice";
  *            membership list that failed: nothing is named, and implicit
  *            requests are refused rather than sent with the previous org.
  *
- * A SLOW resolution commits twice. After its pending time (1 s) the router
- * commits the page early, to show the layout's pendingComponent, and it runs
- * its commit hooks for that commit only: the answer later lands in the
- * committed matches with no hook. So the early commit is `pending`, and the
- * layout settles the scope when it renders the answer (settleRouteOrgScope,
- * orgRoutes.tsx).
+ * A SLOW resolution shows the page twice. After its pending time (1 s) the
+ * router puts the layout's pendingComponent on screen with no commit hook, so
+ * the spinner moves the scope itself, to `pending` (presentRouteOrgScope). The
+ * layout settles it when it renders the answer (settleRouteOrgScope), whether
+ * or not a hook ran by then (orgRoutes.tsx).
  *
  * Entering a member org also updates the tab's org (the mirror code outside
  * the org tree reads): written here, at commit, and never by a load that might
@@ -59,6 +58,7 @@ import { announceOrgArrival } from "./orgArrivalNotice";
 
 /** The org layout's path, and so its route id, in every tree that mounts it. */
 export const ORG_ROUTE_ID = "/o/$org";
+const ORG_PATH_PREFIX = ORG_ROUTE_ID.slice(0, ORG_ROUTE_ID.indexOf("$"));
 
 /** An org a route resolved: the id requests name, and the slug its URLs carry. */
 export interface RouteOrg {
@@ -181,9 +181,13 @@ export function commitRouteOrgScope(scope: RouteOrgScope): void {
   if (useActiveOrgStore.getState().chosenId !== scope.org.id) chooseActiveOrg(scope.org.id);
 }
 
-interface RouterLike {
-  state?: { matches?: readonly MatchLike[]; pendingMatches?: readonly MatchLike[]; location?: { pathname: string } };
-  invalidate?: () => Promise<unknown>;
+/**
+ * The app's router, with its own types, so that a field the library drops fails
+ * the type check here. Read from the global registry: importing routes.tsx
+ * would be a cycle. A test's stand-in may have no state yet.
+ */
+function registeredRouter(): RegisteredRouter | undefined {
+  return (globalThis as { __RELIANT_ROUTER?: RegisteredRouter }).__RELIANT_ROUTER;
 }
 
 /** Drop the previous account's scope synchronously; do not reroute until auth is installed. */
@@ -196,9 +200,10 @@ export function clearRouteOrgForAccountTransition(): void {
 
 /** Re-resolve even an unchanged URL using the new account's membership cache. */
 export function resolveRouteOrgAfterAccountTransition(): void {
-  const router = (globalThis as { __RELIANT_ROUTER?: RouterLike }).__RELIANT_ROUTER;
-  const pendingOrg = router?.state?.pendingMatches?.some((match) => match.routeId === ORG_ROUTE_ID);
-  if (getRouteOrgScope().kind !== "legacy" || pendingOrg) void router?.invalidate?.();
+  const router = registeredRouter();
+  // An org page still on its way, its spinner not up yet, has moved no scope.
+  const headingToOrg = router?.state?.location?.pathname.startsWith(ORG_PATH_PREFIX);
+  if (getRouteOrgScope().kind !== "legacy" || headingToOrg) void router?.invalidate?.();
 }
 
 /**
@@ -207,7 +212,7 @@ export function resolveRouteOrgAfterAccountTransition(): void {
  * (lib/orgArrivalNotice.ts).
  */
 function syncFromRouter(): void {
-  const router = (globalThis as { __RELIANT_ROUTER?: RouterLike }).__RELIANT_ROUTER;
+  const router = registeredRouter();
   if (!router?.state) return;
   const scope = routeOrgScopeOfMatches(router.state.matches);
   const chosenBefore = useActiveOrgStore.getState().chosenId;
@@ -228,6 +233,11 @@ export const routeOrgScopeHooks = {
   onStay: syncFromRouter,
 };
 
+/** The layout's spinner is on screen, which the router shows without its hooks: the page is the one it stands for. */
+export function presentRouteOrgScope(): void {
+  syncFromRouter();
+}
+
 /**
  * The layout rendered an answer the router committed without its hooks (a slow
  * resolution, see the module comment): bring the scope to the committed
@@ -235,7 +245,7 @@ export const routeOrgScopeHooks = {
  * and while there is no answer yet.
  */
 export function settleRouteOrgScope(): void {
-  const router = (globalThis as { __RELIANT_ROUTER?: RouterLike }).__RELIANT_ROUTER;
+  const router = registeredRouter();
   if (!router?.state) return;
   const scope = routeOrgScopeOfMatches(router.state.matches);
   if (scope.kind !== "pending" && !sameScope(getRouteOrgScope(), scope)) syncFromRouter();

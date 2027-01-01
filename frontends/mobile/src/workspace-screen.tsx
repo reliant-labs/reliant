@@ -27,6 +27,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { chatSearchResults, MOBILE_CHAT_SEARCH_POLICY } from "@reliantlabs/app-core/chat-search";
 
 import { Action } from "../src/components/action";
 import { ChatHeader } from "../src/components/chat-header";
@@ -484,15 +485,14 @@ function Agents({
     multiOrg: organizations.length > 1,
     chats: recentChats,
   });
-  const searchResults = !term
-    ? recentChats
-    : readOnly
-      ? recentChats.filter((chat) =>
-          (chat.title || "Untitled chat").toLocaleLowerCase().includes(term.toLocaleLowerCase()),
-        )
-      : term === lookup
-        ? (search.data?.chats ?? [])
-        : [];
+  const searchResults = chatSearchResults({
+    term,
+    chats: recentChats,
+    hits: term === lookup ? search.data?.chats : undefined,
+    serverSearch: !readOnly,
+    failed: search.isError,
+    policy: MOBILE_CHAT_SEARCH_POLICY,
+  });
   const searchLoading = term && !readOnly ? term !== lookup || search.isPending : recent.isPending;
   const searchFailed = term && !readOnly ? term === lookup && search.isError : recent.isError;
   const inbox = useChatInbox(!readOnly, orgId);
@@ -722,12 +722,10 @@ function Agents({
       : undefined;
   const transcriptJumps = useMemo(
     () =>
-      navigation && (navigation.canJumpToBottom || navigation.canJumpToLastUserMessage)
+      navigation
         ? {
             canJumpToBottom: navigation.canJumpToBottom,
-            canJumpToLastUserMessage: navigation.canJumpToLastUserMessage,
             onJumpToBottom: navigation.jumpToBottom,
-            onJumpToLastUserMessage: navigation.jumpToLastUserMessage,
           }
         : undefined,
     [navigation],
@@ -942,14 +940,6 @@ function Agents({
                 ) : null}
                 {useSystemGutter && !covered && transcriptJumps ? (
                   <Stack.Toolbar.Button
-                    icon="text.bubble"
-                    accessibilityLabel="Scroll to last user message"
-                    disabled={!transcriptJumps.canJumpToLastUserMessage}
-                    onPress={transcriptJumps.onJumpToLastUserMessage}
-                  />
-                ) : null}
-                {useSystemGutter && !covered && transcriptJumps ? (
-                  <Stack.Toolbar.Button
                     icon="arrow.down.to.line"
                     accessibilityLabel="Scroll to bottom"
                     disabled={!transcriptJumps.canJumpToBottom}
@@ -1005,7 +995,11 @@ function Agents({
           onClose={() => setCreatingWorkspace(undefined)}
         />
       ) : null}
-      <KeyboardAvoidingView style={styles.shell} behavior={nativeHeader ? "padding" : undefined}>
+      <KeyboardAvoidingView
+        style={styles.shell}
+        // Android draws edge to edge, so its window does not resize either.
+        behavior={nativeHeader || Platform.OS === "android" ? "padding" : undefined}
+      >
         <View style={styles.content}>
           {split ? (
             <View
@@ -1179,7 +1173,7 @@ function Agents({
                   transcriptJumpControls={
                     !duo && !covered && transcriptJumps ? (
                       <View style={styles.inlineJumps}>
-                        <TranscriptJumpControls placement="inline" {...transcriptJumps} />
+                        <TranscriptJumpControls {...transcriptJumps} />
                       </View>
                     ) : undefined
                   }
@@ -1226,7 +1220,7 @@ function Agents({
               testID="duo-transcript-rail"
               style={[styles.jumpRail, { right: right + 5, bottom: bottom + 80 }]}
             >
-              <TranscriptJumpControls placement="rail" {...transcriptJumps} />
+              <TranscriptJumpControls {...transcriptJumps} />
             </View>
           ) : null}
           {searching ? (

@@ -181,7 +181,7 @@ func (r *RouterExecutor) Execute() (map[string]interface{}, error) {
 	}
 
 	// Phase 1: Load candidates and make routing decision
-	if err := r.loadCandidates(args); err != nil {
+	if err := untilNotPaused(r.ctx, r.pauseCtrl, func() error { return r.loadCandidates(args) }); err != nil {
 		return nil, fmt.Errorf("failed to load router candidates: %w", err)
 	}
 
@@ -296,60 +296,13 @@ func (r *RouterExecutor) executeNodeRouting(args *reliantv1.RouterArgs) (map[str
 		}
 	}
 
-	// Delta identity: routers call CallLLM directly (a second phantom
-	// source), so allocate an id under the same GetVersion gate and finalize
-	// after the call — completed on success, aborted on failure.
-	preallocatedID := preallocateAssistantMessageID(r.ctx, r.chatID, routerThread)
-
-	rtx := types.RuntimeContext{
-		ChatID:             r.chatID,
-		Thread:             routerThread,
-		WorkflowID:         r.workflowID,
-		StepID:             callLLMNode.GetId(),
-		NodePath:           joinNodePath(r.nodePathPrefix, callLLMNode.GetId()),
-		AssistantMessageID: preallocatedID,
-	}
-	// The router's model call is the run's: attributed to its root.
-	rtx.Attribution = runAttributionFrom(r.ctx)
-	rtx.CostCapped = costCapped(r.ctx)
-
-	rtx.ExcludeAmbientMemory = excludesAmbientMemory(r.workflowInputs) || r.childTracker.excludesAmbientMemory(rtx.Thread)
-	if r.execContext != nil {
-		rtx.ExcludeAmbientMemory = rtx.ExcludeAmbientMemory || r.execContext.ExcludeAmbientMemory
-	}
-	if rtx.ExcludeAmbientMemory {
-		r.childTracker.excludeAmbientMemory(rtx.Thread)
-	}
-	input := types.ActivityInput{
-		Runtime: rtx,
-		Node:    callLLMNode,
-	}
-
-	// Dispatch the CallLLM activity
-	baseCtx := r.pauseCtrl.GetActivityCtx(r.ctx)
-	activityCtx := workflow.WithActivityOptions(baseCtx, workflow.ActivityOptions{
-		// routerActivityStartToClose, not a literal: resolveMaxAttempts tells a
-		// router dispatch apart from a graph step by this value.
-		StartToCloseTimeout: routerActivityStartToClose,
-		HeartbeatTimeout:    activityHeartbeatTimeout,
-		RetryPolicy: &temporal.RetryPolicy{
-			InitialInterval:    time.Second,
-			BackoffCoefficient: 2.0,
-			MaximumInterval:    time.Minute,
-			MaximumAttempts:    3,
-		},
-	})
-
-	var output reliantv1.CallLLMOutput
-	if err := workflow.ExecuteActivity(activityCtx, "CallLLM", input).Get(r.ctx, &output); err != nil {
-		emitStreamFinalized(r.ctx, r.chatID, preallocatedID, routerThread, streamReasonAborted, 0)
+	output, err := r.askModel(callLLMNode, routerThread)
+	if err != nil {
 		return nil, fmt.Errorf("node routing CallLLM failed: %w", err)
 	}
-	emitStreamFinalized(r.ctx, r.chatID, preallocatedID, routerThread, streamReasonCompleted, output.GetLastStreamSeq())
-	chargeCost(budgetsOf(r.ctx), output.GetCost(), output.GetNoProviderCall(), output.GetStopReason())
 
 	// Parse the decision
-	decision, err := r.parseNodeRoutingDecision(&output)
+	decision, err := r.parseNodeRoutingDecision(output)
 	if err != nil {
 		return nil, fmt.Errorf("node routing decision parse failed: %w", err)
 	}
@@ -395,6 +348,71 @@ func (r *RouterExecutor) executeNodeRouting(args *reliantv1.RouterArgs) (map[str
 		"selected_node": decision.SelectedNode,
 		"reasoning":     decision.Reasoning,
 	}, nil
+}
+
+// askModel makes the router's model call, node, over thread's history. A pause
+// that cuts it off is waited out here and the call made again: returning it
+// would end the sub-workflow around the router (resume_in_place.go).
+func (r *RouterExecutor) askModel(node *reliantv1.Node, thread string) (*reliantv1.CallLLMOutput, error) {
+	var output *reliantv1.CallLLMOutput
+	err := untilNotPaused(r.ctx, r.pauseCtrl, func() (err error) {
+		output, err = r.askModelOnce(node, thread)
+		return err
+	})
+	return output, err
+}
+
+// askModelOnce dispatches one CallLLM activity for askModel.
+func (r *RouterExecutor) askModelOnce(node *reliantv1.Node, thread string) (*reliantv1.CallLLMOutput, error) {
+	// Delta identity: routers call CallLLM directly (a second phantom
+	// source), so allocate an id under the same GetVersion gate and finalize
+	// after the call — completed on success, aborted on failure.
+	preallocatedID := preallocateAssistantMessageID(r.ctx, r.chatID, thread)
+
+	rtx := types.RuntimeContext{
+		ChatID:             r.chatID,
+		Thread:             thread,
+		WorkflowID:         r.workflowID,
+		StepID:             node.GetId(),
+		NodePath:           joinNodePath(r.nodePathPrefix, node.GetId()),
+		AssistantMessageID: preallocatedID,
+	}
+	// The router's model call is the run's: attributed to its root.
+	rtx.Attribution = runAttributionFrom(r.ctx)
+	rtx.CostCapped = costCapped(r.ctx)
+
+	rtx.ExcludeAmbientMemory = excludesAmbientMemory(r.workflowInputs) || r.childTracker.excludesAmbientMemory(rtx.Thread)
+	if r.execContext != nil {
+		rtx.ExcludeAmbientMemory = rtx.ExcludeAmbientMemory || r.execContext.ExcludeAmbientMemory
+	}
+	if rtx.ExcludeAmbientMemory {
+		r.childTracker.excludeAmbientMemory(rtx.Thread)
+	}
+
+	// The pause-aware context, read for each call: a pause cancels the one
+	// before it.
+	activityCtx := workflow.WithActivityOptions(r.pauseCtrl.GetActivityCtx(r.ctx), workflow.ActivityOptions{
+		// Routing should be fast but give it some room. routerActivityStartToClose,
+		// not a literal: resolveMaxAttempts tells a router dispatch apart from a
+		// graph step by this value.
+		StartToCloseTimeout: routerActivityStartToClose,
+		HeartbeatTimeout:    activityHeartbeatTimeout,
+		RetryPolicy: &temporal.RetryPolicy{
+			InitialInterval:    time.Second,
+			BackoffCoefficient: 2.0,
+			MaximumInterval:    time.Minute,
+			MaximumAttempts:    3,
+		},
+	})
+
+	var output reliantv1.CallLLMOutput
+	if err := workflow.ExecuteActivity(activityCtx, "CallLLM", types.ActivityInput{Runtime: rtx, Node: node}).Get(r.ctx, &output); err != nil {
+		emitStreamFinalized(r.ctx, r.chatID, preallocatedID, thread, streamReasonAborted, 0)
+		return nil, err
+	}
+	emitStreamFinalized(r.ctx, r.chatID, preallocatedID, thread, streamReasonCompleted, output.GetLastStreamSeq())
+	chargeCost(budgetsOf(r.ctx), output.GetCost(), output.GetNoProviderCall(), output.GetStopReason())
+	return &output, nil
 }
 
 // parseNodeRoutingDecision extracts the structured node routing decision from CallLLM output.
@@ -583,60 +601,13 @@ func (r *RouterExecutor) makeRoutingDecision(args *reliantv1.RouterArgs) error {
 		}
 	}
 
-	// Build runtime context for the CallLLM activity
-	// Delta identity: same phantom-source treatment as node routing above.
-	preallocatedID := preallocateAssistantMessageID(r.ctx, r.chatID, routerThread)
-
-	rtx := types.RuntimeContext{
-		ChatID:             r.chatID,
-		Thread:             routerThread,
-		WorkflowID:         r.workflowID,
-		StepID:             callLLMNode.GetId(),
-		NodePath:           joinNodePath(r.nodePathPrefix, callLLMNode.GetId()),
-		AssistantMessageID: preallocatedID,
-	}
-	// The router's model call is the run's: attributed to its root.
-	rtx.Attribution = runAttributionFrom(r.ctx)
-	rtx.CostCapped = costCapped(r.ctx)
-
-	rtx.ExcludeAmbientMemory = excludesAmbientMemory(r.workflowInputs) || r.childTracker.excludesAmbientMemory(rtx.Thread)
-	if r.execContext != nil {
-		rtx.ExcludeAmbientMemory = rtx.ExcludeAmbientMemory || r.execContext.ExcludeAmbientMemory
-	}
-	if rtx.ExcludeAmbientMemory {
-		r.childTracker.excludeAmbientMemory(rtx.Thread)
-	}
-	input := types.ActivityInput{
-		Runtime: rtx,
-		Node:    callLLMNode,
-	}
-
-	// Dispatch the CallLLM activity using pause-aware context
-	baseCtx := r.pauseCtrl.GetActivityCtx(r.ctx)
-	activityCtx := workflow.WithActivityOptions(baseCtx, workflow.ActivityOptions{
-		// Routing should be fast but give it some room. routerActivityStartToClose,
-		// not a literal: resolveMaxAttempts tells a router dispatch apart from a
-		// graph step by this value.
-		StartToCloseTimeout: routerActivityStartToClose,
-		HeartbeatTimeout:    activityHeartbeatTimeout,
-		RetryPolicy: &temporal.RetryPolicy{
-			InitialInterval:    time.Second,
-			BackoffCoefficient: 2.0,
-			MaximumInterval:    time.Minute,
-			MaximumAttempts:    3,
-		},
-	})
-
-	var output reliantv1.CallLLMOutput
-	if err := workflow.ExecuteActivity(activityCtx, "CallLLM", input).Get(r.ctx, &output); err != nil {
-		emitStreamFinalized(r.ctx, r.chatID, preallocatedID, routerThread, streamReasonAborted, 0)
+	output, err := r.askModel(callLLMNode, routerThread)
+	if err != nil {
 		return fmt.Errorf("routing CallLLM failed: %w", err)
 	}
-	emitStreamFinalized(r.ctx, r.chatID, preallocatedID, routerThread, streamReasonCompleted, output.GetLastStreamSeq())
-	chargeCost(budgetsOf(r.ctx), output.GetCost(), output.GetNoProviderCall(), output.GetStopReason())
 
 	// Parse the routing decision from the response
-	return r.parseRoutingDecision(&output)
+	return r.parseRoutingDecision(output)
 }
 
 // parseRoutingDecision extracts the structured routing decision from CallLLM output.

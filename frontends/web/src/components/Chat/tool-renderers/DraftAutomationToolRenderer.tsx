@@ -11,6 +11,7 @@
  * a decision for the person, not a record of work.
  */
 
+import { isDraftAutomationTool } from "@reliantlabs/app-core/surfaced-tools";
 import { memo } from "react";
 import { CalendarClock } from "lucide-react";
 
@@ -32,9 +33,7 @@ export function draftFromToolResult(metadata: string | undefined): AutomationDra
   }
 }
 
-export function isDraftAutomationTool(name: string): boolean {
-  return name.toLowerCase() === "draft_automation" || name.toLowerCase().endsWith("__draft_automation");
-}
+export { isDraftAutomationTool };
 
 interface DraftAutomationCardProps {
   chatId?: string;

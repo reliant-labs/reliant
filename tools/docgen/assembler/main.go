@@ -657,7 +657,8 @@ edges:
 - **A write that was cut off is sent once.** An ` + bt + `action` + bt + ` that creates, posts or sends something (` + bt + `github/issue.comment` + bt + `, ` + bt + `slack/message.post` + bt + `, an ` + bt + `http/request` + bt + ` POST) is not repeated when its worker is lost:
   it ends with ` + bt + `is_error` + bt + ` and ` + bt + `error_code: outcome_unknown` + bt + `; branch on that to ask a person before repeating it. A step that is
   started again after a pause, an interrupt or retries that all failed does not send it again either, if it may be out: the run pauses and continuing sends it, and an unattended run gets
-  ` + bt + `outcome_unknown` + bt + ` and goes on (not yet so for ` + bt + `hosted_use` + bt + `, a parallel loop with ` + bt + `on_failure: fail_fast` + bt + `, or a sub-workflow paused while a router in it was choosing). When the step's own
+  ` + bt + `outcome_unknown` + bt + ` and goes on. In a parallel loop nobody is asked, attended or not: the step ends with ` + bt + `outcome_unknown` + bt + `, also inside a loop or
+  sub-workflow of the iteration, and the iteration goes on without counting as failed, so branch on ` + bt + `nodes.<id>.error_code == 'outcome_unknown'` + bt + ` in the loop body. A background agent an iteration started is not part of the loop: it can go on after the loop has ended, for as long as the run does, and a pause resumes it. When the step's own
   ` + bt + `timeout` + bt + ` passes, the step fails: the run pauses and continuing sends it again; an unattended run ends. Do not use a short ` + bt + `timeout` + bt + ` as a retry:
   allow more time, or make the write safe to repeat (PUT, or an ` + bt + `Idempotency-Key` + bt + ` header on ` + bt + `http/request` + bt + `
   whose value stays the same when the run is continued, so not from ` + bt + `now()` + bt + `), which is retried as before.

@@ -35,7 +35,7 @@ beforeEach(() => {
   token.mockReset().mockReturnValue("person");
 });
 
-it("sends only the fixed org-wide web-default request and projects safe fields", async () => {
+it("sends only the fixed org-wide 24-hour request and projects safe fields", async () => {
   request.mockResolvedValueOnce(response({ issues: [row], nextPageToken: "opaque" }));
   expect(await listOrganizationIssues(org, signal())).toEqual({
     issues: [
@@ -62,7 +62,7 @@ it("sends only the fixed org-wide web-default request and projects safe fields",
         "Connect-Protocol-Version": "1",
       }),
       body: JSON.stringify({
-        scope: { orgId: "org-1", timeRange: { relative: { last: "3600s" } } },
+        scope: { orgId: "org-1", timeRange: { relative: { last: "86400s" } } },
         sort: "ISSUE_SORT_LAST_SEEN_DESC",
         pageSize: 50,
       }),

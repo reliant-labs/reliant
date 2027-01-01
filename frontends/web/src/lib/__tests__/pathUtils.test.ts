@@ -18,6 +18,7 @@ import {
   isPathRoot,
   isWindowsPath,
   joinPath,
+  pathColonWarning,
   pathCrumbs,
   pathRoot,
   pathSeparator,
@@ -230,6 +231,20 @@ describe("containsSeparator", () => {
     ["a\\b", true],
   ])("%s -> %s", (name, expected) => {
     expect(containsSeparator(name)).toBe(expected);
+  });
+});
+
+describe("pathColonWarning", () => {
+  it.each([
+    ["/Users/sean/client: app", true],
+    ["/home/sean/a:b/app", true],
+    ["/Users/sean/app", false],
+    ["C:\\Users\\sean\\app", false],
+    ["C:/Users/sean/app", false],
+    ["\\\\build-server\\share\\app", false],
+    ["", false],
+  ])("%s -> %s", (path, warns) => {
+    expect(pathColonWarning(path) !== null).toBe(warns);
   });
 });
 

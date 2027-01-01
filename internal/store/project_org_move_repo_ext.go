@@ -611,6 +611,11 @@ func MoveProjectOrg(ctx context.Context, db orm.Context, c core.ProjectOrgMoveCo
 		return nil, fmt.Errorf("re-stamp the moved triggers' unattended funding: %w", err)
 	}
 
+	// Its groups are the source org's.
+	if _, err := db.Bun().NewRaw(`DELETE FROM project_group_members WHERE project_id = ?`, move.ProjectID).Exec(ctx); err != nil {
+		return nil, fmt.Errorf("take the project out of its groups: %w", err)
+	}
+
 	moved, err := TransitionProjectOrgMove(ctx, db, move.ID,
 		[]core.ProjectOrgMoveState{core.ProjectOrgMoveStatePrepared}, core.ProjectOrgMoveStateMoved, "", &counts)
 	if err != nil {

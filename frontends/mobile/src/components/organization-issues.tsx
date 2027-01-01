@@ -14,7 +14,7 @@ export function OrganizationIssues({ org }: { org: Organization }) {
   const [open, setOpen] = useState(false);
   const [initialEpoch] = useState(getIdentityEpoch);
   const epoch = useSyncExternalStore(onSessionTokenChange, getIdentityEpoch, getIdentityEpoch);
-  const scope = `All environments · Last hour · ${org.name || org.id}`;
+  const scope = `All environments · Last 24 hours · ${org.name || org.id}`;
   // A new identity must receive a newly membership-resolved organization from the owner.
   if (epoch !== initialEpoch) return null;
   const title = `Organization ${navigation.issues.records}`;
@@ -88,7 +88,7 @@ function IssueList({ org }: { org: Organization }) {
         <Text style={{ color: c.quiet }}>Last known results · May be out of date</Text>
       ) : null}
       {page && page.issues.length === 0 && !page.hasMore && !error && !loading ? (
-        <Text style={{ color: c.quiet }}>No open issues seen in the last hour.</Text>
+        <Text style={{ color: c.quiet }}>No open issues seen in the last 24 hours.</Text>
       ) : null}
       {page?.issues.map((issue) => (
         <View key={issue.id} style={[styles.row, { borderColor: c.border }]}>

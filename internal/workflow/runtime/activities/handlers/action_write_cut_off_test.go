@@ -215,7 +215,7 @@ func TestWriteCutOffByTheStepsOwnTimeFailsTheStep(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			out, err, cut := writeCutOff(t.Context(), "signer/sign@1", tc.unattended, &writeledger.CutOffError{RanOutOfTime: true})
+			out, err, cut := writeCutOff(t.Context(), "signer/sign@1", RuntimeContext{Unattended: tc.unattended}, &writeledger.CutOffError{RanOutOfTime: true})
 			require.True(t, cut)
 			require.Nil(t, out)
 			var app *temporal.ApplicationError
@@ -226,13 +226,13 @@ func TestWriteCutOffByTheStepsOwnTimeFailsTheStep(t *testing.T) {
 		})
 	}
 	// The provider confirmed it: a pause would make it twice.
-	out, err, cut := writeCutOff(t.Context(), "signer/sign@1", false, &writeledger.CutOffError{RanOutOfTime: true, WentThrough: true})
+	out, err, cut := writeCutOff(t.Context(), "signer/sign@1", RuntimeContext{}, &writeledger.CutOffError{RanOutOfTime: true, WentThrough: true})
 	require.True(t, cut)
 	require.NoError(t, err)
 	assert.Equal(t, "outcome_unknown", out.GetErrorCode())
 	assert.Contains(t, out.GetContent(), "went through")
 
-	_, _, cut = writeCutOff(t.Context(), "signer/sign@1", false, &httpaction.CredentialError{Code: "needs_reauth"})
+	_, _, cut = writeCutOff(t.Context(), "signer/sign@1", RuntimeContext{}, &httpaction.CredentialError{Code: "needs_reauth"})
 	assert.False(t, cut, "any other failure is the action's own")
 }
 
@@ -242,7 +242,7 @@ func TestWriteCutOffInAStepStartedAgain(t *testing.T) {
 	t.Parallel()
 	unknown := &writeledger.CutOffError{Restarted: true}
 
-	out, err, cut := writeCutOff(t.Context(), "signer/sign@1", false, unknown)
+	out, err, cut := writeCutOff(t.Context(), "signer/sign@1", RuntimeContext{}, unknown)
 	require.True(t, cut)
 	require.Nil(t, out)
 	var app *temporal.ApplicationError
@@ -251,33 +251,51 @@ func TestWriteCutOffInAStepStartedAgain(t *testing.T) {
 	assert.Equal(t, types.WriteCutOffMessage+types.WriteCutOffResume, app.Message())
 	assert.True(t, app.NonRetryable())
 
-	out, err, cut = writeCutOff(t.Context(), "signer/sign@1", true, unknown)
+	out, err, cut = writeCutOff(t.Context(), "signer/sign@1", RuntimeContext{Unattended: true}, unknown)
 	require.True(t, cut)
 	require.NoError(t, err)
 	assertOutput(t, &reliantv1.ActionOutput{Uses: "signer/sign@1", IsError: true, ErrorCode: "outcome_unknown", Content: types.WriteCutOffMessage}, out)
 
 	// Also after the step's time ran out as the pause landed: nobody there ends
 	// no run over a pause.
-	out, err, cut = writeCutOff(t.Context(), "signer/sign@1", true, &writeledger.CutOffError{Restarted: true, RanOutOfTime: true})
+	out, err, cut = writeCutOff(t.Context(), "signer/sign@1", RuntimeContext{Unattended: true}, &writeledger.CutOffError{Restarted: true, RanOutOfTime: true})
 	require.True(t, cut)
 	require.NoError(t, err)
 	assert.Equal(t, "outcome_unknown", out.GetErrorCode())
 
-	out, err, cut = writeCutOff(t.Context(), "signer/sign@1", false, &writeledger.CutOffError{Restarted: true, WentThrough: true})
+	out, err, cut = writeCutOff(t.Context(), "signer/sign@1", RuntimeContext{}, &writeledger.CutOffError{Restarted: true, WentThrough: true})
 	require.True(t, cut)
 	require.NoError(t, err)
 	assert.Contains(t, out.GetContent(), "went through")
 
 	// So long ago that the ledger cannot say whether it sent.
 	forgotten := &writeledger.CutOffError{Restarted: true, Forgotten: true}
-	_, err, cut = writeCutOff(t.Context(), "signer/sign@1", false, forgotten)
+	_, err, cut = writeCutOff(t.Context(), "signer/sign@1", RuntimeContext{}, forgotten)
 	require.True(t, cut)
 	require.ErrorAs(t, err, &app)
 	assert.Equal(t, types.WriteForgottenMessage+types.WriteCutOffResume, app.Message())
-	out, err, cut = writeCutOff(t.Context(), "signer/sign@1", true, forgotten)
+	out, err, cut = writeCutOff(t.Context(), "signer/sign@1", RuntimeContext{Unattended: true}, forgotten)
 	require.True(t, cut)
 	require.NoError(t, err)
 	assertOutput(t, &reliantv1.ActionOutput{Uses: "signer/sign@1", IsError: true, ErrorCode: "outcome_unknown", Content: types.WriteForgottenMessage}, out)
+}
+
+// In a parallel loop nobody is asked whether to send again, attended or not. A
+// step that runs out of its own time there fails, as it does elsewhere.
+func TestWriteCutOffInAParallelLoopAsksNobody(t *testing.T) {
+	t.Parallel()
+	for _, unattended := range []bool{false, true} {
+		rtx := RuntimeContext{Unattended: unattended, InParallelLoop: true}
+
+		out, err, cut := writeCutOff(t.Context(), "signer/sign@1", rtx, &writeledger.CutOffError{Restarted: true})
+		require.True(t, cut)
+		require.NoError(t, err)
+		assertOutput(t, &reliantv1.ActionOutput{Uses: "signer/sign@1", IsError: true, ErrorCode: "outcome_unknown", Content: types.WriteCutOffMessage}, out)
+
+		_, err, cut = writeCutOff(t.Context(), "signer/sign@1", rtx, &writeledger.CutOffError{RanOutOfTime: true})
+		require.True(t, cut)
+		require.Error(t, err)
+	}
 }
 
 // A step that is started again is a new activity, another execution of the same

@@ -135,6 +135,10 @@ func (s *Service) resumePausedRunForMessage(ctx context.Context, userID string, 
 
 // resumePausedRunForMessageLocked requires the chat's run-control lock.
 func (s *Service) resumePausedRunForMessageLocked(ctx context.Context, userID string, chat *db.Chat, threadID, messageID string) (*connect.Response[reliantv1.SendAgentMessageResponse], error) {
+	if err := s.refuseWhileHeld(ctx, chat.ID); err != nil {
+		s.withdrawQueuedAgentMessage(ctx, chat, messageID)
+		return nil, err
+	}
 	if err := s.refuseWhileCompacting(ctx, chat.ID); err != nil {
 		s.withdrawQueuedAgentMessage(ctx, chat, messageID)
 		return nil, err

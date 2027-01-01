@@ -1,4 +1,5 @@
 // ChatSearch - Search chat history and within current chat (Cmd+Shift+C)
+import { messageKind } from "@reliantlabs/app-core/transcript-message";
 import { MessageRole, ContentBlockType } from "../../gen/reliant/v1/chat_pb";
 import { useState, useRef, useEffect, forwardRef, useImperativeHandle, useCallback, useMemo } from "react";
 import { createPortal } from "react-dom";
@@ -170,6 +171,8 @@ export const ChatSearch = forwardRef<ChatSearchRef, ChatSearchProps>(({ isOpen: 
       const results: MessageSearchResult[] = [];
       
       for (const msg of messages) {
+        // Only what the transcript shows: a hit must be somewhere to go.
+        if (messageKind(msg) === "hidden") continue;
         // Search in text content
         const content = getMessageTextContent(msg);
         const lowerContent = content.toLowerCase();
