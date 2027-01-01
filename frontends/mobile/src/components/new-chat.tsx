@@ -547,7 +547,7 @@ export function NewChat({
     ...(modelList.data?.unavailableModels ?? []),
   ]);
   const modelName =
-    selectedModel?.label ||
+    selectedModel?.name ||
     (modelKey ? "Selected model unavailable" : inheritedLabel || "Agent decides");
   const modeName = selectedMode
     ? selectedMode === "plan"
