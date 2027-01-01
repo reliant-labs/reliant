@@ -32,6 +32,7 @@ var retainedElsewhere = []string{
 	"Your invoices and billing history are kept as financial records, with your personal details removed.",
 	"If you have a paid subscription, deletion will stop and ask you to cancel it first.",
 	"Your sign-in identity is removed, so you will be signed out everywhere and this email can be used to sign up again.",
+	"Some other records are kept, for example for security and running the service. They can include contact details and some content, settings and credentials.",
 }
 
 // PreviewAccountDeletion reports what DeleteAccount would destroy.

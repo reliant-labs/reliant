@@ -1,6 +1,5 @@
 // @vitest-environment node
 import { create } from "@bufbuild/protobuf";
-import { analyticsTier } from "@reliantlabs/forge-web-runtime";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatStreamEventSchema, type ChatStreamEvent } from "../../gen/reliant/v1/streaming_pb";
 import { chatStreamDeliveryProbe } from "../chatStreamDeliveryProbe";
@@ -41,11 +40,12 @@ function controlledStream() {
   };
 }
 
-vi.mock("@reliantlabs/forge-web-runtime", () => ({ analyticsTier: vi.fn(() => "identified") }));
+const consent = vi.hoisted(() => ({ crashReportingEnabled: true, analyticsEnabled: false }));
+vi.mock("../../hooks/privacy-queries", () => ({ privacyConsent: () => consent }));
 
 afterEach(() => {
   vi.restoreAllMocks();
-  vi.mocked(analyticsTier).mockReturnValue("identified");
+  consent.crashReportingEnabled = true;
 });
 
 describe("chat-open Connect delivery probe", () => {
@@ -176,7 +176,7 @@ describe("chat-open Connect delivery probe", () => {
     const probe = chatStreamDeliveryProbe(open)!;
     const it = probe.observe(source.stream)[Symbol.asyncIterator]();
     const pending = it.next();
-    vi.mocked(analyticsTier).mockReturnValue("off");
+    consent.crashReportingEnabled = false;
     probe.onHeader(new Headers({ "content-encoding": "gzip" }));
     source.deliver(caughtUp);
     expect((await pending).value).toBe(caughtUp);

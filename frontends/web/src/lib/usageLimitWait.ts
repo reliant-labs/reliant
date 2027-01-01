@@ -59,8 +59,8 @@ export function formatResumeTime(at: number, now: number): string {
 
 /** The headline: who the run is waiting on. */
 export function usageLimitHeadline(wait: UsageLimitWait): string {
-  // A member's turn held for the org's accounts is said as what it is, not
-  // as a provider's limit (the provider names the hold's reason in brackets).
+  // An older server holds a member's turn for the org's accounts: say so,
+  // not a provider's limit (its provider names the hold's reason in brackets).
   if (wait.reason === UsageLimitWaitReason.COLLABORATOR_ORG_ACCOUNTS) {
     return "A collaborator's message is waiting for the organization's AI accounts";
   }
@@ -69,15 +69,15 @@ export function usageLimitHeadline(wait: UsageLimitWait): string {
 
 /**
  * What a chat member at reply or manage reads while the owner's run waits
- * (chat-collaboration.md §5.3): the reason when the server names it with a
- * code, else a line that does not guess at it. Never a time: the server sends
- * a member no retry time (a held member's turn only probes, and any other
- * wait's reset is the owner's provider limit).
+ * (chat-collaboration.md §5.3): the reason when an older server names it with
+ * a code, else a line that does not guess at it. The run may be waiting on a
+ * limit that resets or on the owner's answer about which account pays, which
+ * the member is not shown. Never a time: a reset is the owner's provider limit.
  */
 export function memberWaitLine(reason: UsageLimitWaitReason | undefined): string {
   return reason === UsageLimitWaitReason.COLLABORATOR_ORG_ACCOUNTS
-    ? "Waiting for the organization's AI accounts. Messages from collaborators never use a personal account."
-    : "The agent is waiting and will carry on by itself.";
+    ? "Waiting for the organization's AI accounts."
+    : "The agent is waiting for an AI account and will carry on when one is available. The chat's owner may need to act.";
 }
 
 /** The tail: when it carries on, with the live countdown. */

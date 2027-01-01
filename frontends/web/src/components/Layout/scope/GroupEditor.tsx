@@ -61,6 +61,7 @@ import { canShareProject } from "../../Sharing/shareTargets";
 import { useSelectorCatalog } from "../../Projects/ProjectSelector";
 import { ProjectMark } from "../ProjectMark";
 import { closeGroupEditor, listenForGroupEditorRequests, useGroupEditorStore } from "./groupEditorStore";
+import { GroupShareDialog } from "./GroupShareDialog";
 import { GroupSharePrompt, projectCount, shareConfirmLabel } from "./GroupSharePrompt";
 import { GroupMark, TagText } from "./ScopeMarks";
 import { useScopeActions, useScopeGroups, useScopeNow } from "./scopeActions";
@@ -70,6 +71,7 @@ export function GroupEditor() {
   const target = useGroupEditorStore((state) => state.target);
   useEffect(() => listenForGroupEditorRequests(), []);
   if (!target) return null;
+  if (target.mode === "share") return <ShareGroup key={target.group.id} group={target.group} candidates={target.candidates} />;
   // A new key per target: the form starts from it.
   return (
     <GroupEditorDialog
@@ -79,6 +81,11 @@ export function GroupEditor() {
       onClose={closeGroupEditor}
     />
   );
+}
+
+function ShareGroup({ group, candidates }: { group: ScopeGroup; candidates: readonly { id: string; name: string }[] }) {
+  const { active } = useActiveOrg();
+  return <GroupShareDialog group={group} orgName={active?.name ?? "your organization"} candidates={candidates} onClose={closeGroupEditor} />;
 }
 
 function errorText(error: unknown): string {

@@ -621,8 +621,11 @@ type UsageLimitWaitReason int32
 
 const (
 	UsageLimitWaitReason_USAGE_LIMIT_WAIT_REASON_UNSPECIFIED UsageLimitWaitReason = 0
-	// A chat member's turn waits for the organization's AI accounts: a
-	// collaborator's message never runs on the owner's personal account.
+	// Deprecated: a member's message runs on the account the chat already uses,
+	// so no turn waits for this reason now. An older server sends it for a chat
+	// member's turn that waits for the organization's AI accounts.
+	//
+	// Deprecated: Marked as deprecated in reliant/v1/chat.proto.
 	UsageLimitWaitReason_USAGE_LIMIT_WAIT_REASON_COLLABORATOR_ORG_ACCOUNTS UsageLimitWaitReason = 1
 )
 
@@ -2126,8 +2129,13 @@ type Chat struct {
 	// reply or manage reads this, never usage_limit_provider or
 	// usage_limit_resumes_at (the owner's provider and its limits).
 	UsageLimitWaitReason *UsageLimitWaitReason `protobuf:"varint,54,opt,name=usage_limit_wait_reason,json=usageLimitWaitReason,proto3,enum=reliant.v1.UsageLimitWaitReason,oneof" json:"usage_limit_wait_reason,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// A branch whose inherited history comes from a run nobody watched: one a
+	// schedule, webhook, integration event, workflow event or due record started,
+	// or a branch of such a chat. Set when the branch is made, and kept when its
+	// source is deleted. launch_kind still says what started this chat itself.
+	HistoryUnattended bool `protobuf:"varint,55,opt,name=history_unattended,json=historyUnattended,proto3" json:"history_unattended,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *Chat) Reset() {
@@ -2452,6 +2460,13 @@ func (x *Chat) GetUsageLimitWaitReason() UsageLimitWaitReason {
 		return *x.UsageLimitWaitReason
 	}
 	return UsageLimitWaitReason_USAGE_LIMIT_WAIT_REASON_UNSPECIFIED
+}
+
+func (x *Chat) GetHistoryUnattended() bool {
+	if x != nil {
+		return x.HistoryUnattended
+	}
+	return false
 }
 
 // ChatSelection is the server-side record of what the composer chose for a chat.
@@ -9727,7 +9742,7 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\n" +
 	"project_id\x18\x02 \x01(\tR\tprojectId\"T\n" +
 	"\x1dDetachProjectFromChatResponse\x123\n" +
-	"\bprojects\x18\x01 \x03(\v2\x17.reliant.v1.ChatProjectR\bprojects\"\xd2\x11\n" +
+	"\bprojects\x18\x01 \x03(\v2\x17.reliant.v1.ChatProjectR\bprojects\"\x81\x12\n" +
 	"\x04Chat\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x14\n" +
@@ -9784,7 +9799,8 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\n" +
 	"phone_chat\x184 \x01(\bR\tphoneChat\x12C\n" +
 	"\faccess_level\x185 \x01(\x0e2\x1b.reliant.v1.ChatAccessLevelH\x10R\vaccessLevel\x88\x01\x01\x12\\\n" +
-	"\x17usage_limit_wait_reason\x186 \x01(\x0e2 .reliant.v1.UsageLimitWaitReasonH\x11R\x14usageLimitWaitReason\x88\x01\x01\x1aB\n" +
+	"\x17usage_limit_wait_reason\x186 \x01(\x0e2 .reliant.v1.UsageLimitWaitReasonH\x11R\x14usageLimitWaitReason\x88\x01\x01\x12-\n" +
+	"\x12history_unattended\x187 \x01(\bR\x11historyUnattended\x1aB\n" +
 	"\x14SelectedPresetsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x0e\n" +
@@ -10606,10 +10622,10 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\x14CHAT_ACTIVITY_PAUSED\x10\x04\x12$\n" +
 	" CHAT_ACTIVITY_WAITING_FOR_DAEMON\x10\x05\x12$\n" +
 	" CHAT_ACTIVITY_QUEUED_FOR_MACHINE\x10\x06\x12)\n" +
-	"%CHAT_ACTIVITY_WAITING_FOR_USAGE_LIMIT\x10\a*v\n" +
+	"%CHAT_ACTIVITY_WAITING_FOR_USAGE_LIMIT\x10\a*z\n" +
 	"\x14UsageLimitWaitReason\x12'\n" +
-	"#USAGE_LIMIT_WAIT_REASON_UNSPECIFIED\x10\x00\x125\n" +
-	"1USAGE_LIMIT_WAIT_REASON_COLLABORATOR_ORG_ACCOUNTS\x10\x01*\x8b\x01\n" +
+	"#USAGE_LIMIT_WAIT_REASON_UNSPECIFIED\x10\x00\x129\n" +
+	"1USAGE_LIMIT_WAIT_REASON_COLLABORATOR_ORG_ACCOUNTS\x10\x01\x1a\x02\b\x01*\x8b\x01\n" +
 	"\x0fChatAccessLevel\x12!\n" +
 	"\x1dCHAT_ACCESS_LEVEL_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16CHAT_ACCESS_LEVEL_VIEW\x10\x01\x12\x1b\n" +

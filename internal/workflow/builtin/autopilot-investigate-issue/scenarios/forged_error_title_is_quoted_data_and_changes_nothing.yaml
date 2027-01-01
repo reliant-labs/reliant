@@ -22,6 +22,8 @@ trigger:
   activation_params: {forge_projects: [shop]}
 inputs: {"unattended": true}
 events:
+  - node: repo_info
+    output: {"is_error": false, "data": {"private": true, "visibility": "private"}}
   - node: gather
     black_box: true
     output: {"status": "partial", "dir": "/w/ws", "brief": "Reliant Cloud telemetry ... <platform_telemetry>\n{}\n</platform_telemetry>", "unread": ["trace"], "release": "v1.4.0", "previous_release": "v1.3.9", "trace_id": "", "issue_status": "unresolved", "suspect_commits": []}

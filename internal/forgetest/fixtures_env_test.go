@@ -181,6 +181,7 @@ func TestThePreviewEnvRendersFixtureMode(t *testing.T) {
 	assert.Equal(t, "shop", config["FIXTURES_SCENARIO"], "env %s serves the shop pack", fixturesEnv)
 	assert.Equal(t, "true", config["FIXTURES_READ_ONLY"], "env %s refuses every write", fixturesEnv)
 	assert.Equal(t, "true", config["DEMO_LAYER"], "env %s is the public demo", fixturesEnv)
+	assert.Empty(t, config["FORGE_APP_HOST"], "env %s must not inherit a live redirect host", fixturesEnv)
 	assert.Equal(t, demoOtelEndpoint, config["OTEL_ENDPOINT"], "env %s records to the same-origin ingest", fixturesEnv)
 	assertInert(t, config)
 

@@ -69,6 +69,8 @@ _app_config = fcg.reliantWebConfigRuntime(fcg.ReliantWebConfig {
     supabase_anon_key = "preview-fixtures"
     # No checkout: embedded checkout reports itself unavailable.
     stripe_publishable_key = ""
+    # No canonical-host redirect in the preview; do not inherit the live host.
+    forge_app_host = ""
     # The demo layer (module docstring): on, recording page and tour events
     # and masked replay to the platform's same-origin ingest. fixtures_guard.k
     # accepts "/_otel" only beside demo_layer = "true". Its calls to action
@@ -108,7 +110,13 @@ _web = forge.Frontend {
     # FIXTURES_SCENARIO = "shop" and FIXTURES_READ_ONLY = "true" (read_only
     # defaults to True; a hosted env never writes). Needs a forge with
     # forge#2719; it also refuses either key in runtime_config beside it.
-    fixtures = forge.Fixtures {scenario = "shop"}
+    fixtures = forge.Fixtures {
+        scenario = "shop"
+        allow_live = [forge.LiveOriginExemption {
+            key = "DEMO_SIGNUP_URL"
+            reason = "Demo calls to action navigate to the real app's sign-up; the fixture page never fetches this URL."
+        }]
+    }
     runtime = forge.OnHosted {}
 }
 

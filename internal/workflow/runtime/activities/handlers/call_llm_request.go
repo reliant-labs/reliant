@@ -258,7 +258,6 @@ func (a *CallLLMActivity) buildRequest(ctx context.Context, src requestSource) (
 		OrgID:               chatOrgID(chat),
 		Attended:            who.attended,
 		UnattendedAnySource: who.anySource,
-		Collaborator:        who.collaborator,
 		SessionID:           chat.ID,
 		ChatID:              chat.ID,
 		TurnStart:           src.compaction == nil && historyStartsTurn(history),
@@ -794,7 +793,7 @@ func (r *llmRequest) prepare(ctx context.Context, chatID, thread string, history
 
 // failedCall describes the request to AccountRouting.providerFailure.
 func (r *llmRequest) failedCall(chat *db.Chat, thread string, policy types.FailoverPolicy) usageLimitContext {
-	scope := llmCallSpec{UserID: chat.UserID, OrgID: chatOrgID(chat), Attended: r.who.attended, UnattendedAnySource: r.who.anySource, Collaborator: r.who.collaborator}.scope()
+	scope := llmCallSpec{UserID: chat.UserID, OrgID: chatOrgID(chat), Attended: r.who.attended, UnattendedAnySource: r.who.anySource}.scope()
 	return usageLimitContext{
 		Scope: scope, ThreadID: thread, Driver: models.DriverID(r.resolved.ProviderDriver),
 		ModelID: definitionID(r.resolved.Definition), Account: r.resolved.Account, Policy: policy,

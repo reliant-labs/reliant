@@ -106,7 +106,7 @@ func (e *continueAuthorsEnv) copied(t *testing.T, chatID string) []copiedMessage
 	return out
 }
 
-// latestTurn is the read the funding span is decided from (collaboratorSpan):
+// latestTurn is the read that says whose turn it is (ownerPrompted):
 // a member's id means the org's accounts only, "" stamped the owner's.
 func (e *continueAuthorsEnv) latestTurn(t *testing.T, chatID string) (author string, stamped bool) {
 	t.Helper()

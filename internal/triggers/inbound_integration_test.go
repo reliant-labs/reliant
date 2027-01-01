@@ -93,6 +93,52 @@ func TestInboundDeliveryLaunchesOnceAndAdoptsTheReceiversRow(t *testing.T) {
 	assert.Equal(t, ev.Sender, stored.Sender, "the sender intake recorded survives the adoption")
 }
 
+// Once a delivery's chat is deleted for good, the same delivery, and a late
+// fire of it, start no second run: the event stays, without its payload and
+// with the key it was recorded under.
+func TestInboundRedeliveryAfterItsChatIsDeletedStartsNothing(t *testing.T) {
+	for _, tc := range []struct {
+		name, key string
+		kind      core.TriggerEventKind
+	}{
+		{"webhook", "key:call Ada back", core.TriggerEventKindWebhook},
+		{"alert", "alert.firing:alert/prod/Ada's checkout is slow/f00d/firing/1700000000", core.TriggerEventKindIntegration},
+	} {
+		t.Run(tc.name, func(t *testing.T) { assertRedeliveryStartsNothing(t, tc.kind, tc.key) })
+	}
+}
+
+func assertRedeliveryStartsNothing(t *testing.T, kind core.TriggerEventKind, key string) {
+	t.Helper()
+	f, firer, intake, starter := newWebhookFixture(t, "")
+	ctx := context.Background()
+	ev := inbound(f.trigger, key, map[string]any{"body": map[string]any{"ref": "main"}})
+	ev.Kind = kind
+	accepted, err := intake.Accept(ctx, f.trigger, ev, AcceptOptions{})
+	require.NoError(t, err)
+	input := starter.snapshot()[0].Input.(EventFireInput)
+	out, err := firer.Fire(ctx, input)
+	require.NoError(t, err)
+	require.NoError(t, store.RemoveChat(ctx, f.repo.ORM(), out.ChatID))
+
+	again, err := intake.Accept(ctx, f.trigger, ev, AcceptOptions{})
+	require.NoError(t, err)
+	assert.True(t, again.Duplicate)
+	assert.Equal(t, accepted.EventID, again.EventID)
+	assert.Len(t, starter.snapshot(), 1, "the redelivery asked for no fire")
+	late, err := firer.Fire(ctx, input)
+	require.NoError(t, err)
+	assert.Equal(t, string(core.TriggerEventLaunched), late.Outcome)
+	assert.Equal(t, 1, f.starter.startCount())
+
+	events, _, err := store.ListTriggerEventsPage(ctx, f.repo.ORM(), core.TriggerEventFilters{UserID: f.trigger.UserID, TriggerID: f.trigger.ID, Limit: 10})
+	require.NoError(t, err)
+	require.Len(t, events, 1)
+	assert.Empty(t, events[0].Event.Payload)
+	assert.Nil(t, events[0].Event.ChatID)
+	assert.Equal(t, ev.DedupeKey, events[0].Event.DedupeKey)
+}
+
 // An inbound launch — a webhook delivery or a provider event — gives its run
 // the two facts preflight needs to wake the trigger's machine when nobody is
 // signed in: the run is pinned to the trigger's daemon, and the launch event

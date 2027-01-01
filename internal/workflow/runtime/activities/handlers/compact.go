@@ -752,7 +752,6 @@ func (a *GenerateTitleActivity) generateTitleFrom(ctx context.Context, chat *db.
 		OrgID:               chatOrgID(chat),
 		Attended:            who.attended,
 		UnattendedAnySource: who.anySource,
-		Collaborator:        who.collaborator,
 		// The chat's consent (§10), read and never written: a title spends
 		// the person's own account only where the chat's turn already may.
 		ChatID:      chatID,

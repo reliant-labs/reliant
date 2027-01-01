@@ -254,7 +254,7 @@ export interface ForgeHostedWorkload {
   last_error?: string;
   /**
    * Why the workload is suspended, from the tier CR's Suspended condition:
-   * owner | no_compute_plan | billing_lapsed | claimable_expired, or sleeping
+   * owner | no_compute_plan | billing_lapsed | claimable_expired | org_suspended, or sleeping
    * (scale-to-zero: idle, and wakes on its next request). Absent or "unspecified" means
    * not suspended OR a control plane that reports no reason (older) — the run
    * state vocabulary then falls back to inferring it.

@@ -147,6 +147,27 @@ type WorkflowCatalog interface {
 	// gone, or not orgID's, is absent. It is not scoped to a caller: it
 	// serves every GTM member of the org the links they share.
 	Describe(ctx context.Context, orgID string, ids []string) (map[string]WorkflowInfo, error)
+	// ListGTM returns, in one read of at most limit, orgID's workflows among
+	// linked, and those whose definition mentions a GTM tool that userID may
+	// read (their own, or one shared with the org): the linked ones first,
+	// then the most recently changed. A linked one userID may not read has no
+	// Definition.
+	ListGTM(ctx context.Context, orgID, userID string, linked []string, limit int) ([]WorkflowSource, error)
+	// OfChat returns the id of the saved workflow chat chatID runs: its
+	// owner's own, as a ref resolves. "" for a chat that runs none (a builtin
+	// or a repository's workflow) or is gone. It is not scoped to a caller.
+	OfChat(ctx context.Context, chatID string) (string, error)
+	// CanOpenChat reports whether userID may open chat chatID; false for one
+	// that is gone.
+	CanOpenChat(ctx context.Context, userID, chatID string) (bool, error)
+}
+
+// WorkflowSource is a saved workflow with its YAML.
+type WorkflowSource struct {
+	WorkflowInfo
+	// Definition is "" when the reader may not read the workflow: they see
+	// it only as a campaign's link shows it.
+	Definition string
 }
 
 // WorkflowActivity is what a workflow's activations in an org say about it.
@@ -162,6 +183,10 @@ type WorkflowActivity struct {
 	LastRunState WorkflowRunState
 	// LastRunChatID is the run it launched, if any.
 	LastRunChatID string
+	// Triggers is each activation's trigger, on the schedule it runs on.
+	Triggers []WorkflowTrigger
+	// CampaignIDs are the campaigns its activations set (inputs.campaign_id).
+	CampaignIDs []string
 }
 
 // TriggerStatus reads workflows' activations and firings (internal/app
@@ -169,9 +194,9 @@ type WorkflowActivity struct {
 type TriggerStatus interface {
 	// ForWorkflows returns, by workflow id, the activity of orgID's
 	// workflows among ids: the activations of each workflow's owner in
-	// orgID that run it. A workflow with none is absent. LastRunChatID is
-	// set only where viewerID may read the activation (authz: its owner),
-	// so a teammate sees the state, never the run (gap d).
+	// orgID that run it. A workflow with none is absent. LastRunChatID and
+	// each trigger's ID are set only where viewerID may read the activation
+	// (authz: its owner), so a teammate sees the state, never the run (gap d).
 	ForWorkflows(ctx context.Context, orgID, viewerID string, ids []string) (map[string]WorkflowActivity, error)
 }
 
@@ -232,10 +257,13 @@ type WorkflowTemplate struct {
 	// here (MissingTools, sorted): it cannot run yet. Read, not stored.
 	Available    bool
 	MissingTools []string
-	Revision     int32
-	UpdatedBy    string
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	// OrgWide is a definition with no inputs.campaign_id: it works for the
+	// whole org. Read, not stored.
+	OrgWide   bool
+	Revision  int32
+	UpdatedBy string
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // ListCampaignWorkflowsInput is the input to Service.ListCampaignWorkflows.
@@ -845,6 +873,12 @@ func RequiredTools(definition string) []string {
 	if err := yaml.Unmarshal([]byte(definition), &doc); err != nil {
 		return nil
 	}
+	return namedTools(&doc, literalTool)
+}
+
+// namedTools is the entries of doc's tools lists and invoke_tool nodes that
+// keep accepts, sorted and once each.
+func namedTools(doc *yaml.Node, keep func(string) bool) []string {
 	seen := map[string]bool{}
 	var walk func(n *yaml.Node)
 	walk = func(n *yaml.Node) {
@@ -856,12 +890,12 @@ func RequiredTools(definition string) []string {
 			for i := 0; i+1 < len(n.Content); i += 2 {
 				key, val := n.Content[i], n.Content[i+1]
 				// An invoke_tool node's tool, with no model.
-				if invoke && key.Value == "tool" && val.Kind == yaml.ScalarNode && literalTool(val.Value) {
+				if invoke && key.Value == "tool" && val.Kind == yaml.ScalarNode && keep(val.Value) {
 					seen[val.Value] = true
 				}
 				if key.Value == "tools" && val.Kind == yaml.SequenceNode {
 					for _, item := range val.Content {
-						if item.Kind == yaml.ScalarNode && literalTool(item.Value) {
+						if item.Kind == yaml.ScalarNode && keep(item.Value) {
 							seen[item.Value] = true
 						}
 					}
@@ -876,7 +910,7 @@ func RequiredTools(definition string) []string {
 			walk(c)
 		}
 	}
-	walk(&doc)
+	walk(doc)
 	out := make([]string, 0, len(seen))
 	for name := range seen {
 		out = append(out, name)
@@ -919,6 +953,7 @@ func workflowTemplateFromRow(r *store.GtmWorkflowTemplate) WorkflowTemplate {
 		NeedsMCP:             r.NeedsMCP,
 		NeedsMachine:         r.NeedsMachine || r.NeedsMCP,
 		DefaultMachinePoolID: r.DefaultMachinePoolID,
+		OrgWide:              !parseWorkflowDefinition(r.Definition).takesCampaign,
 		Revision:             r.Revision,
 		UpdatedBy:            r.UpdatedBy,
 		CreatedAt:            r.CreatedAt,

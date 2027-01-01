@@ -1,4 +1,5 @@
-import { analyticsTier, type Interaction } from "@reliantlabs/forge-web-runtime";
+import type { Interaction } from "@reliantlabs/forge-web-runtime";
+import { privacyConsent } from "../hooks/privacy-queries";
 import type { ChatStreamEvent } from "../gen/reliant/v1/streaming_pb";
 
 const MAX_ATTEMPTS = 3;
@@ -20,16 +21,20 @@ function contentEncoding(headers: Headers): string {
   }
 }
 
+// These marks are request timings, which "Crash and error reporting" covers, not
+// the analytics switch. Turning it off calls the runtime's disableTelemetry().
+const reportingOff = () => !privacyConsent().crashReportingEnabled;
+
 /** Observe only the header and decoded-read boundaries of one active open. */
 export function chatStreamDeliveryProbe(open: Interaction | undefined, signal?: AbortSignal) {
-  if (!open || signal?.aborted || analyticsTier() === "off") return;
+  if (!open || signal?.aborted || reportingOff()) return;
   const attempt = (attempts.get(open) ?? 0) + 1;
   if (attempt > MAX_ATTEMPTS) return;
   attempts.set(open, attempt);
   const active = () => !open.ended && !signal?.aborted;
   // A recording span already in flight is not ended by disableTelemetry().
-  // Recheck the runtime's public off state before each bounded mark.
-  const canMark = () => active() && analyticsTier() !== "off";
+  // Recheck the switch before each bounded mark.
+  const canMark = () => active() && !reportingOff();
   let headersAt: number | undefined;
 
   return {

@@ -53,7 +53,7 @@ func NewDaemonMCPContextBinder(router DaemonRouter) MCPContextBinder {
 		if !ok || userID == "" {
 			return toolCtx
 		}
-		return toolCtx.WithMCP(&daemonMCPRuntime{router: router, userID: userID, selector: DaemonSelectorFromContext(toolCtx.Context), loads: loads})
+		return toolCtx.WithMCP(&daemonMCPRuntime{router: router, userID: userID, chatID: nomachine.ChatID(toolCtx.Context), selector: DaemonSelectorFromContext(toolCtx.Context), loads: loads})
 	})
 }
 
@@ -61,6 +61,10 @@ type daemonMCPRuntime struct {
 	router   DaemonRouter
 	userID   string
 	selector *DaemonSelector
+	// chatID is nomachine.ChatID of the context this was bound to: listing and
+	// calling take no context, and the router must still be told whose work
+	// they are.
+	chatID string
 	// loads bounds how long a caller waits on this machine's MCP loading
 	// (mcp_load_budget.go). Nil waits for the daemon's answer, as before.
 	loads *mcpLoads
@@ -90,6 +94,9 @@ func (r *daemonMCPRuntime) MCPListIdentity() string {
 }
 
 func (r *daemonMCPRuntime) send(ctx context.Context, commandType string, payload []byte, timeoutMs int32) ([]byte, error) {
+	if r.chatID != "" {
+		ctx = nomachine.WithChat(ctx, r.chatID)
+	}
 	return SendDaemonCommandForSelector(ctx, r.router, r.userID, r.selector, commandType, payload, timeoutMs)
 }
 

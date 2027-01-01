@@ -90,6 +90,17 @@ export const isEmailTakenError = (error: unknown): boolean => {
   )
 }
 
+/**
+ * True when no answer came back: offline, a dropped connection, or the
+ * deadline in lib/auth/refreshFetch. supabase-js wraps all of them in an
+ * AuthRetryableFetchError with status 0, carrying the browser's own wording
+ * ("Load failed").
+ */
+const isUnreachableError = (error: unknown): boolean =>
+  error instanceof Error && error.name === 'AuthRetryableFetchError' && (error as MaybeAuthError)?.status === 0
+
+const UNREACHABLE = 'We couldn’t reach the sign-in service. Check your connection and try again.'
+
 const RATE_LIMITED_GENERIC =
   'We’ve sent too many emails to this address for the moment. Please wait a minute and try again — you don’t need to start over.'
 
@@ -107,6 +118,10 @@ const PKCE_DEAD_END =
 export const describeAuthError = (error: unknown, fallback: string): string => {
   const code = codeOf(error)
   const message = messageOf(error)
+
+  if (isUnreachableError(error)) {
+    return UNREACHABLE
+  }
 
   if (isRateLimitError(error)) {
     const seconds = retryAfterSeconds(message)

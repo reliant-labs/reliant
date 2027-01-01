@@ -417,3 +417,27 @@ func TestMoveNote_NoCheckoutOnTheNewMachine(t *testing.T) {
 	assert.True(t, strings.HasPrefix(note, `This conversation was moved from project "billing" to project "properties".`))
 	assert.Contains(t, note, "not set up on this chat's machine yet")
 }
+
+// A chat for an end user has no machine, in whatever project it is.
+func TestMoveChatToProjectRefusesAMachineForAnEndUsersChat(t *testing.T) {
+	f := newMoveFixture(t)
+	from, fromMain := f.project(moveUser, "from")
+	to, _ := f.project(moveUser, "to")
+	machine := f.machine(moveUser, "laptop")
+	f.install(to, machine, "/installed/to")
+	chat := f.chat(from, fromMain, nil)
+	_, err := f.repo.ORM().Bun().NewRaw(`UPDATE chats SET end_user_id = ?, no_machine = true, active_daemon_id = NULL WHERE id = ?`, uuid.NewString(), chat).Exec(f.ctx)
+	require.NoError(t, err)
+
+	_, err = f.move(&reliantv1.MoveChatToProjectRequest{ChatId: chat, ProjectId: to, DaemonId: &machine})
+	require.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err), "%v", err)
+	assert.Contains(t, err.Error(), "a chat for an end user has no machine")
+
+	_, err = f.move(&reliantv1.MoveChatToProjectRequest{ChatId: chat, ProjectId: to})
+	require.NoError(t, err)
+	moved, err := store.GetChatRow(f.ctx, f.repo.ORM(), chat)
+	require.NoError(t, err)
+	assert.Equal(t, to, moved.ProjectID)
+	assert.True(t, moved.NoMachine)
+	assert.Nil(t, moved.ActiveDaemonID)
+}

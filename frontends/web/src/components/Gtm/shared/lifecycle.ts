@@ -49,6 +49,9 @@ const out = (item: GtmItem) => item.status === GtmItemStatus.SENT || item.status
 
 export const canApprove = (item: GtmItem) => !isHeld(item) && (item.status === GtmItemStatus.DRAFT || item.status === GtmItemStatus.REVIEW);
 
+/** It waits for review: a person may return it to DRAFT, saying what should change. */
+export const canSendBack = (item: GtmItem) => !isHeld(item) && item.status === GtmItemStatus.REVIEW;
+
 export const canSchedule = (item: GtmItem) => !isHeld(item) && !isEmailItem(item) && item.status === GtmItemStatus.APPROVED && item.scheduledAt !== undefined;
 
 export const canPause = (item: GtmItem) => !isHeld(item) && item.status !== GtmItemStatus.SENT && item.status !== GtmItemStatus.PAUSED && item.status !== GtmItemStatus.PUBLISHED;

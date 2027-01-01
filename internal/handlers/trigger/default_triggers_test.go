@@ -148,6 +148,46 @@ func TestEnsureDefaultTriggers_CreatesOneOrdinaryActivation(t *testing.T) {
 	assert.Contains(t, notices[0].BodyMD, "Weekdays at 08:00 where you are.")
 }
 
+// The trigger this turns on is not a reason to keep the project a deploy made
+// for an app: the store's rule recognises it by the row and the notice written
+// here. One the person paused is theirs.
+func TestEnsureDefaultTriggers_DoNotKeepAnAppsProject(t *testing.T) {
+	t.Parallel()
+	for name, paused := range map[string]bool{"unchanged": false, "paused": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			env := defaultsEnv(t)
+			defaults := env.svc.defaults
+			env.withOrgs(t) // the person is in acme; this makes a new service
+			env.svc.defaults = defaults
+			project := env.addProject(t, time.Now().Add(time.Hour))
+			raw := env.repo.ORM().Bun()
+			for _, q := range []string{
+				`UPDATE projects SET org_id = 'acme' WHERE id = ?0`,
+				`INSERT INTO project_hosted_apps (org_id, app_name, project_id, linked_by, created_project) VALUES ('acme', 'shop', ?0, 'created', true)`,
+			} {
+				_, err := raw.NewRaw(q, project).Exec(env.ctx)
+				require.NoError(t, err)
+			}
+			require.True(t, env.ensureDefaults(t))
+			rows := env.storedTriggers(t)
+			require.Len(t, rows, 1)
+			require.Equal(t, project, rows[0].ProjectID)
+			want := store.DeleteProjectCreatedForAppResult{Outcome: store.AppProjectDeleted, ProjectID: project, PausedTriggerIDs: []string{rows[0].ID}}
+			if paused {
+				_, err := env.svc.SetTriggerEnabled(env.ctx, connect.NewRequest(&reliantv1.SetTriggerEnabledRequest{Id: rows[0].ID, Enabled: false}))
+				require.NoError(t, err)
+				want = store.DeleteProjectCreatedForAppResult{Outcome: store.AppProjectKept, ProjectID: project,
+					Reason: store.AppProjectKeptHasContent, KeptBy: "triggers"}
+			}
+			got, err := store.DeleteProjectCreatedForApp(env.ctx, env.repo.ORM(),
+				store.DeleteProjectCreatedForAppInput{OrgID: "acme", AppName: "shop", By: "system:test"})
+			require.NoError(t, err)
+			assert.Equal(t, want, got)
+		})
+	}
+}
+
 // Any trigger of the workflow, in any project, paused or not, is the person's
 // answer.
 func TestEnsureDefaultTriggers_DecidedByAnyExistingRow(t *testing.T) {

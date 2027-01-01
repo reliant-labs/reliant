@@ -152,6 +152,9 @@ var serverSafeTools = map[string]struct{}{
 	ToolParseGtmEventFeed:  {},
 	ToolRecordGtmPublishPR: {},
 	ToolClaimGtmWork:       {}, ToolFinishGtmWork: {}, ToolFilterNewGtmProspects: {},
+	// Shared tasks and goals are database reads and writes through
+	// internal/work.
+	ToolListWork: {}, ToolGetWorkTask: {}, ToolSaveWorkTask: {}, ToolMoveWorkTask: {}, ToolCommentWorkTask: {}, ToolLinkWorkTask: {}, ToolListWorkGoals: {}, ToolSaveWorkGoal: {}, ToolClaimWorkTask: {}, ToolFinishWorkClaim: {},
 }
 
 // noMachineOnlyTools are tools that exist only for a run with no machine, and

@@ -9,9 +9,11 @@ description: |
   from there and writes a report: the root cause it suspects, the suspect commit, the evidence and its links, and a
   proposed fix.
 
-  The report is the run's output. When the checkout is a GitHub repository it is also filed there as an issue
-  labelled agent:triage, keyed by the platform issue (an issue Autopilot on-call already filed for the same error
-  gets the report as a comment instead of a second issue), and the platform issue gets a comment pointing at it.
+  The report is the run's output. When the checkout is a private or internal GitHub repository it is also filed there
+  as an issue labelled agent:triage, keyed by the platform issue (an issue Autopilot on-call already filed for the same
+  error gets the report as a comment instead of a second issue), and the platform issue gets a comment pointing at it.
+  A public repository gets nothing, nor does one whose visibility GitHub does not say: the report stays in the run, a
+  notice in your Inbox links to it, and no fix is offered, because its pull request would be public too.
 
   A fix is never written without a person. When the report says a code change can fix it, the person is asked
   whether to draft one: in a run the trigger started, the automation's owner, in their Inbox; in a run you start
@@ -214,7 +216,7 @@ triggers:
 
 # What a workflow that starts this one by ref routes on.
 outputs:
-  # reported: the report is written (and filed on GitHub when the checkout is a GitHub repository).
+  # reported: the report is written (and filed on GitHub when the checkout is a private or internal repository there).
   # fix_opened: a person approved a fix and its draft pull request is open (pr_url). failed: see the run.
   result: >-
     {{ nodes.?fix.?result.orValue('') == 'opened' ? 'fix_opened' : (has(nodes.report_message) ? 'reported' : 'failed') }}
@@ -469,6 +471,38 @@ nodes:
       text: >-
         {{ size(nodes.report.links) == 0 ? '' : '\n## Links\n' + nodes.report.links.map(l, '- ' + l).join('\n') + '\n' }}
 
+  # Whether the report may go to GitHub: a production error report is filed only where GitHub says, in this run, that
+  # the repository is private or internal. Public, an answer that is neither, and no answer all keep it in the run.
+  # lint:allow action-error-unread — visibility reads it: a read that failed files nothing
+  - id: repo_info
+    type: action
+    condition: "nodes.where.repo != ''"
+    tolerate_failure: true
+    uses: github/repo.get@1
+    with:
+      owner: "{{ nodes.where.repo.split('/')[0] }}"
+      repo: "{{ nodes.where.repo.split('/')[1] }}"
+
+  - id: visibility
+    type: compute
+    outputs:
+      status: >-
+        {{ nodes.where.repo == '' ? 'no_repository'
+           : (nodes.?repo_info.?is_error.orValue(true) != false ? 'unreadable'
+           : cel.bind(v, dyn(nodes.?repo_info.?data.?visibility.orValue('')), cel.bind(p, dyn(nodes.?repo_info.?data.?private.orValue('')),
+             v == 'public' || p == false ? 'public'
+             : (p == true && (v == 'private' || v == 'internal') ? string(v) : 'unknown')))) }}
+
+  # repo is where the report is filed, '' for nowhere; why says why not.
+  - id: filing
+    type: compute
+    outputs:
+      repo: "{{ nodes.visibility.status in ['private', 'internal'] ? nodes.where.repo : '' }}"
+      why: >-
+        {{ nodes.visibility.status in ['private', 'internal', 'no_repository'] ? ''
+           : (nodes.visibility.status == 'public' ? nodes.where.repo + ' is a public repository, and Autopilot files production error reports only in private and internal ones'
+           : 'GitHub did not say that ' + nodes.where.repo + ' is private (its visibility is ' + nodes.visibility.status + '), and Autopilot files production error reports only in private and internal repositories') }}
+
   # The report is the run's output, whatever happens to the GitHub filing.
   - id: report_message
     type: save_message
@@ -477,15 +511,15 @@ nodes:
       content: |
         ## Autopilot investigation: {{ nodes.report.title }}
 
-        {{ nodes.report.body }}{{ nodes.links_section.text }}
+        {{ nodes.filing.why != '' ? '> **Not filed on GitHub:** ' + nodes.filing.why + '. This run holds the report. No fix is offered, because its pull request would show the error too.\n\n' : '' }}{{ nodes.report.body }}{{ nodes.links_section.text }}
 
   # ── GitHub: file the report, or add it to the issue already filed for the same key ──
   - id: labels
     type: workflow
-    condition: "nodes.where.repo != ''"
+    condition: "nodes.filing.repo != ''"
     ref: builtin://autopilot-ensure-labels
     args:
-      repo: "{{ nodes.where.repo }}"
+      repo: "{{ nodes.filing.repo }}"
       labels: >-
         {{ [{'name': inputs.triage_label, 'color': 'fbca04', 'description': 'Filed by an investigation; a human decides whether to work it'}] }}
 
@@ -493,10 +527,10 @@ nodes:
   # way, so an error it filed gets this report as a comment).
   - id: search
     type: action
-    condition: "nodes.where.repo != ''"
+    condition: "nodes.filing.repo != ''"
     uses: github/issue.search@1
     with:
-      q: "repo:{{ nodes.where.repo }} is:issue is:open in:body \"{{ nodes.check.key }}\""
+      q: "repo:{{ nodes.filing.repo }} is:issue is:open in:body \"{{ nodes.check.key }}\""
       sort: created
       order: asc
       per_page: 5
@@ -504,11 +538,11 @@ nodes:
   # lint:allow action-error-unread — best effort: the report is already the run's output; gh reads whether the comment landed
   - id: posted
     type: action
-    condition: "nodes.where.repo != '' && nodes.?search.?is_error.orValue(true) == false && size(nodes.?search.?data.?items.orValue([])) > 0"
+    condition: "nodes.filing.repo != '' && nodes.?search.?is_error.orValue(true) == false && size(nodes.?search.?data.?items.orValue([])) > 0"
     uses: github/issue.comment@1
     with:
-      owner: "{{ nodes.where.repo.split('/')[0] }}"
-      repo: "{{ nodes.where.repo.split('/')[1] }}"
+      owner: "{{ nodes.filing.repo.split('/')[0] }}"
+      repo: "{{ nodes.filing.repo.split('/')[1] }}"
       issue_number: "{{ nodes.?search.?data.?items.orValue([{'number': 0}])[0].number }}"
       body: |
         <!-- autopilot -->
@@ -519,11 +553,11 @@ nodes:
   # lint:allow action-error-unread — best effort: the report is already the run's output; gh reads whether the issue was filed
   - id: filed
     type: action
-    condition: "nodes.where.repo != '' && nodes.?search.?is_error.orValue(true) == false && size(nodes.?search.?data.?items.orValue([])) == 0"
+    condition: "nodes.filing.repo != '' && nodes.?search.?is_error.orValue(true) == false && size(nodes.?search.?data.?items.orValue([])) == 0"
     uses: github/issue.create@1
     with:
-      owner: "{{ nodes.where.repo.split('/')[0] }}"
-      repo: "{{ nodes.where.repo.split('/')[1] }}"
+      owner: "{{ nodes.filing.repo.split('/')[0] }}"
+      repo: "{{ nodes.filing.repo.split('/')[1] }}"
       title: "{{ nodes.report.title }}"
       labels: "{{ [inputs.triage_label] }}"
       body: |
@@ -543,7 +577,7 @@ nodes:
         {{ nodes.?posted.?is_error.orValue(true) == false ? 'https://github.com/' + nodes.where.repo + '/issues/' + string(nodes.?search.?data.?items.orValue([{'number': 0}])[0].number)
            : (nodes.?filed.?is_error.orValue(true) == false ? 'https://github.com/' + nodes.where.repo + '/issues/' + string(nodes.?filed.?data.?number.orValue(0)) : '') }}
       problem: >-
-        {{ nodes.where.repo == '' ? ''
+        {{ nodes.filing.repo == '' ? (nodes.visibility.status == 'unreadable' ? 'the visibility of ' + nodes.where.repo + ' could not be read, so the report was not filed on GitHub' : '')
            : (nodes.?search.?is_error.orValue(true) ? 'the open-issue search failed, so the report was not filed on GitHub'
            : (nodes.?posted.?is_error.orValue(false) ? 'the report could not be added to the open issue'
            : (nodes.?filed.?is_error.orValue(false) ? 'the report could not be filed as an issue' : ''))) }}
@@ -561,6 +595,22 @@ nodes:
       command: |
         cd '{{ nodes.gather.dir }}' || exit 3
         reliant forge obs issue comment '{{ inputs.issue_id }}' "$(printf '%s' '{{ base64.encode(bytes('Autopilot investigated this issue: ' + untrustedText(string(nodes.report.r.summary), 200) + (nodes.gh.url != '' ? ' Report: ' + nodes.gh.url : ' The report is in Reliant run ' + nodes.check.run8 + '.'))) }}' | base64 -d)" '{{ inputs.env }}'
+
+  # A report that was not filed must not wait to be found: the run's owner gets a notice in their Inbox that links here.
+  # lint:allow action-error-unread — best effort: the report is already the run's output
+  - id: told
+    type: invoke_tool
+    condition: "nodes.filing.why != ''"
+    tolerate_failure: true
+    tool: notify
+    params:
+      title: "{{ untrustedText('Investigated: ' + nodes.report.title, 190) }}"
+      body: |
+        Autopilot investigated {{ nodes.check.what }} in `{{ inputs.env }}` of `{{ inputs.event_project }}`: {{ untrustedText(string(nodes.report.r.summary), 200) }}
+
+        **The report is in the run this notice links to.**{{ nodes.?platform_comment.?exit_code.orValue(-1) == 0 ? ' The issue in Reliant Cloud has a comment that names the run.' : '' }} It was not filed on GitHub: {{ nodes.filing.why }}. No fix was offered, because its pull request would show the error too.
+      link: "{{ '/workflows/runs/' + workflow.chat_id }}"
+      dedupe_key: "{{ 'autopilot-investigate-issue:' + workflow.id }}"
 
   # A fix only with a person's yes, and only where it can land: a GitHub issue the issue worker can close. In a run an
   # automation started the approval goes to the automation's owner (their Inbox, and the run's blocked event) and
@@ -621,7 +671,7 @@ nodes:
     args:
       role: assistant
       content: >-
-        Investigated {{ nodes.check.what }} in {{ inputs.env }}{{ nodes.gh.url != '' ? '; the report is on ' + nodes.gh.url : (nodes.where.repo == '' ? '; the checkout is not a GitHub repository, so the report is only in this run' : '') }}.
+        Investigated {{ nodes.check.what }} in {{ inputs.env }}{{ nodes.gh.url != '' ? '; the report is on ' + nodes.gh.url : (nodes.where.repo == '' ? '; the checkout is not a GitHub repository, so the report is only in this run' : (nodes.filing.why != '' ? '; the report is only in this run: ' + nodes.filing.why : '')) }}.
 
   - id: ended_failed
     type: save_message
@@ -663,6 +713,12 @@ edges:
   - from: report
     default: links_section
   - from: links_section
+    default: repo_info
+  - from: repo_info
+    default: visibility
+  - from: visibility
+    default: filing
+  - from: filing
     default: report_message
   - from: report_message
     default: labels
@@ -677,6 +733,8 @@ edges:
   - from: gh
     default: platform_comment
   - from: platform_comment
+    default: told
+  - from: told
     default: approve
   - from: approve
     cases:

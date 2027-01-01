@@ -1,0 +1,21 @@
+name: public_repository_investigation_without_a_result_is_told
+description: >-
+  The investigator of a public repository's alert ends without a result: the second notice says there is none, and the run ends failed.
+inputs: {"service_repos": {"web": "acme/shop", "billing": "acme/billing"}, "default_repo": "", "group_key": "g", "alerts": [{"status": "firing", "fingerprint": "1111111111111111", "labels": {"alertname": "WorkerDown", "app": "web", "severity": "critical"}, "annotations": {"summary": "queue stuck on order import"}, "startsAt": "2026-10-14T20:00:00Z", "endsAt": "2026-10-14T21:00:00Z"}]}
+events:
+  - node: visibility.repo
+    output: {"is_error": false, "data": {"private": false, "visibility": "public"}}
+  - node: classify.claim
+    output: {"tool": "notify", "is_error": false, "data": {"notice_id": "n1", "created": true}}
+  - node: file.dir
+    output: {"exit_code": 0, "stdout": "/r/x"}
+  - node: file.agent
+    black_box: true
+    output: {"completed": true, "response": null}
+  - node: results
+    output: {"tool": "notify", "is_error": false, "data": {"notice_id": "n2", "created": true}}
+expect:
+  outcome: "failed"
+  completed: ["file.kept_report", "results", "ended_failed"]
+  not_reached: ["classify.comment", "file.labels", "file.created", "file.lease", "file.publish", "file.release"]
+  messages: {"ended_failed": {"content_contains": ["the investigator ended without a result"]}}

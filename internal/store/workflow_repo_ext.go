@@ -163,6 +163,48 @@ func selectWorkflows(ctx context.Context, db orm.Context, apply func(*bun.Select
 	return out, nil
 }
 
+// RunInputState is a run's root row and whether its chat waits for a person.
+type RunInputState struct {
+	RunID      string `bun:"run_id"`
+	ChatID     string `bun:"chat_id"`
+	State      int32  `bun:"state"`
+	StopReason int32  `bun:"stop_reason"`
+	// ChatWaiting is true while some thread of the chat waits for an answer
+	// or an approval that can still be given.
+	ChatWaiting bool `bun:"chat_waiting"`
+}
+
+// listRunInputStatesSQL reads runs by id. A chat waits for what
+// pending_input_gates calls live: a blocking question or an approval whose
+// asking run has not ended. An async question blocks nothing, and neither
+// does a card that waits on no run (InformationalApprovalSQL, a capability
+// grant). The chat is an outer reference inside EXISTS, which Postgres pushes
+// into the view, so only that chat's pending rows are read.
+const listRunInputStatesSQL = `
+SELECT w.id AS run_id, w.chat_id, w.state, w.stop_reason,
+    EXISTS (
+        SELECT 1 FROM pending_input_gates g
+        LEFT JOIN approvals a ON g.kind = 'approval' AND a.id = g.id
+        WHERE g.chat_id = w.chat_id AND g.live
+          AND (a.id IS NULL OR NOT (` + InformationalApprovalSQL + `
+              OR COALESCE(a.metadata, '') LIKE '%"kind":"` + core.ApprovalKindPipelineCapabilityGrant + `"%'))
+    ) AS chat_waiting
+FROM workflows w
+WHERE w.id IN (?0)`
+
+// ListRunInputStates reads the runs of runIDs that exist, in one query. It
+// applies no access rule: the caller names only runs its viewer may read.
+func ListRunInputStates(ctx context.Context, db orm.Context, runIDs []string) ([]RunInputState, error) {
+	if len(runIDs) == 0 {
+		return nil, nil
+	}
+	var out []RunInputState
+	if err := db.Bun().NewRaw(listRunInputStatesSQL, bun.List(runIDs)).Scan(ctx, &out); err != nil {
+		return nil, fmt.Errorf("read run input states: %w", err)
+	}
+	return out, nil
+}
+
 // rootWorkflowStatusSQL is a chat's effective lifecycle: ACTIVE if ANY real
 // workflow (root or child) is active, STOPPED/PAUSED if any is paused and
 // none active, otherwise the newest root's own lifecycle. Every workflows row
@@ -285,10 +327,17 @@ func setWorkflowStatus(q *bun.UpdateQuery, status core.WorkflowStatus) *bun.Upda
 		Set(`run_outcome = CASE WHEN ?0 IN (1, 2) OR ?1 = 4 THEN NULL ELSE run_outcome END`, status.State, status.StopReason)
 }
 
+// clearChildVerdict drops a child run's verdict (outcome) when its row is live
+// again or cancelled: an agent that runs again and then ends normally declares
+// none, so nothing else would clear it. A root run's stays until its next one.
+func clearChildVerdict(q *bun.UpdateQuery, status core.WorkflowStatus) *bun.UpdateQuery {
+	return q.Set(`outcome = CASE WHEN parent_id IS NOT NULL AND (?0 IN (1, 2) OR ?1 = 4) THEN NULL ELSE outcome END`, status.State, status.StopReason)
+}
+
 // UpdateWorkflowStatus moves a workflow to status. A missing workflow is
 // svcerr.NotFound (and sql.ErrNoRows).
 func UpdateWorkflowStatus(ctx context.Context, db orm.Context, id string, status core.WorkflowStatus) error {
-	res, err := setWorkflowStatus(db.Bun().NewUpdate().Model((*Workflow)(nil)), status).
+	res, err := clearChildVerdict(setWorkflowStatus(db.Bun().NewUpdate().Model((*Workflow)(nil)), status), status).
 		Where("id = ?", id).
 		Exec(ctx)
 	return requireOneRow(res, err, "workflow")
@@ -299,7 +348,7 @@ func UpdateWorkflowStatus(ctx context.Context, db orm.Context, id string, status
 // rows that are each STOPPED for different reasons are different statuses,
 // and a swap expecting one must not win against the other.
 func CompareAndSwapWorkflowStatus(ctx context.Context, db orm.Context, id string, newStatus, expected core.WorkflowStatus) (bool, error) {
-	res, err := setWorkflowStatus(db.Bun().NewUpdate().Model((*Workflow)(nil)), newStatus).
+	res, err := clearChildVerdict(setWorkflowStatus(db.Bun().NewUpdate().Model((*Workflow)(nil)), newStatus), newStatus).
 		Where("id = ?", id).
 		Where("state = ?", expected.State).
 		Where("stop_reason = ?", expected.StopReason).
@@ -581,7 +630,8 @@ func ReapOrphanedWorkflowDescendants(ctx context.Context, db orm.Context) ([]cor
 // The thread half is a data-modifying CTE over the workflow half's RETURNING:
 // it cannot re-derive the set afterwards (revived rows no longer match the
 // terminal predicate), and one statement is one atomic write, so no
-// reconciler pass sees revived workflows with failed threads. It is guarded
+// reconciler pass sees revived workflows with failed threads. How the replaced
+// run ended (outcome, run_outcome) goes with it. It is guarded
 // to terminal thread statuses (3,4,5), as ReviveThread is.
 //
 // P5b L1b: this one statement writes threads too. It is ported here whole
@@ -596,7 +646,7 @@ WITH RECURSIVE descendants AS (
 ),
 revived_workflows AS (
     UPDATE workflows AS t
-    SET state = 2, stop_reason = 0, completed_at = NULL
+    SET state = 2, stop_reason = 0, completed_at = NULL, outcome = NULL, run_outcome = NULL
     FROM descendants
     WHERE t.id = descendants.id
       AND t.state = 3 AND t.stop_reason <> 3

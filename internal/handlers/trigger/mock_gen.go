@@ -1270,7 +1270,7 @@ func (m *MockTriggers) GetTriggerWebhookCredentialsCalls() []MockTriggersGetTrig
 var _ Triggers = (*MockTriggers)(nil)
 
 // forge:section MockFiringReads
-// forge:hash=434e8beaf95a50133a0a8804b8a87c239521b8f02d1ff43b4a65dacb44a99cb9
+// forge:hash=6a94d65d133c5c5326db5a3fb194186b9ffc98002e21c4b270b1cc831df57e09
 
 // MockFiringReads is a test mock for the FiringReads interface.
 //
@@ -1281,9 +1281,19 @@ var _ Triggers = (*MockTriggers)(nil)
 // canonical "MockFiringReads.<Method>Func not set" error.
 type MockFiringReads struct {
 	contractkit.Recorder
+	TriggerEventChatDeletedFunc     func(context.Context, string, string) (bool, error)
 	ListTriggerEventsPageFunc       func(context.Context, core.TriggerEventFilters) ([]*core.TriggerEventWithRun, bool, error)
 	GetTriggerEventByChatIDFunc     func(context.Context, string) (*core.TriggerEvent, error)
 	ListTriggerEventsByDeliveryFunc func(context.Context, string, string, []string, []string, time.Time) ([]*core.TriggerEventWithRun, error)
+}
+
+// TriggerEventChatDeleted records the call and delegates to TriggerEventChatDeletedFunc when set.
+func (m *MockFiringReads) TriggerEventChatDeleted(ctx context.Context, userID string, eventID string) (bool, error) {
+	m.Recorder.Record("TriggerEventChatDeleted", ctx, userID, eventID)
+	if m.TriggerEventChatDeletedFunc != nil {
+		return m.TriggerEventChatDeletedFunc(ctx, userID, eventID)
+	}
+	return false, contractkit.MockNotSet("MockFiringReads", "TriggerEventChatDeleted")
 }
 
 // ListTriggerEventsPage records the call and delegates to ListTriggerEventsPageFunc when set.
@@ -1311,6 +1321,28 @@ func (m *MockFiringReads) ListTriggerEventsByDelivery(ctx context.Context, userI
 		return m.ListTriggerEventsByDeliveryFunc(ctx, userID, triggerID, dedupeKeys, deliveryIDs, since)
 	}
 	return nil, contractkit.MockNotSet("MockFiringReads", "ListTriggerEventsByDelivery")
+}
+
+// MockFiringReadsTriggerEventChatDeletedCall is one recorded call of MockFiringReads.TriggerEventChatDeleted, one
+// field per parameter.
+type MockFiringReadsTriggerEventChatDeletedCall struct {
+	Ctx     context.Context
+	UserID  string
+	EventID string
+}
+
+// TriggerEventChatDeletedCalls returns every recorded TriggerEventChatDeleted call, oldest first, with
+// its arguments typed. It reads the same log as Calls("TriggerEventChatDeleted").
+func (m *MockFiringReads) TriggerEventChatDeletedCalls() []MockFiringReadsTriggerEventChatDeletedCall {
+	var out []MockFiringReadsTriggerEventChatDeletedCall
+	for _, c := range m.Recorder.Calls("TriggerEventChatDeleted") {
+		var r MockFiringReadsTriggerEventChatDeletedCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.EventID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
 }
 
 // MockFiringReadsListTriggerEventsPageCall is one recorded call of MockFiringReads.ListTriggerEventsPage, one

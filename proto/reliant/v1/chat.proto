@@ -955,15 +955,21 @@ message Chat {
   // reply or manage reads this, never usage_limit_provider or
   // usage_limit_resumes_at (the owner's provider and its limits).
   optional UsageLimitWaitReason usage_limit_wait_reason = 54;
+  // A branch whose inherited history comes from a run nobody watched: one a
+  // schedule, webhook, integration event, workflow event or due record started,
+  // or a branch of such a chat. Set when the branch is made, and kept when its
+  // source is deleted. launch_kind still says what started this chat itself.
+  bool history_unattended = 55;
 }
 
 // UsageLimitWaitReason is why a run waits in WAITING_FOR_USAGE_LIMIT, as a
 // closed code a client words itself (Chat.usage_limit_wait_reason).
 enum UsageLimitWaitReason {
   USAGE_LIMIT_WAIT_REASON_UNSPECIFIED = 0;
-  // A chat member's turn waits for the organization's AI accounts: a
-  // collaborator's message never runs on the owner's personal account.
-  USAGE_LIMIT_WAIT_REASON_COLLABORATOR_ORG_ACCOUNTS = 1;
+  // Deprecated: a member's message runs on the account the chat already uses,
+  // so no turn waits for this reason now. An older server sends it for a chat
+  // member's turn that waits for the organization's AI accounts.
+  USAGE_LIMIT_WAIT_REASON_COLLABORATOR_ORG_ACCOUNTS = 1 [deprecated = true];
 }
 
 // ChatAccessLevel is how far a person who is not a chat's owner may act in

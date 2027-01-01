@@ -85,6 +85,92 @@ func TestGtmWorkflowAdapters(t *testing.T) {
 		}
 	})
 
+	t.Run("gtmWorkflowCatalog.ListGTM: linked, own and shared; a teammate's private one never", func(t *testing.T) {
+		gtmDraft := func(id, userID, orgID, def string) {
+			t.Helper()
+			require.NoError(t, store.InsertWorkflowDraft(ctx, env.ORM, &core.WorkflowDraft{
+				ID: id, UserID: userID, OrgID: &orgID, Name: id, Slug: id, Definition: def, Status: core.WorkflowDraftStatusComplete, CreatedAt: now, UpdatedAt: now,
+			}))
+		}
+		const uses = "nodes: [{id: a, args: {tools: [save_gtm_item]}}]"
+		gtmDraft("gtm-private", owner, org, uses)
+		gtmDraft("gtm-linked", owner, org, uses)
+		gtmDraft("gtm-shared", owner, org, uses)
+		gtmDraft("gtm-hidden", owner, org, uses)
+		gtmDraft("gtm-other-org", owner, other, uses)
+		_, err := env.SQL.Exec(`UPDATE workflow_drafts SET visibility = 'org', shared_at = now() WHERE id = 'gtm-shared'`)
+		require.NoError(t, err)
+		_, err = env.SQL.Exec(`UPDATE workflow_drafts SET is_hidden = true WHERE id = 'gtm-hidden'`)
+		require.NoError(t, err)
+
+		list := func(userID string, limit int) map[string]gtmsvc.WorkflowSource {
+			t.Helper()
+			rows, err := gtmWorkflowCatalog{db: env.ORM}.ListGTM(person(userID), org, userID, []string{"gtm-linked", "gtm-other-org", "gone"}, limit)
+			require.NoError(t, err)
+			out := map[string]gtmsvc.WorkflowSource{}
+			for _, r := range rows {
+				out[r.ID] = r
+			}
+			return out
+		}
+		own := list(owner, 50)
+		assert.Len(t, own, 3, "the org's own three; not a hidden one, another org's, or wf-* (no GTM tool)")
+		for _, id := range []string{"gtm-private", "gtm-linked", "gtm-shared"} {
+			require.Contains(t, own, id)
+			assert.Equal(t, uses, own[id].Definition, id)
+			assert.True(t, own[id].CallerOwns, id)
+		}
+		viewer := list(mate, 50)
+		assert.Len(t, viewer, 2)
+		assert.NotContains(t, viewer, "gtm-private")
+		assert.Equal(t, uses, viewer["gtm-shared"].Definition)
+		assert.False(t, viewer["gtm-shared"].CallerOwns)
+		require.Contains(t, viewer, "gtm-linked")
+		assert.Empty(t, viewer["gtm-linked"].Definition, "listed by its link, never read")
+		assert.Contains(t, list(owner, 1), "gtm-linked", "the linked ones first")
+
+		// An outsider is stopped at the gate; past it, they still read nothing.
+		for id, w := range list(outsider, 50) {
+			assert.Equal(t, "gtm-linked", id)
+			assert.Empty(t, w.Definition)
+		}
+	})
+
+	t.Run("gtmWorkflowCatalog.OfChat and CanOpenChat: a chat's workflow, and who may open it", func(t *testing.T) {
+		cat := gtmWorkflowCatalog{db: env.ORM}
+		chat := func(id, workflow string) {
+			t.Helper()
+			require.NoError(t, rowreads.Of(env.Repo).CreateChat(ctx, &db.Chat{ID: id, Title: id, ProjectID: storetest.SeedProjectID, UserID: owner,
+				OrgID: &org, WorkflowName: &workflow, CreatedAt: now, UpdatedAt: now, LastActive: now}))
+		}
+		chat("chat-by-slug", "private")
+		chat("chat-by-ref", "project://Private")
+		chat("chat-builtin", "builtin://agent")
+		chat("chat-repo-workflow", "not-saved")
+		for id, want := range map[string]string{
+			"chat-by-slug": "wf-private", "chat-by-ref": "wf-private", "chat-builtin": "", "chat-repo-workflow": "", "chat-gone": "",
+		} {
+			got, err := cat.OfChat(ctx, id)
+			require.NoError(t, err, id)
+			assert.Equal(t, want, got, id)
+		}
+
+		_, err := env.SQL.Exec(`UPDATE chats SET visibility = 'org', shared_at = now() WHERE id = 'chat-by-ref'`)
+		require.NoError(t, err)
+		for _, tc := range []struct {
+			user, chat string
+			want       bool
+		}{
+			{owner, "chat-by-slug", true}, {owner, "chat-by-ref", true}, {owner, "chat-gone", false},
+			{mate, "chat-by-slug", false}, {mate, "chat-by-ref", true},
+			{outsider, "chat-by-slug", false}, {outsider, "chat-by-ref", false},
+		} {
+			got, err := cat.CanOpenChat(person(tc.user), tc.user, tc.chat)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got, "%s opens %s", tc.user, tc.chat)
+		}
+	})
+
 	t.Run("gtmTriggerStatus.ForWorkflows: another org's trigger is ignored", func(t *testing.T) {
 		config, err := json.Marshal(core.ScheduleConfig{Cron: []string{"0 9 * * 1"}, Timezone: "UTC", Overlap: core.ScheduleOverlapSkip})
 		require.NoError(t, err)
@@ -93,7 +179,7 @@ func TestGtmWorkflowAdapters(t *testing.T) {
 			require.NoError(t, store.InsertTrigger(ctx, env.ORM, &core.Trigger{
 				ID: id, UserID: owner, ProjectID: storetest.SeedProjectID, OrgID: &orgID, Name: id,
 				Kind: core.TriggerKindSchedule, Enabled: enabled, Workflow: "private", Message: "go",
-				NoMachine: true, Config: config, ActingIdentity: core.ActingIdentityOwner, CreatedAt: now, UpdatedAt: now,
+				Params: map[string]any{"campaign_id": "cmp-1"}, NoMachine: true, Config: config, ActingIdentity: core.ActingIdentityOwner, CreatedAt: now, UpdatedAt: now,
 			}))
 		}
 		trigger("trg-in-org", org, false)
@@ -114,9 +200,18 @@ func TestGtmWorkflowAdapters(t *testing.T) {
 		assert.Equal(t, chat, acts["wf-private"].LastRunChatID, "the owner gets the run")
 		assert.Equal(t, gtmsvc.WorkflowRunRunning, acts["wf-private"].LastRunState)
 
+		assert.Equal(t, []string{"cmp-1"}, acts["wf-private"].CampaignIDs)
+		assert.Equal(t, []gtmsvc.WorkflowTrigger{{ID: "trg-in-org", Kind: gtmsvc.WorkflowTriggerSchedule,
+			Schedule: &gtmsvc.WorkflowSchedule{Cron: []string{"0 9 * * 1"}, Timezone: "UTC"}}}, acts["wf-private"].Triggers)
+
+		_, err = env.SQL.Exec(`UPDATE triggers SET own_schedule = '{"cron": ["30 7 * * 2"], "timezone": "owner"}' WHERE id = 'trg-in-org'`)
+		require.NoError(t, err)
 		viewer, err := gtmTriggerStatus{db: env.ORM}.ForWorkflows(person(mate), org, mate, []string{"wf-private"})
 		require.NoError(t, err)
 		assert.Equal(t, gtmsvc.WorkflowRunRunning, viewer["wf-private"].LastRunState, "a teammate sees the state")
 		assert.Empty(t, viewer["wf-private"].LastRunChatID, "never the run")
+		assert.Equal(t, []gtmsvc.WorkflowTrigger{{Kind: gtmsvc.WorkflowTriggerSchedule,
+			Schedule: &gtmsvc.WorkflowSchedule{Cron: []string{"30 7 * * 2"}, Timezone: "owner", Own: true}}}, viewer["wf-private"].Triggers,
+			"the schedule in force is the owner's own; the activation is not named to a teammate")
 	})
 }

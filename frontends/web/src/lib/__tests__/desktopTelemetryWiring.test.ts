@@ -25,6 +25,8 @@ import { setRuntimeConfig } from "@/test/runtimeConfig";
 import { runtimeConnectScript } from "../../../vite-plugin-csp";
 
 vi.mock("../../hooks/privacy-queries", () => ({
+  privacyConsentKnown: () => true,
+  subscribePrivacyConsentCleared: () => () => {},
   privacyConsent: () => ({ crashReportingEnabled: true, analyticsEnabled: true }),
   subscribePrivacyConsent: () => () => {},
 }));

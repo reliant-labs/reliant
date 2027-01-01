@@ -34,6 +34,26 @@ func (f *fakeStore) ListCampaignWorkflows(_ context.Context, orgID, campaignID s
 	return out, nil
 }
 
+func (f *fakeStore) ListWorkflowLinks(_ context.Context, orgID string, limit int) ([]WorkflowLink, error) {
+	var out []WorkflowLink
+	for _, l := range f.wf().links {
+		if l.OrgID == orgID && len(out) < limit {
+			out = append(out, WorkflowLink{WorkflowID: l.WorkflowID, CampaignID: l.CampaignID, CampaignName: f.campaigns[l.CampaignID].Name, Purpose: WorkflowPurpose(l.Purpose), Label: l.Label})
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeStore) CampaignNames(_ context.Context, orgID string, ids []string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, id := range ids {
+		if c, ok := f.campaigns[id]; ok && c.OrgID == orgID {
+			out[id] = c.Name
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeStore) CountCampaignWorkflows(ctx context.Context, orgID, campaignID string) (int64, error) {
 	rows, _ := f.ListCampaignWorkflows(ctx, orgID, campaignID)
 	return int64(len(rows)), nil

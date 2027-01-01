@@ -797,7 +797,7 @@ func runHelper() int {
 		}
 		return 0
 	}
-	if err := applyPlan(s.Plan, runDir, s.Dir, s.TmpRoot); err != nil {
+	if err := applyPlan(&s.Plan, runDir, s.Dir, s.TmpRoot); err != nil {
 		return fail("%v", err)
 	}
 	var outputs []snapshotOutput
@@ -824,6 +824,7 @@ func runHelper() int {
 	// would sit above its prompt on every terminal an org's policy opens.
 	if !s.Plan.Terminal {
 		noticeDeprecatedReadable(s.Plan.DeprecatedReadable)
+		_, _ = os.Stderr.WriteString(engineConflictNotice(s.Plan.EngineConflicts))
 	}
 	code := superviseCommand(s)
 	if err := publishSnapshotOutputs(outputs); err != nil {
@@ -972,18 +973,13 @@ func withoutSpecFD(env []string) []string {
 	return out
 }
 
-// scratchDirs are shared directories other processes create files in all the
-// time. A file hidden inside one is covered in place; rebuilding the directory
-// would make everything the command created there vanish when it exits.
-var scratchDirs = map[string]bool{"/tmp": true, "/var/tmp": true, "/dev/shm": true, "/run/shm": true, "/run": true}
-
 // applyPlan builds the command's view of the filesystem: the hidden paths
 // first (they rebuild directories, which would drop a mount made inside them
 // earlier), then the read-only paths, the carve-outs inside them and the
 // directories above them all (keepInPlace), the shallowest first, then the
 // private overlays, and last the private /tmp and /var/tmp (privateTmp), which
 // cover whatever the steps before did there.
-func applyPlan(p Plan, runDir, cwd, tmpRoot string) error {
+func applyPlan(p *Plan, runDir, cwd, tmpRoot string) error {
 	mounts, err := readMounts()
 	if err != nil {
 		return err
@@ -1022,7 +1018,7 @@ func applyPlan(p Plan, runDir, cwd, tmpRoot string) error {
 		}
 	}
 
-	overlaid, err := applyOverlays(p, runDir, masked, mounts)
+	overlaid, err := applyOverlays(*p, runDir, masked, mounts)
 	if err != nil {
 		return err
 	}
@@ -1406,7 +1402,8 @@ func probeOverlay(dir string) error {
 // absent Seal path. It returns what it masked: the directories it rebuilt and
 // the paths it covered. empty are Empty's paths, under every spelling, that it
 // left to the caller (mountEmpty), which mounts them once the overlays are on.
-func hideAndSeal(p Plan, mounts []mountInfo) (masked, empty []string, err error) {
+// It adds to EngineConflicts the sockets another mount shows inside Outputs.
+func hideAndSeal(p *Plan, mounts []mountInfo) (masked, empty []string, err error) {
 	isEmpty := map[string]bool{}
 	for _, d := range p.Empty {
 		d = canonical(d)
@@ -1419,20 +1416,77 @@ func hideAndSeal(p Plan, mounts []mountInfo) (masked, empty []string, err error)
 	}
 	empty = dedupe(empty)
 
+	var runtime []string
+	if p.Runtime != "" {
+		d := canonicalDir(p.Runtime)
+		runtime = dedupe(append([]string{d}, aliasPaths([]string{d}, mounts)...))
+	}
+	for _, d := range runtime {
+		for _, rel := range []string{"", "systemd"} {
+			dir := filepath.Join(d, rel)
+			if err := rebuildKeeping(dir, func(e os.DirEntry) bool {
+				return keepsRuntime(filepath.Join(rel, e.Name()), e.Type()&os.ModeSymlink != 0)
+			}); err != nil {
+				return nil, nil, err
+			}
+			masked = append(masked, dir)
+		}
+	}
+
 	// Every spelling the same thing has: its real path, and its path through
 	// every other mount of the same filesystem. The workspace disk is mounted at
 	// /home/workspace and again at /mnt/workspace-disk, so a file hidden under
 	// one is otherwise one `cat` away under the other.
+	// An engine's socket is looked for as socketPaths does, and one left to
+	// Hide (EngineConflicts) is covered in place, whatever is there now.
+	isSocket := map[string]bool{}
+	for _, s := range append(append([]string(nil), p.Sockets...), p.EngineConflicts...) {
+		isSocket[canonical(s)] = true
+	}
+	inPlace := map[string]bool{}
 	var targets []string
 	for _, h := range p.Hide {
-		targets = append(targets, canonical(h))
+		h = canonical(h)
+		if !isSocket[h] {
+			targets = append(append(targets, h), aliasPaths([]string{h}, mounts)...)
+			continue
+		}
+		for _, s := range socketPaths([]string{h}, mounts) {
+			targets, inPlace[s] = append(targets, s), true
+		}
 	}
-	targets = dedupe(append(targets, aliasPaths(targets, mounts)...))
+	targets = dedupe(targets)
 
 	rebuild := map[string][]string{}
 	var cover []string
+	// Sockets, whether they are there or not. One directly in Runtime or in a
+	// scratch directory is out of view already (above, and privateTmp).
+	engine, engineDir := map[string]bool{}, map[string]bool{}
+	for _, s := range socketPaths(p.Sockets, mounts) {
+		d := nearestDir(s)
+		if d == "/" || scratchDirs[d] || slices.Contains(runtime, d) {
+			continue
+		}
+		if under(d, p.Outputs...) {
+			// Another mount shows the socket's directory where what the
+			// command creates must persist: as a conflict (engineConflict).
+			engine[s] = true
+			p.EngineConflicts = append(p.EngineConflicts, s)
+			if fi, err := os.Lstat(s); err == nil && !isNullDevice(fi) {
+				cover = append(cover, s)
+			}
+			continue
+		}
+		engine[s], engineDir[d] = true, true
+		if _, ok := rebuild[d]; !ok {
+			rebuild[d] = nil
+		}
+		if d == filepath.Dir(s) {
+			rebuild[d] = append(rebuild[d], filepath.Base(s))
+		}
+	}
 	for _, t := range targets {
-		if isEmpty[t] {
+		if isEmpty[t] || engine[t] {
 			continue
 		}
 		fi, err := os.Lstat(t)
@@ -1443,7 +1497,7 @@ func hideAndSeal(p Plan, mounts []mountInfo) (masked, empty []string, err error)
 		if isNullDevice(fi) {
 			continue // covered already, by an enclosing sandbox or the host: it hides nothing
 		}
-		if fi.Mode()&os.ModeSocket != 0 || scratchDirs[parent] {
+		if fi.Mode()&os.ModeSocket != 0 || inPlace[t] || scratchDirs[parent] {
 			cover = append(cover, t)
 			continue
 		}
@@ -1494,7 +1548,13 @@ func hideAndSeal(p Plan, mounts []mountInfo) (masked, empty []string, err error)
 	}
 	sort.Slice(parents, func(i, j int) bool { return len(parents[i]) < len(parents[j]) })
 	for _, d := range parents {
-		if err := rebuildWithout(d, rebuild[d]); err != nil {
+		err := rebuildWithout(d, rebuild[d])
+		if engineDir[d] && errors.Is(err, os.ErrPermission) {
+			// The command may not list it (0711), so nothing beside the
+			// socket can be carried over: empty.
+			err = unix.Mount("tmpfs", d, "tmpfs", unix.MS_NOSUID|unix.MS_NODEV, "size=32m,mode=0755")
+		}
+		if err != nil {
 			return nil, nil, err
 		}
 	}
@@ -1517,7 +1577,30 @@ func hideAndSeal(p Plan, mounts []mountInfo) (masked, empty []string, err error)
 			return nil, nil, fmt.Errorf("covering %s: %w", c, err)
 		}
 	}
-	return append(parents, cover...), empty, nil
+	return append(append(masked, parents...), cover...), empty, nil
+}
+
+// socketPaths are sockets under every path they can appear at: their names in
+// every view of their directory, there or not, and every place the socket
+// itself is mounted at. Only a socket counts there: a sandbox around this one
+// may have put something else over it, and that thing's other places (such as
+// /dev/null) are not the socket's.
+func socketPaths(sockets []string, mounts []mountInfo) []string {
+	var out []string
+	for _, s := range sockets {
+		dir, name := canonicalDir(filepath.Dir(s)), filepath.Base(s)
+		s = filepath.Join(dir, name)
+		out = append(out, s)
+		for _, d := range aliasPaths([]string{dir}, mounts) {
+			out = append(out, filepath.Join(d, name))
+		}
+		for _, a := range aliasPaths([]string{s}, mounts) {
+			if fi, err := os.Lstat(a); err == nil && fi.Mode()&os.ModeSocket != 0 {
+				out = append(out, a)
+			}
+		}
+	}
+	return dedupe(out)
 }
 
 // isNullDevice reports whether fi is the null device: something already put
@@ -1573,6 +1656,11 @@ func readOnlyPaths(readOnly []string, mounts []mountInfo) []string {
 // so a file the daemon replaces by rename later does not appear through a mount
 // that still pointed at the old one.
 func rebuildWithout(dir string, names []string) error {
+	return rebuildKeeping(dir, func(e os.DirEntry) bool { return !slices.Contains(names, e.Name()) })
+}
+
+// rebuildKeeping is rebuildWithout for the entries keep refuses.
+func rebuildKeeping(dir string, keep func(os.DirEntry) bool) error {
 	st, err := os.Stat(dir)
 	if err != nil || !st.IsDir() {
 		return nil
@@ -1593,12 +1681,8 @@ func rebuildWithout(dir string, names []string) error {
 	if err := unix.Mount("tmpfs", dir, "tmpfs", unix.MS_NOSUID|unix.MS_NODEV, "size=32m,mode=0755"); err != nil {
 		return fmt.Errorf("masking %s: %w", dir, err)
 	}
-	hidden := map[string]bool{}
-	for _, n := range names {
-		hidden[n] = true
-	}
 	for _, e := range entries {
-		if hidden[e.Name()] {
+		if !keep(e) {
 			continue
 		}
 		from := filepath.Join(orig, e.Name())

@@ -31,23 +31,33 @@ const runtime = vi.hoisted(() => ({
   disableTelemetry: vi.fn(),
   setTelemetryUser: vi.fn(),
   grantAnalyticsConsent: vi.fn(),
+  revokeAnalyticsConsent: vi.fn(),
+  optOutOfAnalytics: vi.fn(),
   reportException: vi.fn(() => true),
   setTelemetryAttributes: vi.fn(),
+  setCrashReportUser: vi.fn(),
 }));
 
 vi.mock("@reliantlabs/forge-web-runtime", () => ({
   disableTelemetry: runtime.disableTelemetry,
   setTelemetryUser: runtime.setTelemetryUser,
   grantAnalyticsConsent: runtime.grantAnalyticsConsent,
+  revokeAnalyticsConsent: runtime.revokeAnalyticsConsent,
+  optOutOfAnalytics: runtime.optOutOfAnalytics,
+  analyticsOptedOut: () => false,
+  ANALYTICS_OPT_OUT_STORAGE_KEY: "forge.analytics_opt_out",
   reportException: runtime.reportException,
 }));
 vi.mock("@reliantlabs/forge-web-runtime/telemetry", () => ({
   initBrowserTelemetry: runtime.initBrowserTelemetry,
   enableAttribution: runtime.enableAttribution,
   setTelemetryAttributes: runtime.setTelemetryAttributes,
+  setCrashReportUser: runtime.setCrashReportUser,
 }));
 vi.mock("../../hooks/privacy-queries", () => ({
   privacyConsent: () => privacy.state,
+  privacyConsentKnown: () => true,
+  subscribePrivacyConsentCleared: () => () => {},
   privacyWritesSettled: () => privacy.write.settled,
   subscribePrivacyConsent: privacy.subscribe,
 }));
@@ -56,7 +66,8 @@ vi.mock("../appBuild", () => ({
   appBuild: () => ({ version: "1.8.1", commit: "c", ref: "r", built: "t" }),
 }));
 
-import { holdLandingAttribution, LANDING_ATTRIBUTION_KEY } from "../landingAttribution";
+import { resetDemoRegionForTests } from "../demoTelemetry";
+import { holdLandingAttribution, LANDING_ATTRIBUTION_KEY, SIGNUP_ATTRIBUTION_KEY } from "../landingAttribution";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { resetShellForTests, resolveShell } from "../shell";
@@ -432,14 +443,30 @@ describe("consent withdrawn mid-session", () => {
 });
 
 describe("user and error reporting", () => {
-  it("sets the user by id only", () => {
+  it("sets the user by id only", async () => {
+    await initTelemetry();
     setTelemetryUserId({ id: "u-1" });
     expect(runtime.setTelemetryUser).toHaveBeenCalledWith("u-1");
   });
 
-  it("clears the user on sign-out", () => {
+  it("clears the user on sign-out", async () => {
+    await initTelemetry();
+    setTelemetryUserId({ id: "u-1" });
     setTelemetryUserId(null);
-    expect(runtime.setTelemetryUser).toHaveBeenCalledWith(null);
+    expect(runtime.setTelemetryUser).toHaveBeenLastCalledWith(null);
+  });
+
+  // The runtime queues a user it is told before it runs, and reads GPC / DNT
+  // again as it replays it. An id stamped as an attribute would not be read again.
+  it("tells the runtime the user before it runs, and stamps no id of its own", async () => {
+    setTelemetryUserId({ id: "u-1" });
+    expect(runtime.setTelemetryUser).toHaveBeenLastCalledWith("u-1");
+    expect(runtime.setCrashReportUser).toHaveBeenLastCalledWith("u-1");
+    expect(runtime.setTelemetryAttributes).not.toHaveBeenCalledWith({ userId: "u-1" });
+
+    await initTelemetry();
+
+    expect(runtime.setTelemetryUser).toHaveBeenLastCalledWith("u-1");
   });
 
   it("leaves the user alone when no endpoint is configured", () => {
@@ -552,7 +579,32 @@ describe("the demo layer", () => {
   const setNavigator = (props: Record<string, unknown>) => {
     for (const [key, value] of Object.entries(props)) Object.defineProperty(navigator, key, { value, configurable: true });
   };
-  afterEach(() => setNavigator({ doNotTrack: null, globalPrivacyControl: undefined }));
+  /** The visitor's country, as the platform's /_forge/geo answers it. */
+  const visitFrom = (country: string | null) =>
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ country, subdivision: null }))));
+  beforeEach(() => {
+    resetDemoRegionForTests();
+    visitFrom("US");
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    setNavigator({ doNotTrack: null, globalPrivacyControl: undefined });
+  });
+
+  it.each([["Germany", "DE"], ["the UK", "GB"], ["an unknown country", null]])(
+    "keeps no visitor id and records no replay for %s, even for a landing visitor",
+    async (_name, country) => {
+      visitFrom(country);
+      stubConfig({ ...LAYER, OTEL_REPLAY: "true" });
+      holdLandingAttribution("?rid=v_landing_123456&utm_source=reddit");
+      expect(await initTelemetry()).toBe(true);
+      expect(lastConfig()).toMatchObject({ serviceName: "reliant-forge-demo", analytics: "aggregate", replay: false });
+      expect(runtime.grantAnalyticsConsent).not.toHaveBeenCalled();
+      expect(runtime.enableAttribution).not.toHaveBeenCalled();
+      expect(localStorage.getItem(LANDING_ATTRIBUTION_KEY)).toBeNull();
+      expect(localStorage.getItem(SIGNUP_ATTRIBUTION_KEY)).toBeNull();
+    },
+  );
 
   it("records as the demo, on its notice, though the sample user's settings say no", async () => {
     stubConfig(LAYER);
@@ -598,6 +650,8 @@ describe("the demo layer", () => {
     expect(await initTelemetry()).toBe(false);
     expect(runtime.enableAttribution).not.toHaveBeenCalled();
     expect(runtime.initBrowserTelemetry).not.toHaveBeenCalled();
+    expect(localStorage.getItem(LANDING_ATTRIBUTION_KEY)).toBeNull();
+    expect(localStorage.getItem(SIGNUP_ATTRIBUTION_KEY)).toBeNull();
   });
 
   it("never names the fixture pack's user", () => {

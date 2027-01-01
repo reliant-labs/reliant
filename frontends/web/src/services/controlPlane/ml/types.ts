@@ -53,74 +53,6 @@ export interface EntitlementRequestResult {
   alreadyEnabled: boolean;
 }
 
-// ── Machines ────────────────────────────────────────────────────────────────
-
-export interface MlCluster {
-  id: string;
-  name: string;
-  /** "gke", "eks", "aks" or "other". */
-  provider: string;
-  location: string;
-  lastSeenAtMs: number | null;
-}
-
-export type MlNodeHealth = "healthy" | "degraded" | "bad" | "unknown";
-
-export interface MlHealthFlag {
-  /** "xid", "ecc_dbe", "row_remap_failure", "condition" or "allocatable_below_capacity". */
-  kind: string;
-  code: string;
-  /** e.g. "GPU-3"; empty for the node as a whole. */
-  device: string;
-  message: string;
-  firstSeenAtMs: number | null;
-  lastSeenAtMs: number | null;
-}
-
-export interface MlNode {
-  name: string;
-  acceleratorCount: number;
-  acceleratorsAllocatable: number;
-  acceleratorsAllocated: number;
-  /** 0-100, the last 5 minutes. */
-  utilizationPercent: number;
-  memoryUsedPercent: number;
-  driverVersion: string;
-  /** "none", "mig" or "time-slicing". */
-  sharing: string;
-  health: MlNodeHealth;
-  flags: MlHealthFlag[];
-  cordoned: boolean;
-}
-
-export interface MlUtilizationPoint {
-  atMs: number;
-  /** 0-100. */
-  utilizationPercent: number;
-  /** 0-100. */
-  allocatedPercent: number;
-}
-
-export interface MlNodePool {
-  clusterId: string;
-  name: string;
-  acceleratorVendor: string;
-  acceleratorProduct: string;
-  acceleratorsTotal: number;
-  acceleratorsAllocated: number;
-  /** Allocated, but under 5% utilisation for at least an hour. */
-  acceleratorsIdle: number;
-  nodes: MlNode[];
-  /** The last 24h, oldest first; points without a time are dropped. */
-  utilization: MlUtilizationPoint[];
-}
-
-export interface MlMachines {
-  clusters: MlCluster[];
-  pools: MlNodePool[];
-  observedAtMs: number | null;
-}
-
 // ── Stack ───────────────────────────────────────────────────────────────────
 
 export type MlComponentState = "adopted" | "installed" | "missing" | "unknown";
@@ -251,7 +183,7 @@ export interface MlInferenceService {
 
 // ── Requests ────────────────────────────────────────────────────────────────
 
-/** Machines, Stack and Recommendations: one org, optionally one cluster. */
+/** Stack and Recommendations: one org, optionally one cluster. */
 export interface MlClusterRequest {
   orgId: string;
   clusterId?: string;

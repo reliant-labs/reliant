@@ -41,6 +41,9 @@ export function PreviewEditor({ change, busy, onWrite }: { change: Change; busy:
   const [variant, setVariant] = useState(variants.find((v) => v !== change.declaration?.defaultVariant) ?? variants[0] ?? "");
   const [activate, setActivate] = useState(change.mode === "off");
   const [counter, setCounter] = useState(0);
+  // The unit an app matches this list on: an open run keeps its own.
+  const unit = change.currentRun?.unit ?? change.unit;
+  const byAccount = unit === "account";
   if (seen !== `${change.id}@${change.revision}`) {
     setSeen(`${change.id}@${change.revision}`);
     setRows(rowsOf(change));
@@ -73,7 +76,7 @@ export function PreviewEditor({ change, busy, onWrite }: { change: Change; busy:
         <h2 id={`${id}-title`} className="text-section text-ink">
           Preview
         </h2>
-        <p className="text-ui text-ink-muted">Teammates who see a version before anyone else. They're never counted in results, and {defaultsOn(change.declaration) ? "returning the flag to its default does the same for them." : "turning the flag off turns it off for them too."}</p>
+        <p className="text-ui text-ink-muted">{byAccount ? "Organizations that" : "Teammates who"} see a version before anyone else. They're never counted in results, and {defaultsOn(change.declaration) ? "returning the flag to its default does the same for them." : "turning the flag off turns it off for them too."}</p>
       </div>
 
       {rows.length > 0 ? (
@@ -99,8 +102,8 @@ export function PreviewEditor({ change, busy, onWrite }: { change: Change; busy:
             add();
           }}
         >
-          <input value={label} onChange={(event) => setLabel(event.target.value)} placeholder="Name or email" aria-label="Label" className={`${FIELD} w-44`} />
-          <input value={unitId} onChange={(event) => setUnitId(event.target.value)} placeholder={`${change.unit} id`} aria-label="Unit id" className={`${FIELD} w-44 font-mono`} data-testid="preview-unit-id" />
+          <input value={label} onChange={(event) => setLabel(event.target.value)} placeholder={byAccount ? "Organization name" : "Name or email"} aria-label="Label" className={`${FIELD} w-44`} />
+          <input value={unitId} onChange={(event) => setUnitId(event.target.value)} placeholder={byAccount ? "organization id" : `${unit} id`} aria-label="Unit id" className={`${FIELD} w-44 font-mono`} data-testid="preview-unit-id" />
           <select value={variant} onChange={(event) => setVariant(event.target.value)} aria-label="Version" className={FIELD}>
             {variants.map((v) => (
               <option key={v} value={v}>

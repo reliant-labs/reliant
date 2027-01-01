@@ -26,6 +26,7 @@
         "Background",
         "CallerControlPlane",
         "Catalog",
+        "ChangeAttribution",
         "Chat",
         "ChatTrace",
         "ChatUpdateHeadsBackfill",
@@ -140,6 +141,7 @@
         "Streaming",
         "StreamingHub",
         "SvcGtm",
+        "SvcWork",
         "System",
         "TLSFiles",
         "Task",
@@ -168,6 +170,7 @@
         "Wait",
         "Webhookout",
         "Webpush",
+        "WorkDomain",
         "Workflow",
         "WorkflowCatalogpin",
         "WorkflowReconciler",
@@ -260,6 +263,13 @@
         {
           "component": "Catalog",
           "service": "reliant.v1.CatalogService",
+          "route_set": "UserRoutes",
+          "audience": "user",
+          "resolution": "declared_route_set"
+        },
+        {
+          "component": "ChangeAttribution",
+          "service": "reliant.v1.ChangeAttributionService",
           "route_set": "UserRoutes",
           "audience": "user",
           "resolution": "declared_route_set"
@@ -580,6 +590,13 @@
           "resolution": "declared_route_set"
         },
         {
+          "component": "SvcWork",
+          "service": "reliant.v1.WorkService",
+          "route_set": "UserRoutes",
+          "audience": "user",
+          "resolution": "declared_route_set"
+        },
+        {
           "component": "Workflow",
           "service": "reliant.v1.WorkflowService",
           "route_set": "UserRoutes",
@@ -744,6 +761,8 @@
         "WaitScanner",
         "WebhookRelay",
         "WebhookoutSender",
+        "WorkClaimSweep",
+        "WorkDomain",
         "WorkerCatalogSearch",
         "WorkerChat",
         "WorkerDaemonRouter",
@@ -843,6 +862,7 @@
             "Errors": null,
             "Custom": true,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.engine.v1.DecideRequest",
             "OutputTypeFQ": "reliant.engine.v1.DecideResponse",
             "InputProtoFile": "reliant/engine/v1/approval.proto",
@@ -868,6 +888,7 @@
             "Errors": null,
             "Custom": true,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.engine.v1.AnswerRequest",
             "OutputTypeFQ": "reliant.engine.v1.AnswerResponse",
             "InputProtoFile": "reliant/engine/v1/approval.proto",
@@ -1365,6 +1386,7 @@
             "Errors": null,
             "Custom": true,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.engine.v1.UpsertEndUserRequest",
             "OutputTypeFQ": "reliant.engine.v1.UpsertEndUserResponse",
             "InputProtoFile": "reliant/engine/v1/end_user.proto",
@@ -1438,6 +1460,7 @@
             "Errors": null,
             "Custom": true,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.engine.v1.DeleteEndUserRequest",
             "OutputTypeFQ": "reliant.engine.v1.DeleteEndUserResponse",
             "InputProtoFile": "reliant/engine/v1/end_user.proto",
@@ -10072,6 +10095,206 @@
       }
     },
     {
+      "name": "reliant.v1.ChangeAttributionService",
+      "proto_file": "reliant/v1/change_attribution.proto",
+      "methods": [
+        {
+          "id": "reliant.v1.ChangeAttributionService/ListChangeContributions",
+          "name": "ListChangeContributions",
+          "input": "reliant.v1.ListChangeContributionsRequest",
+          "output": "reliant.v1.ListChangeContributionsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        }
+      ],
+      "descriptor": {
+        "Name": "ChangeAttributionService",
+        "Package": "reliant.v1",
+        "GoPackage": "github.com/reliant-labs/reliant/gen/reliant/v1",
+        "PkgName": "reliantv1",
+        "Methods": [
+          {
+            "Name": "ListChangeContributions",
+            "InputType": "ListChangeContributionsRequest",
+            "OutputType": "ListChangeContributionsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListChangeContributionsRequest",
+            "OutputTypeFQ": "reliant.v1.ListChangeContributionsResponse",
+            "InputProtoFile": "reliant/v1/change_attribution.proto",
+            "OutputProtoFile": "reliant/v1/change_attribution.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only: which pull requests were made with Reliant; changes nothing"
+            },
+            "Description": "ListChangeContributions returns the chats that made the named pull\nrequests of one repository. A pull request with nothing the caller may\nsee is absent from the answer.\n\nErrors:\n  - INVALID_ARGUMENT: a repository that is not owner/name, no pull request\n    number, more than 100, or one that is not positive.\n  - PERMISSION_DENIED: org_id names an organization the caller is not a\n    member of."
+          }
+        ],
+        "ProtoFile": "reliant/v1/change_attribution.proto",
+        "ModulePath": "github.com/reliant-labs/reliant",
+        "Messages": {
+          "ListChangeContributionsRequest": [
+            {
+              "Name": "repository",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "pull_request_numbers",
+              "ProtoType": "[]int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            }
+          ],
+          "ListChangeContributionsResponse": [
+            {
+              "Name": "contributions",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ChangeContribution"
+            },
+            {
+              "Name": "team",
+              "ProtoType": "enum",
+              "IsOptional": false
+            }
+          ]
+        },
+        "Audience": "user",
+        "Schemas": {
+          "reliant.v1.ChangeContribution": [
+            {
+              "name": "pull_request_number",
+              "kind": "int32"
+            },
+            {
+              "name": "workflow",
+              "kind": "string"
+            },
+            {
+              "name": "models",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "chat_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "cost",
+              "kind": "message",
+              "type_name": "reliant.v1.ChangeCost"
+            },
+            {
+              "name": "unconfirmed",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.ChangeCost": [
+            {
+              "name": "usd_nanos",
+              "kind": "int64",
+              "optional": true
+            },
+            {
+              "name": "calls_without_price",
+              "kind": "int64"
+            },
+            {
+              "name": "partial",
+              "kind": "bool"
+            },
+            {
+              "name": "shared",
+              "kind": "bool"
+            },
+            {
+              "name": "org_paid_only",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.ListChangeContributionsRequest": [
+            {
+              "name": "repository",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "pull_request_numbers",
+              "kind": "int32",
+              "repeated": true
+            },
+            {
+              "name": "org_id",
+              "kind": "string",
+              "optional": true
+            }
+          ],
+          "reliant.v1.ListChangeContributionsResponse": [
+            {
+              "name": "contributions",
+              "kind": "message",
+              "type_name": "reliant.v1.ChangeContribution",
+              "repeated": true
+            },
+            {
+              "name": "team",
+              "kind": "enum",
+              "type_name": "reliant.v1.TeamContributions"
+            }
+          ]
+        },
+        "SchemaFiles": {
+          "reliant.v1.ChangeContribution": "reliant/v1/change_attribution.proto",
+          "reliant.v1.ChangeCost": "reliant/v1/change_attribution.proto",
+          "reliant.v1.ListChangeContributionsRequest": "reliant/v1/change_attribution.proto",
+          "reliant.v1.ListChangeContributionsResponse": "reliant/v1/change_attribution.proto"
+        },
+        "Enums": {
+          "reliant.v1.TeamContributions": [
+            "TEAM_CONTRIBUTIONS_UNSPECIFIED",
+            "TEAM_CONTRIBUTIONS_INCLUDED",
+            "TEAM_CONTRIBUTIONS_NOT_REQUESTED",
+            "TEAM_CONTRIBUTIONS_NO_REPOSITORY_ACCESS",
+            "TEAM_CONTRIBUTIONS_GITHUB_NOT_CONNECTED",
+            "TEAM_CONTRIBUTIONS_CHECK_FAILED"
+          ]
+        },
+        "EnumNumbers": {
+          "reliant.v1.TeamContributions": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        "EnumGoRefs": {
+          "reliant.v1.TeamContributions": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "TeamContributions"
+          }
+        }
+      }
+    },
+    {
       "name": "reliant.v1.ChatService",
       "proto_file": "reliant/v1/chat.proto",
       "methods": [
@@ -13464,6 +13687,10 @@
               "kind": "enum",
               "type_name": "reliant.v1.UsageLimitWaitReason",
               "optional": true
+            },
+            {
+              "name": "history_unattended",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ChatErrorUpdate": [
@@ -17051,6 +17278,7 @@
             "AuthRequired": true,
             "Errors": null,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.v1.RevokeConnectionGrantRequest",
             "OutputTypeFQ": "reliant.v1.RevokeConnectionGrantResponse",
             "InputProtoFile": "reliant/v1/connection.proto",
@@ -17075,6 +17303,7 @@
             "AuthRequired": true,
             "Errors": null,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.v1.SetAttendedAgentAccessRequest",
             "OutputTypeFQ": "reliant.v1.SetAttendedAgentAccessResponse",
             "InputProtoFile": "reliant/v1/connection.proto",
@@ -28063,6 +28292,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/ListGtmWorkflows",
+          "name": "ListGtmWorkflows",
+          "input": "reliant.v1.ListGtmWorkflowsRequest",
+          "output": "reliant.v1.ListGtmWorkflowsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/ListIdeas",
           "name": "ListIdeas",
           "input": "reliant.v1.ListIdeasRequest",
@@ -28789,6 +29028,7 @@
             "AuthRequired": true,
             "Errors": null,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.v1.SetGtmOrgEnabledRequest",
             "OutputTypeFQ": "reliant.v1.SetGtmOrgEnabledResponse",
             "InputProtoFile": "reliant/v1/gtm.proto",
@@ -29929,6 +30169,29 @@
               "None": "read-only"
             },
             "Description": "ListCampaignWorkflows lists the workflows linked to a campaign\n(gtm_workflows.proto), each with whether an activation is enabled and\nhow its latest firing went. The run itself is linked for the\nworkflow's owner only."
+          },
+          {
+            "Name": "ListGtmWorkflows",
+            "InputType": "ListGtmWorkflowsRequest",
+            "OutputType": "ListGtmWorkflowsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListGtmWorkflowsRequest",
+            "OutputTypeFQ": "reliant.v1.ListGtmWorkflowsResponse",
+            "InputProtoFile": "reliant/v1/gtm_workflows.proto",
+            "OutputProtoFile": "reliant/v1/gtm_workflows.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListGtmWorkflows lists every GTM workflow of the org the caller may see:\nthe ones linked to any campaign, as ListCampaignWorkflows shows them, and\nthe ones that name a GTM tool and are the caller's own or shared with the\norg. A teammate's private workflow linked to no campaign is never listed.\nA link whose workflow is gone is left out (its campaign still lists it)."
           },
           {
             "Name": "ListCampaignTemplates",
@@ -33516,6 +33779,12 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmItemCaller"
+            },
+            {
+              "Name": "drafted_by",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmItemDraftedBy"
             }
           ],
           "GetItemThreadRequest": [
@@ -34313,6 +34582,26 @@
             },
             {
               "Name": "aliases_enabled",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "ListGtmWorkflowsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListGtmWorkflowsResponse": [
+            {
+              "Name": "workflows",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmWorkflow"
+            },
+            {
+              "Name": "truncated",
               "ProtoType": "bool",
               "IsOptional": false
             }
@@ -39121,6 +39410,11 @@
               "name": "caller",
               "kind": "message",
               "type_name": "reliant.v1.GtmItemCaller"
+            },
+            {
+              "name": "drafted_by",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmItemDraftedBy"
             }
           ],
           "reliant.v1.GetItemThreadRequest": [
@@ -42203,6 +42497,28 @@
               "kind": "string"
             }
           ],
+          "reliant.v1.GtmItemDraftedBy": [
+            {
+              "name": "workflow_id",
+              "kind": "string"
+            },
+            {
+              "name": "workflow_name",
+              "kind": "string"
+            },
+            {
+              "name": "workflow_slug",
+              "kind": "string"
+            },
+            {
+              "name": "workflow_owner_id",
+              "kind": "string"
+            },
+            {
+              "name": "chat_id",
+              "kind": "string"
+            }
+          ],
           "reliant.v1.GtmItemFormatList": [
             {
               "name": "formats",
@@ -43408,6 +43724,108 @@
               "type_name": "google.protobuf.Timestamp"
             }
           ],
+          "reliant.v1.GtmWorkflow": [
+            {
+              "name": "workflow_id",
+              "kind": "string"
+            },
+            {
+              "name": "workflow_name",
+              "kind": "string"
+            },
+            {
+              "name": "workflow_slug",
+              "kind": "string"
+            },
+            {
+              "name": "workflow_owner_id",
+              "kind": "string"
+            },
+            {
+              "name": "description",
+              "kind": "string"
+            },
+            {
+              "name": "campaigns",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmWorkflowCampaign",
+              "repeated": true
+            },
+            {
+              "name": "campaign_unset",
+              "kind": "bool"
+            },
+            {
+              "name": "complete",
+              "kind": "bool"
+            },
+            {
+              "name": "enabled",
+              "kind": "bool"
+            },
+            {
+              "name": "activation_count",
+              "kind": "int32"
+            },
+            {
+              "name": "triggers",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmWorkflowTrigger",
+              "repeated": true
+            },
+            {
+              "name": "last_fired_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "last_run_state",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmWorkflowRunState"
+            },
+            {
+              "name": "last_run_chat_id",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.GtmWorkflowCampaign": [
+            {
+              "name": "campaign_id",
+              "kind": "string"
+            },
+            {
+              "name": "campaign_name",
+              "kind": "string"
+            },
+            {
+              "name": "purpose",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmWorkflowPurpose"
+            },
+            {
+              "name": "label",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.GtmWorkflowSchedule": [
+            {
+              "name": "cron",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "interval",
+              "kind": "string"
+            },
+            {
+              "name": "timezone",
+              "kind": "string"
+            },
+            {
+              "name": "own",
+              "kind": "bool"
+            }
+          ],
           "reliant.v1.GtmWorkflowTemplate": [
             {
               "name": "id",
@@ -43485,6 +43903,39 @@
             {
               "name": "needs_machine",
               "kind": "bool"
+            },
+            {
+              "name": "org_wide",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.GtmWorkflowTrigger": [
+            {
+              "name": "trigger_id",
+              "kind": "string"
+            },
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmWorkflowTriggerKind"
+            },
+            {
+              "name": "enabled",
+              "kind": "bool"
+            },
+            {
+              "name": "schedule",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmWorkflowSchedule"
+            },
+            {
+              "name": "integration",
+              "kind": "string"
+            },
+            {
+              "name": "events",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.ImportContactsCSVRequest": [
@@ -44194,6 +44645,27 @@
             },
             {
               "name": "aliases_enabled",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.ListGtmWorkflowsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.ListGtmWorkflowsResponse": [
+            {
+              "name": "workflows",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmWorkflow",
+              "repeated": true
+            },
+            {
+              "name": "truncated",
               "kind": "bool"
             }
           ],
@@ -47950,6 +48422,7 @@
           "reliant.v1.GtmIdea": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItem": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemCaller": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmItemDraftedBy": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemFormatList": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemStatusCount": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemThreadState": "reliant/v1/gtm_outcomes.proto",
@@ -47981,7 +48454,11 @@
           "reliant.v1.GtmUnfinishedMarker": "reliant/v1/gtm.proto",
           "reliant.v1.GtmVoiceStringList": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmWorkAttempt": "reliant/v1/gtm_prospects.proto",
+          "reliant.v1.GtmWorkflow": "reliant/v1/gtm_workflows.proto",
+          "reliant.v1.GtmWorkflowCampaign": "reliant/v1/gtm_workflows.proto",
+          "reliant.v1.GtmWorkflowSchedule": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.GtmWorkflowTemplate": "reliant/v1/gtm_workflows.proto",
+          "reliant.v1.GtmWorkflowTrigger": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.ImportContactsCSVRequest": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.ImportContactsCSVResponse": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.LinkCampaignWorkflowRequest": "reliant/v1/gtm_workflows.proto",
@@ -48020,6 +48497,8 @@
           "reliant.v1.ListEventsResponse": "reliant/v1/gtm_events.proto",
           "reliant.v1.ListGmailSendAsRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListGmailSendAsResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.ListGtmWorkflowsRequest": "reliant/v1/gtm_workflows.proto",
+          "reliant.v1.ListGtmWorkflowsResponse": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.ListIdeasRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListIdeasResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListItemsRequest": "reliant/v1/gtm.proto",
@@ -48644,6 +49123,14 @@
             "GTM_WORKFLOW_TEMPLATE_SOURCE_UNSPECIFIED",
             "GTM_WORKFLOW_TEMPLATE_SOURCE_SEED",
             "GTM_WORKFLOW_TEMPLATE_SOURCE_PERSON"
+          ],
+          "reliant.v1.GtmWorkflowTriggerKind": [
+            "GTM_WORKFLOW_TRIGGER_KIND_UNSPECIFIED",
+            "GTM_WORKFLOW_TRIGGER_KIND_SCHEDULE",
+            "GTM_WORKFLOW_TRIGGER_KIND_INTEGRATION",
+            "GTM_WORKFLOW_TRIGGER_KIND_WEBHOOK",
+            "GTM_WORKFLOW_TRIGGER_KIND_WORKFLOW_EVENT",
+            "GTM_WORKFLOW_TRIGGER_KIND_OTHER"
           ]
         },
         "EnumNumbers": {
@@ -49141,6 +49628,14 @@
             0,
             1,
             2
+          ],
+          "reliant.v1.GtmWorkflowTriggerKind": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
           ]
         },
         "EnumGoRefs": {
@@ -49419,6 +49914,10 @@
           "reliant.v1.GtmWorkflowTemplateSource": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "GtmWorkflowTemplateSource"
+          },
+          "reliant.v1.GtmWorkflowTriggerKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmWorkflowTriggerKind"
           }
         }
       }
@@ -53463,6 +53962,7 @@
             "AuthRequired": true,
             "Errors": null,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.v1.UpdateMemorySettingsRequest",
             "OutputTypeFQ": "reliant.v1.UpdateMemorySettingsResponse",
             "InputProtoFile": "reliant/v1/memory.proto",
@@ -53506,6 +54006,7 @@
             "AuthRequired": true,
             "Errors": null,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.v1.UpdateOrgMemorySettingsRequest",
             "OutputTypeFQ": "reliant.v1.UpdateOrgMemorySettingsResponse",
             "InputProtoFile": "reliant/v1/memory.proto",
@@ -59547,6 +60048,7 @@
             "AuthRequired": true,
             "Errors": null,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.v1.EnrolRepositoryRequest",
             "OutputTypeFQ": "reliant.v1.EnrolRepositoryResponse",
             "InputProtoFile": "reliant/v1/pipeline.proto",
@@ -59658,6 +60160,7 @@
             "AuthRequired": true,
             "Errors": null,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.v1.RevokeCapabilityGrantRequest",
             "OutputTypeFQ": "reliant.v1.RevokeCapabilityGrantResponse",
             "InputProtoFile": "reliant/v1/pipeline.proto",
@@ -66495,6 +66998,11 @@
             {
               "name": "background_processes",
               "kind": "int32"
+            },
+            {
+              "name": "hosted_apps",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.ProjectOrgMoveCounts": [
@@ -77330,6 +77838,10 @@
               "kind": "enum",
               "type_name": "reliant.v1.UsageLimitWaitReason",
               "optional": true
+            },
+            {
+              "name": "history_unattended",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ChatMember": [
@@ -89096,6 +89608,4316 @@
       }
     },
     {
+      "name": "reliant.v1.WorkService",
+      "proto_file": "reliant/v1/work.proto",
+      "methods": [
+        {
+          "id": "reliant.v1.WorkService/AddWorkComment",
+          "name": "AddWorkComment",
+          "input": "reliant.v1.AddWorkCommentRequest",
+          "output": "reliant.v1.AddWorkCommentResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/AddWorkLink",
+          "name": "AddWorkLink",
+          "input": "reliant.v1.AddWorkLinkRequest",
+          "output": "reliant.v1.AddWorkLinkResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/AddWorkWait",
+          "name": "AddWorkWait",
+          "input": "reliant.v1.AddWorkWaitRequest",
+          "output": "reliant.v1.AddWorkWaitResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/AnswerWorkWait",
+          "name": "AnswerWorkWait",
+          "input": "reliant.v1.AnswerWorkWaitRequest",
+          "output": "reliant.v1.AnswerWorkWaitResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/ClaimNextWorkTask",
+          "name": "ClaimNextWorkTask",
+          "input": "reliant.v1.ClaimNextWorkTaskRequest",
+          "output": "reliant.v1.ClaimNextWorkTaskResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/ClaimWorkTask",
+          "name": "ClaimWorkTask",
+          "input": "reliant.v1.ClaimWorkTaskRequest",
+          "output": "reliant.v1.ClaimWorkTaskResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/ClearWorkWait",
+          "name": "ClearWorkWait",
+          "input": "reliant.v1.ClearWorkWaitRequest",
+          "output": "reliant.v1.ClearWorkWaitResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/CreateWorkGoal",
+          "name": "CreateWorkGoal",
+          "input": "reliant.v1.CreateWorkGoalRequest",
+          "output": "reliant.v1.CreateWorkGoalResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/CreateWorkLane",
+          "name": "CreateWorkLane",
+          "input": "reliant.v1.CreateWorkLaneRequest",
+          "output": "reliant.v1.CreateWorkLaneResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/CreateWorkTag",
+          "name": "CreateWorkTag",
+          "input": "reliant.v1.CreateWorkTagRequest",
+          "output": "reliant.v1.CreateWorkTagResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/CreateWorkTask",
+          "name": "CreateWorkTask",
+          "input": "reliant.v1.CreateWorkTaskRequest",
+          "output": "reliant.v1.CreateWorkTaskResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/DeleteWorkLane",
+          "name": "DeleteWorkLane",
+          "input": "reliant.v1.DeleteWorkLaneRequest",
+          "output": "reliant.v1.DeleteWorkLaneResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/DeleteWorkTag",
+          "name": "DeleteWorkTag",
+          "input": "reliant.v1.DeleteWorkTagRequest",
+          "output": "reliant.v1.DeleteWorkTagResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/FinishWorkClaim",
+          "name": "FinishWorkClaim",
+          "input": "reliant.v1.FinishWorkClaimRequest",
+          "output": "reliant.v1.FinishWorkClaimResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/GetWorkAccess",
+          "name": "GetWorkAccess",
+          "input": "reliant.v1.GetWorkAccessRequest",
+          "output": "reliant.v1.GetWorkAccessResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/GetWorkGoal",
+          "name": "GetWorkGoal",
+          "input": "reliant.v1.GetWorkGoalRequest",
+          "output": "reliant.v1.GetWorkGoalResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/GetWorkTask",
+          "name": "GetWorkTask",
+          "input": "reliant.v1.GetWorkTaskRequest",
+          "output": "reliant.v1.GetWorkTaskResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/ListWorkClaims",
+          "name": "ListWorkClaims",
+          "input": "reliant.v1.ListWorkClaimsRequest",
+          "output": "reliant.v1.ListWorkClaimsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/ListWorkComments",
+          "name": "ListWorkComments",
+          "input": "reliant.v1.ListWorkCommentsRequest",
+          "output": "reliant.v1.ListWorkCommentsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/ListWorkEvents",
+          "name": "ListWorkEvents",
+          "input": "reliant.v1.ListWorkEventsRequest",
+          "output": "reliant.v1.ListWorkEventsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/ListWorkGoals",
+          "name": "ListWorkGoals",
+          "input": "reliant.v1.ListWorkGoalsRequest",
+          "output": "reliant.v1.ListWorkGoalsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/ListWorkLanes",
+          "name": "ListWorkLanes",
+          "input": "reliant.v1.ListWorkLanesRequest",
+          "output": "reliant.v1.ListWorkLanesResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/ListWorkTags",
+          "name": "ListWorkTags",
+          "input": "reliant.v1.ListWorkTagsRequest",
+          "output": "reliant.v1.ListWorkTagsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/ListWorkTasks",
+          "name": "ListWorkTasks",
+          "input": "reliant.v1.ListWorkTasksRequest",
+          "output": "reliant.v1.ListWorkTasksResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/ListWorkWaits",
+          "name": "ListWorkWaits",
+          "input": "reliant.v1.ListWorkWaitsRequest",
+          "output": "reliant.v1.ListWorkWaitsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/MoveWorkTask",
+          "name": "MoveWorkTask",
+          "input": "reliant.v1.MoveWorkTaskRequest",
+          "output": "reliant.v1.MoveWorkTaskResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/RemoveWorkLink",
+          "name": "RemoveWorkLink",
+          "input": "reliant.v1.RemoveWorkLinkRequest",
+          "output": "reliant.v1.RemoveWorkLinkResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/ReorderWorkLanes",
+          "name": "ReorderWorkLanes",
+          "input": "reliant.v1.ReorderWorkLanesRequest",
+          "output": "reliant.v1.ReorderWorkLanesResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/TakeOverWorkWait",
+          "name": "TakeOverWorkWait",
+          "input": "reliant.v1.TakeOverWorkWaitRequest",
+          "output": "reliant.v1.TakeOverWorkWaitResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/UpdateWorkGoal",
+          "name": "UpdateWorkGoal",
+          "input": "reliant.v1.UpdateWorkGoalRequest",
+          "output": "reliant.v1.UpdateWorkGoalResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/UpdateWorkLane",
+          "name": "UpdateWorkLane",
+          "input": "reliant.v1.UpdateWorkLaneRequest",
+          "output": "reliant.v1.UpdateWorkLaneResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/UpdateWorkTag",
+          "name": "UpdateWorkTag",
+          "input": "reliant.v1.UpdateWorkTagRequest",
+          "output": "reliant.v1.UpdateWorkTagResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.WorkService/UpdateWorkTask",
+          "name": "UpdateWorkTask",
+          "input": "reliant.v1.UpdateWorkTaskRequest",
+          "output": "reliant.v1.UpdateWorkTaskResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        }
+      ],
+      "descriptor": {
+        "Name": "WorkService",
+        "Package": "reliant.v1",
+        "GoPackage": "github.com/reliant-labs/reliant/gen/reliant/v1",
+        "PkgName": "reliantv1",
+        "Methods": [
+          {
+            "Name": "GetWorkAccess",
+            "InputType": "GetWorkAccessRequest",
+            "OutputType": "GetWorkAccessResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetWorkAccessRequest",
+            "OutputTypeFQ": "reliant.v1.GetWorkAccessResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only: whether work is enabled for the org"
+            },
+            "Description": "GetWorkAccess reports whether work is enabled for the org. It is the one\nrpc a caller without access gets an answer from (enabled = false); the web\nreads it to decide whether to show Tasks at all."
+          },
+          {
+            "Name": "ListWorkLanes",
+            "InputType": "ListWorkLanesRequest",
+            "OutputType": "ListWorkLanesResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListWorkLanesRequest",
+            "OutputTypeFQ": "reliant.v1.ListWorkLanesResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListWorkLanes is the org's lanes in board order, seeded on first use."
+          },
+          {
+            "Name": "CreateWorkLane",
+            "InputType": "CreateWorkLaneRequest",
+            "OutputType": "CreateWorkLaneResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.CreateWorkLaneRequest",
+            "OutputTypeFQ": "reliant.v1.CreateWorkLaneResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "create",
+              "TargetKind": "work_lane",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "CreateWorkLane adds a lane after the others. A person only, as every lane\nchange is."
+          },
+          {
+            "Name": "UpdateWorkLane",
+            "InputType": "UpdateWorkLaneRequest",
+            "OutputType": "UpdateWorkLaneResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UpdateWorkLaneRequest",
+            "OutputTypeFQ": "reliant.v1.UpdateWorkLaneResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "update",
+              "TargetKind": "work_lane",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "UpdateWorkLane renames a lane or changes its category. An org keeps at\nleast one lane in triage, ready, done and dropped."
+          },
+          {
+            "Name": "ReorderWorkLanes",
+            "InputType": "ReorderWorkLanesRequest",
+            "OutputType": "ReorderWorkLanesResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.ReorderWorkLanesRequest",
+            "OutputTypeFQ": "reliant.v1.ReorderWorkLanesResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "reorder",
+              "TargetKind": "work_board",
+              "Writer": "INTERCEPTOR"
+            }
+          },
+          {
+            "Name": "DeleteWorkLane",
+            "InputType": "DeleteWorkLaneRequest",
+            "OutputType": "DeleteWorkLaneResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.DeleteWorkLaneRequest",
+            "OutputTypeFQ": "reliant.v1.DeleteWorkLaneResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "delete",
+              "TargetKind": "work_lane",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "DeleteWorkLane removes a lane; one holding tasks needs\nmove_to_lane_id, and the tasks move in the same transaction."
+          },
+          {
+            "Name": "ListWorkTags",
+            "InputType": "ListWorkTagsRequest",
+            "OutputType": "ListWorkTagsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListWorkTagsRequest",
+            "OutputTypeFQ": "reliant.v1.ListWorkTagsResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            }
+          },
+          {
+            "Name": "CreateWorkTag",
+            "InputType": "CreateWorkTagRequest",
+            "OutputType": "CreateWorkTagResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.CreateWorkTagRequest",
+            "OutputTypeFQ": "reliant.v1.CreateWorkTagResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "create",
+              "TargetKind": "work_tag",
+              "Writer": "INTERCEPTOR"
+            }
+          },
+          {
+            "Name": "UpdateWorkTag",
+            "InputType": "UpdateWorkTagRequest",
+            "OutputType": "UpdateWorkTagResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UpdateWorkTagRequest",
+            "OutputTypeFQ": "reliant.v1.UpdateWorkTagResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "update",
+              "TargetKind": "work_tag",
+              "Writer": "INTERCEPTOR"
+            }
+          },
+          {
+            "Name": "DeleteWorkTag",
+            "InputType": "DeleteWorkTagRequest",
+            "OutputType": "DeleteWorkTagResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.DeleteWorkTagRequest",
+            "OutputTypeFQ": "reliant.v1.DeleteWorkTagResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "delete",
+              "TargetKind": "work_tag",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "DeleteWorkTag removes a tag that has no child tags."
+          },
+          {
+            "Name": "ListWorkGoals",
+            "InputType": "ListWorkGoalsRequest",
+            "OutputType": "ListWorkGoalsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListWorkGoalsRequest",
+            "OutputTypeFQ": "reliant.v1.ListWorkGoalsResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListWorkGoals lists goals oldest first, each with its progress. The tree\nis in parent_goal_id."
+          },
+          {
+            "Name": "GetWorkGoal",
+            "InputType": "GetWorkGoalRequest",
+            "OutputType": "GetWorkGoalResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetWorkGoalRequest",
+            "OutputTypeFQ": "reliant.v1.GetWorkGoalResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            }
+          },
+          {
+            "Name": "CreateWorkGoal",
+            "InputType": "CreateWorkGoalRequest",
+            "OutputType": "CreateWorkGoalResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.CreateWorkGoalRequest",
+            "OutputTypeFQ": "reliant.v1.CreateWorkGoalResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "create",
+              "TargetKind": "work_goal",
+              "Writer": "INTERCEPTOR"
+            }
+          },
+          {
+            "Name": "UpdateWorkGoal",
+            "InputType": "UpdateWorkGoalRequest",
+            "OutputType": "UpdateWorkGoalResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UpdateWorkGoalRequest",
+            "OutputTypeFQ": "reliant.v1.UpdateWorkGoalResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "update",
+              "TargetKind": "work_goal",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "UpdateWorkGoal changes the fields that are set. Closing and reopening\n(closed) are a person's."
+          },
+          {
+            "Name": "ListWorkTasks",
+            "InputType": "ListWorkTasksRequest",
+            "OutputType": "ListWorkTasksResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListWorkTasksRequest",
+            "OutputTypeFQ": "reliant.v1.ListWorkTasksResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListWorkTasks lists tasks in claim order (priority, position, number),\neach with its open waits and active claims. The board, the list, the\ntriage queue (categories = TRIAGE, created_by_kind = AGENT) and the ready\nqueue (categories = READY, waiting = false) are this rpc."
+          },
+          {
+            "Name": "GetWorkTask",
+            "InputType": "GetWorkTaskRequest",
+            "OutputType": "GetWorkTaskResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetWorkTaskRequest",
+            "OutputTypeFQ": "reliant.v1.GetWorkTaskResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "GetWorkTask returns one task by id or number, with its links, newest\ncomments and newest claims."
+          },
+          {
+            "Name": "CreateWorkTask",
+            "InputType": "CreateWorkTaskRequest",
+            "OutputType": "CreateWorkTaskResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.CreateWorkTaskRequest",
+            "OutputTypeFQ": "reliant.v1.CreateWorkTaskResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "create",
+              "TargetKind": "work_task",
+              "Writer": "INTERCEPTOR"
+            }
+          },
+          {
+            "Name": "UpdateWorkTask",
+            "InputType": "UpdateWorkTaskRequest",
+            "OutputType": "UpdateWorkTaskResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UpdateWorkTaskRequest",
+            "OutputTypeFQ": "reliant.v1.UpdateWorkTaskResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "update",
+              "TargetKind": "work_task",
+              "Writer": "INTERCEPTOR"
+            }
+          },
+          {
+            "Name": "MoveWorkTask",
+            "InputType": "MoveWorkTaskRequest",
+            "OutputType": "MoveWorkTaskResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.MoveWorkTaskRequest",
+            "OutputTypeFQ": "reliant.v1.MoveWorkTaskResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "move",
+              "TargetKind": "work_task",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "MoveWorkTask moves a task to a lane, and places it among the tasks of\nequal priority there: before or after another, else last."
+          },
+          {
+            "Name": "ListWorkWaits",
+            "InputType": "ListWorkWaitsRequest",
+            "OutputType": "ListWorkWaitsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListWorkWaitsRequest",
+            "OutputTypeFQ": "reliant.v1.ListWorkWaitsResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListWorkWaits lists open waits, each with its task, in the tasks' claim\norder. scope MINE is what asks the caller; OTHERS is what the other\nwaiting tasks wait on."
+          },
+          {
+            "Name": "AddWorkWait",
+            "InputType": "AddWorkWaitRequest",
+            "OutputType": "AddWorkWaitResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.AddWorkWaitRequest",
+            "OutputTypeFQ": "reliant.v1.AddWorkWaitResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "wait",
+              "TargetKind": "work_task",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "AddWorkWait sets a task waiting on another task, a person or a condition.\nA waiting task cannot be newly claimed; a claim it has carries on."
+          },
+          {
+            "Name": "ClearWorkWait",
+            "InputType": "ClearWorkWaitRequest",
+            "OutputType": "ClearWorkWaitResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.ClearWorkWaitRequest",
+            "OutputTypeFQ": "reliant.v1.ClearWorkWaitResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "clear",
+              "TargetKind": "work_wait",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "ClearWorkWait clears a wait. Clearing an ATTEMPTS wait lets its role be\nclaimed again (\"let agents try again\"). Waits on a person or on attempts\nare a person's to clear."
+          },
+          {
+            "Name": "AnswerWorkWait",
+            "InputType": "AnswerWorkWaitRequest",
+            "OutputType": "AnswerWorkWaitResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.AnswerWorkWaitRequest",
+            "OutputTypeFQ": "reliant.v1.AnswerWorkWaitResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "answer",
+              "TargetKind": "work_wait",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "AnswerWorkWait comments on the waiting task and clears the wait, in one\ntransaction. A person only."
+          },
+          {
+            "Name": "TakeOverWorkWait",
+            "InputType": "TakeOverWorkWaitRequest",
+            "OutputType": "TakeOverWorkWaitResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.TakeOverWorkWaitRequest",
+            "OutputTypeFQ": "reliant.v1.TakeOverWorkWaitResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "take_over",
+              "TargetKind": "work_wait",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "TakeOverWorkWait is \"take it myself\" on an ATTEMPTS wait: clears it,\nassigns the task to the caller and claims the role for them, in one\ntransaction. FailedPrecondition, changing nothing, while the task waits on\nsomething else. A person only."
+          },
+          {
+            "Name": "ListWorkClaims",
+            "InputType": "ListWorkClaimsRequest",
+            "OutputType": "ListWorkClaimsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListWorkClaimsRequest",
+            "OutputTypeFQ": "reliant.v1.ListWorkClaimsResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListWorkClaims lists active claims, oldest first, each with its task."
+          },
+          {
+            "Name": "ClaimWorkTask",
+            "InputType": "ClaimWorkTaskRequest",
+            "OutputType": "ClaimWorkTaskResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.ClaimWorkTaskRequest",
+            "OutputTypeFQ": "reliant.v1.ClaimWorkTaskResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "claim",
+              "TargetKind": "work_task",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "ClaimWorkTask claims a role on a task for the caller. Over this rpc only a\nperson claims (a run claims through its tools), and the claim has no\nexpiry."
+          },
+          {
+            "Name": "ClaimNextWorkTask",
+            "InputType": "ClaimNextWorkTaskRequest",
+            "OutputType": "ClaimNextWorkTaskResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.ClaimNextWorkTaskRequest",
+            "OutputTypeFQ": "reliant.v1.ClaimNextWorkTaskResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "claim_next",
+              "TargetKind": "work_board",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "ClaimNextWorkTask claims the highest-priority claimable task for the\ncaller; the response is empty when there is none."
+          },
+          {
+            "Name": "FinishWorkClaim",
+            "InputType": "FinishWorkClaimRequest",
+            "OutputType": "FinishWorkClaimResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.FinishWorkClaimRequest",
+            "OutputTypeFQ": "reliant.v1.FinishWorkClaimResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "finish",
+              "TargetKind": "work_claim",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "FinishWorkClaim closes a claim. The holder says done or failed; any\nperson may release one."
+          },
+          {
+            "Name": "ListWorkComments",
+            "InputType": "ListWorkCommentsRequest",
+            "OutputType": "ListWorkCommentsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListWorkCommentsRequest",
+            "OutputTypeFQ": "reliant.v1.ListWorkCommentsResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            }
+          },
+          {
+            "Name": "AddWorkComment",
+            "InputType": "AddWorkCommentRequest",
+            "OutputType": "AddWorkCommentResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.AddWorkCommentRequest",
+            "OutputTypeFQ": "reliant.v1.AddWorkCommentResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "comment",
+              "TargetKind": "work_comment",
+              "Writer": "INTERCEPTOR"
+            }
+          },
+          {
+            "Name": "AddWorkLink",
+            "InputType": "AddWorkLinkRequest",
+            "OutputType": "AddWorkLinkResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.AddWorkLinkRequest",
+            "OutputTypeFQ": "reliant.v1.AddWorkLinkResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "link",
+              "TargetKind": "work_link",
+              "Writer": "INTERCEPTOR"
+            }
+          },
+          {
+            "Name": "RemoveWorkLink",
+            "InputType": "RemoveWorkLinkRequest",
+            "OutputType": "RemoveWorkLinkResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.RemoveWorkLinkRequest",
+            "OutputTypeFQ": "reliant.v1.RemoveWorkLinkResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "unlink",
+              "TargetKind": "work_link",
+              "Writer": "INTERCEPTOR"
+            }
+          },
+          {
+            "Name": "ListWorkEvents",
+            "InputType": "ListWorkEventsRequest",
+            "OutputType": "ListWorkEventsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListWorkEventsRequest",
+            "OutputTypeFQ": "reliant.v1.ListWorkEventsResponse",
+            "InputProtoFile": "reliant/v1/work.proto",
+            "OutputProtoFile": "reliant/v1/work.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListWorkEvents is history, newest first: a task's, a goal's, or the org's."
+          }
+        ],
+        "ProtoFile": "reliant/v1/work.proto",
+        "ModulePath": "github.com/reliant-labs/reliant",
+        "Messages": {
+          "AddWorkCommentRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "task_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "goal_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "body",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "AddWorkCommentResponse": [
+            {
+              "Name": "comment",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkComment"
+            }
+          ],
+          "AddWorkLinkRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "task_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "goal_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "kind",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "ref",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "url",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "title",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "AddWorkLinkResponse": [
+            {
+              "Name": "link",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkLink"
+            }
+          ],
+          "AddWorkWaitRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "task_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "kind",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "on_task_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "on_user_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "note",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "AddWorkWaitResponse": [
+            {
+              "Name": "wait",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkWait"
+            }
+          ],
+          "AnswerWorkWaitRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "wait_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "body",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "AnswerWorkWaitResponse": [
+            {
+              "Name": "wait",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkWait"
+            },
+            {
+              "Name": "comment",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkComment"
+            }
+          ],
+          "ClaimNextWorkTaskRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "role",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "categories",
+              "ProtoType": "[]enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "lane_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "goal_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "tag_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "project_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            }
+          ],
+          "ClaimNextWorkTaskResponse": [
+            {
+              "Name": "claim",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkClaim"
+            },
+            {
+              "Name": "task",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkTask"
+            }
+          ],
+          "ClaimWorkTaskRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "task_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "role",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ClaimWorkTaskResponse": [
+            {
+              "Name": "claim",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkClaim"
+            },
+            {
+              "Name": "task",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkTask"
+            }
+          ],
+          "ClearWorkWaitRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "wait_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ClearWorkWaitResponse": [
+            {
+              "Name": "wait",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkWait"
+            }
+          ],
+          "CreateWorkGoalRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "title",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "description",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "done_when",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "owner_user_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "due_on",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "parent_goal_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "tag_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            }
+          ],
+          "CreateWorkGoalResponse": [
+            {
+              "Name": "goal",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkGoal"
+            }
+          ],
+          "CreateWorkLaneRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "name",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "category",
+              "ProtoType": "enum",
+              "IsOptional": false
+            }
+          ],
+          "CreateWorkLaneResponse": [
+            {
+              "Name": "lane",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkLane"
+            }
+          ],
+          "CreateWorkTagRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "name",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "parent_tag_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "color",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "CreateWorkTagResponse": [
+            {
+              "Name": "tag",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkTag"
+            }
+          ],
+          "CreateWorkTaskRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "title",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "description",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "done_when",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "lane_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "priority",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "goal_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "assignee",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkAssignee"
+            },
+            {
+              "Name": "tag_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "project_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            }
+          ],
+          "CreateWorkTaskResponse": [
+            {
+              "Name": "task",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkTask"
+            }
+          ],
+          "DeleteWorkLaneRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "lane_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "move_to_lane_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "DeleteWorkLaneResponse": null,
+          "DeleteWorkTagRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "tag_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "DeleteWorkTagResponse": null,
+          "FinishWorkClaimRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "claim_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "outcome",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "reason",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "FinishWorkClaimResponse": [
+            {
+              "Name": "claim",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkClaim"
+            }
+          ],
+          "GetWorkAccessRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetWorkAccessResponse": [
+            {
+              "Name": "enabled",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "GetWorkGoalRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "goal_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetWorkGoalResponse": [
+            {
+              "Name": "goal",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkGoal"
+            },
+            {
+              "Name": "links",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkLink"
+            },
+            {
+              "Name": "comments",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkComment"
+            },
+            {
+              "Name": "comment_count",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
+          "GetWorkTaskRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "task_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "number",
+              "ProtoType": "int64",
+              "IsOptional": false
+            }
+          ],
+          "GetWorkTaskResponse": [
+            {
+              "Name": "task",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkTask"
+            },
+            {
+              "Name": "links",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkLink"
+            },
+            {
+              "Name": "comments",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkComment"
+            },
+            {
+              "Name": "comment_count",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "claims",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkClaim"
+            }
+          ],
+          "ListWorkClaimsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "task_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "page_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListWorkClaimsResponse": [
+            {
+              "Name": "claims",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkClaim"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "total_count",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
+          "ListWorkCommentsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "task_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "goal_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "page_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListWorkCommentsResponse": [
+            {
+              "Name": "comments",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkComment"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "total_count",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
+          "ListWorkEventsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "task_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "goal_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "page_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListWorkEventsResponse": [
+            {
+              "Name": "events",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkEvent"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "total_count",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
+          "ListWorkGoalsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "include_closed",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "tag_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "page_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListWorkGoalsResponse": [
+            {
+              "Name": "goals",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkGoal"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "total_count",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
+          "ListWorkLanesRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListWorkLanesResponse": [
+            {
+              "Name": "lanes",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkLane"
+            }
+          ],
+          "ListWorkTagsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListWorkTagsResponse": [
+            {
+              "Name": "tags",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkTag"
+            }
+          ],
+          "ListWorkTasksRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "lane_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "categories",
+              "ProtoType": "[]enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "goal_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "tag_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "assignee",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkAssignee"
+            },
+            {
+              "Name": "unassigned",
+              "ProtoType": "bool",
+              "IsOptional": true
+            },
+            {
+              "Name": "project_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "waiting",
+              "ProtoType": "bool",
+              "IsOptional": true
+            },
+            {
+              "Name": "waiting_on_user_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "claimed",
+              "ProtoType": "bool",
+              "IsOptional": true
+            },
+            {
+              "Name": "created_by_kind",
+              "ProtoType": "enum",
+              "IsOptional": true
+            },
+            {
+              "Name": "search",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "page_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "direct_goal_only",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "ListWorkTasksResponse": [
+            {
+              "Name": "tasks",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkTask"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "total_count",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
+          "ListWorkWaitsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "scope",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_size",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListWorkWaitsResponse": [
+            {
+              "Name": "waits",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkWait"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "total_count",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "task_count",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
+          "MoveWorkTaskRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "task_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_version",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "lane_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "before_task_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "after_task_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            }
+          ],
+          "MoveWorkTaskResponse": [
+            {
+              "Name": "task",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkTask"
+            }
+          ],
+          "RemoveWorkLinkRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "link_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "RemoveWorkLinkResponse": null,
+          "ReorderWorkLanesRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "lane_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            }
+          ],
+          "ReorderWorkLanesResponse": [
+            {
+              "Name": "lanes",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkLane"
+            }
+          ],
+          "TakeOverWorkWaitRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "wait_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "TakeOverWorkWaitResponse": [
+            {
+              "Name": "claim",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkClaim"
+            },
+            {
+              "Name": "task",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkTask"
+            }
+          ],
+          "UpdateWorkGoalRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "goal_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_version",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "title",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "description",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "done_when",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "owner_user_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "due_on",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "parent_goal_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "closed",
+              "ProtoType": "bool",
+              "IsOptional": true
+            },
+            {
+              "Name": "tag_ids",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkIdList"
+            }
+          ],
+          "UpdateWorkGoalResponse": [
+            {
+              "Name": "goal",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkGoal"
+            }
+          ],
+          "UpdateWorkLaneRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "lane_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "name",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "category",
+              "ProtoType": "enum",
+              "IsOptional": true
+            }
+          ],
+          "UpdateWorkLaneResponse": [
+            {
+              "Name": "lane",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkLane"
+            }
+          ],
+          "UpdateWorkTagRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "tag_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "name",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "parent_tag_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "color",
+              "ProtoType": "string",
+              "IsOptional": true
+            }
+          ],
+          "UpdateWorkTagResponse": [
+            {
+              "Name": "tag",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkTag"
+            }
+          ],
+          "UpdateWorkTaskRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "task_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_version",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "title",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "description",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "done_when",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "priority",
+              "ProtoType": "enum",
+              "IsOptional": true
+            },
+            {
+              "Name": "goal_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "assignee",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkAssignee"
+            },
+            {
+              "Name": "tag_ids",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkIdList"
+            },
+            {
+              "Name": "project_ids",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkIdList"
+            }
+          ],
+          "UpdateWorkTaskResponse": [
+            {
+              "Name": "task",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.WorkTask"
+            }
+          ]
+        },
+        "Audience": "user",
+        "Schemas": {
+          "reliant.v1.AddWorkCommentRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "task_id",
+              "kind": "string"
+            },
+            {
+              "name": "goal_id",
+              "kind": "string"
+            },
+            {
+              "name": "body",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.AddWorkCommentResponse": [
+            {
+              "name": "comment",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkComment"
+            }
+          ],
+          "reliant.v1.AddWorkLinkRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "task_id",
+              "kind": "string"
+            },
+            {
+              "name": "goal_id",
+              "kind": "string"
+            },
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.WorkLinkKind"
+            },
+            {
+              "name": "ref",
+              "kind": "string"
+            },
+            {
+              "name": "url",
+              "kind": "string"
+            },
+            {
+              "name": "title",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.AddWorkLinkResponse": [
+            {
+              "name": "link",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkLink"
+            }
+          ],
+          "reliant.v1.AddWorkWaitRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "task_id",
+              "kind": "string"
+            },
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.WorkWaitKind"
+            },
+            {
+              "name": "on_task_id",
+              "kind": "string"
+            },
+            {
+              "name": "on_user_id",
+              "kind": "string"
+            },
+            {
+              "name": "note",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.AddWorkWaitResponse": [
+            {
+              "name": "wait",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkWait"
+            }
+          ],
+          "reliant.v1.AnswerWorkWaitRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "wait_id",
+              "kind": "string"
+            },
+            {
+              "name": "body",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.AnswerWorkWaitResponse": [
+            {
+              "name": "wait",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkWait"
+            },
+            {
+              "name": "comment",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkComment"
+            }
+          ],
+          "reliant.v1.ClaimNextWorkTaskRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "role",
+              "kind": "string"
+            },
+            {
+              "name": "categories",
+              "kind": "enum",
+              "type_name": "reliant.v1.WorkLaneCategory",
+              "repeated": true
+            },
+            {
+              "name": "lane_ids",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "goal_id",
+              "kind": "string"
+            },
+            {
+              "name": "tag_id",
+              "kind": "string"
+            },
+            {
+              "name": "project_ids",
+              "kind": "string",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.ClaimNextWorkTaskResponse": [
+            {
+              "name": "claim",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkClaim"
+            },
+            {
+              "name": "task",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkTask"
+            }
+          ],
+          "reliant.v1.ClaimWorkTaskRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "task_id",
+              "kind": "string"
+            },
+            {
+              "name": "role",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ClaimWorkTaskResponse": [
+            {
+              "name": "claim",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkClaim"
+            },
+            {
+              "name": "task",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkTask"
+            }
+          ],
+          "reliant.v1.ClearWorkWaitRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "wait_id",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ClearWorkWaitResponse": [
+            {
+              "name": "wait",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkWait"
+            }
+          ],
+          "reliant.v1.CreateWorkGoalRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "title",
+              "kind": "string"
+            },
+            {
+              "name": "description",
+              "kind": "string"
+            },
+            {
+              "name": "done_when",
+              "kind": "string"
+            },
+            {
+              "name": "owner_user_id",
+              "kind": "string"
+            },
+            {
+              "name": "due_on",
+              "kind": "string"
+            },
+            {
+              "name": "parent_goal_id",
+              "kind": "string"
+            },
+            {
+              "name": "tag_ids",
+              "kind": "string",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.CreateWorkGoalResponse": [
+            {
+              "name": "goal",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkGoal"
+            }
+          ],
+          "reliant.v1.CreateWorkLaneRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "category",
+              "kind": "enum",
+              "type_name": "reliant.v1.WorkLaneCategory"
+            }
+          ],
+          "reliant.v1.CreateWorkLaneResponse": [
+            {
+              "name": "lane",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkLane"
+            }
+          ],
+          "reliant.v1.CreateWorkTagRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "parent_tag_id",
+              "kind": "string"
+            },
+            {
+              "name": "color",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.CreateWorkTagResponse": [
+            {
+              "name": "tag",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkTag"
+            }
+          ],
+          "reliant.v1.CreateWorkTaskRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "title",
+              "kind": "string"
+            },
+            {
+              "name": "description",
+              "kind": "string"
+            },
+            {
+              "name": "done_when",
+              "kind": "string"
+            },
+            {
+              "name": "lane_id",
+              "kind": "string"
+            },
+            {
+              "name": "priority",
+              "kind": "enum",
+              "type_name": "reliant.v1.WorkPriority"
+            },
+            {
+              "name": "goal_id",
+              "kind": "string"
+            },
+            {
+              "name": "assignee",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkAssignee"
+            },
+            {
+              "name": "tag_ids",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "project_ids",
+              "kind": "string",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.CreateWorkTaskResponse": [
+            {
+              "name": "task",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkTask"
+            }
+          ],
+          "reliant.v1.DeleteWorkLaneRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "lane_id",
+              "kind": "string"
+            },
+            {
+              "name": "move_to_lane_id",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.DeleteWorkLaneResponse": [],
+          "reliant.v1.DeleteWorkTagRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "tag_id",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.DeleteWorkTagResponse": [],
+          "reliant.v1.FinishWorkClaimRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "claim_id",
+              "kind": "string"
+            },
+            {
+              "name": "outcome",
+              "kind": "enum",
+              "type_name": "reliant.v1.WorkClaimOutcome"
+            },
+            {
+              "name": "reason",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.FinishWorkClaimResponse": [
+            {
+              "name": "claim",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkClaim"
+            }
+          ],
+          "reliant.v1.GetWorkAccessRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.GetWorkAccessResponse": [
+            {
+              "name": "enabled",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.GetWorkGoalRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "goal_id",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.GetWorkGoalResponse": [
+            {
+              "name": "goal",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkGoal"
+            },
+            {
+              "name": "links",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkLink",
+              "repeated": true
+            },
+            {
+              "name": "comments",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkComment",
+              "repeated": true
+            },
+            {
+              "name": "comment_count",
+              "kind": "int32"
+            }
+          ],
+          "reliant.v1.GetWorkTaskRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "task_id",
+              "kind": "string",
+              "oneof": "ref"
+            },
+            {
+              "name": "number",
+              "kind": "int64",
+              "oneof": "ref"
+            }
+          ],
+          "reliant.v1.GetWorkTaskResponse": [
+            {
+              "name": "task",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkTask"
+            },
+            {
+              "name": "links",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkLink",
+              "repeated": true
+            },
+            {
+              "name": "comments",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkComment",
+              "repeated": true
+            },
+            {
+              "name": "comment_count",
+              "kind": "int32"
+            },
+            {
+              "name": "claims",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkClaim",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.ListWorkClaimsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "task_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "page_size",
+              "kind": "int32"
+            },
+            {
+              "name": "page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListWorkClaimsResponse": [
+            {
+              "name": "claims",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkClaim",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
+            },
+            {
+              "name": "total_count",
+              "kind": "int32"
+            }
+          ],
+          "reliant.v1.ListWorkCommentsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "task_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "goal_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "page_size",
+              "kind": "int32"
+            },
+            {
+              "name": "page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListWorkCommentsResponse": [
+            {
+              "name": "comments",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkComment",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
+            },
+            {
+              "name": "total_count",
+              "kind": "int32"
+            }
+          ],
+          "reliant.v1.ListWorkEventsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "task_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "goal_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "page_size",
+              "kind": "int32"
+            },
+            {
+              "name": "page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListWorkEventsResponse": [
+            {
+              "name": "events",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkEvent",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
+            },
+            {
+              "name": "total_count",
+              "kind": "int32"
+            }
+          ],
+          "reliant.v1.ListWorkGoalsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "include_closed",
+              "kind": "bool"
+            },
+            {
+              "name": "tag_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "page_size",
+              "kind": "int32"
+            },
+            {
+              "name": "page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListWorkGoalsResponse": [
+            {
+              "name": "goals",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkGoal",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
+            },
+            {
+              "name": "total_count",
+              "kind": "int32"
+            }
+          ],
+          "reliant.v1.ListWorkLanesRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListWorkLanesResponse": [
+            {
+              "name": "lanes",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkLane",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.ListWorkTagsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListWorkTagsResponse": [
+            {
+              "name": "tags",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkTag",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.ListWorkTasksRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "lane_ids",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "categories",
+              "kind": "enum",
+              "type_name": "reliant.v1.WorkLaneCategory",
+              "repeated": true
+            },
+            {
+              "name": "goal_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "tag_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "assignee",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkAssignee"
+            },
+            {
+              "name": "unassigned",
+              "kind": "bool",
+              "optional": true
+            },
+            {
+              "name": "project_ids",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "waiting",
+              "kind": "bool",
+              "optional": true
+            },
+            {
+              "name": "waiting_on_user_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "claimed",
+              "kind": "bool",
+              "optional": true
+            },
+            {
+              "name": "created_by_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.WorkActorKind",
+              "optional": true
+            },
+            {
+              "name": "search",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "page_size",
+              "kind": "int32"
+            },
+            {
+              "name": "page_token",
+              "kind": "string"
+            },
+            {
+              "name": "direct_goal_only",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.ListWorkTasksResponse": [
+            {
+              "name": "tasks",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkTask",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
+            },
+            {
+              "name": "total_count",
+              "kind": "int32"
+            }
+          ],
+          "reliant.v1.ListWorkWaitsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "scope",
+              "kind": "enum",
+              "type_name": "reliant.v1.WorkWaitScope"
+            },
+            {
+              "name": "page_size",
+              "kind": "int32"
+            },
+            {
+              "name": "page_token",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListWorkWaitsResponse": [
+            {
+              "name": "waits",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkWait",
+              "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
+            },
+            {
+              "name": "total_count",
+              "kind": "int32"
+            },
+            {
+              "name": "task_count",
+              "kind": "int32"
+            }
+          ],
+          "reliant.v1.MoveWorkTaskRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "task_id",
+              "kind": "string"
+            },
+            {
+              "name": "expected_version",
+              "kind": "int32"
+            },
+            {
+              "name": "lane_id",
+              "kind": "string"
+            },
+            {
+              "name": "before_task_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "after_task_id",
+              "kind": "string",
+              "optional": true
+            }
+          ],
+          "reliant.v1.MoveWorkTaskResponse": [
+            {
+              "name": "task",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkTask"
+            }
+          ],
+          "reliant.v1.RemoveWorkLinkRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "link_id",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.RemoveWorkLinkResponse": [],
+          "reliant.v1.ReorderWorkLanesRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "lane_ids",
+              "kind": "string",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.ReorderWorkLanesResponse": [
+            {
+              "name": "lanes",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkLane",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.TakeOverWorkWaitRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "wait_id",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.TakeOverWorkWaitResponse": [
+            {
+              "name": "claim",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkClaim"
+            },
+            {
+              "name": "task",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkTask"
+            }
+          ],
+          "reliant.v1.UpdateWorkGoalRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "goal_id",
+              "kind": "string"
+            },
+            {
+              "name": "expected_version",
+              "kind": "int32"
+            },
+            {
+              "name": "title",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "description",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "done_when",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "owner_user_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "due_on",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "parent_goal_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "closed",
+              "kind": "bool",
+              "optional": true
+            },
+            {
+              "name": "tag_ids",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkIdList"
+            }
+          ],
+          "reliant.v1.UpdateWorkGoalResponse": [
+            {
+              "name": "goal",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkGoal"
+            }
+          ],
+          "reliant.v1.UpdateWorkLaneRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "lane_id",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "category",
+              "kind": "enum",
+              "type_name": "reliant.v1.WorkLaneCategory",
+              "optional": true
+            }
+          ],
+          "reliant.v1.UpdateWorkLaneResponse": [
+            {
+              "name": "lane",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkLane"
+            }
+          ],
+          "reliant.v1.UpdateWorkTagRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "tag_id",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "parent_tag_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "color",
+              "kind": "string",
+              "optional": true
+            }
+          ],
+          "reliant.v1.UpdateWorkTagResponse": [
+            {
+              "name": "tag",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkTag"
+            }
+          ],
+          "reliant.v1.UpdateWorkTaskRequest": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "task_id",
+              "kind": "string"
+            },
+            {
+              "name": "expected_version",
+              "kind": "int32"
+            },
+            {
+              "name": "title",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "description",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "done_when",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "priority",
+              "kind": "enum",
+              "type_name": "reliant.v1.WorkPriority",
+              "optional": true
+            },
+            {
+              "name": "goal_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "assignee",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkAssignee"
+            },
+            {
+              "name": "tag_ids",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkIdList"
+            },
+            {
+              "name": "project_ids",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkIdList"
+            }
+          ],
+          "reliant.v1.UpdateWorkTaskResponse": [
+            {
+              "name": "task",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkTask"
+            }
+          ],
+          "reliant.v1.WorkAssignee": [
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.WorkAssigneeKind"
+            },
+            {
+              "name": "id",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.WorkAuthor": [
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.WorkActorKind"
+            },
+            {
+              "name": "user_id",
+              "kind": "string"
+            },
+            {
+              "name": "workflow_name",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.WorkClaim": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "task_id",
+              "kind": "string"
+            },
+            {
+              "name": "task",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkTaskRef"
+            },
+            {
+              "name": "role",
+              "kind": "string"
+            },
+            {
+              "name": "holder_kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.WorkClaimHolderKind"
+            },
+            {
+              "name": "user_id",
+              "kind": "string"
+            },
+            {
+              "name": "workflow_name",
+              "kind": "string"
+            },
+            {
+              "name": "run_id",
+              "kind": "string"
+            },
+            {
+              "name": "chat_id",
+              "kind": "string"
+            },
+            {
+              "name": "private",
+              "kind": "bool"
+            },
+            {
+              "name": "fence",
+              "kind": "int64"
+            },
+            {
+              "name": "state",
+              "kind": "enum",
+              "type_name": "reliant.v1.WorkClaimState"
+            },
+            {
+              "name": "reason",
+              "kind": "string"
+            },
+            {
+              "name": "lease_until",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "ended_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "run_state",
+              "kind": "enum",
+              "type_name": "reliant.v1.WorkClaimRunState"
+            }
+          ],
+          "reliant.v1.WorkComment": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "task_id",
+              "kind": "string"
+            },
+            {
+              "name": "goal_id",
+              "kind": "string"
+            },
+            {
+              "name": "author",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkAuthor"
+            },
+            {
+              "name": "body",
+              "kind": "string"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
+          "reliant.v1.WorkEvent": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "task_id",
+              "kind": "string"
+            },
+            {
+              "name": "goal_id",
+              "kind": "string"
+            },
+            {
+              "name": "type",
+              "kind": "string"
+            },
+            {
+              "name": "actor",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkAuthor"
+            },
+            {
+              "name": "data",
+              "kind": "message",
+              "type_name": "google.protobuf.Struct"
+            },
+            {
+              "name": "occurred_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
+          "reliant.v1.WorkGoal": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "title",
+              "kind": "string"
+            },
+            {
+              "name": "description",
+              "kind": "string"
+            },
+            {
+              "name": "done_when",
+              "kind": "string"
+            },
+            {
+              "name": "owner_user_id",
+              "kind": "string"
+            },
+            {
+              "name": "due_on",
+              "kind": "string"
+            },
+            {
+              "name": "parent_goal_id",
+              "kind": "string"
+            },
+            {
+              "name": "closed_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "version",
+              "kind": "int32"
+            },
+            {
+              "name": "tag_ids",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "created_by",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkAuthor"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "tasks_done",
+              "kind": "int32"
+            },
+            {
+              "name": "tasks_total",
+              "kind": "int32"
+            }
+          ],
+          "reliant.v1.WorkIdList": [
+            {
+              "name": "ids",
+              "kind": "string",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.WorkLane": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "category",
+              "kind": "enum",
+              "type_name": "reliant.v1.WorkLaneCategory"
+            },
+            {
+              "name": "position",
+              "kind": "int32"
+            }
+          ],
+          "reliant.v1.WorkLink": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "task_id",
+              "kind": "string"
+            },
+            {
+              "name": "goal_id",
+              "kind": "string"
+            },
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.WorkLinkKind"
+            },
+            {
+              "name": "ref",
+              "kind": "string"
+            },
+            {
+              "name": "url",
+              "kind": "string"
+            },
+            {
+              "name": "title",
+              "kind": "string"
+            },
+            {
+              "name": "private",
+              "kind": "bool"
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.WorkLinkStatus"
+            },
+            {
+              "name": "created_by",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkAuthor"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
+          "reliant.v1.WorkProjectRef": [
+            {
+              "name": "project_id",
+              "kind": "string"
+            },
+            {
+              "name": "private",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.WorkTag": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "parent_tag_id",
+              "kind": "string"
+            },
+            {
+              "name": "color",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.WorkTask": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "number",
+              "kind": "int64"
+            },
+            {
+              "name": "title",
+              "kind": "string"
+            },
+            {
+              "name": "description",
+              "kind": "string"
+            },
+            {
+              "name": "done_when",
+              "kind": "string"
+            },
+            {
+              "name": "lane_id",
+              "kind": "string"
+            },
+            {
+              "name": "category",
+              "kind": "enum",
+              "type_name": "reliant.v1.WorkLaneCategory"
+            },
+            {
+              "name": "position",
+              "kind": "double"
+            },
+            {
+              "name": "priority",
+              "kind": "enum",
+              "type_name": "reliant.v1.WorkPriority"
+            },
+            {
+              "name": "goal_id",
+              "kind": "string"
+            },
+            {
+              "name": "assignee",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkAssignee"
+            },
+            {
+              "name": "tag_ids",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "projects",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkProjectRef",
+              "repeated": true
+            },
+            {
+              "name": "source",
+              "kind": "enum",
+              "type_name": "reliant.v1.WorkSource"
+            },
+            {
+              "name": "source_ref",
+              "kind": "string"
+            },
+            {
+              "name": "source_url",
+              "kind": "string"
+            },
+            {
+              "name": "created_by",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkAuthor"
+            },
+            {
+              "name": "version",
+              "kind": "int32"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "updated_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "open_waits",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkWait",
+              "repeated": true
+            },
+            {
+              "name": "active_claims",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkClaim",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.WorkTaskRef": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "number",
+              "kind": "int64"
+            },
+            {
+              "name": "title",
+              "kind": "string"
+            },
+            {
+              "name": "priority",
+              "kind": "enum",
+              "type_name": "reliant.v1.WorkPriority"
+            },
+            {
+              "name": "lane_id",
+              "kind": "string"
+            },
+            {
+              "name": "category",
+              "kind": "enum",
+              "type_name": "reliant.v1.WorkLaneCategory"
+            },
+            {
+              "name": "goal_id",
+              "kind": "string"
+            },
+            {
+              "name": "assignee",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkAssignee"
+            }
+          ],
+          "reliant.v1.WorkWait": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "task_id",
+              "kind": "string"
+            },
+            {
+              "name": "task",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkTaskRef"
+            },
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.WorkWaitKind"
+            },
+            {
+              "name": "on_task",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkTaskRef"
+            },
+            {
+              "name": "on_user_id",
+              "kind": "string"
+            },
+            {
+              "name": "role",
+              "kind": "string"
+            },
+            {
+              "name": "note",
+              "kind": "string"
+            },
+            {
+              "name": "created_by",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkAuthor"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "cleared_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "cleared_by",
+              "kind": "message",
+              "type_name": "reliant.v1.WorkAuthor"
+            },
+            {
+              "name": "failure_count",
+              "kind": "int32"
+            },
+            {
+              "name": "failure_reasons",
+              "kind": "string",
+              "repeated": true
+            }
+          ]
+        },
+        "SchemaFiles": {
+          "reliant.v1.AddWorkCommentRequest": "reliant/v1/work.proto",
+          "reliant.v1.AddWorkCommentResponse": "reliant/v1/work.proto",
+          "reliant.v1.AddWorkLinkRequest": "reliant/v1/work.proto",
+          "reliant.v1.AddWorkLinkResponse": "reliant/v1/work.proto",
+          "reliant.v1.AddWorkWaitRequest": "reliant/v1/work.proto",
+          "reliant.v1.AddWorkWaitResponse": "reliant/v1/work.proto",
+          "reliant.v1.AnswerWorkWaitRequest": "reliant/v1/work.proto",
+          "reliant.v1.AnswerWorkWaitResponse": "reliant/v1/work.proto",
+          "reliant.v1.ClaimNextWorkTaskRequest": "reliant/v1/work.proto",
+          "reliant.v1.ClaimNextWorkTaskResponse": "reliant/v1/work.proto",
+          "reliant.v1.ClaimWorkTaskRequest": "reliant/v1/work.proto",
+          "reliant.v1.ClaimWorkTaskResponse": "reliant/v1/work.proto",
+          "reliant.v1.ClearWorkWaitRequest": "reliant/v1/work.proto",
+          "reliant.v1.ClearWorkWaitResponse": "reliant/v1/work.proto",
+          "reliant.v1.CreateWorkGoalRequest": "reliant/v1/work.proto",
+          "reliant.v1.CreateWorkGoalResponse": "reliant/v1/work.proto",
+          "reliant.v1.CreateWorkLaneRequest": "reliant/v1/work.proto",
+          "reliant.v1.CreateWorkLaneResponse": "reliant/v1/work.proto",
+          "reliant.v1.CreateWorkTagRequest": "reliant/v1/work.proto",
+          "reliant.v1.CreateWorkTagResponse": "reliant/v1/work.proto",
+          "reliant.v1.CreateWorkTaskRequest": "reliant/v1/work.proto",
+          "reliant.v1.CreateWorkTaskResponse": "reliant/v1/work.proto",
+          "reliant.v1.DeleteWorkLaneRequest": "reliant/v1/work.proto",
+          "reliant.v1.DeleteWorkLaneResponse": "reliant/v1/work.proto",
+          "reliant.v1.DeleteWorkTagRequest": "reliant/v1/work.proto",
+          "reliant.v1.DeleteWorkTagResponse": "reliant/v1/work.proto",
+          "reliant.v1.FinishWorkClaimRequest": "reliant/v1/work.proto",
+          "reliant.v1.FinishWorkClaimResponse": "reliant/v1/work.proto",
+          "reliant.v1.GetWorkAccessRequest": "reliant/v1/work.proto",
+          "reliant.v1.GetWorkAccessResponse": "reliant/v1/work.proto",
+          "reliant.v1.GetWorkGoalRequest": "reliant/v1/work.proto",
+          "reliant.v1.GetWorkGoalResponse": "reliant/v1/work.proto",
+          "reliant.v1.GetWorkTaskRequest": "reliant/v1/work.proto",
+          "reliant.v1.GetWorkTaskResponse": "reliant/v1/work.proto",
+          "reliant.v1.ListWorkClaimsRequest": "reliant/v1/work.proto",
+          "reliant.v1.ListWorkClaimsResponse": "reliant/v1/work.proto",
+          "reliant.v1.ListWorkCommentsRequest": "reliant/v1/work.proto",
+          "reliant.v1.ListWorkCommentsResponse": "reliant/v1/work.proto",
+          "reliant.v1.ListWorkEventsRequest": "reliant/v1/work.proto",
+          "reliant.v1.ListWorkEventsResponse": "reliant/v1/work.proto",
+          "reliant.v1.ListWorkGoalsRequest": "reliant/v1/work.proto",
+          "reliant.v1.ListWorkGoalsResponse": "reliant/v1/work.proto",
+          "reliant.v1.ListWorkLanesRequest": "reliant/v1/work.proto",
+          "reliant.v1.ListWorkLanesResponse": "reliant/v1/work.proto",
+          "reliant.v1.ListWorkTagsRequest": "reliant/v1/work.proto",
+          "reliant.v1.ListWorkTagsResponse": "reliant/v1/work.proto",
+          "reliant.v1.ListWorkTasksRequest": "reliant/v1/work.proto",
+          "reliant.v1.ListWorkTasksResponse": "reliant/v1/work.proto",
+          "reliant.v1.ListWorkWaitsRequest": "reliant/v1/work.proto",
+          "reliant.v1.ListWorkWaitsResponse": "reliant/v1/work.proto",
+          "reliant.v1.MoveWorkTaskRequest": "reliant/v1/work.proto",
+          "reliant.v1.MoveWorkTaskResponse": "reliant/v1/work.proto",
+          "reliant.v1.RemoveWorkLinkRequest": "reliant/v1/work.proto",
+          "reliant.v1.RemoveWorkLinkResponse": "reliant/v1/work.proto",
+          "reliant.v1.ReorderWorkLanesRequest": "reliant/v1/work.proto",
+          "reliant.v1.ReorderWorkLanesResponse": "reliant/v1/work.proto",
+          "reliant.v1.TakeOverWorkWaitRequest": "reliant/v1/work.proto",
+          "reliant.v1.TakeOverWorkWaitResponse": "reliant/v1/work.proto",
+          "reliant.v1.UpdateWorkGoalRequest": "reliant/v1/work.proto",
+          "reliant.v1.UpdateWorkGoalResponse": "reliant/v1/work.proto",
+          "reliant.v1.UpdateWorkLaneRequest": "reliant/v1/work.proto",
+          "reliant.v1.UpdateWorkLaneResponse": "reliant/v1/work.proto",
+          "reliant.v1.UpdateWorkTagRequest": "reliant/v1/work.proto",
+          "reliant.v1.UpdateWorkTagResponse": "reliant/v1/work.proto",
+          "reliant.v1.UpdateWorkTaskRequest": "reliant/v1/work.proto",
+          "reliant.v1.UpdateWorkTaskResponse": "reliant/v1/work.proto",
+          "reliant.v1.WorkAssignee": "reliant/v1/work.proto",
+          "reliant.v1.WorkAuthor": "reliant/v1/work.proto",
+          "reliant.v1.WorkClaim": "reliant/v1/work.proto",
+          "reliant.v1.WorkComment": "reliant/v1/work.proto",
+          "reliant.v1.WorkEvent": "reliant/v1/work.proto",
+          "reliant.v1.WorkGoal": "reliant/v1/work.proto",
+          "reliant.v1.WorkIdList": "reliant/v1/work.proto",
+          "reliant.v1.WorkLane": "reliant/v1/work.proto",
+          "reliant.v1.WorkLink": "reliant/v1/work.proto",
+          "reliant.v1.WorkProjectRef": "reliant/v1/work.proto",
+          "reliant.v1.WorkTag": "reliant/v1/work.proto",
+          "reliant.v1.WorkTask": "reliant/v1/work.proto",
+          "reliant.v1.WorkTaskRef": "reliant/v1/work.proto",
+          "reliant.v1.WorkWait": "reliant/v1/work.proto"
+        },
+        "Enums": {
+          "reliant.v1.WorkActorKind": [
+            "WORK_ACTOR_KIND_UNSPECIFIED",
+            "WORK_ACTOR_KIND_PERSON",
+            "WORK_ACTOR_KIND_AGENT",
+            "WORK_ACTOR_KIND_SYSTEM"
+          ],
+          "reliant.v1.WorkAssigneeKind": [
+            "WORK_ASSIGNEE_KIND_UNSPECIFIED",
+            "WORK_ASSIGNEE_KIND_PERSON",
+            "WORK_ASSIGNEE_KIND_AGENT"
+          ],
+          "reliant.v1.WorkClaimHolderKind": [
+            "WORK_CLAIM_HOLDER_KIND_UNSPECIFIED",
+            "WORK_CLAIM_HOLDER_KIND_PERSON",
+            "WORK_CLAIM_HOLDER_KIND_RUN"
+          ],
+          "reliant.v1.WorkClaimOutcome": [
+            "WORK_CLAIM_OUTCOME_UNSPECIFIED",
+            "WORK_CLAIM_OUTCOME_DONE",
+            "WORK_CLAIM_OUTCOME_FAILED",
+            "WORK_CLAIM_OUTCOME_RELEASED"
+          ],
+          "reliant.v1.WorkClaimRunState": [
+            "WORK_CLAIM_RUN_STATE_UNSPECIFIED",
+            "WORK_CLAIM_RUN_STATE_WORKING",
+            "WORK_CLAIM_RUN_STATE_CHAT_WAITING_FOR_INPUT",
+            "WORK_CLAIM_RUN_STATE_STOPPED"
+          ],
+          "reliant.v1.WorkClaimState": [
+            "WORK_CLAIM_STATE_UNSPECIFIED",
+            "WORK_CLAIM_STATE_ACTIVE",
+            "WORK_CLAIM_STATE_DONE",
+            "WORK_CLAIM_STATE_FAILED",
+            "WORK_CLAIM_STATE_RELEASED",
+            "WORK_CLAIM_STATE_LAPSED"
+          ],
+          "reliant.v1.WorkLaneCategory": [
+            "WORK_LANE_CATEGORY_UNSPECIFIED",
+            "WORK_LANE_CATEGORY_TRIAGE",
+            "WORK_LANE_CATEGORY_READY",
+            "WORK_LANE_CATEGORY_IN_PROGRESS",
+            "WORK_LANE_CATEGORY_REVIEW",
+            "WORK_LANE_CATEGORY_SHIPPING",
+            "WORK_LANE_CATEGORY_DONE",
+            "WORK_LANE_CATEGORY_DROPPED"
+          ],
+          "reliant.v1.WorkLinkKind": [
+            "WORK_LINK_KIND_UNSPECIFIED",
+            "WORK_LINK_KIND_CHAT",
+            "WORK_LINK_KIND_RUN",
+            "WORK_LINK_KIND_PULL_REQUEST",
+            "WORK_LINK_KIND_RELEASE",
+            "WORK_LINK_KIND_ERROR_ISSUE",
+            "WORK_LINK_KIND_GITHUB_ISSUE",
+            "WORK_LINK_KIND_LINEAR_ISSUE",
+            "WORK_LINK_KIND_TASK",
+            "WORK_LINK_KIND_URL"
+          ],
+          "reliant.v1.WorkLinkStatus": [
+            "WORK_LINK_STATUS_UNSPECIFIED",
+            "WORK_LINK_STATUS_OPEN",
+            "WORK_LINK_STATUS_DRAFT",
+            "WORK_LINK_STATUS_CLOSED",
+            "WORK_LINK_STATUS_MERGED"
+          ],
+          "reliant.v1.WorkPriority": [
+            "WORK_PRIORITY_UNSPECIFIED",
+            "WORK_PRIORITY_URGENT",
+            "WORK_PRIORITY_HIGH",
+            "WORK_PRIORITY_MEDIUM",
+            "WORK_PRIORITY_LOW",
+            "WORK_PRIORITY_NONE"
+          ],
+          "reliant.v1.WorkSource": [
+            "WORK_SOURCE_UNSPECIFIED",
+            "WORK_SOURCE_RELIANT",
+            "WORK_SOURCE_GITHUB",
+            "WORK_SOURCE_LINEAR"
+          ],
+          "reliant.v1.WorkWaitKind": [
+            "WORK_WAIT_KIND_UNSPECIFIED",
+            "WORK_WAIT_KIND_TASK",
+            "WORK_WAIT_KIND_PERSON",
+            "WORK_WAIT_KIND_CONDITION",
+            "WORK_WAIT_KIND_ATTEMPTS"
+          ],
+          "reliant.v1.WorkWaitScope": [
+            "WORK_WAIT_SCOPE_UNSPECIFIED",
+            "WORK_WAIT_SCOPE_MINE",
+            "WORK_WAIT_SCOPE_OTHERS"
+          ]
+        },
+        "EnumNumbers": {
+          "reliant.v1.WorkActorKind": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "reliant.v1.WorkAssigneeKind": [
+            0,
+            1,
+            2
+          ],
+          "reliant.v1.WorkClaimHolderKind": [
+            0,
+            1,
+            2
+          ],
+          "reliant.v1.WorkClaimOutcome": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "reliant.v1.WorkClaimRunState": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "reliant.v1.WorkClaimState": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "reliant.v1.WorkLaneCategory": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "reliant.v1.WorkLinkKind": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "reliant.v1.WorkLinkStatus": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "reliant.v1.WorkPriority": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "reliant.v1.WorkSource": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "reliant.v1.WorkWaitKind": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
+          "reliant.v1.WorkWaitScope": [
+            0,
+            1,
+            2
+          ]
+        },
+        "EnumGoRefs": {
+          "reliant.v1.WorkActorKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "WorkActorKind"
+          },
+          "reliant.v1.WorkAssigneeKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "WorkAssigneeKind"
+          },
+          "reliant.v1.WorkClaimHolderKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "WorkClaimHolderKind"
+          },
+          "reliant.v1.WorkClaimOutcome": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "WorkClaimOutcome"
+          },
+          "reliant.v1.WorkClaimRunState": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "WorkClaimRunState"
+          },
+          "reliant.v1.WorkClaimState": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "WorkClaimState"
+          },
+          "reliant.v1.WorkLaneCategory": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "WorkLaneCategory"
+          },
+          "reliant.v1.WorkLinkKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "WorkLinkKind"
+          },
+          "reliant.v1.WorkLinkStatus": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "WorkLinkStatus"
+          },
+          "reliant.v1.WorkPriority": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "WorkPriority"
+          },
+          "reliant.v1.WorkSource": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "WorkSource"
+          },
+          "reliant.v1.WorkWaitKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "WorkWaitKind"
+          },
+          "reliant.v1.WorkWaitScope": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "WorkWaitScope"
+          }
+        }
+      }
+    },
+    {
       "name": "reliant.v1.WorkflowService",
       "proto_file": "reliant/v1/workflow.proto",
       "methods": [
@@ -97235,6 +102057,18 @@
       "implementation_candidates": []
     },
     {
+      "id": "ChangeAttribution",
+      "name": "ChangeAttribution",
+      "kind": "component",
+      "type": "*github.com/reliant-labs/reliant/internal/handlers/change_attribution.Service",
+      "source": {
+        "path": "internal/handlers/change_attribution/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "ChangeController",
       "name": "ChangeController",
       "kind": "provider",
@@ -99632,6 +104466,18 @@
       "implementation_candidates": []
     },
     {
+      "id": "SvcWork",
+      "name": "SvcWork",
+      "kind": "component",
+      "type": "*github.com/reliant-labs/reliant/internal/handlers/work.Service",
+      "source": {
+        "path": "internal/handlers/work/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "SyncingChecks",
       "name": "SyncingChecks",
       "kind": "provider",
@@ -100182,6 +105028,30 @@
           "methods": []
         }
       ]
+    },
+    {
+      "id": "WorkClaimSweep",
+      "name": "WorkClaimSweep",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/app.WorkClaimSweep",
+      "source": {
+        "path": "internal/app/work_claim_sweep.go",
+        "symbol": "NewWorkClaimSweep"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "WorkDomain",
+      "name": "WorkDomain",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/app.WorkDomain",
+      "source": {
+        "path": "internal/app/providers_work.go",
+        "symbol": "NewWorkDomain"
+      },
+      "methods": [],
+      "implementation_candidates": []
     },
     {
       "id": "WorkerCatalogSearch",
@@ -101119,6 +105989,41 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "ChangeAttribution",
+      "field": "Changes",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/change_attribution.Changes",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "ChangeAttribution",
+      "field": "GitHub",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/change_attribution.GitHub",
+      "methods": [],
+      "candidates": [
+        "GitHubAccess"
+      ],
+      "providers": [
+        "GitHubAccess"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "ChangeAttribution",
+      "field": "Grants",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/change_attribution.Grants",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "ChangeController",
       "field": "DB",
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
@@ -101242,17 +106147,6 @@
       "candidates": [],
       "providers": [
         "TemporalClient"
-      ],
-      "resolution": "composition_expression"
-    },
-    {
-      "consumer": "Chat",
-      "field": "FundingLeases",
-      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.FundingLeases",
-      "methods": [],
-      "candidates": [],
-      "providers": [
-        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -101388,17 +106282,6 @@
     },
     {
       "consumer": "Chat",
-      "field": "PersonPicks",
-      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.PersonPicks",
-      "methods": [],
-      "candidates": [],
-      "providers": [
-        "ORM"
-      ],
-      "resolution": "composition_expression"
-    },
-    {
-      "consumer": "Chat",
       "field": "PersonTurns",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.PersonTurns",
       "methods": [],
@@ -101517,17 +106400,6 @@
       "consumer": "Chat",
       "field": "Senders",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.Senders",
-      "methods": [],
-      "candidates": [],
-      "providers": [
-        "ORM"
-      ],
-      "resolution": "composition_expression"
-    },
-    {
-      "consumer": "Chat",
-      "field": "Settings",
-      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.SettingsReader",
       "methods": [],
       "candidates": [],
       "providers": [
@@ -102612,6 +107484,19 @@
     },
     {
       "consumer": "FeatureGate",
+      "field": "Authority",
+      "interface": "github.com/reliant-labs/reliant/internal/tokenauthority.Authority",
+      "methods": [],
+      "candidates": [
+        "TokenAuthority"
+      ],
+      "providers": [
+        "TokenAuthority"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "FeatureGate",
       "field": "OptIns",
       "interface": "github.com/reliant-labs/reliant/internal/featuregate.OptIns",
       "methods": [],
@@ -103574,6 +108459,17 @@
       ],
       "providers": [
         "Vault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Llmusage",
+      "field": "Contributions",
+      "interface": "github.com/reliant-labs/reliant/internal/llmusage.Contributions",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -106707,6 +111603,19 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "SvcWork",
+      "field": "Domain",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/work.Domain",
+      "methods": [],
+      "candidates": [
+        "WorkDomain"
+      ],
+      "providers": [
+        "WorkDomain"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "SyncingChecks",
       "field": "DB",
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
@@ -108367,6 +113276,58 @@
       "candidates": [],
       "providers": [],
       "resolution": "unresolved"
+    },
+    {
+      "consumer": "WorkClaimSweep",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkClaimSweep",
+      "field": "Locks",
+      "interface": "github.com/reliant-labs/reliant/internal/dblock.Service",
+      "methods": [],
+      "candidates": [
+        "DBLocks"
+      ],
+      "providers": [
+        "DBLocks"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkDomain",
+      "field": "Authority",
+      "interface": "github.com/reliant-labs/reliant/internal/tokenauthority.Authority",
+      "methods": [],
+      "candidates": [
+        "TokenAuthority"
+      ],
+      "providers": [
+        "TokenAuthority"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkDomain",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
     },
     {
       "consumer": "WorkerCatalogSearch",

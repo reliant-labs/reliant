@@ -32,9 +32,9 @@ import { useComposerHandoffStore } from "@/store/composerHandoffStore";
 import { openNewChat } from "@/store/openChat";
 
 import { renderGtm, TEST_ORG } from "../../shared/__tests__/gtmHarness";
+import { templateHint, WORKFLOW_CHAT_OPENED, workflowState } from "../../shared/workflows";
 import { CampaignDetailView, campaignTabOf, directionChangedLabel } from "../CampaignDetailPage";
 import { moveStep, progressLabel } from "../Steps";
-import { templateHint, WORKFLOW_CHAT_OPENED, workflowState } from "../Workflows";
 
 const ME = "user-me";
 const toasts = vi.hoisted(() => ({ success: vi.fn(), warning: vi.fn(), error: vi.fn(), info: vi.fn() }));
@@ -96,6 +96,8 @@ const reads = (over: Record<string, unknown> = {}) => ({
   "GtmService.GetCampaign": { response: { campaign: live, coverage: [] } },
   "GtmService.ListStrategies": { response: { strategies: [strategy] } },
   "GtmService.ListChannels": { response: { channels: [] } },
+  "GtmService.ListAngles": { response: { angles: [] } },
+  "GtmService.GetCampaignDefaultAngle": { response: { campaignId: "cmp-1", revision: 0 } },
   "GtmService.ListCampaignSteps": { response: { steps } },
   "GtmService.ListCampaignTemplates": { response: { templates } },
   "GtmService.ListCampaignWorkflows": { response: { workflows: [mineWf, teammateWf] } },

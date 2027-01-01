@@ -9,7 +9,7 @@
  *   Shared with the org    teammates' projects shared with them (viewer shape);
  *   Apps without code here org apps none of those projects contain, with a
  *                          live environment;
- *   Not deployed           the same, with no live environment: folded, closed
+ *   Apps not deployed      the same, with no live environment: folded, closed
  *                          until opened (or while searching). A project row
  *                          is never folded, only app-only rows.
  *
@@ -38,7 +38,7 @@ const SECTION_LABELS: Record<ProjectsSectionId, string> = {
   yours: "Your projects",
   shared: "Shared with the org",
   apps: "Apps without code here",
-  not_deployed: "Not deployed",
+  not_deployed: "Apps not deployed",
 };
 
 const SECTION_ORDER: readonly ProjectsSectionId[] = ["yours", "shared", "apps", "not_deployed"];

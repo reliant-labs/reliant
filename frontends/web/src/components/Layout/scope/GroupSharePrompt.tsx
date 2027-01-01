@@ -39,6 +39,8 @@ export function shareConfirmLabel({ ticked, becomesShared }: { ticked: number; b
 export function sharePromptReason({ count, orgName, becomesShared, added = false }: { count: number; orgName: string; becomesShared: boolean; added?: boolean }): string {
   const these = count === 1 ? "it" : "them";
   const is = count === 1 ? "is" : "are";
+  // Nothing of theirs to share: the group alone is.
+  if (count === 0) return `Everyone in ${orgName} will see this group.`;
   if (added && !becomesShared) {
     return `Everyone in ${orgName} sees this group, but the ${projectCount(count)} you’re adding ${is} private to you, so they won’t see ${these} unless you share ${these}.`;
   }
@@ -69,44 +71,47 @@ export function GroupSharePrompt({ orgName, becomesShared, added = false, candid
         {sharePromptReason({ count: candidates.length, orgName, becomesShared, added })}
       </p>
 
-      <section className="space-y-2" aria-labelledby="group-share-list">
-        <h3 id="group-share-list" className="text-ui font-medium text-foreground">
-          Share these projects too
-        </h3>
-        <ul className="overflow-hidden rounded-lg border border-border" data-testid="group-share-candidates">
-          {candidates.map((project) => (
-            <li key={project.id} className="[&+&]:border-t [&+&]:border-border-subtle">
-              <label className="flex h-10 cursor-pointer items-center gap-2.5 px-3 hover:bg-foreground/5">
-                <input
-                  type="checkbox"
-                  className="size-4 accent-primary"
-                  checked={ticked.includes(project.id)}
-                  onChange={() => onToggle(project.id)}
-                  data-testid={`group-share-candidate-${project.id}`}
-                />
-                <ProjectMark name={project.name} id={project.id} className="size-5 text-meta" />
-                <span className="min-w-0 flex-1 truncate text-ui text-foreground">{project.name}</span>
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border px-2 text-meta text-muted-foreground">
-                  {ticked.includes(project.id) ? (
-                    <>
-                      Private
-                      <ArrowRight className="size-3" aria-label="to" />
-                      org
-                    </>
-                  ) : (
-                    "Stays private"
-                  )}
-                </span>
-              </label>
-            </li>
-          ))}
-        </ul>
-        {othersPrivate ? (
-          <p className="text-meta text-muted-foreground" data-testid="group-share-others-private">
-            The group also lists projects other people keep private. Only their owners can share them.
-          </p>
-        ) : null}
-      </section>
+      {candidates.length > 0 ? (
+        <section className="space-y-2" aria-labelledby="group-share-list">
+          <h3 id="group-share-list" className="text-ui font-medium text-foreground">
+            Share these projects too
+          </h3>
+          <ul className="overflow-hidden rounded-lg border border-border" data-testid="group-share-candidates">
+            {candidates.map((project) => (
+              <li key={project.id} className="[&+&]:border-t [&+&]:border-border-subtle">
+                <label className="flex h-10 cursor-pointer items-center gap-2.5 px-3 hover:bg-foreground/5">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-primary"
+                    checked={ticked.includes(project.id)}
+                    onChange={() => onToggle(project.id)}
+                    data-testid={`group-share-candidate-${project.id}`}
+                  />
+                  <ProjectMark name={project.name} id={project.id} className="size-5 text-meta" />
+                  <span className="min-w-0 flex-1 truncate text-ui text-foreground">{project.name}</span>
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border px-2 text-meta text-muted-foreground">
+                    {ticked.includes(project.id) ? (
+                      <>
+                        Private
+                        <ArrowRight className="size-3" aria-label="to" />
+                        org
+                      </>
+                    ) : (
+                      "Stays private"
+                    )}
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {othersPrivate ? (
+        <p className="text-meta text-muted-foreground" data-testid="group-share-others-private">
+          The group also lists projects other people keep private. Only their owners can share them.
+        </p>
+      ) : null}
 
       {shareAdded !== null ? (
         <label className="flex cursor-pointer items-start gap-3" data-testid="group-share-added">
@@ -119,7 +124,7 @@ export function GroupSharePrompt({ orgName, becomesShared, added = false, candid
       ) : null}
 
       <p className="text-meta text-muted-foreground" data-testid="group-share-disclosure">
-        Members see each project read-only: its name, git remote, repositories and apps. Your chats stay private until you share each one.
+        Members see each project read-only: its name, git remote, repositories, apps and team memory. Your chats stay private until you share each one.
       </p>
     </div>
   );

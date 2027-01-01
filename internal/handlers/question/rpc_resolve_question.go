@@ -95,18 +95,13 @@ func (s *Service) resolvePending(
 	question *db.Question,
 	userID, action, response string,
 ) (*connect.Response[reliantv1.ResolveQuestionResponse], error) {
-	// A member's answer drives the owner's run as their message would, so it
-	// meets the same funding rule (chat-collaboration.md §5.3), and it is
-	// recorded as theirs: the question's answered_by, and the author of any
-	// message it saves (§6.1). Only collaboration lets a member this far
-	// (mayAnswer); the owner never reaches the gate.
-	if !authz.IsChatOwner(userID, chat) {
-		if s.deps.Replies == nil {
-			return nil, svcerr.NotFound("question")
-		}
-		if err := s.deps.Replies.MemberReplyRefusal(ctx, chat, userID); err != nil {
-			return nil, err
-		}
+	// A member's answer is recorded as theirs: the question's answered_by,
+	// and the author of any message it saves (chat-collaboration.md §6.1).
+	// Only collaboration lets a member this far (mayAnswer). Unable to
+	// record who answered, a member's answer is refused: it would read as
+	// the owner's.
+	if !authz.IsChatOwner(userID, chat) && s.deps.Replies == nil {
+		return nil, svcerr.NotFound("question")
 	}
 	if s.deps.Replies != nil {
 		ctx = db.WithMessageAuthor(ctx, s.deps.Replies.ReplyAuthor(ctx, chat, userID))

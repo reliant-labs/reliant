@@ -7,7 +7,8 @@
  *
  *   Overview   the goal, the agent direction (direction_md, who last changed
  *              it and when; a person edits it, and once the campaign is live
- *              an agent can only propose a change), and the Steps checklist.
+ *              an agent can only propose a change), the messaging angle its
+ *              drafts are written under, and the Steps checklist.
  *   Prospects  the campaign's contacts with their status, picked in bulk to
  *              set a status, add to another campaign or research; CSV import.
  *   Workflows  the linked workflows, and "Create a tailored workflow".
@@ -38,6 +39,7 @@ import { useGtmChannels } from "../shared/ItemDialog";
 import { PersonOnlyTag } from "../shared/PersonAction";
 import { CampaignStatusBadge, CategoryIcon, formatDay, formatWhen } from "../shared/ui";
 import { useGtmWriteError } from "../shared/writes";
+import { CampaignAngle } from "./CampaignAngle";
 import { CampaignForm } from "./CampaignForm";
 import { ProspectsPanel } from "./Prospects";
 import { StepsPanel } from "./Steps";
@@ -176,6 +178,7 @@ export function CampaignDetailView() {
               </CardBody>
             </Card>
             <DirectionCard key={campaign.id} campaign={campaign} />
+            <CampaignAngle key={`angle-${campaign.id}`} campaign={campaign} />
           </div>
           <StepsPanel campaignId={campaign.id} />
         </div>

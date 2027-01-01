@@ -22,8 +22,10 @@ const (
 	// nothing checked that the chat's owner can see the repository. So a shim
 	// link never changes another chat's link, and it may be shown only to the
 	// chat's owner, and only as what the machine reported: repository, number
-	// and URL, never a field of the pull request's pr_records row. Any wider
-	// reader must first check the reader's access to the repository.
+	// and URL, never a field of the pull request's pr_records row. The one
+	// wider reader is reliant.v1.ChangeAttributionService: it checks the
+	// reader's access to the repository, and that the owner opened the pull
+	// request (ChangeLink.Confirmed).
 	ChatPRLinkShim = "shim"
 	// ChatPRLinkHeadRef: inferred when the pull request's record first
 	// appeared, from its head branch matching the chat's worktree. The only

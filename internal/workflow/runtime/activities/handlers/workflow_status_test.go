@@ -15,8 +15,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/rundiagnostics"
+	"github.com/reliant-labs/reliant/internal/workflow/model"
 )
 
 // ============================================================================
@@ -797,4 +799,71 @@ func TestWorkflowStatus_TerminalStatusDoesNotReviveThread(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, db.ThreadStatusCompleted, thread.Status,
 		"a terminal notification must never revive the thread it is closing")
+}
+
+// A sub-agent stored as completed with the verdict failure (the model provider
+// declined its last turn) says so on its own row only: the run that spawned it
+// and the chat are as they were, and nothing that resumes a stopped agent finds
+// it. An agent that runs again on that row and ends normally has no verdict.
+func TestWorkflowStatus_ASubAgentsVerdictIsItsOwn(t *testing.T) {
+	t.Parallel()
+
+	h := NewIdempotencyTestHelper(t)
+	defer h.Cleanup()
+	ctx := context.Background()
+	userID, projectID, chatID, agentID := uuid.New().String(), uuid.New().String(), uuid.New().String(), uuid.New().String()
+	h.CreateTestProject(ctx, projectID, userID)
+	h.CreateTestChat(ctx, chatID, projectID, userID)
+	h.CreateTestWorkflow(ctx, chatID, chatID)
+
+	_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: agentID, ChatID: chatID, Origin: db.ThreadOriginSpawn, Status: db.ThreadStatusRunning, CreatedAt: time.Now()})
+	require.NoError(t, err)
+	parent := chatID
+	require.NoError(t, rowreads.WorkflowsOf(h.Repo()).CreateWorkflow(ctx, &db.Workflow{ID: agentID, ParentID: &parent, ChatID: chatID, WorkflowName: "builtin://agent", Thread: agentID, Status: db.Active()}))
+	require.NoError(t, store.UpsertToolCall(ctx, h.Repo().ORM(), &db.ToolCall{
+		ID: "toolu_" + agentID, ChatID: chatID, ThreadID: &parent, ToolName: "spawn", Status: core.ToolCallStatusBackgrounded,
+		ChildWorkflowID: &agentID, RequestedAt: time.Now(), CreatedAt: time.Now(), UpdatedAt: time.Now(),
+	}))
+	before, err := store.LoadWorkflow(ctx, h.Repo().ORM(), chatID)
+	require.NoError(t, err)
+
+	a := NewWorkflowStatusActivity(workflowStatusDeps(catalogpintest.Repo(t, h.Repo())))
+	write := func(status, outcome string) *db.Workflow {
+		t.Helper()
+		var out WorkflowStatusOutput
+		require.NoError(t, h.ExecuteActivity(a.Execute, WorkflowStatusInput{
+			ChatID: chatID, WorkflowID: agentID, WorkflowName: "builtin://agent", Status: status, Outcome: outcome,
+			ParentWorkflowID: chatID, Thread: agentID, SpawnedByToolCallID: "toolu_" + agentID,
+		}, &out))
+		wf, err := store.LoadWorkflow(ctx, h.Repo().ORM(), agentID)
+		require.NoError(t, err)
+		return wf
+	}
+
+	declined := write("completed", model.OutcomeFailure)
+	assert.Equal(t, db.Completed(), declined.Status)
+	require.NotNil(t, declined.Outcome)
+	assert.Equal(t, model.OutcomeFailure, *declined.Outcome)
+	require.NotNil(t, declined.RunOutcome)
+	assert.Equal(t, core.RunOutcomeFailed, *declined.RunOutcome)
+
+	stopped, err := store.GetStoppedSpawnAgent(ctx, h.Repo().ORM(), chatID, agentID)
+	require.NoError(t, err)
+	assert.Nil(t, stopped, "a message does not resume it")
+	all, err := store.ListStoppedSpawnAgents(ctx, h.Repo().ORM(), chatID)
+	require.NoError(t, err)
+	assert.Empty(t, all, "nor does resuming the chat")
+
+	after, err := store.LoadWorkflow(ctx, h.Repo().ORM(), chatID)
+	require.NoError(t, err)
+	assert.Equal(t, before, after, "the run that spawned it is as it was")
+	chat, err := store.GetChat(ctx, h.Repo().ORM(), chatID)
+	require.NoError(t, err)
+	assert.False(t, chat.Unread, "the chat is not marked")
+
+	assert.Nil(t, write("started", "").Outcome)
+	again := write("completed", "")
+	assert.Nil(t, again.Outcome, "it ended normally this time")
+	require.NotNil(t, again.RunOutcome)
+	assert.Equal(t, core.RunOutcomeSucceeded, *again.RunOutcome)
 }

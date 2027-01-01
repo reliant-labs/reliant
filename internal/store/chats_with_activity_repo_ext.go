@@ -482,6 +482,7 @@ func chatFromView(row *ChatsWithActivity) *core.Chat {
 		SourceGeneralChatID:  row.SourceGeneralChatID,
 		GeneralChat:          row.GeneralChat != nil && *row.GeneralChat,
 		PhoneChat:            row.PhoneChat != nil && *row.PhoneChat,
+		HistoryUnattended:    row.HistoryUnattended != nil && *row.HistoryUnattended,
 		EndUserID:            row.EndUserID,
 	}
 	if row.WorkingThreads != nil {
@@ -501,6 +502,9 @@ func chatFromView(row *ChatsWithActivity) *core.Chat {
 		if row.RootWorkflowStopReason != nil {
 			chat.RootStatus.StopReason = *row.RootWorkflowStopReason
 		}
+	}
+	if hasEndUser(chat.EndUserID) {
+		chat.NoMachine, chat.ActiveDaemonID = true, nil
 	}
 	return chat
 }

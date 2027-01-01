@@ -1248,7 +1248,7 @@ func (m *MockUserRefetch) EmitUserRefetchCalls() []MockUserRefetchEmitUserRefetc
 var _ UserRefetch = (*MockUserRefetch)(nil)
 
 // forge:section MockReplyGate
-// forge:hash=412a7d34f394245b72ca90ebdc8fde3ce821355cd2f5f1d96f8f47d35850037b
+// forge:hash=4de94b365b74e6e8a421a1063cde69bee94b4a12d426def8723bc12d603d4824
 
 // MockReplyGate is a test mock for the ReplyGate interface.
 //
@@ -1259,17 +1259,7 @@ var _ UserRefetch = (*MockUserRefetch)(nil)
 // canonical "MockReplyGate.<Method>Func not set" error.
 type MockReplyGate struct {
 	contractkit.Recorder
-	MemberReplyRefusalFunc func(context.Context, *db.Chat, string) error
-	ReplyAuthorFunc        func(context.Context, *db.Chat, string) db.MessageAuthor
-}
-
-// MemberReplyRefusal records the call and delegates to MemberReplyRefusalFunc when set.
-func (m *MockReplyGate) MemberReplyRefusal(ctx context.Context, chat *db.Chat, sender string) error {
-	m.Recorder.Record("MemberReplyRefusal", ctx, chat, sender)
-	if m.MemberReplyRefusalFunc != nil {
-		return m.MemberReplyRefusalFunc(ctx, chat, sender)
-	}
-	return contractkit.MockNotSet("MockReplyGate", "MemberReplyRefusal")
+	ReplyAuthorFunc func(context.Context, *db.Chat, string) db.MessageAuthor
 }
 
 // ReplyAuthor records the call and delegates to ReplyAuthorFunc when set.
@@ -1279,28 +1269,6 @@ func (m *MockReplyGate) ReplyAuthor(ctx context.Context, chat *db.Chat, sender s
 		return m.ReplyAuthorFunc(ctx, chat, sender)
 	}
 	return *new(db.MessageAuthor)
-}
-
-// MockReplyGateMemberReplyRefusalCall is one recorded call of MockReplyGate.MemberReplyRefusal, one
-// field per parameter.
-type MockReplyGateMemberReplyRefusalCall struct {
-	Ctx    context.Context
-	Chat   *db.Chat
-	Sender string
-}
-
-// MemberReplyRefusalCalls returns every recorded MemberReplyRefusal call, oldest first, with
-// its arguments typed. It reads the same log as Calls("MemberReplyRefusal").
-func (m *MockReplyGate) MemberReplyRefusalCalls() []MockReplyGateMemberReplyRefusalCall {
-	var out []MockReplyGateMemberReplyRefusalCall
-	for _, c := range m.Recorder.Calls("MemberReplyRefusal") {
-		var r MockReplyGateMemberReplyRefusalCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.Chat, _ = c.Args[1].(*db.Chat)
-		r.Sender, _ = c.Args[2].(string)
-		out = append(out, r)
-	}
-	return out
 }
 
 // MockReplyGateReplyAuthorCall is one recorded call of MockReplyGate.ReplyAuthor, one

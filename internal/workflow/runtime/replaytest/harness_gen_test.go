@@ -422,9 +422,6 @@ func buildHarness(t *testing.T, llmScript *ScriptedLLM, executor toolexec.ToolEx
 	if orgID != "" {
 		chatDeps.Collaboration = &configv1.ChatCollaborationConfig{Enabled: true}
 		chatDeps.Members = collabDirectory{}
-		chatDeps.FundingLeases = store.NewChatPersonalFundingExtStore(s.Repo.ORM())
-		chatDeps.PersonPicks = store.NewChatPersonPickExtStore(s.Repo.ORM())
-		chatDeps.Settings = rowreads.Of(s.Repo.ORM())
 	}
 	chatSvc, err := chat.New(chatDeps)
 	require.NoError(t, err, "chat service")

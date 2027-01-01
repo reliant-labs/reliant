@@ -76,6 +76,7 @@ describe('UpgradeAccount', () => {
 
     expect(screen.getByRole('button', { name: /Continue with GitHub/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Continue with Google/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Continue with Apple/i })).toBeInTheDocument()
     expect(screen.getByLabelText(/Email address/i)).toBeInTheDocument()
     expect(screen.getByLabelText('Password')).toBeInTheDocument()
   })
@@ -104,6 +105,14 @@ describe('UpgradeAccount', () => {
       source: 'link',
       returnTo: '/settings/billing',
     })
+  })
+
+  it('links Apple onto the current account', () => {
+    render(<UpgradeAccount />)
+
+    fireEvent.click(screen.getByRole('button', { name: /Continue with Apple/i }))
+
+    expect(linkOAuthIdentity).toHaveBeenCalledWith('apple', { source: 'link' })
   })
 
   it('drops an off-origin returnTo rather than threading it into the OAuth state', () => {

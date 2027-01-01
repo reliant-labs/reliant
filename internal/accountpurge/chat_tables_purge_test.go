@@ -9,6 +9,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/accountpurge/purgetest"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // chatTablesNow is the fixtures' timestamp: data, not a clock.
@@ -184,5 +185,59 @@ func TestPurge_RemovesEveryChatKeyedTable(t *testing.T) {
 				t.Errorf("%s: the other user has %d rows after the purge, want 1", tc.table, n)
 			}
 		})
+	}
+}
+
+// Deleting the account removes the launch events that outlived their chats and
+// name neither a chat nor an activation, also when their project is already
+// gone, with the checks and pool waiters that hang on them, and nothing else.
+func TestPurge_RemovesLaunchEventsThatOutlivedTheirChats(t *testing.T) {
+	repo, rawDB, cleanup := db.SetupTestDBWithRawDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	const victim, bystander = "user-gone", "user-kept"
+	for _, user := range []string{victim, bystander} {
+		project, chat := seedChatOwner(t, rawDB, user)
+		mustExec(t, rawDB, `INSERT INTO trigger_events (id, user_id, kind, dedupe_key, occurred_at, outcome, chat_id, payload, capacity_project_id, capacity_workflow_ref, capacity_order)
+			SELECT $1 || k, $1, k, $1 || k, $3, 'launched', $2, '{"parent_chat_id": "caller"}', CASE WHEN slot THEN 'p' END, CASE WHEN slot THEN 'wf' END,
+				CASE WHEN slot THEN nextval('trigger_capacity_order_seq') END
+			FROM (VALUES ('agent.start_run', false), ('webhook', true), ('integration', false)) v(k, slot)`, user, chat, chatTablesNow)
+		mustExec(t, rawDB, `INSERT INTO workflow_check_runs (id, trigger_event_id, name, user_id, owner, repo, head_sha, timeout_seconds, next_sync_at)
+			VALUES ($1 || '-check', $1 || 'integration', 'ci', $1, 'o', 'r', 'sha', 60, $2)`, user, chatTablesNow)
+		mustExec(t, rawDB, `INSERT INTO machine_pools (id, user_id, name, selector, min_members, max_members, member_size, max_runs_per_member, created_at, updated_at)
+			VALUES ($1 || '-pool', $1, 'ci', '{"role": "ci"}', 0, 0, '', 2, $2, $2)`, user, chatTablesNow)
+		mustExec(t, rawDB, `INSERT INTO machine_pool_waiters (machine_pool_id, waiter_key, user_id, project_id, trigger_event_id)
+			VALUES ($1 || '-pool', 'event:' || $1, $1, 'p', $1 || 'webhook')`, user)
+		if err := store.RemoveChat(ctx, repo.ORM(), chat); err != nil {
+			t.Fatalf("RemoveChat: %v", err)
+		}
+		if err := store.DeleteUserProject(ctx, repo.ORM(), project, user); err != nil {
+			t.Fatalf("DeleteUserProject: %v", err)
+		}
+	}
+	count := func(table, user string) int {
+		t.Helper()
+		var n int
+		if err := rawDB.QueryRow(`SELECT count(*) FROM `+table+` WHERE user_id = $1`, user).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	want := map[string]int{"trigger_events": 3, "workflow_check_runs": 1, "machine_pool_waiters": 1}
+	for table, n := range want {
+		if got := count(table, victim); got != n {
+			t.Fatalf("%s: %d rows outlived the chat, want %d", table, got, n)
+		}
+	}
+	if _, err := purgetest.New(t, repo).Purge(ctx, victim); err != nil {
+		t.Fatalf("Purge: %v", err)
+	}
+	for table, n := range want {
+		if got := count(table, victim); got != 0 {
+			t.Errorf("%s: %d rows survived the account", table, got)
+		}
+		if got := count(table, bystander); got != n {
+			t.Errorf("%s: %d rows of an account that stays, want %d", table, got, n)
+		}
 	}
 }

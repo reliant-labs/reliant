@@ -38,7 +38,7 @@ import (
 //
 // The steps:
 //
-//  1. ResolveQuestion's checks (access; a member's funding rule);
+//  1. ResolveQuestion's checks (access);
 //  2. one statement records the answer AND the debt to send it, on a pending
 //     question only, so of two answers exactly one is recorded;
 //  3. under the question's answer lock, the message is written and a run is

@@ -30,6 +30,7 @@ const signInWithGoogle = vi.fn(
     }),
 )
 const signInWithGithub = vi.fn().mockResolvedValue(undefined)
+const signInWithApple = vi.fn().mockResolvedValue(undefined)
 
 vi.mock('@/store/authStore', () => ({
   useAuthStore: () => ({
@@ -39,7 +40,7 @@ vi.mock('@/store/authStore', () => ({
     signInAnonymously: vi.fn(),
     signInWithGoogle,
     signInWithGithub,
-    signInWithApple: vi.fn(),
+    signInWithApple,
   }),
 }))
 
@@ -65,6 +66,19 @@ describe('AuthScreen remote sign-in pending state', () => {
     })
 
     releaseGoogle()
+  })
+
+  it('starts Apple sign-in and marks only Apple as busy', async () => {
+    render(<AuthScreen />)
+
+    fireEvent.click(buttonFor(/continue with apple/i))
+
+    await waitFor(() => {
+      expect(screen.getByTestId('oauth-button-apple')).toHaveAttribute('aria-busy', 'true')
+    })
+    expect(signInWithApple).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('oauth-button-google')).toHaveAttribute('aria-busy', 'false')
+    expect(screen.getByTestId('oauth-button-google')).toBeDisabled()
   })
 
   it('leaves the other provider idle rather than showing every button as busy', async () => {

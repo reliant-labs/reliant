@@ -1,0 +1,1270 @@
+// Copyright (c) 2026 Reliant Labs. All rights reserved.
+syntax = "proto3";
+
+package reliant.v1;
+
+import "forge/v1/forge.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
+
+// WorkService is tasks and goals (dev-docs/design/work.md): an org's board of
+// lanes, its goals and tags, what each task waits on, which run is working on
+// it (claims), links, comments and history. A chat's plan (PlanService,
+// TaskService) is something else and is not read or written here.
+//
+// INTERNAL (proto/public-api.txt withholds it). It answers only orgs holding
+// control-plane's "work" org entitlement, to their live members. For anyone
+// else every rpc but GetWorkAccess is NotFound, never PermissionDenied, so the
+// surface cannot be probed.
+//
+// Every request names its org (org_id), and every row read or written is that
+// org's. Every member reads and writes tasks and goals, whether or not a
+// linked project is shared with them; a link to a chat, run or project the
+// caller may not read is marked private and carries no id, title or URL.
+//
+// A person is a caller with a person-class credential (a signed-in session, a
+// shared key, a browser session). Every other credential acts as an agent: a
+// task it creates lands in triage, and it cannot move one out, manage lanes,
+// close a goal, or clear a wait on a person or on failed attempts.
+//
+// Errors: InvalidArgument for a bad field; FailedPrecondition for a rule that
+// refuses (waiting, blocked, a role someone else holds, a lane that must stay);
+// Aborted for a stale expected_version; PermissionDenied with reason
+// human_only for a person's act.
+//
+// Lists page with page_size (default 50, at most 200) and page_token, and say
+// how many rows match in all (total_count).
+service WorkService {
+  // GetWorkAccess reports whether work is enabled for the org. It is the one
+  // rpc a caller without access gets an answer from (enabled = false); the web
+  // reads it to decide whether to show Tasks at all.
+  rpc GetWorkAccess(GetWorkAccessRequest) returns (GetWorkAccessResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only: whether work is enabled for the org"}
+    };
+  }
+
+  // ListWorkLanes is the org's lanes in board order, seeded on first use.
+  // forge:custom
+  rpc ListWorkLanes(ListWorkLanesRequest) returns (ListWorkLanesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // CreateWorkLane adds a lane after the others. A person only, as every lane
+  // change is.
+  // forge:custom
+  rpc CreateWorkLane(CreateWorkLaneRequest) returns (CreateWorkLaneResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "create"
+        target: {
+          kind: "work_lane"
+          id: "response.lane.id"
+          label: "response.lane.name"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // UpdateWorkLane renames a lane or changes its category. An org keeps at
+  // least one lane in triage, ready, done and dropped.
+  // forge:custom
+  rpc UpdateWorkLane(UpdateWorkLaneRequest) returns (UpdateWorkLaneResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "update"
+        target: {
+          kind: "work_lane"
+          id: "lane_id"
+          label: "response.lane.name"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  rpc ReorderWorkLanes(ReorderWorkLanesRequest) returns (ReorderWorkLanesResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "reorder"
+        target: {
+          kind: "work_board"
+          id: "org_id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // DeleteWorkLane removes a lane; one holding tasks needs
+  // move_to_lane_id, and the tasks move in the same transaction.
+  // forge:custom
+  rpc DeleteWorkLane(DeleteWorkLaneRequest) returns (DeleteWorkLaneResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "delete"
+        target: {
+          kind: "work_lane"
+          id: "lane_id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // forge:custom
+  rpc ListWorkTags(ListWorkTagsRequest) returns (ListWorkTagsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // forge:custom
+  rpc CreateWorkTag(CreateWorkTagRequest) returns (CreateWorkTagResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "create"
+        target: {
+          kind: "work_tag"
+          id: "response.tag.id"
+          label: "response.tag.name"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // forge:custom
+  rpc UpdateWorkTag(UpdateWorkTagRequest) returns (UpdateWorkTagResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "update"
+        target: {
+          kind: "work_tag"
+          id: "tag_id"
+          label: "response.tag.name"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // DeleteWorkTag removes a tag that has no child tags.
+  // forge:custom
+  rpc DeleteWorkTag(DeleteWorkTagRequest) returns (DeleteWorkTagResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "delete"
+        target: {
+          kind: "work_tag"
+          id: "tag_id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // ListWorkGoals lists goals oldest first, each with its progress. The tree
+  // is in parent_goal_id.
+  // forge:custom
+  rpc ListWorkGoals(ListWorkGoalsRequest) returns (ListWorkGoalsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // forge:custom
+  rpc GetWorkGoal(GetWorkGoalRequest) returns (GetWorkGoalResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // forge:custom
+  rpc CreateWorkGoal(CreateWorkGoalRequest) returns (CreateWorkGoalResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "create"
+        target: {
+          kind: "work_goal"
+          id: "response.goal.id"
+          label: "response.goal.title"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // UpdateWorkGoal changes the fields that are set. Closing and reopening
+  // (closed) are a person's.
+  // forge:custom
+  rpc UpdateWorkGoal(UpdateWorkGoalRequest) returns (UpdateWorkGoalResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "update"
+        target: {
+          kind: "work_goal"
+          id: "goal_id"
+          label: "response.goal.title"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // ListWorkTasks lists tasks in claim order (priority, position, number),
+  // each with its open waits and active claims. The board, the list, the
+  // triage queue (categories = TRIAGE, created_by_kind = AGENT) and the ready
+  // queue (categories = READY, waiting = false) are this rpc.
+  // forge:custom
+  rpc ListWorkTasks(ListWorkTasksRequest) returns (ListWorkTasksResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // GetWorkTask returns one task by id or number, with its links, newest
+  // comments and newest claims.
+  // forge:custom
+  rpc GetWorkTask(GetWorkTaskRequest) returns (GetWorkTaskResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // forge:custom
+  rpc CreateWorkTask(CreateWorkTaskRequest) returns (CreateWorkTaskResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "create"
+        target: {
+          kind: "work_task"
+          id: "response.task.id"
+          label: "response.task.title"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // forge:custom
+  rpc UpdateWorkTask(UpdateWorkTaskRequest) returns (UpdateWorkTaskResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "update"
+        target: {
+          kind: "work_task"
+          id: "task_id"
+          label: "response.task.title"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // MoveWorkTask moves a task to a lane, and places it among the tasks of
+  // equal priority there: before or after another, else last.
+  rpc MoveWorkTask(MoveWorkTaskRequest) returns (MoveWorkTaskResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "move"
+        target: {
+          kind: "work_task"
+          id: "task_id"
+          label: "response.task.title"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // ListWorkWaits lists open waits, each with its task, in the tasks' claim
+  // order. scope MINE is what asks the caller; OTHERS is what the other
+  // waiting tasks wait on.
+  // forge:custom
+  rpc ListWorkWaits(ListWorkWaitsRequest) returns (ListWorkWaitsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // AddWorkWait sets a task waiting on another task, a person or a condition.
+  // A waiting task cannot be newly claimed; a claim it has carries on.
+  rpc AddWorkWait(AddWorkWaitRequest) returns (AddWorkWaitResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "wait"
+        target: {
+          kind: "work_task"
+          id: "task_id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // ClearWorkWait clears a wait. Clearing an ATTEMPTS wait lets its role be
+  // claimed again ("let agents try again"). Waits on a person or on attempts
+  // are a person's to clear.
+  rpc ClearWorkWait(ClearWorkWaitRequest) returns (ClearWorkWaitResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "clear"
+        target: {
+          kind: "work_wait"
+          id: "wait_id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // AnswerWorkWait comments on the waiting task and clears the wait, in one
+  // transaction. A person only.
+  rpc AnswerWorkWait(AnswerWorkWaitRequest) returns (AnswerWorkWaitResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "answer"
+        target: {
+          kind: "work_wait"
+          id: "wait_id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // TakeOverWorkWait is "take it myself" on an ATTEMPTS wait: clears it,
+  // assigns the task to the caller and claims the role for them, in one
+  // transaction. FailedPrecondition, changing nothing, while the task waits on
+  // something else. A person only.
+  rpc TakeOverWorkWait(TakeOverWorkWaitRequest) returns (TakeOverWorkWaitResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "take_over"
+        target: {
+          kind: "work_wait"
+          id: "wait_id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // ListWorkClaims lists active claims, oldest first, each with its task.
+  // forge:custom
+  rpc ListWorkClaims(ListWorkClaimsRequest) returns (ListWorkClaimsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  // ClaimWorkTask claims a role on a task for the caller. Over this rpc only a
+  // person claims (a run claims through its tools), and the claim has no
+  // expiry.
+  rpc ClaimWorkTask(ClaimWorkTaskRequest) returns (ClaimWorkTaskResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "claim"
+        target: {
+          kind: "work_task"
+          id: "task_id"
+          label: "response.task.title"
+        }
+        scope: "org_id"
+        detail: ["role"]
+      }
+    };
+  }
+
+  // ClaimNextWorkTask claims the highest-priority claimable task for the
+  // caller; the response is empty when there is none.
+  rpc ClaimNextWorkTask(ClaimNextWorkTaskRequest) returns (ClaimNextWorkTaskResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "claim_next"
+        target: {
+          kind: "work_board"
+          id: "org_id"
+        }
+        scope: "org_id"
+        detail: ["role"]
+      }
+    };
+  }
+
+  // FinishWorkClaim closes a claim. The holder says done or failed; any
+  // person may release one.
+  rpc FinishWorkClaim(FinishWorkClaimRequest) returns (FinishWorkClaimResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "finish"
+        target: {
+          kind: "work_claim"
+          id: "claim_id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // forge:custom
+  rpc ListWorkComments(ListWorkCommentsRequest) returns (ListWorkCommentsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
+  rpc AddWorkComment(AddWorkCommentRequest) returns (AddWorkCommentResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "comment"
+        target: {
+          kind: "work_comment"
+          id: "response.comment.id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  rpc AddWorkLink(AddWorkLinkRequest) returns (AddWorkLinkResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "link"
+        target: {
+          kind: "work_link"
+          id: "response.link.id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  rpc RemoveWorkLink(RemoveWorkLinkRequest) returns (RemoveWorkLinkResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "unlink"
+        target: {
+          kind: "work_link"
+          id: "link_id"
+        }
+        scope: "org_id"
+      }
+    };
+  }
+
+  // ListWorkEvents is history, newest first: a task's, a goal's, or the org's.
+  // forge:custom
+  rpc ListWorkEvents(ListWorkEventsRequest) returns (ListWorkEventsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+}
+
+// WorkLaneCategory is what a lane means; its name is the org's own.
+enum WorkLaneCategory {
+  WORK_LANE_CATEGORY_UNSPECIFIED = 0;
+  WORK_LANE_CATEGORY_TRIAGE = 1;
+  WORK_LANE_CATEGORY_READY = 2;
+  WORK_LANE_CATEGORY_IN_PROGRESS = 3;
+  WORK_LANE_CATEGORY_REVIEW = 4;
+  WORK_LANE_CATEGORY_SHIPPING = 5;
+  WORK_LANE_CATEGORY_DONE = 6;
+  WORK_LANE_CATEGORY_DROPPED = 7;
+}
+
+enum WorkPriority {
+  WORK_PRIORITY_UNSPECIFIED = 0;
+  WORK_PRIORITY_URGENT = 1;
+  WORK_PRIORITY_HIGH = 2;
+  WORK_PRIORITY_MEDIUM = 3;
+  WORK_PRIORITY_LOW = 4;
+  WORK_PRIORITY_NONE = 5;
+}
+
+enum WorkActorKind {
+  WORK_ACTOR_KIND_UNSPECIFIED = 0;
+  WORK_ACTOR_KIND_PERSON = 1;
+  WORK_ACTOR_KIND_AGENT = 2;
+  WORK_ACTOR_KIND_SYSTEM = 3;
+}
+
+enum WorkAssigneeKind {
+  WORK_ASSIGNEE_KIND_UNSPECIFIED = 0;
+  WORK_ASSIGNEE_KIND_PERSON = 1;
+  WORK_ASSIGNEE_KIND_AGENT = 2;
+}
+
+enum WorkSource {
+  WORK_SOURCE_UNSPECIFIED = 0;
+  WORK_SOURCE_RELIANT = 1;
+  WORK_SOURCE_GITHUB = 2;
+  WORK_SOURCE_LINEAR = 3;
+}
+
+enum WorkWaitKind {
+  WORK_WAIT_KIND_UNSPECIFIED = 0;
+  WORK_WAIT_KIND_TASK = 1;
+  WORK_WAIT_KIND_PERSON = 2;
+  WORK_WAIT_KIND_CONDITION = 3;
+  // A role failed three times in a row.
+  WORK_WAIT_KIND_ATTEMPTS = 4;
+}
+
+enum WorkWaitScope {
+  // Every open wait.
+  WORK_WAIT_SCOPE_UNSPECIFIED = 0;
+  // Waits that name the caller, or ask any member.
+  WORK_WAIT_SCOPE_MINE = 1;
+  // The waits of tasks that ask nothing of the caller.
+  WORK_WAIT_SCOPE_OTHERS = 2;
+}
+
+enum WorkClaimHolderKind {
+  WORK_CLAIM_HOLDER_KIND_UNSPECIFIED = 0;
+  WORK_CLAIM_HOLDER_KIND_PERSON = 1;
+  WORK_CLAIM_HOLDER_KIND_RUN = 2;
+}
+
+enum WorkClaimState {
+  WORK_CLAIM_STATE_UNSPECIFIED = 0;
+  WORK_CLAIM_STATE_ACTIVE = 1;
+  WORK_CLAIM_STATE_DONE = 2;
+  WORK_CLAIM_STATE_FAILED = 3;
+  WORK_CLAIM_STATE_RELEASED = 4;
+  WORK_CLAIM_STATE_LAPSED = 5;
+}
+
+// What the run holding a claim is doing.
+enum WorkClaimRunState {
+  // Unknown: a person's claim, a claim that has ended, a run whose chat the
+  // caller may not read, or a run whose record does not say. Show the claim
+  // as one with no run state.
+  WORK_CLAIM_RUN_STATE_UNSPECIFIED = 0;
+  // The run is going, or queued to.
+  WORK_CLAIM_RUN_STATE_WORKING = 1;
+  // The run is going and some thread of its chat waits for a person's answer
+  // or approval. It is not necessarily the thread working on the task, and
+  // other threads may still be working.
+  WORK_CLAIM_RUN_STATE_CHAT_WAITING_FOR_INPUT = 2;
+  // The run is not going: it was paused, or it has ended and the claim is not
+  // yet released.
+  WORK_CLAIM_RUN_STATE_STOPPED = 3;
+}
+
+enum WorkClaimOutcome {
+  WORK_CLAIM_OUTCOME_UNSPECIFIED = 0;
+  WORK_CLAIM_OUTCOME_DONE = 1;
+  WORK_CLAIM_OUTCOME_FAILED = 2;
+  WORK_CLAIM_OUTCOME_RELEASED = 3;
+}
+
+enum WorkLinkKind {
+  WORK_LINK_KIND_UNSPECIFIED = 0;
+  WORK_LINK_KIND_CHAT = 1;
+  WORK_LINK_KIND_RUN = 2;
+  WORK_LINK_KIND_PULL_REQUEST = 3;
+  WORK_LINK_KIND_RELEASE = 4;
+  WORK_LINK_KIND_ERROR_ISSUE = 5;
+  WORK_LINK_KIND_GITHUB_ISSUE = 6;
+  WORK_LINK_KIND_LINEAR_ISSUE = 7;
+  WORK_LINK_KIND_TASK = 8;
+  WORK_LINK_KIND_URL = 9;
+}
+
+enum WorkLinkStatus {
+  // Unknown: not a pull request, no record of it, or the caller may not read
+  // the record.
+  WORK_LINK_STATUS_UNSPECIFIED = 0;
+  WORK_LINK_STATUS_OPEN = 1;
+  WORK_LINK_STATUS_DRAFT = 2;
+  WORK_LINK_STATUS_CLOSED = 3;
+  WORK_LINK_STATUS_MERGED = 4;
+}
+
+// WorkAuthor is who wrote or did something.
+message WorkAuthor {
+  WorkActorKind kind = 1;
+  // The person, or the person an agent acted for.
+  string user_id = 2;
+  // The agent's workflow.
+  string workflow_name = 3;
+}
+
+message WorkLane {
+  string id = 1;
+  string name = 2;
+  WorkLaneCategory category = 3;
+  int32 position = 4;
+}
+
+message WorkAssignee {
+  WorkAssigneeKind kind = 1;
+  // A user id, or an agent's workflow reference.
+  string id = 2;
+}
+
+message WorkProjectRef {
+  // Empty when private.
+  string project_id = 1;
+  bool private = 2;
+}
+
+message WorkTask {
+  string id = 1;
+  // Shown as T-<number>.
+  int64 number = 2;
+  string title = 3;
+  string description = 4;
+  string done_when = 5;
+  string lane_id = 6;
+  // The lane's category.
+  WorkLaneCategory category = 7;
+  double position = 8;
+  WorkPriority priority = 9;
+  string goal_id = 10;
+  WorkAssignee assignee = 11;
+  repeated string tag_ids = 12;
+  repeated WorkProjectRef projects = 13;
+  WorkSource source = 14;
+  string source_ref = 15;
+  string source_url = 16;
+  WorkAuthor created_by = 17;
+  int32 version = 18;
+  google.protobuf.Timestamp created_at = 19;
+  google.protobuf.Timestamp updated_at = 20;
+  // What the task waits on: it is waiting while this is not empty.
+  repeated WorkWait open_waits = 21;
+  // Who is working on it now.
+  repeated WorkClaim active_claims = 22;
+}
+
+// WorkTaskRef is a task, compactly.
+message WorkTaskRef {
+  string id = 1;
+  int64 number = 2;
+  string title = 3;
+  WorkPriority priority = 4;
+  string lane_id = 5;
+  WorkLaneCategory category = 6;
+  string goal_id = 7;
+  WorkAssignee assignee = 8;
+}
+
+message WorkWait {
+  string id = 1;
+  string task_id = 2;
+  // The waiting task; set by ListWorkWaits.
+  WorkTaskRef task = 3;
+  WorkWaitKind kind = 4;
+  // TASK: the task waited on.
+  WorkTaskRef on_task = 5;
+  // PERSON, ATTEMPTS: who is asked; empty is any member.
+  string on_user_id = 6;
+  // ATTEMPTS: the blocked role.
+  string role = 7;
+  string note = 8;
+  // Who asked, and when.
+  WorkAuthor created_by = 9;
+  google.protobuf.Timestamp created_at = 10;
+  google.protobuf.Timestamp cleared_at = 11;
+  WorkAuthor cleared_by = 12;
+  // ATTEMPTS: how many claims failed in a row, and why, newest first.
+  int32 failure_count = 13;
+  repeated string failure_reasons = 14;
+}
+
+message WorkClaim {
+  string id = 1;
+  string task_id = 2;
+  // The claimed task; set by ListWorkClaims.
+  WorkTaskRef task = 3;
+  string role = 4;
+  WorkClaimHolderKind holder_kind = 5;
+  // The holder, or the person whose run holds it.
+  string user_id = 6;
+  // The holding run's workflow.
+  string workflow_name = 7;
+  // Empty, with private set, when the caller may not read the run's chat.
+  string run_id = 8;
+  string chat_id = 9;
+  bool private = 10;
+  int64 fence = 11;
+  WorkClaimState state = 12;
+  string reason = 13;
+  // When a run's claim lapses unless renewed; unset for a person's.
+  google.protobuf.Timestamp lease_until = 14;
+  // When the work started.
+  google.protobuf.Timestamp created_at = 15;
+  google.protobuf.Timestamp ended_at = 16;
+  // What an active run claim's run is doing, as of this read.
+  WorkClaimRunState run_state = 17;
+}
+
+message WorkGoal {
+  string id = 1;
+  string title = 2;
+  string description = 3;
+  string done_when = 4;
+  string owner_user_id = 5;
+  // YYYY-MM-DD, or empty.
+  string due_on = 6;
+  string parent_goal_id = 7;
+  google.protobuf.Timestamp closed_at = 8;
+  int32 version = 9;
+  repeated string tag_ids = 10;
+  WorkAuthor created_by = 11;
+  google.protobuf.Timestamp created_at = 12;
+  google.protobuf.Timestamp updated_at = 13;
+  // Progress: done of all the tasks of the goal and its descendants, dropped
+  // tasks counted in neither.
+  int32 tasks_done = 14;
+  int32 tasks_total = 15;
+}
+
+message WorkTag {
+  string id = 1;
+  string name = 2;
+  string parent_tag_id = 3;
+  string color = 4;
+}
+
+message WorkLink {
+  string id = 1;
+  string task_id = 2;
+  string goal_id = 3;
+  WorkLinkKind kind = 4;
+  // ref, url, title and status are empty when private.
+  string ref = 5;
+  string url = 6;
+  string title = 7;
+  bool private = 8;
+  WorkLinkStatus status = 9;
+  WorkAuthor created_by = 10;
+  google.protobuf.Timestamp created_at = 11;
+}
+
+message WorkComment {
+  string id = 1;
+  string task_id = 2;
+  string goal_id = 3;
+  WorkAuthor author = 4;
+  string body = 5;
+  google.protobuf.Timestamp created_at = 6;
+}
+
+message WorkEvent {
+  string id = 1;
+  string task_id = 2;
+  string goal_id = 3;
+  // For example task.lane_changed.
+  string type = 4;
+  WorkAuthor actor = 5;
+  google.protobuf.Struct data = 6;
+  google.protobuf.Timestamp occurred_at = 7;
+}
+
+// WorkIdList replaces a set of ids: present and empty clears it.
+message WorkIdList {
+  repeated string ids = 1;
+}
+
+message GetWorkAccessRequest {
+  string org_id = 1;
+}
+
+message GetWorkAccessResponse {
+  bool enabled = 1;
+}
+
+message ListWorkLanesRequest {
+  string org_id = 1;
+}
+
+message ListWorkLanesResponse {
+  repeated WorkLane lanes = 1;
+}
+
+message CreateWorkLaneRequest {
+  string org_id = 1;
+  string name = 2;
+  WorkLaneCategory category = 3;
+}
+
+message CreateWorkLaneResponse {
+  WorkLane lane = 1;
+}
+
+message UpdateWorkLaneRequest {
+  string org_id = 1;
+  string lane_id = 2;
+  optional string name = 3;
+  optional WorkLaneCategory category = 4;
+}
+
+message UpdateWorkLaneResponse {
+  WorkLane lane = 1;
+}
+
+message ReorderWorkLanesRequest {
+  string org_id = 1;
+  // Every lane of the org, once, in the new order.
+  repeated string lane_ids = 2;
+}
+
+message ReorderWorkLanesResponse {
+  repeated WorkLane lanes = 1;
+}
+
+message DeleteWorkLaneRequest {
+  string org_id = 1;
+  string lane_id = 2;
+  string move_to_lane_id = 3;
+}
+
+message DeleteWorkLaneResponse {}
+
+message ListWorkTagsRequest {
+  string org_id = 1;
+}
+
+message ListWorkTagsResponse {
+  repeated WorkTag tags = 1;
+}
+
+message CreateWorkTagRequest {
+  string org_id = 1;
+  string name = 2;
+  string parent_tag_id = 3;
+  string color = 4;
+}
+
+message CreateWorkTagResponse {
+  WorkTag tag = 1;
+}
+
+message UpdateWorkTagRequest {
+  string org_id = 1;
+  string tag_id = 2;
+  optional string name = 3;
+  // Empty makes it a root tag.
+  optional string parent_tag_id = 4;
+  optional string color = 5;
+}
+
+message UpdateWorkTagResponse {
+  WorkTag tag = 1;
+}
+
+message DeleteWorkTagRequest {
+  string org_id = 1;
+  string tag_id = 2;
+}
+
+message DeleteWorkTagResponse {}
+
+message ListWorkGoalsRequest {
+  string org_id = 1;
+  bool include_closed = 2;
+  // With its descendants.
+  optional string tag_id = 3;
+  int32 page_size = 4;
+  string page_token = 5;
+}
+
+message ListWorkGoalsResponse {
+  repeated WorkGoal goals = 1;
+  string next_page_token = 2;
+  int32 total_count = 3;
+}
+
+message GetWorkGoalRequest {
+  string org_id = 1;
+  string goal_id = 2;
+}
+
+message GetWorkGoalResponse {
+  WorkGoal goal = 1;
+  repeated WorkLink links = 2;
+  // The newest comments, oldest first.
+  repeated WorkComment comments = 3;
+  int32 comment_count = 4;
+}
+
+message CreateWorkGoalRequest {
+  string org_id = 1;
+  string title = 2;
+  string description = 3;
+  string done_when = 4;
+  string owner_user_id = 5;
+  string due_on = 6;
+  string parent_goal_id = 7;
+  repeated string tag_ids = 8;
+}
+
+message CreateWorkGoalResponse {
+  WorkGoal goal = 1;
+}
+
+message UpdateWorkGoalRequest {
+  string org_id = 1;
+  string goal_id = 2;
+  // The version read; a goal that moved on is Aborted.
+  int32 expected_version = 3;
+  optional string title = 4;
+  optional string description = 5;
+  optional string done_when = 6;
+  optional string owner_user_id = 7;
+  optional string due_on = 8;
+  optional string parent_goal_id = 9;
+  optional bool closed = 10;
+  WorkIdList tag_ids = 11;
+}
+
+message UpdateWorkGoalResponse {
+  WorkGoal goal = 1;
+}
+
+// ListWorkTasksRequest's filters all must match.
+message ListWorkTasksRequest {
+  string org_id = 1;
+  repeated string lane_ids = 2;
+  repeated WorkLaneCategory categories = 3;
+  // With its descendants.
+  optional string goal_id = 4;
+  // With its descendants.
+  optional string tag_id = 5;
+  // Its kind, and its id when set.
+  WorkAssignee assignee = 6;
+  optional bool unassigned = 7;
+  // Tasks naming any of these projects; empty is no filter. At most 50, and
+  // the caller must be able to read every one (else NotFound).
+  repeated string project_ids = 8;
+  // With (true) or without (false) an open wait.
+  optional bool waiting = 9;
+  // Tasks with an open wait that asks this user, waits that ask any member
+  // included.
+  optional string waiting_on_user_id = 10;
+  // With (true) or without (false) an active claim.
+  optional bool claimed = 11;
+  optional WorkActorKind created_by_kind = 12;
+  // Matches the title.
+  optional string search = 13;
+  int32 page_size = 14;
+  string page_token = 15;
+  // With goal_id set, only tasks of that goal itself, not of its
+  // descendants. InvalidArgument without goal_id.
+  bool direct_goal_only = 16;
+}
+
+message ListWorkTasksResponse {
+  repeated WorkTask tasks = 1;
+  string next_page_token = 2;
+  int32 total_count = 3;
+}
+
+message GetWorkTaskRequest {
+  string org_id = 1;
+  oneof ref {
+    string task_id = 2;
+    int64 number = 3;
+  }
+}
+
+message GetWorkTaskResponse {
+  WorkTask task = 1;
+  repeated WorkLink links = 2;
+  // The newest comments, oldest first.
+  repeated WorkComment comments = 3;
+  int32 comment_count = 4;
+  // The newest claims, ended ones included, newest first.
+  repeated WorkClaim claims = 5;
+}
+
+message CreateWorkTaskRequest {
+  string org_id = 1;
+  string title = 2;
+  string description = 3;
+  string done_when = 4;
+  // Empty is the first triage lane, which is also where an agent's task goes
+  // whatever it asks.
+  string lane_id = 5;
+  WorkPriority priority = 6;
+  string goal_id = 7;
+  WorkAssignee assignee = 8;
+  repeated string tag_ids = 9;
+  repeated string project_ids = 10;
+}
+
+message CreateWorkTaskResponse {
+  WorkTask task = 1;
+}
+
+// UpdateWorkTaskRequest changes the fields that are set.
+message UpdateWorkTaskRequest {
+  string org_id = 1;
+  string task_id = 2;
+  // The version read; a task that moved on is Aborted.
+  int32 expected_version = 3;
+  optional string title = 4;
+  optional string description = 5;
+  optional string done_when = 6;
+  optional WorkPriority priority = 7;
+  // Empty takes the task out of its goal.
+  optional string goal_id = 8;
+  // An UNSPECIFIED kind unassigns.
+  WorkAssignee assignee = 9;
+  WorkIdList tag_ids = 10;
+  // Replaces the projects the caller may read; private ones stay.
+  WorkIdList project_ids = 11;
+}
+
+message UpdateWorkTaskResponse {
+  WorkTask task = 1;
+}
+
+message MoveWorkTaskRequest {
+  string org_id = 1;
+  string task_id = 2;
+  int32 expected_version = 3;
+  string lane_id = 4;
+  optional string before_task_id = 5;
+  optional string after_task_id = 6;
+}
+
+message MoveWorkTaskResponse {
+  WorkTask task = 1;
+}
+
+message ListWorkWaitsRequest {
+  string org_id = 1;
+  WorkWaitScope scope = 2;
+  int32 page_size = 3;
+  string page_token = 4;
+}
+
+message ListWorkWaitsResponse {
+  repeated WorkWait waits = 1;
+  string next_page_token = 2;
+  // Matching waits.
+  int32 total_count = 3;
+  // Tasks those waits are on.
+  int32 task_count = 4;
+}
+
+message AddWorkWaitRequest {
+  string org_id = 1;
+  string task_id = 2;
+  // TASK, PERSON or CONDITION.
+  WorkWaitKind kind = 3;
+  string on_task_id = 4;
+  string on_user_id = 5;
+  // Required for CONDITION: the condition.
+  string note = 6;
+}
+
+message AddWorkWaitResponse {
+  WorkWait wait = 1;
+}
+
+message ClearWorkWaitRequest {
+  string org_id = 1;
+  string wait_id = 2;
+}
+
+message ClearWorkWaitResponse {
+  WorkWait wait = 1;
+}
+
+message AnswerWorkWaitRequest {
+  string org_id = 1;
+  string wait_id = 2;
+  // The answer, written as a comment.
+  string body = 3;
+}
+
+message AnswerWorkWaitResponse {
+  WorkWait wait = 1;
+  WorkComment comment = 2;
+}
+
+message TakeOverWorkWaitRequest {
+  string org_id = 1;
+  string wait_id = 2;
+}
+
+message TakeOverWorkWaitResponse {
+  WorkClaim claim = 1;
+  WorkTask task = 2;
+}
+
+message ListWorkClaimsRequest {
+  string org_id = 1;
+  optional string task_id = 2;
+  int32 page_size = 3;
+  string page_token = 4;
+}
+
+message ListWorkClaimsResponse {
+  repeated WorkClaim claims = 1;
+  string next_page_token = 2;
+  int32 total_count = 3;
+}
+
+message ClaimWorkTaskRequest {
+  string org_id = 1;
+  string task_id = 2;
+  // A slug; build, review, fix and ship are the ones in use.
+  string role = 3;
+}
+
+message ClaimWorkTaskResponse {
+  WorkClaim claim = 1;
+  WorkTask task = 2;
+}
+
+message ClaimNextWorkTaskRequest {
+  string org_id = 1;
+  string role = 2;
+  // Empty is READY.
+  repeated WorkLaneCategory categories = 3;
+  repeated string lane_ids = 4;
+  string goal_id = 5;
+  string tag_id = 6;
+  // As in ListWorkTasksRequest.
+  repeated string project_ids = 7;
+}
+
+message ClaimNextWorkTaskResponse {
+  // Both unset when nothing is claimable.
+  WorkClaim claim = 1;
+  WorkTask task = 2;
+}
+
+message FinishWorkClaimRequest {
+  string org_id = 1;
+  string claim_id = 2;
+  WorkClaimOutcome outcome = 3;
+  // Short, for a failure.
+  string reason = 4;
+}
+
+message FinishWorkClaimResponse {
+  WorkClaim claim = 1;
+}
+
+message ListWorkCommentsRequest {
+  string org_id = 1;
+  // Exactly one of the two.
+  optional string task_id = 2;
+  optional string goal_id = 3;
+  int32 page_size = 4;
+  string page_token = 5;
+}
+
+message ListWorkCommentsResponse {
+  repeated WorkComment comments = 1;
+  string next_page_token = 2;
+  int32 total_count = 3;
+}
+
+message AddWorkCommentRequest {
+  string org_id = 1;
+  // Exactly one of the two.
+  string task_id = 2;
+  string goal_id = 3;
+  string body = 4;
+}
+
+message AddWorkCommentResponse {
+  WorkComment comment = 1;
+}
+
+message AddWorkLinkRequest {
+  string org_id = 1;
+  // Exactly one of the two.
+  string task_id = 2;
+  string goal_id = 3;
+  WorkLinkKind kind = 4;
+  // What it points at: an id, "owner/name#number" for a pull request, or a
+  // URL.
+  string ref = 5;
+  string url = 6;
+  string title = 7;
+}
+
+message AddWorkLinkResponse {
+  WorkLink link = 1;
+}
+
+message RemoveWorkLinkRequest {
+  string org_id = 1;
+  string link_id = 2;
+}
+
+message RemoveWorkLinkResponse {}
+
+message ListWorkEventsRequest {
+  string org_id = 1;
+  optional string task_id = 2;
+  optional string goal_id = 3;
+  int32 page_size = 4;
+  string page_token = 5;
+}
+
+message ListWorkEventsResponse {
+  repeated WorkEvent events = 1;
+  string next_page_token = 2;
+  int32 total_count = 3;
+}

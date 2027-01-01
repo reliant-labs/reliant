@@ -50,6 +50,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/dblock"
 	"github.com/reliant-labs/reliant/internal/gitcredentialclient"
 	grpcserver "github.com/reliant-labs/reliant/internal/grpc"
+	"github.com/reliant-labs/reliant/internal/handlers/change_attribution"
 	"github.com/reliant-labs/reliant/internal/handlers/chat"
 	"github.com/reliant-labs/reliant/internal/handlers/chat_trace"
 	"github.com/reliant-labs/reliant/internal/handlers/coverage_source"
@@ -412,6 +413,9 @@ type HTTPRoutesDeps struct {
 	// Schedules asks a polled trigger for an early poll: control-plane's
 	// platform-event doorbell rings through it.
 	Schedules *triggers.Syncer
+	// TriggerSources are the webhook triggers control-plane may deliver its
+	// event sources to (ApiServerConfig.control_plane_trigger_sources).
+	TriggerSources []string
 	// ProviderAccounts, OrgAccounts, Recorder and Usage are what a voice
 	// call's reply is made and recorded with (voiceReplyHandler).
 	ProviderAccounts provideraccounts.Service
@@ -431,6 +435,10 @@ type HTTPRoutesDeps struct {
 func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 	cp := ControlPlaneEndpoint(d.ControlPlane)
 	voiceReply, err := voiceReplyHandler(d, cp.InternalServiceSecret)
+	if err != nil {
+		return nil, err
+	}
+	triggerDeliver, err := triggerDeliverHandler(d, cp.InternalServiceSecret)
 	if err != nil {
 		return nil, err
 	}
@@ -463,6 +471,7 @@ func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 		DeleteProjectCreatedForApp: controlplaneroutes.NewDeleteProjectCreatedForAppHandler(store.NewProjectHostedAppLinkExtStore(d.DB), cp.InternalServiceSecret),
 		WorkflowHealth:             workflowHealthHandler(d.Temporal),
 		PlatformEventsNotify:       platformEventsNotifyHandler(d, cp.InternalServiceSecret),
+		TriggerDeliver:             triggerDeliver,
 	})
 }
 
@@ -476,6 +485,20 @@ func platformEventsNotifyHandler(d HTTPRoutesDeps, secret string) http.Handler {
 	}
 	bell := reliantcloud.NewDoorbell(store.NewTriggerExtStore(d.DB), d.Schedules)
 	return controlplaneroutes.NewPlatformEventsNotifyHandler(bell, secret)
+}
+
+// triggerDeliverHandler delivers control-plane's event sources to the webhook
+// triggers this deployment binds them to (controlplaneroutes.TriggerDeliverPath).
+// Not mounted without the internal-service secret or a bound source.
+func triggerDeliverHandler(d HTTPRoutesDeps, secret string) (http.Handler, error) {
+	sources, err := controlplaneroutes.ParseTriggerSources(d.TriggerSources)
+	if err != nil {
+		return nil, err
+	}
+	if secret == "" || len(sources) == 0 || d.Inbound == nil {
+		return nil, nil
+	}
+	return controlplaneroutes.NewTriggerDeliverHandler(d.Inbound, sources, secret), nil
 }
 
 // voiceReplyHandler makes a live voice call's replies for control-plane
@@ -2096,9 +2119,10 @@ func (b *ChatUpdateHeadsBackfill) pass(ctx context.Context) {
 const llmUsageRetentionInterval = time.Hour
 
 // LLMUsageRetention folds per-call LLM and tool usage rows the insights
-// rollups do not count yet into them, then deletes the rows older than
-// llmusage.Retention. The rollups are kept. Every replica runs it; the fold
-// and the delete are idempotent and skip rows another replica holds.
+// rollups do not count yet into them, freezes the cost of the runs behind pull
+// requests, then deletes the rows older than llmusage.Retention. The rollups
+// and the frozen costs are kept. Every replica runs it; each step is
+// idempotent and skips rows another replica holds.
 type LLMUsageRetention struct{ ledger llmusage.Service }
 
 // LLMUsageRetentionDeps is the ledger that is pruned.
@@ -2125,6 +2149,14 @@ func (l *LLMUsageRetention) Run(ctx context.Context) error {
 			logging.WarnContext(ctx, "folding usage into the insights rollups failed", "folded", n, "error", err)
 		} else if n > 0 {
 			logging.InfoContext(ctx, "folded usage into the insights rollups", "folded", n)
+		}
+		// Also before pruning, which keeps the calls a linked pull request's
+		// cost still lacks. An error, not a warning: left failing, those
+		// calls are deleted uncounted in the end.
+		if n, err := l.ledger.FreezeContributions(ctx, time.Now()); err != nil && ctx.Err() == nil {
+			logging.ErrorContext(ctx, "freezing the cost of pull requests failed", "frozen", n, "error", err)
+		} else if n > 0 {
+			logging.InfoContext(ctx, "froze the cost of pull requests", "frozen", n)
 		}
 		if n, err := l.ledger.PruneLLMCallUsage(ctx, time.Now()); err != nil {
 			logging.WarnContext(ctx, "pruning LLM call usage failed", "deleted", n, "error", err)
@@ -2304,6 +2336,17 @@ func ChatTraceSpans(cfg *configv1.ControlPlaneConfig) chat_trace.Spans {
 		ControlPlane: cfg,
 		Sign:         func() (string, error) { return auth.SignInternalServiceToken(secret) },
 	})
+}
+
+// ChangeAttributionGitHub is how the change-attribution handler asks GitHub
+// what its caller can access: the trigger refresher's reads, without its
+// writes. nil when this deployment has no GitHub App webhooks
+// (NewGitHubAccess); never a typed nil in the handler's interface.
+func ChangeAttributionGitHub(access *ghaccess.Refresher) change_attribution.GitHub {
+	if access == nil {
+		return nil
+	}
+	return access
 }
 
 // CoverageSourceBlobs is how the coverage-source handler reads a blob from

@@ -25,7 +25,6 @@ export const mlKeys = {
   org: () => ["ml", "org"] as const,
   all: (orgId: string) => ["ml", orgId] as const,
   entitlements: (orgId: string) => [...mlKeys.all(orgId), "entitlements"] as const,
-  machines: (orgId: string) => [...mlKeys.all(orgId), "machines"] as const,
   stack: (orgId: string) => [...mlKeys.all(orgId), "stack"] as const,
   findings: (orgId: string) => [...mlKeys.all(orgId), "findings"] as const,
   runs: (orgId: string, project: string) => [...mlKeys.all(orgId), "runs", project] as const,
@@ -108,11 +107,6 @@ export function useMlRead<M extends MlMethod>(orgId: string, method: M, req: MlR
     enabled: !!orgId && (opts.enabled ?? true),
     ...READ,
   });
-}
-
-export function useMlMachines(orgId: string) {
-  const api = useLegacyMlApi();
-  return useQuery({ queryKey: mlKeys.machines(orgId), queryFn: ({ signal }) => api.getMachines({ orgId }, { signal }), enabled: !!orgId, ...READ });
 }
 
 export function useMlStack(orgId: string) {

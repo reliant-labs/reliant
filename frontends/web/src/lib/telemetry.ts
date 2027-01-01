@@ -13,6 +13,9 @@
  * errors) and then, once the switch is saved, reloads the page: the reload
  * starts without the SDK, so its automatic spans stop too.
  *
+ * The analytics switch is analyticsGate.ts's: no product event leaves unless
+ * the signed-in account's setting is loaded and on.
+ *
  * Privacy rules the runtime forces while replay is on: all text and inputs
  * masked, media blocked, no canvas, no request/response bodies, no query
  * strings on fetch/XHR URLs. consoleCapture is off here because console output
@@ -23,7 +26,7 @@
  * decided not to, goes around it (keepHandledRpcFailuresOutOfSdk).
  */
 
-import { disableTelemetry, grantAnalyticsConsent, setTelemetryUser } from "@reliantlabs/forge-web-runtime";
+import { disableTelemetry, grantAnalyticsConsent } from "@reliantlabs/forge-web-runtime";
 import {
   enableAttribution,
   initBrowserTelemetry,
@@ -32,19 +35,28 @@ import {
 } from "@reliantlabs/forge-web-runtime/telemetry";
 import {
   privacyConsent,
+  privacyConsentKnown,
   privacyWritesSettled,
   subscribePrivacyConsent,
 } from "../hooks/privacy-queries";
+import {
+  accountChangedOnThisPage,
+  analyticsAllowed,
+  nameTelemetryUser,
+  resetAnalyticsGateForTests,
+  startAnalyticsGate,
+  watchAnalyticsConsent,
+} from "./analyticsGate";
 import { appBuild } from "./appBuild";
 import { loadConfig, type ReliantWebConfig } from "./config_gen";
 import { isDev } from "./constants";
 import { reportFirstLaunch } from "./appFirstLaunch";
-import { dropLandingAttribution, readLandingAttribution } from "./landingAttribution";
+import { dropLandingAttribution, dropSignupAttribution, readLandingAttribution } from "./landingAttribution";
 import { reportError } from "./errorReporting";
 import { isRpcFailureDecided } from "./handledRpcFailures";
 import { clickstackEnabled } from "./telemetryEndpoint";
 import { SERVICE_NAME } from "./otel_gen";
-import { demoTelemetry, type DemoTelemetry } from "./demoTelemetry";
+import { demoTelemetry, resolveDemoRegion, type DemoTelemetry } from "./demoTelemetry";
 import { demoLayerRequested } from "./demoLayer";
 import { getShell, type AppShell } from "./shell";
 
@@ -215,8 +227,12 @@ export function buildTelemetryConfig(
     // and replay when it records one), on the strength of its visible notice:
     // start() grants the consent the tier needs. Owner decision, 2026-11-11.
     // The app itself keeps forge's cookieless default (`identified`).
-    // GPC / DNT browsers never get here (demoTelemetry() is "off").
-    ...(demo && input.demoTelemetry && input.demoTelemetry !== "off" ? { analytics: "full" as const } : {}),
+    // GPC / DNT browsers never get here (demoTelemetry() is "off"). Where the
+    // demo would have to ask first it runs `aggregate`: nothing is stored, and
+    // the runtime erases what an earlier visit stored.
+    ...(demo && input.demoTelemetry && input.demoTelemetry !== "off"
+      ? { analytics: input.demoTelemetry === "anonymous" ? ("aggregate" as const) : ("full" as const) }
+      : {}),
     // The demo records replays by its own switch (DEMO_TELEMETRY, owner
     // default on; phones too, unless demoTelemetry.ts DEMO_REPLAY_ON_PHONES is off);
     // the runtime masks all text and inputs whenever replay runs.
@@ -308,10 +324,16 @@ function consented(): boolean {
 export function initTelemetry(): Promise<boolean> {
   if (started) return started;
   if (isDev || !clickstackEnabled()) return Promise.resolve(false);
+  // Before the crash-reporting check, so an account change is seen even when
+  // this account's telemetry never starts.
+  if (!demoVisitors()) watchAnalyticsConsent();
   if (!consented()) return Promise.resolve(false);
   // The demo's anonymous visitors: nothing at all when it is switched off or
   // the browser sent Do Not Track / Global Privacy Control (demoTelemetry.ts).
-  if (demoVisitors() && demoTelemetry() === "off") return Promise.resolve(false);
+  if (demoVisitors() && demoTelemetry() === "off") {
+    dropHeldVisitor();
+    return Promise.resolve(false);
+  }
 
   const attempt: Promise<boolean> = start()
     .catch((err) => {
@@ -324,6 +346,12 @@ export function initTelemetry(): Promise<boolean> {
     });
   started = attempt;
   return attempt;
+}
+
+/** Forget the landing visitor's id the boot held (landingAttribution.ts), both copies. */
+function dropHeldVisitor(): void {
+  dropLandingAttribution();
+  dropSignupAttribution();
 }
 
 async function start(): Promise<boolean> {
@@ -344,6 +372,9 @@ async function start(): Promise<boolean> {
 
   const buildVersion = appBuild()?.version ?? "unknown";
   const demo = demoVisitors();
+  if (demo) await resolveDemoRegion();
+  const demoLevel = demo ? demoTelemetry() : undefined;
+  if (demoLevel === "anonymous") dropHeldVisitor();
   const config = buildTelemetryConfig({
     config: runtime,
     // BUILD-TIME ON PURPOSE, the one VITE_ read left: forge stamps its
@@ -357,7 +388,7 @@ async function start(): Promise<boolean> {
     desktop,
     shell: getShell(),
     demoVisitors: demo,
-    demoTelemetry: demo ? demoTelemetry() : undefined,
+    demoTelemetry: demoLevel,
     // The demo records every visit (a numeric override still wins); its
     // visitors have no sessions to count toward the new-user policy.
     replayRate: demo
@@ -381,12 +412,16 @@ async function start(): Promise<boolean> {
   // the sign-in have replaced the URL it arrived on (landingAttribution.ts). Handed
   // to the runtime only with analytics consent (the demo's notice, not the sample
   // user's settings), and dropped without it. It stays held until the runtime is
-  // running, so a failed start leaves it for the next page load's attempt.
+  // running and the setting is known, so a failed start or settings load leaves it
+  // for the next page load's attempt.
   const handoff = readLandingAttribution();
+  const handoffDecided = demo || privacyConsentKnown();
   if (handoff) {
-    if (config.analytics === "full" || privacyConsent().analyticsEnabled) {
+    if (config.analytics === "full") {
       enableAttribution({ search: handoff });
-    } else {
+    } else if (analyticsAllowed() && !accountChangedOnThisPage()) {
+      enableAttribution({ search: handoff });
+    } else if (handoffDecided) {
       dropLandingAttribution();
     }
   }
@@ -401,9 +436,12 @@ async function start(): Promise<boolean> {
   // runtime stamps. Set before init: the runtime holds it and applies it as
   // the SDK starts, so the page load's own spans carry it too.
   setTelemetryAttributes({ "reliant.build": buildVersion });
+  // Before init too: the runtime sends or drops what it held as the SDK starts.
+  const gateStarted = demo ? null : startAnalyticsGate();
   const running = await initBrowserTelemetry(config);
+  gateStarted?.();
   if (!running) return false;
-  if (handoff) dropLandingAttribution();
+  if (handoff && handoffDecided) dropLandingAttribution();
   undoRpcConsoleFilter?.();
   undoRpcConsoleFilter = keepHandledRpcFailuresOutOfSdk(beneathSdk);
 
@@ -451,7 +489,7 @@ export function setTelemetryUserId(user: { id: string } | null): void {
     }
   }
   if (!clickstackEnabled()) return;
-  setTelemetryUser(user ? user.id : null);
+  nameTelemetryUser(user ? user.id : null);
 }
 
 /**
@@ -478,6 +516,7 @@ export function resetTelemetryForTests(): void {
   undoRpcConsoleFilter = null;
   unsubscribeConsent?.();
   unsubscribeConsent = null;
+  resetAnalyticsGateForTests();
   withdrawing = false;
   reloadPage = () => window.location.reload();
 }

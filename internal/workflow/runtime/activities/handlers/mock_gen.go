@@ -3363,7 +3363,7 @@ func (m *MockGroupFolderStatements) RecentGroupFolderStatementsCalls() []MockGro
 var _ GroupFolderStatements = (*MockGroupFolderStatements)(nil)
 
 // forge:section MockCallLLMStore
-// forge:hash=46a83d35aabf9816321de9e38cb210beb6fdbadcc9738359cd59f5d824e5c69b
+// forge:hash=f78d64880075a64becbdbf6b8accc69d45ac922a93fea33c8a42e51f68691815
 
 // MockCallLLMStore is a test mock for the CallLLMStore interface.
 //
@@ -3433,7 +3433,6 @@ type MockCallLLMStore struct {
 	UpdateToolCallStatusFunc                                 func(context.Context, *core.ToolCall) error
 	ListProjectDaemonsForProjectFunc                         func(context.Context, string) ([]*core.ProjectDaemon, error)
 	ChatPersonTurnAtFunc                                     func(context.Context, string) (*time.Time, error)
-	LatestHumanTurnAuthorFunc                                func(context.Context, string) (string, bool, error)
 	TakeUnreadTranscriptFunc                                 func(context.Context, string, string, int) (*core.UnreadTranscript, error)
 	ListContentBlocksForMessagesFunc                         func(context.Context, []string) ([]*db.MessageContentBlock, error)
 }
@@ -3967,15 +3966,6 @@ func (m *MockCallLLMStore) ChatPersonTurnAt(ctx context.Context, chatID string) 
 		return m.ChatPersonTurnAtFunc(ctx, chatID)
 	}
 	return nil, contractkit.MockNotSet("MockCallLLMStore", "ChatPersonTurnAt")
-}
-
-// LatestHumanTurnAuthor records the call and delegates to LatestHumanTurnAuthorFunc when set.
-func (m *MockCallLLMStore) LatestHumanTurnAuthor(ctx context.Context, chatID string) (string, bool, error) {
-	m.Recorder.Record("LatestHumanTurnAuthor", ctx, chatID)
-	if m.LatestHumanTurnAuthorFunc != nil {
-		return m.LatestHumanTurnAuthorFunc(ctx, chatID)
-	}
-	return "", false, contractkit.MockNotSet("MockCallLLMStore", "LatestHumanTurnAuthor")
 }
 
 // TakeUnreadTranscript records the call and delegates to TakeUnreadTranscriptFunc when set.
@@ -5224,26 +5214,6 @@ func (m *MockCallLLMStore) ChatPersonTurnAtCalls() []MockCallLLMStoreChatPersonT
 	return out
 }
 
-// MockCallLLMStoreLatestHumanTurnAuthorCall is one recorded call of MockCallLLMStore.LatestHumanTurnAuthor, one
-// field per parameter.
-type MockCallLLMStoreLatestHumanTurnAuthorCall struct {
-	Ctx    context.Context
-	ChatID string
-}
-
-// LatestHumanTurnAuthorCalls returns every recorded LatestHumanTurnAuthor call, oldest first, with
-// its arguments typed. It reads the same log as Calls("LatestHumanTurnAuthor").
-func (m *MockCallLLMStore) LatestHumanTurnAuthorCalls() []MockCallLLMStoreLatestHumanTurnAuthorCall {
-	var out []MockCallLLMStoreLatestHumanTurnAuthorCall
-	for _, c := range m.Recorder.Calls("LatestHumanTurnAuthor") {
-		var r MockCallLLMStoreLatestHumanTurnAuthorCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ChatID, _ = c.Args[1].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
 // MockCallLLMStoreTakeUnreadTranscriptCall is one recorded call of MockCallLLMStore.TakeUnreadTranscript, one
 // field per parameter.
 type MockCallLLMStoreTakeUnreadTranscriptCall struct {
@@ -5758,7 +5728,7 @@ func (m *MockCleanupStore) UpdateToolCallStatusCalls() []MockCleanupStoreUpdateT
 var _ CleanupStore = (*MockCleanupStore)(nil)
 
 // forge:section MockCompactStore
-// forge:hash=7a67acc18461d5dc9e71620270f982918b2ac13bbace658ef52c9fb526077757
+// forge:hash=113bf3ea5dc3fafda2ef204f5fd023c94e28b031a4f3f18b887e71886aabafff
 
 // MockCompactStore is a test mock for the CompactStore interface.
 //
@@ -5813,7 +5783,6 @@ type MockCompactStore struct {
 	RunTxFunc                                                func(context.Context, orm.TxPolicy, func(ctx context.Context) error) error
 	ListSettingsByKeyFunc                                    func(context.Context, string, string) ([]*db.Setting, error)
 	ChatPersonTurnAtFunc                                     func(context.Context, string) (*time.Time, error)
-	LatestHumanTurnAuthorFunc                                func(context.Context, string) (string, bool, error)
 	ListContentBlocksForMessagesFunc                         func(context.Context, []string) ([]*db.MessageContentBlock, error)
 }
 
@@ -6211,15 +6180,6 @@ func (m *MockCompactStore) ChatPersonTurnAt(ctx context.Context, chatID string) 
 		return m.ChatPersonTurnAtFunc(ctx, chatID)
 	}
 	return nil, contractkit.MockNotSet("MockCompactStore", "ChatPersonTurnAt")
-}
-
-// LatestHumanTurnAuthor records the call and delegates to LatestHumanTurnAuthorFunc when set.
-func (m *MockCompactStore) LatestHumanTurnAuthor(ctx context.Context, chatID string) (string, bool, error) {
-	m.Recorder.Record("LatestHumanTurnAuthor", ctx, chatID)
-	if m.LatestHumanTurnAuthorFunc != nil {
-		return m.LatestHumanTurnAuthorFunc(ctx, chatID)
-	}
-	return "", false, contractkit.MockNotSet("MockCompactStore", "LatestHumanTurnAuthor")
 }
 
 // ListContentBlocksForMessages records the call and delegates to ListContentBlocksForMessagesFunc when set.
@@ -7144,26 +7104,6 @@ func (m *MockCompactStore) ChatPersonTurnAtCalls() []MockCompactStoreChatPersonT
 	var out []MockCompactStoreChatPersonTurnAtCall
 	for _, c := range m.Recorder.Calls("ChatPersonTurnAt") {
 		var r MockCompactStoreChatPersonTurnAtCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ChatID, _ = c.Args[1].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockCompactStoreLatestHumanTurnAuthorCall is one recorded call of MockCompactStore.LatestHumanTurnAuthor, one
-// field per parameter.
-type MockCompactStoreLatestHumanTurnAuthorCall struct {
-	Ctx    context.Context
-	ChatID string
-}
-
-// LatestHumanTurnAuthorCalls returns every recorded LatestHumanTurnAuthor call, oldest first, with
-// its arguments typed. It reads the same log as Calls("LatestHumanTurnAuthor").
-func (m *MockCompactStore) LatestHumanTurnAuthorCalls() []MockCompactStoreLatestHumanTurnAuthorCall {
-	var out []MockCompactStoreLatestHumanTurnAuthorCall
-	for _, c := range m.Recorder.Calls("LatestHumanTurnAuthor") {
-		var r MockCompactStoreLatestHumanTurnAuthorCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
 		out = append(out, r)
@@ -8506,7 +8446,7 @@ func (m *MockWorktreeReviver) ReviveArchivedWorktreeCalls() []MockWorktreeRevive
 var _ WorktreeReviver = (*MockWorktreeReviver)(nil)
 
 // forge:section MockExecuteToolsStore
-// forge:hash=3b345ab919661f1d1b5134861966b04b3825b2506f5ce91ae03c842a040ae620
+// forge:hash=886837534e3d124f5b6f0d67b860f6010affc186ab84ede9ef2ea88f535107fe
 
 // MockExecuteToolsStore is a test mock for the ExecuteToolsStore interface.
 //
@@ -8535,9 +8475,9 @@ type MockExecuteToolsStore struct {
 	ListProjectDaemonsForProjectFunc func(context.Context, string) ([]*core.ProjectDaemon, error)
 	GetThreadFunc                    func(context.Context, string) (*db.Thread, error)
 	OwnerPromptedLastFunc            func(context.Context, string) (bool, error)
+	LatestHumanTurnAuthorFunc        func(context.Context, string) (string, bool, error)
 	ChatPersonTurnAtFunc             func(context.Context, string) (*time.Time, error)
 	GetChatFunc                      func(context.Context, string) (*db.Chat, error)
-	LatestHumanTurnAuthorFunc        func(context.Context, string) (string, bool, error)
 }
 
 // ChatRunNamesEndUser records the call and delegates to ChatRunNamesEndUserFunc when set.
@@ -8702,6 +8642,15 @@ func (m *MockExecuteToolsStore) OwnerPromptedLast(ctx context.Context, chatID st
 	return false, contractkit.MockNotSet("MockExecuteToolsStore", "OwnerPromptedLast")
 }
 
+// LatestHumanTurnAuthor records the call and delegates to LatestHumanTurnAuthorFunc when set.
+func (m *MockExecuteToolsStore) LatestHumanTurnAuthor(ctx context.Context, chatID string) (string, bool, error) {
+	m.Recorder.Record("LatestHumanTurnAuthor", ctx, chatID)
+	if m.LatestHumanTurnAuthorFunc != nil {
+		return m.LatestHumanTurnAuthorFunc(ctx, chatID)
+	}
+	return "", false, contractkit.MockNotSet("MockExecuteToolsStore", "LatestHumanTurnAuthor")
+}
+
 // ChatPersonTurnAt records the call and delegates to ChatPersonTurnAtFunc when set.
 func (m *MockExecuteToolsStore) ChatPersonTurnAt(ctx context.Context, chatID string) (*time.Time, error) {
 	m.Recorder.Record("ChatPersonTurnAt", ctx, chatID)
@@ -8718,15 +8667,6 @@ func (m *MockExecuteToolsStore) GetChat(ctx context.Context, id string) (*db.Cha
 		return m.GetChatFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockExecuteToolsStore", "GetChat")
-}
-
-// LatestHumanTurnAuthor records the call and delegates to LatestHumanTurnAuthorFunc when set.
-func (m *MockExecuteToolsStore) LatestHumanTurnAuthor(ctx context.Context, chatID string) (string, bool, error) {
-	m.Recorder.Record("LatestHumanTurnAuthor", ctx, chatID)
-	if m.LatestHumanTurnAuthorFunc != nil {
-		return m.LatestHumanTurnAuthorFunc(ctx, chatID)
-	}
-	return "", false, contractkit.MockNotSet("MockExecuteToolsStore", "LatestHumanTurnAuthor")
 }
 
 // MockExecuteToolsStoreChatRunNamesEndUserCall is one recorded call of MockExecuteToolsStore.ChatRunNamesEndUser, one
@@ -9105,6 +9045,26 @@ func (m *MockExecuteToolsStore) OwnerPromptedLastCalls() []MockExecuteToolsStore
 	return out
 }
 
+// MockExecuteToolsStoreLatestHumanTurnAuthorCall is one recorded call of MockExecuteToolsStore.LatestHumanTurnAuthor, one
+// field per parameter.
+type MockExecuteToolsStoreLatestHumanTurnAuthorCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// LatestHumanTurnAuthorCalls returns every recorded LatestHumanTurnAuthor call, oldest first, with
+// its arguments typed. It reads the same log as Calls("LatestHumanTurnAuthor").
+func (m *MockExecuteToolsStore) LatestHumanTurnAuthorCalls() []MockExecuteToolsStoreLatestHumanTurnAuthorCall {
+	var out []MockExecuteToolsStoreLatestHumanTurnAuthorCall
+	for _, c := range m.Recorder.Calls("LatestHumanTurnAuthor") {
+		var r MockExecuteToolsStoreLatestHumanTurnAuthorCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockExecuteToolsStoreChatPersonTurnAtCall is one recorded call of MockExecuteToolsStore.ChatPersonTurnAt, one
 // field per parameter.
 type MockExecuteToolsStoreChatPersonTurnAtCall struct {
@@ -9140,26 +9100,6 @@ func (m *MockExecuteToolsStore) GetChatCalls() []MockExecuteToolsStoreGetChatCal
 		var r MockExecuteToolsStoreGetChatCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockExecuteToolsStoreLatestHumanTurnAuthorCall is one recorded call of MockExecuteToolsStore.LatestHumanTurnAuthor, one
-// field per parameter.
-type MockExecuteToolsStoreLatestHumanTurnAuthorCall struct {
-	Ctx    context.Context
-	ChatID string
-}
-
-// LatestHumanTurnAuthorCalls returns every recorded LatestHumanTurnAuthor call, oldest first, with
-// its arguments typed. It reads the same log as Calls("LatestHumanTurnAuthor").
-func (m *MockExecuteToolsStore) LatestHumanTurnAuthorCalls() []MockExecuteToolsStoreLatestHumanTurnAuthorCall {
-	var out []MockExecuteToolsStoreLatestHumanTurnAuthorCall
-	for _, c := range m.Recorder.Calls("LatestHumanTurnAuthor") {
-		var r MockExecuteToolsStoreLatestHumanTurnAuthorCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ChatID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out
@@ -9248,7 +9188,7 @@ func (m *MockRunFundingStore) ChatFundingOrderCalls() []MockRunFundingStoreChatF
 var _ RunFundingStore = (*MockRunFundingStore)(nil)
 
 // forge:section MockGenerateTitleStore
-// forge:hash=97c05b641c33551d97c46e18a96d6e0bc481fa03a23e443f54a317b8a200dd2c
+// forge:hash=396427b2c320fd274b3b55e2e41c230188facd18599563a763baebf32ec0a390
 
 // MockGenerateTitleStore is a test mock for the GenerateTitleStore interface.
 //
@@ -9259,12 +9199,11 @@ var _ RunFundingStore = (*MockRunFundingStore)(nil)
 // canonical "MockGenerateTitleStore.<Method>Func not set" error.
 type MockGenerateTitleStore struct {
 	contractkit.Recorder
-	RunTxFunc                 func(context.Context, orm.TxPolicy, func(ctx context.Context) error) error
-	UpdateChatFunc            func(context.Context, *db.Chat) error
-	CreateUserUpdateFunc      func(context.Context, *db.UserUpdate) error
-	GetChatFunc               func(context.Context, string) (*db.Chat, error)
-	ChatPersonTurnAtFunc      func(context.Context, string) (*time.Time, error)
-	LatestHumanTurnAuthorFunc func(context.Context, string) (string, bool, error)
+	RunTxFunc            func(context.Context, orm.TxPolicy, func(ctx context.Context) error) error
+	UpdateChatFunc       func(context.Context, *db.Chat) error
+	CreateUserUpdateFunc func(context.Context, *db.UserUpdate) error
+	GetChatFunc          func(context.Context, string) (*db.Chat, error)
+	ChatPersonTurnAtFunc func(context.Context, string) (*time.Time, error)
 }
 
 // RunTx records the call and delegates to RunTxFunc when set.
@@ -9310,15 +9249,6 @@ func (m *MockGenerateTitleStore) ChatPersonTurnAt(ctx context.Context, chatID st
 		return m.ChatPersonTurnAtFunc(ctx, chatID)
 	}
 	return nil, contractkit.MockNotSet("MockGenerateTitleStore", "ChatPersonTurnAt")
-}
-
-// LatestHumanTurnAuthor records the call and delegates to LatestHumanTurnAuthorFunc when set.
-func (m *MockGenerateTitleStore) LatestHumanTurnAuthor(ctx context.Context, chatID string) (string, bool, error) {
-	m.Recorder.Record("LatestHumanTurnAuthor", ctx, chatID)
-	if m.LatestHumanTurnAuthorFunc != nil {
-		return m.LatestHumanTurnAuthorFunc(ctx, chatID)
-	}
-	return "", false, contractkit.MockNotSet("MockGenerateTitleStore", "LatestHumanTurnAuthor")
 }
 
 // MockGenerateTitleStoreRunTxCall is one recorded call of MockGenerateTitleStore.RunTx, one
@@ -9416,26 +9346,6 @@ func (m *MockGenerateTitleStore) ChatPersonTurnAtCalls() []MockGenerateTitleStor
 	var out []MockGenerateTitleStoreChatPersonTurnAtCall
 	for _, c := range m.Recorder.Calls("ChatPersonTurnAt") {
 		var r MockGenerateTitleStoreChatPersonTurnAtCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ChatID, _ = c.Args[1].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockGenerateTitleStoreLatestHumanTurnAuthorCall is one recorded call of MockGenerateTitleStore.LatestHumanTurnAuthor, one
-// field per parameter.
-type MockGenerateTitleStoreLatestHumanTurnAuthorCall struct {
-	Ctx    context.Context
-	ChatID string
-}
-
-// LatestHumanTurnAuthorCalls returns every recorded LatestHumanTurnAuthor call, oldest first, with
-// its arguments typed. It reads the same log as Calls("LatestHumanTurnAuthor").
-func (m *MockGenerateTitleStore) LatestHumanTurnAuthorCalls() []MockGenerateTitleStoreLatestHumanTurnAuthorCall {
-	var out []MockGenerateTitleStoreLatestHumanTurnAuthorCall
-	for _, c := range m.Recorder.Calls("LatestHumanTurnAuthor") {
-		var r MockGenerateTitleStoreLatestHumanTurnAuthorCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
 		out = append(out, r)
@@ -10210,7 +10120,7 @@ func (m *MockProjectWorktreeReader) GetWorktreeCalls() []MockProjectWorktreeRead
 var _ ProjectWorktreeReader = (*MockProjectWorktreeReader)(nil)
 
 // forge:section MockMachineResumeWakeStore
-// forge:hash=798701cf9783872aba89934e54a12499b70843a65a2990e3c70eaae0a9ea97fb
+// forge:hash=29687194dc48e4a31ab7869e2e43d56abc8de46c61594390858af3aee0cdaefe
 
 // MockMachineResumeWakeStore is a test mock for the MachineResumeWakeStore interface.
 //
@@ -10221,10 +10131,9 @@ var _ ProjectWorktreeReader = (*MockProjectWorktreeReader)(nil)
 // canonical "MockMachineResumeWakeStore.<Method>Func not set" error.
 type MockMachineResumeWakeStore struct {
 	contractkit.Recorder
-	SetChatDaemonBlockedFunc  func(context.Context, string, bool) error
-	GetChatFunc               func(context.Context, string) (*db.Chat, error)
-	ChatPersonTurnAtFunc      func(context.Context, string) (*time.Time, error)
-	LatestHumanTurnAuthorFunc func(context.Context, string) (string, bool, error)
+	SetChatDaemonBlockedFunc func(context.Context, string, bool) error
+	GetChatFunc              func(context.Context, string) (*db.Chat, error)
+	ChatPersonTurnAtFunc     func(context.Context, string) (*time.Time, error)
 }
 
 // SetChatDaemonBlocked records the call and delegates to SetChatDaemonBlockedFunc when set.
@@ -10252,15 +10161,6 @@ func (m *MockMachineResumeWakeStore) ChatPersonTurnAt(ctx context.Context, chatI
 		return m.ChatPersonTurnAtFunc(ctx, chatID)
 	}
 	return nil, contractkit.MockNotSet("MockMachineResumeWakeStore", "ChatPersonTurnAt")
-}
-
-// LatestHumanTurnAuthor records the call and delegates to LatestHumanTurnAuthorFunc when set.
-func (m *MockMachineResumeWakeStore) LatestHumanTurnAuthor(ctx context.Context, chatID string) (string, bool, error) {
-	m.Recorder.Record("LatestHumanTurnAuthor", ctx, chatID)
-	if m.LatestHumanTurnAuthorFunc != nil {
-		return m.LatestHumanTurnAuthorFunc(ctx, chatID)
-	}
-	return "", false, contractkit.MockNotSet("MockMachineResumeWakeStore", "LatestHumanTurnAuthor")
 }
 
 // MockMachineResumeWakeStoreSetChatDaemonBlockedCall is one recorded call of MockMachineResumeWakeStore.SetChatDaemonBlocked, one
@@ -10325,31 +10225,11 @@ func (m *MockMachineResumeWakeStore) ChatPersonTurnAtCalls() []MockMachineResume
 	return out
 }
 
-// MockMachineResumeWakeStoreLatestHumanTurnAuthorCall is one recorded call of MockMachineResumeWakeStore.LatestHumanTurnAuthor, one
-// field per parameter.
-type MockMachineResumeWakeStoreLatestHumanTurnAuthorCall struct {
-	Ctx    context.Context
-	ChatID string
-}
-
-// LatestHumanTurnAuthorCalls returns every recorded LatestHumanTurnAuthor call, oldest first, with
-// its arguments typed. It reads the same log as Calls("LatestHumanTurnAuthor").
-func (m *MockMachineResumeWakeStore) LatestHumanTurnAuthorCalls() []MockMachineResumeWakeStoreLatestHumanTurnAuthorCall {
-	var out []MockMachineResumeWakeStoreLatestHumanTurnAuthorCall
-	for _, c := range m.Recorder.Calls("LatestHumanTurnAuthor") {
-		var r MockMachineResumeWakeStoreLatestHumanTurnAuthorCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ChatID, _ = c.Args[1].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
 // Compile-time check.
 var _ MachineResumeWakeStore = (*MockMachineResumeWakeStore)(nil)
 
 // forge:section MockPreflightDaemonCheckStore
-// forge:hash=bb2f69a8f9519f37fb00c34a5ccb20a7d07cd545857a80137f94a600727ecb80
+// forge:hash=c2f5eefd20e3425ed55310d1e89a41c28a623918d46a01774f7f610cedc3969c
 
 // MockPreflightDaemonCheckStore is a test mock for the PreflightDaemonCheckStore interface.
 //
@@ -10365,7 +10245,6 @@ type MockPreflightDaemonCheckStore struct {
 	SetChatDaemonBlockedFunc    func(context.Context, string, bool) error
 	GetChatFunc                 func(context.Context, string) (*db.Chat, error)
 	ChatPersonTurnAtFunc        func(context.Context, string) (*time.Time, error)
-	LatestHumanTurnAuthorFunc   func(context.Context, string) (string, bool, error)
 }
 
 // QueueChatForMachine records the call and delegates to QueueChatForMachineFunc when set.
@@ -10411,15 +10290,6 @@ func (m *MockPreflightDaemonCheckStore) ChatPersonTurnAt(ctx context.Context, ch
 		return m.ChatPersonTurnAtFunc(ctx, chatID)
 	}
 	return nil, contractkit.MockNotSet("MockPreflightDaemonCheckStore", "ChatPersonTurnAt")
-}
-
-// LatestHumanTurnAuthor records the call and delegates to LatestHumanTurnAuthorFunc when set.
-func (m *MockPreflightDaemonCheckStore) LatestHumanTurnAuthor(ctx context.Context, chatID string) (string, bool, error) {
-	m.Recorder.Record("LatestHumanTurnAuthor", ctx, chatID)
-	if m.LatestHumanTurnAuthorFunc != nil {
-		return m.LatestHumanTurnAuthorFunc(ctx, chatID)
-	}
-	return "", false, contractkit.MockNotSet("MockPreflightDaemonCheckStore", "LatestHumanTurnAuthor")
 }
 
 // MockPreflightDaemonCheckStoreQueueChatForMachineCall is one recorded call of MockPreflightDaemonCheckStore.QueueChatForMachine, one
@@ -10521,26 +10391,6 @@ func (m *MockPreflightDaemonCheckStore) ChatPersonTurnAtCalls() []MockPreflightD
 	var out []MockPreflightDaemonCheckStoreChatPersonTurnAtCall
 	for _, c := range m.Recorder.Calls("ChatPersonTurnAt") {
 		var r MockPreflightDaemonCheckStoreChatPersonTurnAtCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ChatID, _ = c.Args[1].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockPreflightDaemonCheckStoreLatestHumanTurnAuthorCall is one recorded call of MockPreflightDaemonCheckStore.LatestHumanTurnAuthor, one
-// field per parameter.
-type MockPreflightDaemonCheckStoreLatestHumanTurnAuthorCall struct {
-	Ctx    context.Context
-	ChatID string
-}
-
-// LatestHumanTurnAuthorCalls returns every recorded LatestHumanTurnAuthor call, oldest first, with
-// its arguments typed. It reads the same log as Calls("LatestHumanTurnAuthor").
-func (m *MockPreflightDaemonCheckStore) LatestHumanTurnAuthorCalls() []MockPreflightDaemonCheckStoreLatestHumanTurnAuthorCall {
-	var out []MockPreflightDaemonCheckStoreLatestHumanTurnAuthorCall
-	for _, c := range m.Recorder.Calls("LatestHumanTurnAuthor") {
-		var r MockPreflightDaemonCheckStoreLatestHumanTurnAuthorCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
 		out = append(out, r)

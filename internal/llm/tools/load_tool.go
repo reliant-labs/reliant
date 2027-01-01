@@ -48,7 +48,7 @@ const deferredFamilyExamples = 3
 
 // collapsedTags are the tags whose deferred tools the description summarizes
 // as one family, loadable whole with tag:<tag>.
-var collapsedTags = []ToolTag{TagGTM}
+var collapsedTags = []ToolTag{TagGTM, TagWork}
 
 func NewLoadToolTool() Tool {
 	return NewToolWrapper[LoadToolParams, ToolResponse](&loadToolTool{})

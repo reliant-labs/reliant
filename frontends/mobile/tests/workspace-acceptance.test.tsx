@@ -8,7 +8,10 @@ import { WorkspaceSidebar } from "../src/components/workspace-sidebar";
 import { ChatInbox } from "../src/components/inbox";
 import { Action } from "../src/components/action";
 import { Conversation } from "../src/components/conversation";
-import { RunsPanel } from "../src/components/workspace-panels";
+import { ProjectPicker, RunsPanel } from "../src/components/workspace-panels";
+import { CreateWorkspace } from "../src/components/create-workspace";
+import type { NewChatHandle } from "../src/components/new-chat";
+import type { Project } from "../src/gen/reliant/v1/project_pb";
 import { Text } from "react-native";
 import { ChatActivity, WorkflowState } from "../src/gen/reliant/v1/chat_pb";
 
@@ -45,10 +48,12 @@ const mockGet = jest.fn(
 let mockIdentity: { subject: string; readOnly?: boolean } = { subject: "user" };
 let mockScopedClient: QueryClient | undefined;
 let mockHasDefaultOrg = true;
+let mockProjects: Partial<Project>[] = [];
 afterEach(() => {
   mockIdentity = { subject: "user" };
   mockScopedClient = undefined;
   mockHasDefaultOrg = true;
+  mockProjects = [];
 });
 const mockRuns = jest.fn(async (_request: { orgId?: string }) => ({
   runs: [
@@ -82,6 +87,7 @@ jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
   default: () => ({ width: 466, height: 950 }),
 }));
 jest.mock("react-native-safe-area-context", () => ({
+  SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children,
   SafeAreaView: ({ children }: { children: React.ReactNode }) => children,
   useSafeAreaInsets: () => ({ left: 0, right: 0, top: 0, bottom: 0 }),
 }));
@@ -125,12 +131,14 @@ jest.mock("../src/lib/chats", () => ({
     listChats: (...args: Parameters<typeof mockList>) => mockList(...args),
     getChat: (...args: Parameters<typeof mockGet>) => mockGet(...args),
   },
-  projects: { listProjects: async () => ({ projects: [] }) },
+  projects: { listProjects: async () => ({ projects: mockProjects }) },
   runs: { listRuns: (...args: Parameters<typeof mockRuns>) => mockRuns(...args) },
   inbox: { listInbox: (...args: Parameters<typeof mockInbox>) => mockInbox(...args) },
 }));
 jest.mock("../src/components/new-chat", () => ({
-  NewChat: function MockNewChat() {
+  NewChat: function MockNewChat({ ref }: { ref: React.Ref<NewChatHandle> }) {
+    const { useImperativeHandle } = jest.requireActual<typeof import("react")>("react");
+    useImperativeHandle(ref, () => ({ changeProject: (_id, accept) => accept?.() }));
     const { useQueryClient } =
       jest.requireActual<typeof import("@tanstack/react-query")>("@tanstack/react-query");
     mockScopedClient = useQueryClient();
@@ -151,6 +159,50 @@ async function flush() {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 }
+
+it("offers workspace creation only for a selected writable checkout in the current org", async () => {
+  mockProjects = [
+    { id: "legacy", isGitRepo: true },
+    { id: "local", isGitRepo: true, orgId: "a" },
+    { id: "no-checkout", isGitRepo: true, noCheckout: true },
+    { id: "viewer", isGitRepo: true, viewerAccess: true },
+    { id: "wrong-org", isGitRepo: true, orgId: "b" },
+  ];
+  const outer = createQueryClient();
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(
+      <QueryClientProvider client={outer}>
+        <HomeScreen />
+      </QueryClientProvider>,
+    );
+  });
+  await flush();
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress(),
+  );
+  const sidebar = () => tree.root.findByType(WorkspaceSidebar).props;
+  const selectProject = async (id?: string) => {
+    await act(async () => sidebar().onProjects());
+    await act(async () => tree.root.findByType(ProjectPicker).props.onPick(id));
+  };
+  expect(sidebar().onNewWorkspace).toBeUndefined();
+  for (const id of ["no-checkout", "viewer", "wrong-org"]) {
+    await selectProject(id);
+    expect(sidebar().onNewWorkspace).toBeUndefined();
+  }
+  await selectProject("legacy");
+  expect(sidebar().onNewWorkspace).toBeDefined();
+  await act(async () => sidebar().onNewWorkspace());
+  expect(tree.root.findByType(CreateWorkspace).props.projectId).toBe("legacy");
+  await selectProject("local");
+  expect(tree.root.findAllByType(CreateWorkspace)).toHaveLength(0);
+  expect(sidebar().onNewWorkspace).toBeDefined();
+  await selectProject();
+  expect(sidebar().onNewWorkspace).toBeUndefined();
+  act(() => tree.unmount());
+  outer.clear();
+});
 
 it("isolates late list and inbox results across A → B → A, and opens a moved owner chat by ID", async () => {
   const outer = createQueryClient();

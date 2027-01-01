@@ -66,7 +66,7 @@ function SupabaseEmailVerification({ email }: { email?: string }) {
   if (!emailToVerify) {
     return (
       <AuthLayout>
-        <div className="p-8 space-y-6">
+        <div className="px-5 py-6 space-y-6 sm:p-8">
           <AuthHeader
             title="Confirm your email"
             description="We don’t have an email address on this account. Sign in again to continue."
@@ -79,7 +79,7 @@ function SupabaseEmailVerification({ email }: { email?: string }) {
 
   return (
     <AuthLayout>
-      <div className="p-8 space-y-6">
+      <div className="px-5 py-6 space-y-6 sm:p-8">
         <AuthHeader title="Confirm your email" />
 
         <EmailCodeForm

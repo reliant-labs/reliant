@@ -257,7 +257,7 @@ describe("ChatPresenter: a wait in someone else's chat", () => {
     state.chat = memberChat(level, collab);
     renderPresenter();
     expect(screen.getByTestId("member-wait-note")).toHaveTextContent(
-      "Waiting for the organization's AI accounts. Messages from collaborators never use a personal account.",
+      "Waiting for the organization's AI accounts.",
     );
     expect(screen.queryByTestId("usage-limit-wait-note")).toBeNull();
     for (const name of ["Retry now", "Stop", /^Use /]) expect(screen.queryByRole("button", { name })).toBeNull();
@@ -268,7 +268,7 @@ describe("ChatPresenter: a wait in someone else's chat", () => {
     state.chat = memberChat(ChatAccessLevel.REPLY);
     renderPresenter();
     const note = screen.getByTestId("member-wait-note");
-    expect(note).toHaveTextContent("The agent is waiting and will carry on by itself.");
+    expect(note).toHaveTextContent("The agent is waiting for an AI account and will carry on when one is available.");
     expect(note).not.toHaveTextContent(/organization|usage limit|Anthropic/);
   });
 

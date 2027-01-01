@@ -53,6 +53,9 @@ const (
 	// MachineMonitor elects the worker that judges the machines' alerts
 	// (internal/machinemonitor).
 	MachineMonitor Key = 0x7265_6c69_616e_7407 // "reliant\x07"
+	// WorkClaimSweep elects the worker that renews and ends the claims runs
+	// hold on tasks (internal/worksweep).
+	WorkClaimSweep Key = 0x7265_6c69_616e_7408 // "reliant\x08"
 )
 
 // Deps is what the lock service is built from.

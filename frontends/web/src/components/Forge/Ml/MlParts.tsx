@@ -93,7 +93,7 @@ export function MlFrame({
   children,
   testId,
 }: {
-  view: MlView | "machines" | "stack";
+  view: MlView | "stack";
   title?: string;
   subtitle?: ReactNode;
   meta?: ReactNode;
@@ -103,7 +103,7 @@ export function MlFrame({
   children: ReactNode;
   testId?: string;
 }) {
-  view = view === "machines" ? "fleet" : view === "stack" ? "setup" : view;
+  view = view === "stack" ? "setup" : view;
   const early = ML_EARLY_ACCESS_VIEWS.includes(view);
   const trail: MlCrumb[] = [{ label: "ML", href: orgPath({ kind: "ml", view: "overview" }) }, { label: ML_VIEW_LABELS[view], href: orgPath({ kind: "ml", view }) }, ...(crumbs ?? [])];
   return (

@@ -208,6 +208,9 @@ type Service interface {
 	// ItemSender is the mailbox an email-type item would leave from if the
 	// actor sent it: what "Assign to me" shows first.
 	ItemSender(ctx context.Context, actor Actor, itemID string) (ItemSender, error)
+	// ItemDrafter is the agent that drafted an item, as far as the actor may
+	// see it: the zero value when there is nothing to tell.
+	ItemDrafter(ctx context.Context, actor Actor, itemID string) (ItemDrafter, error)
 	// ListGmailSendAs lists the addresses a Gmail connection can send as,
 	// for a person choosing a channel's from_address: the channel's
 	// connection (in.ChannelID), else in.ConnectionID, else the actor's
@@ -437,6 +440,11 @@ type Service interface {
 	// enabled and how its latest firing went (WorkflowCatalog,
 	// TriggerStatus). The run is named for the workflow's owner only.
 	ListCampaignWorkflows(ctx context.Context, actor Actor, in ListCampaignWorkflowsInput) (ListCampaignWorkflowsResult, error)
+	// ListWorkflows lists the org's GTM workflows the actor may see, by name
+	// (at most MaxListedWorkflows): every one linked to a campaign, and those
+	// that name a GTM tool and are the actor's own or shared with the org. A
+	// teammate's private workflow linked to no campaign is never listed.
+	ListWorkflows(ctx context.Context, actor Actor) (ListWorkflowsResult, error)
 	// LinkCampaignWorkflow links a workflow the actor may read to a campaign
 	// (agent or person). A workflow with no org is given the campaign's;
 	// one of another org is ErrWorkflowOtherOrg. It never enables anything.
@@ -1317,6 +1325,11 @@ type Store interface {
 	// ListCampaignWorkflows returns orgID's campaign's links, oldest first
 	// (at most MaxCampaignWorkflows).
 	ListCampaignWorkflows(ctx context.Context, orgID, campaignID string) ([]*store.GtmCampaignWorkflow, error)
+	// ListWorkflowLinks returns orgID's links of every campaign with each
+	// campaign's name, newest first, at most limit.
+	ListWorkflowLinks(ctx context.Context, orgID string, limit int) ([]WorkflowLink, error)
+	// CampaignNames returns the names of orgID's campaigns among ids, by id.
+	CampaignNames(ctx context.Context, orgID string, ids []string) (map[string]string, error)
 	// CountCampaignWorkflows counts orgID's campaign's links.
 	CountCampaignWorkflows(ctx context.Context, orgID, campaignID string) (int64, error)
 	// GetCampaignWorkflow returns the link of workflowID to orgID's campaign.

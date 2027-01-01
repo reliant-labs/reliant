@@ -97,7 +97,7 @@ describe("GrantChatMemberDialog", () => {
     const disclosure = screen.getByTestId("grant-member-disclosure");
     expect(disclosure).toHaveTextContent("What Reply lets Dana do");
     expect(disclosure).toHaveTextContent("Their messages go to your agent, not to you");
-    expect(disclosure).toHaveTextContent("your machine, with your credentials, and the organization pays for it");
+    expect(disclosure).toHaveTextContent("your machine, with your credentials, on the AI account the chat already uses, which can be your own");
     expect(disclosure).toHaveTextContent("Dana can ask it to read any file you can read");
     expect(disclosure).toHaveTextContent("can answer the questions it asks");
     expect(disclosure).toHaveTextContent("Tool results stay hidden from them");

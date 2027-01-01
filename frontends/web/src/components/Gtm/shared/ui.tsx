@@ -452,6 +452,9 @@ export const WORKFLOW_PURPOSE: Partial<Record<GtmWorkflowPurpose, string>> = {
   [GtmWorkflowPurpose.FOLLOW_UP_SENDER]: "Follow-up sender",
   [GtmWorkflowPurpose.CRM_SYNC]: "CRM sync",
   [GtmWorkflowPurpose.BLOG_PUBLISHER]: "Blog publisher",
+  [GtmWorkflowPurpose.SIGNAL_WATCH]: "Signal watch",
+  [GtmWorkflowPurpose.EVENT_FINDER]: "Event finder",
+  [GtmWorkflowPurpose.EVENT_FOLLOW_UP]: "Event follow-up",
   [GtmWorkflowPurpose.OTHER]: "Other",
 };
 

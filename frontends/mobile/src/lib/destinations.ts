@@ -1,3 +1,5 @@
+import { workNavigation } from "@reliantlabs/app-core/work-navigation";
+
 // Canonical web paths for the destinations the native shell understands or may
 // eventually present. These are not Expo routes and do not navigate by themselves.
 export type Destination =
@@ -28,8 +30,8 @@ export function parseDestination(path: string): Destination | null {
   }
   const org = orgSegment ? { orgSegment } : {};
   if (route === "/") return { kind: "chats", ...org };
-  if (route === "/inbox") return { kind: "inbox", ...org };
-  if (route === "/workflows/runs") return { kind: "runs", ...org };
+  if (route === workNavigation.inbox.path) return { kind: "inbox", ...org };
+  if (route === workNavigation.runs.path) return { kind: "runs", ...org };
   const chat = /^\/c\/([A-Za-z0-9_-]{1,64})$/.exec(route);
   if (chat) return { kind: "chat", chatId: chat[1], ...org };
   const run = /^\/workflows\/runs\/([A-Za-z0-9_-]{1,64})$/.exec(route);
@@ -51,10 +53,10 @@ export function formatDestination(destination: Destination): string {
       path = `/c/${destination.chatId}`;
       break;
     case "inbox":
-      path = "/inbox";
+      path = workNavigation.inbox.path;
       break;
     case "runs":
-      path = "/workflows/runs";
+      path = workNavigation.runs.path;
       break;
     case "run":
       if (!ID.test(destination.runId)) throw new Error("Invalid run ID");

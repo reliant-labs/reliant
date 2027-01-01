@@ -145,24 +145,14 @@ describe.each(['google', 'github', 'apple'] as const)('%s sign-in', (provider) =
     )
   })
 
-  it('falls back to the hosted callback when the loopback listener fails', async () => {
+  it('fails before opening consent when the loopback listener fails', async () => {
     asDesktop()
     startOAuthRedirectMock.mockRejectedValue(new Error('EADDRINUSE'))
 
-    await call(provider)
-
-    // A listener that cannot start must not block sign-in: the HOSTED callback
-    // still completes the flow, so this degrades rather than throwing.
-    // getAppURL() resolves the hosted origin here rather than the document
-    // origin, because a desktop renderer's own origin is unreachable from the
-    // system browser that finishes the round trip.
-    expect(signInWithOAuthMock).toHaveBeenCalledWith({
-      provider,
-      options: {
-        redirectTo: 'https://app.reliantlabs.io/auth/callback',
-        skipBrowserRedirect: true,
-      },
-    })
+    // A hosted callback cannot use this renderer's verifier either.
+    await expect(call(provider)).rejects.toThrow('EADDRINUSE')
+    expect(signInWithOAuthMock).not.toHaveBeenCalled()
+    expect(windowOpenMock).not.toHaveBeenCalled()
   })
 
   it('asks for a desktop update in builds whose bridge has no loopback receiver', async () => {

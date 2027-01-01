@@ -505,8 +505,8 @@ input or preset expression shows up when the agent calls the tool.
 
 On Linux, which every Reliant cloud machine runs, the command also starts in a sandbox: its own user,
 mount and PID namespaces, where the daemon's credential files (`~/.reliant/daemon.json`,
-`~/.git-credentials`, `~/.ssh`, `~/.config/gh`, cloud logins) are absent, the container engine's socket is
-`/dev/null`, and shell startup files and git config are read-only. Where the machine does not allow that
+`~/.git-credentials`, `~/.ssh`, `~/.config/gh`, cloud logins) and the container engine's socket
+are absent, and shell startup files and git config are read-only. Where the machine does not allow that
 sandbox, the command is refused, never run with credentials. On macOS and Windows only the environment is
 cleaned, so a command there that goes looking can still read those files. Either way the command keeps the
 network and can write its checkout: it is a boundary around your credentials, not around your code.
@@ -518,11 +518,12 @@ these CLIs needs `credentials: inherit`;
 steps that do not. Cursor worktrees under `~/.cursor/worktrees` remain accessible to `credentials: none`
 commands; only the credential files above are hidden, not the whole `~/.cursor` directory.
 
-The chart repositories recorded with `helm repo add` (`~/.config/helm/repositories.yaml`) are hidden from
-v1.100.0. Until then, a `credentials: none` command on a machine that has the file prints one line on its
-stderr before it starts, naming it. Its stdout is unchanged, but `output` (stdout and stderr together)
-carries the line. Give Helm the repository's URL (`--repo <URL>`) in such a step, or use
-`credentials: inherit`.
+The chart repositories recorded with `helm repo add` (`~/.config/helm/repositories.yaml`) are still readable. A later
+release hides them, because the file holds their passwords. Until then, a `credentials: none` command on a machine
+that has the file prints one line on its stderr before it starts, naming it. Its stdout is unchanged, but `output`
+(stdout and stderr together) carries the line.
+[Helm chart repositories](/guides/machines/sandbox-agent-commands-credentials-none#helm-chart-repositories) says what
+to change in such a step.
 
 Publish a branch with a `git_publish` node, which never gives its credential to a shell. See
 [Run AI agent commands without access to your credentials](/guides/machines/sandbox-agent-commands-credentials-none).
@@ -863,7 +864,7 @@ A loop you write takes the same caps in a `budget:` block. Values can be templat
 Every cap is optional, and `0` means no cap. A cap written with no value (`max_cost_usd:`) or under a misspelled name is an error, never a run with no limit.
 
 - **Sub-agents count.** What a sub-agent spends, and the tool calls it makes, count towards the budget of the agent that started it. When that budget is used up, both stop.
-- **The current turn finishes.** Caps are checked between turns, so an agent can go over by what its last turn uses, a long command included. An agent that has just finished its work is not reported as stopped.
+- **The current turn finishes.** Caps are checked between turns, so an agent can go over by what its last turn uses, a long command included. Agents working at the same time each finish their current turn, and a sub-agent started by the turn that used the budget up still takes its first one. An agent that has just finished its work is not reported as stopped.
 - **The workflow goes on.** The step ends normally with what the agent has so far. Branch on `nodes.<id>.budget_reached` (`cost`, `minutes`, `tool_calls` or empty) and print `nodes.<id>.budget_message`. On your own loop the names are `_budget_reached` and `_budget_message`.
 - **Your message starts a new budget.** Write to a chat whose agent ended on its budget and a new run answers you, with the full budget again. A message from one of its own sub-agents does not do that.
 - **Parallel loops take no budget.** Put one on the loop inside each iteration, or on a sequential loop around it.

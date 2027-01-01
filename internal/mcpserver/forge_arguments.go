@@ -17,35 +17,55 @@ import (
 
 // mountForgeTools puts forge's hosted tools on srv, for both servers that have
 // them: the connector's and the in-process reader's. Each call's arguments are
-// read first, inside any outer middleware, which so sees a refusal too.
+// read first, inside any outer middleware, which so sees a refusal too. A tool
+// that is not served is not mounted either, whatever a grant names.
 func mountForgeTools(srv *mcp.Server, opts forgecli.AccountToolsOptions, outer ...mcp.Middleware) error {
+	served := []string{}
+	for _, t := range ForgeTools() {
+		if opts.Tools == nil || slices.Contains(opts.Tools, t.Name) {
+			served = append(served, t.Name)
+		}
+	}
+	opts.Tools = served
 	srv.AddReceivingMiddleware(append(outer, forgeArgumentsMiddleware)...)
 	return forgecli.AddHostedTools(srv, opts)
 }
 
-// forgeToolArguments is every tool and argument this package has read. A call
-// naming anything else is refused, so what forge adds is listed here first.
+// forgeToolArguments is every tool and argument this package has read and
+// serves. A tool that is not here is not offered, and a call naming anything
+// else is refused, so what forge adds is listed here first.
 var forgeToolArguments = map[string][]string{
-	"benefits":       {"all", "category"},
-	"envs_list":      {"project"},
-	"explain_error":  {"env", "error", "error_reason", "exit_code"},
-	"obs_changes":    {"env", "limit", "project", "since"},
-	"obs_check":      {"env", "project", "promotion", "release", "window"},
-	"obs_digest":     {"env", "limit", "project", "since"},
-	"obs_init":       {"envs", "project", "service", "token_name", "ttl"},
-	"obs_issue":      {"env", "events", "id", "project"},
-	"obs_issues":     {"env", "from", "limit", "page_token", "project", "services", "since", "since_release", "sort", "status", "to"},
-	"obs_logs":       {"env", "from", "limit", "oldest", "page_token", "project", "query", "services", "severity", "since", "to", "trace"},
-	"obs_ops":        {"env", "from", "kind", "name", "project", "services", "since", "sort", "to", "top"},
-	"obs_status":     {"env", "from", "limit", "project", "services", "since", "to"},
-	"obs_traces":     {"env", "errors", "from", "limit", "min_duration", "page_token", "project", "route", "services", "since", "slow", "to"},
-	"release_record": {"commit", "env", "project", "run_id", "run_url", "version", "workloads", "workloads[].image", "workloads[].workload"},
-	"release_show":   {"env", "project", "ref"},
-	"releases_list":  {"env", "health", "limit", "project", "since"},
-	"skill_list":     {"all", "group", "include_migrations"},
-	"skill_load":     {"name"},
-	"skill_search":   {"query"},
-	"why":            {"at", "cloud", "reason"},
+	"benefits":             {"all", "category"},
+	"envs_list":            {"project"},
+	"explain_error":        {"env", "error", "error_reason", "exit_code"},
+	"obs_changes":          {"env", "limit", "project", "since"},
+	"obs_check":            {"env", "project", "promotion", "release", "window"},
+	"obs_digest":           {"env", "limit", "project", "since"},
+	"obs_init":             {"envs", "project", "service", "token_name", "ttl"},
+	"obs_issue":            {"env", "events", "id", "project"},
+	"obs_issues":           {"env", "from", "limit", "page_token", "project", "services", "since", "since_release", "sort", "status", "to"},
+	"obs_logs":             {"env", "from", "limit", "oldest", "page_token", "project", "query", "services", "severity", "since", "to", "trace"},
+	"obs_maintenance_list": {"env", "project", "since"},
+	"obs_ops":              {"env", "from", "kind", "name", "project", "services", "since", "sort", "to", "top"},
+	"obs_status":           {"env", "from", "limit", "project", "services", "since", "to"},
+	"obs_traces":           {"env", "errors", "from", "limit", "min_duration", "page_token", "project", "route", "services", "since", "slow", "to"},
+	"release_record":       {"commit", "env", "project", "run_id", "run_url", "version", "workloads", "workloads[].image", "workloads[].workload"},
+	"release_show":         {"env", "project", "ref"},
+	"releases_list":        {"env", "health", "limit", "project", "since"},
+	"skill_list":           {"all", "group", "include_migrations"},
+	"skill_load":           {"name"},
+	"skill_search":         {"query"},
+	"why":                  {"at", "cloud", "reason"},
+}
+
+// forgeNotServed are forge's tools that were read and are not served, each with
+// what a call is told.
+var forgeNotServed = map[string]string{
+	// It keeps new server errors from opening an issue for up to 24 hours and
+	// cannot be withdrawn. Whether a person is asked first is up to the
+	// application that calls: the connector has no approval of its own.
+	"obs_maintenance_declare": "obs_maintenance_declare is not available through Reliant Cloud's connector: a window keeps new errors from opening an issue and cannot be withdrawn. " +
+		"A person declares it with `reliant forge obs maintenance declare <env>`; obs_maintenance_list shows what is declared",
 }
 
 // cobraWords are the command words every forge verb answers to.
@@ -85,6 +105,9 @@ func forgeArgumentsMiddleware(next mcp.MethodHandler) mcp.MethodHandler {
 // forgeArguments checks a call of tool and returns its arguments as forge gets
 // them.
 func forgeArguments(tool string, raw json.RawMessage) (json.RawMessage, error) {
+	if why := forgeNotServed[tool]; why != "" {
+		return nil, errors.New(why)
+	}
 	known, ok := forgeToolArguments[tool]
 	if !ok {
 		return nil, fmt.Errorf("%s is not a tool of Reliant Cloud", tool)

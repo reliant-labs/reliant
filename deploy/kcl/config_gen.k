@@ -44,7 +44,7 @@ schema ApiServerConfigNotifications:
         app_url != "", "app_url = \"\" cannot reach the process: an empty NOTIFICATIONS_APP_URL counts as unset, so it would load the default \"https://app.reliantlabs.io\" — set a value, or change its default in the proto"
 
 # forge:section schema ApiServerConfig
-# forge:hash=71d6243ab27daf5096704d45e1083b03be07f08c0b4e3f45859e422d927e8105
+# forge:hash=888a093f0869437a1acc6b07756e79ca65e7c5cca5b03a7eba11b9678b826506
 schema ApiServerConfig:
     # JWT public key PEM for token validation
     jwt_public_key: str = ""
@@ -166,6 +166,8 @@ schema ApiServerConfig:
     hosted_actions_url: str = ""
     # PEM trust bundle for the private controller `reliant secret exec` resolves through; reloaded for each connection
     hosted_actions_ca_file: str = ""
+    # Comma-separated source=trigger_id pairs: the webhook trigger control-plane may deliver each of its event sources to (none serves no route)
+    control_plane_trigger_sources: str = ""
     # orgs config block (OrgsConfig). Set its fields as `orgs.<field> = ...`.
     orgs: ApiServerConfigOrgs = ApiServerConfigOrgs {}
     # chat_collaboration config block (ChatCollaborationConfig). Set its fields as `chat_collaboration.<field> = ...`.
@@ -332,7 +334,7 @@ apiServerConfigEnvMap = lambda c: ApiServerConfig, config_secrets: [str] -> {str
         "NOTIFICATIONS_APP_URL" = c.notifications.app_url
 
         # forge:section apiServerConfigEnvMap values (root) #2
-        # forge:hash=7d6c8837d2757c2f8208c6cb9c8097ed25a4ed813af8966a631671515270614f
+        # forge:hash=dab86447f6fdbd0a885925a3797c2a91602fd04fac50d769c56d93fabe07fd86
         "RELIANT_SERVICE_ACCOUNT_KEY_STARTS_PER_MINUTE" = str(c.service_account_key_starts_per_minute)
         "RELIANT_SERVICE_ACCOUNT_KEY_MAX_ACTIVE_RUNS" = str(c.service_account_key_max_active_runs)
         "RELIANT_SERVICE_ACCOUNT_ORG_STARTS_PER_MINUTE" = str(c.service_account_org_starts_per_minute)
@@ -341,6 +343,7 @@ apiServerConfigEnvMap = lambda c: ApiServerConfig, config_secrets: [str] -> {str
             "RELIANT_API_HOSTED_ACTIONS_URL" = c.hosted_actions_url
         if c.hosted_actions_ca_file != "":
             "RELIANT_API_HOSTED_ACTIONS_CA_FILE" = c.hosted_actions_ca_file
+        "RELIANT_CONTROL_PLANE_TRIGGER_SOURCES" = c.control_plane_trigger_sources
 
         # forge:section apiServerConfigEnvMap values (end)
         # forge:hash=32b348156db484a6bfc9026984d82fa5308a88b0f1b77cb5e31845597dd30b46
@@ -2667,13 +2670,14 @@ ROOTS: {str: Root} = {
             "NOTIFICATIONS_APP_URL",
 
             # forge:section root api env (root) #2
-            # forge:hash=9c4e6907220dd4614b7cfd8936341edbfc3d4ca3fae1254eb701a9a87e16f1ca
+            # forge:hash=0a25af660b7032a1da18177dcef3d917a49295a516487d4581ce887a2affe60d
             "RELIANT_SERVICE_ACCOUNT_KEY_STARTS_PER_MINUTE",
             "RELIANT_SERVICE_ACCOUNT_KEY_MAX_ACTIVE_RUNS",
             "RELIANT_SERVICE_ACCOUNT_ORG_STARTS_PER_MINUTE",
             "RELIANT_SERVICE_ACCOUNT_ORG_MAX_ACTIVE_RUNS",
             "RELIANT_API_HOSTED_ACTIONS_URL",
             "RELIANT_API_HOSTED_ACTIONS_CA_FILE",
+            "RELIANT_CONTROL_PLANE_TRIGGER_SOURCES",
             "DATABASE_DRIVER",
             "RELIANT_DB_MAX_OPEN_CONNS",
             "RELIANT_DB_MAX_IDLE_CONNS",
@@ -3274,7 +3278,7 @@ ROOTS: {str: Root} = {
             "NATS_URL",
 
             # forge:section root worker required_secrets (end)
-            # forge:hash=8e67589db1a87f063908fd4a1f80c1a406a5d200d1bee1157bd2171a4e54425c
+            # forge:hash=473fedb46419251313c97dd99fe1ece0a43e97fbdf3e13c57a36b87c64d21762
         ]
         families = [RootFamily {prefix = "RELIANT_OAUTH_", suffix = "_CLIENT_ID"}, RootFamily {prefix = "RELIANT_OAUTH_", suffix = "_CLIENT_SECRET", sensitive = True}]
     }
@@ -3291,7 +3295,7 @@ root_of = lambda name: str -> {str:} {
 rootEnvMap = lambda c: ReliantProcess, w: any -> {str: str | forge.SecretRef} {
     assert w.root in ROOTS, "workload '${w.name}': root \"${w.root}\" is not a root of this binary — the roots are ${sorted([_k for _k in ROOTS])}"
     _r = ROOTS[w.root]
-    assert not w.args or w.args == _r.args, "workload '${w.name}': args ${w.args} do not run root \"${w.root}\", which runs as ${_r.args} — bind it with config_gen.root_of(\"${w.root}\")"
+    assert not w.args or w.args == _r.args, "workload '${w.name}': args ${w.args} do not run root \"${w.root}\", which runs as ${_r.args} — bind it with config_gen.root_of(\"${w.root}\"), which sets them. For a setting passed as a flag, give its config field an env_var and set it in the env's config, or keep the explicit args and do not bind the workload to a root"
     _opted = w.config_secrets or []
     _fam_secrets = [_f.prefix + "<KEY>" + _f.suffix for _f in _r.families if _f.sensitive]
     _required = _r.required_secrets + [_f.prefix + "<KEY>" + _f.suffix for _f in _r.families if _f.sensitive and _f.required]

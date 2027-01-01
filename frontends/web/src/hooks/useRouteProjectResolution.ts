@@ -9,10 +9,13 @@
  * sat on its loading screen forever, and `/workflow/<name>` bounced to `/`.
  *
  *   a. currentProject is set       → reflect it into `?project=`.
- *   b. `?project=` is set          → load projects, select that one.
- *   c. neither                     → restoreLastProject(), as the app shell does.
- *   d. still nothing               → `resolved` with no project; the page
+ *   b. none                        → restoreLastProject(), as the app shell
+ *                                    does, preferring a listed `?project=`.
+ *   c. still nothing               → `resolved` with no project; the page
  *                                    renders its own no-project state.
+ *
+ * Both are defaults. A run's page (`/workflows/runs/<id>`) selects the run's
+ * project while this runs: that project stays, and `?project=` follows it.
  *
  * The URL is reflected with `replace`, so it never adds a history entry.
  */
@@ -21,7 +24,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 
 import { useProjectStore } from "@/store/projectStore";
-import { fetchProjects } from "./project-queries";
 
 export function useRouteProjectResolution({ reflectInUrl }: { reflectInUrl: boolean }): { resolved: boolean } {
   const navigate = useNavigate();
@@ -29,7 +31,6 @@ export function useRouteProjectResolution({ reflectInUrl }: { reflectInUrl: bool
   const projectParam = search.project;
 
   const currentProject = useProjectStore((state) => state.currentProject);
-  const selectProject = useProjectStore((state) => state.selectProject);
   const restoreLastProject = useProjectStore((state) => state.restoreLastProject);
   const attempted = useRef(false);
   const [resolved, setResolved] = useState(() => !!useProjectStore.getState().currentProject);
@@ -58,14 +59,7 @@ export function useRouteProjectResolution({ reflectInUrl }: { reflectInUrl: bool
           if (projectParam !== currentProject.id) syncProjectParam(currentProject.id);
           return;
         }
-        if (projectParam) {
-          const match = (await fetchProjects()).find((p) => p.id === projectParam);
-          if (match) {
-            await selectProject(match);
-            return;
-          }
-        }
-        if (await restoreLastProject()) {
+        if (await restoreLastProject({ projectId: projectParam })) {
           const restoredId = useProjectStore.getState().currentProject?.id;
           if (restoredId) syncProjectParam(restoredId);
         }
@@ -75,7 +69,7 @@ export function useRouteProjectResolution({ reflectInUrl }: { reflectInUrl: bool
         setResolved(true);
       }
     })();
-  }, [currentProject, projectParam, selectProject, restoreLastProject, syncProjectParam]);
+  }, [currentProject, projectParam, restoreLastProject, syncProjectParam]);
 
   // Keep the URL honest after the first resolution: a project selected later
   // must follow into the param, or a refresh would resolve back to the old one.
