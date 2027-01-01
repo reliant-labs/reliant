@@ -117,22 +117,18 @@ func (s *Service) failingAutomations(ctx context.Context, lim readLimiter, reads
 			continue
 		}
 		firings := recent[t.ID]
+		if health := triggers.AlertConnectionInboxHealth(t, regs[t.ID], now); health != nil {
+			// Beside a streak of failed runs, not instead of it: the connection
+			// it had may still deliver, so both can be true at once. The
+			// episode starts when the connection first failed.
+			out = append(out, sourceItem(t, regs[t.ID], health))
+		}
 		if reg := regs[t.ID]; reg != nil && reg.Status == core.TriggerRegistrationNeedsReauth {
 			// Not receiving events at all until the owner reconnects. The
 			// episode is the registration's: it starts when the source
 			// entered needs_reauth, so a dismissal holds until the next one.
 			health := triggers.WithSource(triggers.ComputeHealth(firings), reg, now)
-			out = append(out, &reliantv1.InboxItem{
-				Kind:         reliantv1.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_FAILING,
-				ItemId:       inboxFailingPrefix + "source:" + t.ID + ":" + strconv.FormatInt(reg.StatusSince.UnixMilli(), 10),
-				TriggerId:    t.ID,
-				TriggerName:  t.Name,
-				ProjectId:    t.ProjectID,
-				ProjectName:  t.ProjectName,
-				WorkflowName: t.Workflow,
-				WaitingSince: reg.StatusSince.UTC().Format(time.RFC3339Nano),
-				Payload:      &reliantv1.InboxItem_AutomationFailing{AutomationFailing: &reliantv1.InboxAutomationFailing{Health: health}},
-			})
+			out = append(out, sourceItem(t, reg, health))
 			continue
 		}
 		health := triggers.ComputeHealth(firings) // diagnostic: includes managed runs
@@ -181,6 +177,22 @@ func (s *Service) failingAutomations(ctx context.Context, lim readLimiter, reads
 		}
 	}
 	return out, nil
+}
+
+// sourceItem is the item for an automation whose source cannot deliver to it,
+// one per episode of reg's status.
+func sourceItem(t *core.Trigger, reg *core.TriggerRegistration, health *reliantv1.TriggerHealth) *reliantv1.InboxItem {
+	return &reliantv1.InboxItem{
+		Kind:         reliantv1.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_FAILING,
+		ItemId:       inboxFailingPrefix + "source:" + t.ID + ":" + strconv.FormatInt(reg.StatusSince.UnixMilli(), 10),
+		TriggerId:    t.ID,
+		TriggerName:  t.Name,
+		ProjectId:    t.ProjectID,
+		ProjectName:  t.ProjectName,
+		WorkflowName: t.Workflow,
+		WaitingSince: reg.StatusSince.UTC().Format(time.RFC3339Nano),
+		Payload:      &reliantv1.InboxItem_AutomationFailing{AutomationFailing: &reliantv1.InboxAutomationFailing{Health: health}},
+	}
 }
 
 // unmanagedFirings removes only successfully registered launched actors. Source

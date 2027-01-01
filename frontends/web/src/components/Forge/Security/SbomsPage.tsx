@@ -9,7 +9,8 @@
  * An artifact with no SBOM is listed, as "not scanned": what is missing is
  * the point of the page. A static site's SBOM is made from its lockfile and
  * says so ("from lockfile"): it lists what the site depends on, build tools
- * included, which can be more than the built bundle ships.
+ * included, which can be more than the built bundle ships. One made from a
+ * site's published files says what it cannot see (SITE_SCRIPTS_NOTE).
  */
 
 import { useMemo } from "react";
@@ -28,7 +29,7 @@ import { formatAgo, formatWhen } from "../Observability/format";
 import { ObsLoadingRows } from "../Observability/ObsStates";
 import { SecurityFrame, useSecurityScope, type SecurityScope } from "./securityScope";
 import { VulnError, VulnNotScannedYet } from "./VulnStates";
-import { deployedEnvs, SCAN_STATE_LABEL, sbomSourceLabel } from "./vulnModel";
+import { deployedEnvs, SCAN_STATE_LABEL, SITE_SCRIPTS_NOTE, sbomSourceLabel } from "./vulnModel";
 
 const SUBTITLE = "The software bill of materials of every artifact your environments run, and how far each scan got.";
 
@@ -161,6 +162,11 @@ export function artifactColumns<R extends { a: ArtifactSbom }>(now: number): Dat
             <span className="block truncate font-mono text-meta text-ink-muted" title={a.sbomDigest}>
               {a.sbomDigest}
             </span>
+            {a.source === "published-site" && (
+              <span className="block whitespace-normal text-xs text-ink-muted" data-testid={`sbom-site-scripts-${a.artifactName}`}>
+                {SITE_SCRIPTS_NOTE}
+              </span>
+            )}
           </span>
         ) : (
           <span className="text-xs text-ink-muted">None recorded. Built by a forge that predates SBOMs, or its SBOM could not be produced.</span>
