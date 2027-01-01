@@ -1,0 +1,4 @@
+--- FAIL: TestListNodes_InvokeToolOffersTheNodeExposedTools
+--- FAIL: TestListNodes_InvokeToolOffersTheNodeExposedTools/entitled_caller
+--- FAIL: TestListTools_FeatureGatedToolsAreListedOnlyToEntitledCallers
+FAIL github.com/reliant-labs/reliant/internal/handlers/catalog
