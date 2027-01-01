@@ -11,6 +11,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/controlplane"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/dblock"
@@ -32,8 +33,9 @@ import (
 // declared `source: alerting` is removed, and an enabled activation whose
 // receiver is missing (a failed write, a declaration that just became
 // `source: alerting`) is provisioned, and so is one whose receiver delivers
-// other severities than the declaration now asks for, or whose last
-// provision left its token pending (see Provision).
+// other severities than the declaration now asks for, whose last provision
+// left its token pending (see connect), or whose last provision is recorded as
+// failed (see Provision).
 
 // DefaultAlertSeverities are what a `source: alerting` webhook that names no
 // severities receives. Provision sends them explicitly, so the severities a
@@ -46,16 +48,6 @@ type AlertReceivers interface {
 	UpsertAutopilotReceiver(ctx context.Context, r controlplane.AutopilotReceiver) error
 	DeleteAutopilotReceiver(ctx context.Context, activationID string) error
 	ListAutopilotReceivers(ctx context.Context) ([]controlplane.ListedAutopilotReceiver, error)
-}
-
-// AlertingStore is what provisioning reads and writes. Stores satisfies it.
-type AlertingStore interface {
-	StageTriggerWebhookPendingToken(ctx context.Context, id string, hash, sealed []byte) (bool, error)
-	PromoteTriggerWebhookPendingToken(ctx context.Context, id string, hash []byte) error
-	GetTriggerWebhookCredentials(ctx context.Context, id string) (*core.TriggerWebhookCredentials, error)
-	GetProject(ctx context.Context, id string) (*core.Project, error)
-	ListReposByProject(ctx context.Context, projectID string) ([]*core.Repo, error)
-	ListAllWorkflowTriggerActivations(ctx context.Context) ([]*core.Trigger, error)
 }
 
 // AlertingLocker elects the one replica that sweeps at a time. *dblock.Locker
@@ -123,7 +115,7 @@ func IsAlertingWebhook(t *core.Trigger) bool {
 // Manages reports whether this deployment delivers to t itself.
 func (a *Alerting) Manages(t *core.Trigger) bool { return a != nil && IsAlertingWebhook(t) }
 
-// Provision has the control plane deliver t's org's alerts to it with a new
+// connect has the control plane deliver t's org's alerts to it with a new
 // token, in three writes that each leave delivery working:
 //
 //  1. the token is staged as pending: its hash, which the webhook receiver
@@ -145,11 +137,17 @@ func (a *Alerting) Manages(t *core.Trigger) bool { return a != nil && IsAlerting
 // still being pending, so it never drops one staged after it. Sweep
 // re-provisions every receiver whose trigger is left with a pending token.
 //
+// The sender uses the new token only once Alertmanager has read it, so the
+// token it replaces may go on working for a while
+// (store.WebhookPreviousTokenGrace): keepPrevious, true when the connection is
+// only renewed (an edit, a sweep). It is false when the old token must end: the
+// person rotated it, or the automation was off.
+//
 // A failure is the svcerr kind the person enabling the trigger is told, with
 // the control plane's (or the store's) error kept as its cause: the remote
 // verdict is never forwarded as it is.
-func (a *Alerting) Provision(ctx context.Context, t *core.Trigger) error {
-	token, hash, err := a.stagedToken(ctx, t)
+func (a *Alerting) connect(ctx context.Context, t *core.Trigger, keepPrevious bool) error {
+	token, hash, err := a.stagedToken(ctx, t, keepPrevious)
 	if err != nil {
 		return provisionError(err)
 	}
@@ -174,7 +172,7 @@ func (a *Alerting) Provision(ctx context.Context, t *core.Trigger) error {
 // now. A pending token that cannot be opened fails the provision and stays
 // pending: replacing it is exactly what could leave the control plane with a
 // token neither stored hash accepts.
-func (a *Alerting) stagedToken(ctx context.Context, t *core.Trigger) (string, []byte, error) {
+func (a *Alerting) stagedToken(ctx context.Context, t *core.Trigger, keepPrevious bool) (string, []byte, error) {
 	tenant, aad := vault.UserTenant(t.UserID), WebhookPendingTokenAAD(t.ID)
 	for range 2 {
 		creds, err := a.store.GetTriggerWebhookCredentials(ctx, t.ID)
@@ -191,6 +189,12 @@ func (a *Alerting) stagedToken(ctx context.Context, t *core.Trigger) (string, []
 			if !WebhookTokenMatches(creds.PendingTokenHash, token) {
 				return "", nil, errors.New("the alert receiver's pending token does not match its hash")
 			}
+			if !keepPrevious {
+				// Staged for a renewal, perhaps; this one ends the old token.
+				if _, err := a.store.StageTriggerWebhookPendingToken(ctx, t.ID, creds.PendingTokenHash, creds.PendingTokenSealed, false); err != nil {
+					return "", nil, fmt.Errorf("end the alert receiver's old token: %w", err)
+				}
+			}
 			return token, creds.PendingTokenHash, nil
 		}
 		token, hash, err := NewWebhookToken()
@@ -201,7 +205,7 @@ func (a *Alerting) stagedToken(ctx context.Context, t *core.Trigger) (string, []
 		if err != nil {
 			return "", nil, fmt.Errorf("seal the alert receiver's pending token: %w", err)
 		}
-		staged, err := a.store.StageTriggerWebhookPendingToken(ctx, t.ID, hash, sealed)
+		staged, err := a.store.StageTriggerWebhookPendingToken(ctx, t.ID, hash, sealed, keepPrevious)
 		if err != nil {
 			return "", nil, fmt.Errorf("store the alert receiver's pending token: %w", err)
 		}
@@ -307,6 +311,9 @@ type AlertingReport struct {
 	// left with a pending token: a provision whose handover or promotion
 	// failed.
 	Unpromoted int
+	// Reconnected counts receivers re-provisioned only because their last
+	// provision was recorded as failed: it ended before a token was staged.
+	Reconnected int
 }
 
 // Sweep converges the control plane's receivers onto the enabled
@@ -325,6 +332,22 @@ func (a *Alerting) Sweep(ctx context.Context) (AlertingReport, error) {
 		return report, nil
 	}
 	defer release()
+	ctx, announced := chatupdates.WithInboxPassBudget(ctx)
+	defer announced()
+
+	// What is recorded decides only what the owner reads and what is repeated
+	// sooner, so the sweep goes on without it.
+	failed := map[string]bool{}
+	if err := a.store.ForgetAlertConnections(ctx); err != nil {
+		logging.WarnContext(ctx, "could not forget the alert connections of triggers that are off", "error", err)
+	}
+	if ids, err := a.store.ListFailedAlertConnections(ctx); err != nil {
+		logging.WarnContext(ctx, "could not list the failed alert connections", "error", err)
+	} else {
+		for _, id := range ids {
+			failed[id] = true
+		}
+	}
 
 	have, err := a.receivers.ListAutopilotReceivers(ctx)
 	if err != nil {
@@ -368,9 +391,12 @@ func (a *Alerting) Sweep(ctx context.Context) (AlertingReport, error) {
 	// then unknown, and only a provision that completes settles it; it hands
 	// over the same pending token, so retrying rotates nothing). All wait
 	// out the grace, which the re-projection and each token write restart.
+	// One whose last provision is recorded as failed is repeated on every
+	// pass without the grace: that provision is over, and its owner is told
+	// of the failure until one succeeds.
 	cutoff := a.now().Add(-AlertingGrace)
 	for id, t := range want {
-		if t.UpdatedAt.After(cutoff) {
+		if t.UpdatedAt.After(cutoff) && !failed[id] {
 			continue
 		}
 		severities, isHeld := held[id]
@@ -382,11 +408,12 @@ func (a *Alerting) Sweep(ctx context.Context) (AlertingReport, error) {
 				errs = append(errs, fmt.Errorf("trigger %s: read its token: %w", id, err))
 				continue
 			}
-			if unpromoted = creds != nil && len(creds.PendingTokenHash) > 0; !unpromoted {
+			if unpromoted = creds != nil && len(creds.PendingTokenHash) > 0; !unpromoted && !failed[id] {
 				continue
 			}
 		}
-		if err := a.Provision(ctx, t); err != nil {
+		// One with no receiver was off, or never connected: its token ends.
+		if err := a.Provision(ctx, t, isHeld); err != nil {
 			var refused *controlplane.AutopilotError
 			if errors.As(err, &refused) && refused.Reason == controlplane.ReasonAutopilotNoOrg {
 				continue // the owner has no organization yet; nothing to receive
@@ -402,6 +429,9 @@ func (a *Alerting) Sweep(ctx context.Context) (AlertingReport, error) {
 		case unpromoted:
 			report.Unpromoted++
 			logging.InfoContext(ctx, "re-provisioned an alert receiver whose last token was never promoted", "trigger_id", id)
+		case isHeld:
+			report.Reconnected++
+			logging.InfoContext(ctx, "re-provisioned an alert receiver whose last provision had failed", "trigger_id", id)
 		default:
 			report.Provisioned++
 		}

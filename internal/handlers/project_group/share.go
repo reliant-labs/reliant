@@ -14,11 +14,12 @@ import (
 
 // SHARING A GROUP'S PROJECTS (owner, 2026-12-22; org-sharing mockup c).
 //
-// An org group whose projects are private looks empty to everyone else in the
-// org. A create or update can share the caller's own member projects with the
-// org in the transaction that changes the group (share_project_ids), and an
-// explicit org group can share each project an editor adds that the editor
-// owns (share_added_projects). Each share is the one SetProjectVisibility
+// An org group whose projects are private is shown to its creator alone. A
+// create or update can share the caller's own member projects with the org in
+// the transaction that changes the group (share_project_ids), and an explicit
+// org group can share each project an editor adds that the editor owns
+// (share_added_projects; not acted on for a request with folder_rules).
+// Each share is the one SetProjectVisibility
 // makes: authz.ProjectShareChange decides it (only a project's owner shares,
 // acting as a person), and Shares.ApplyShareChange writes the visibility and
 // its share event together, while the org_feed_projects trigger reports it to

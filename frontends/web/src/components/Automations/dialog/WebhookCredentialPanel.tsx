@@ -51,7 +51,7 @@ export function WebhookCredentialPanel({ trigger, credential: initial }: { trigg
   if (trigger.webhookManaged) {
     return (
       <p className="text-sm text-muted-foreground">
-        Connected to your organization&apos;s alerts. There is no URL or token to set up; disabling this disconnects it.
+        Reliant connects this to your organization&apos;s alerts. There is no URL or token to set up; disabling this disconnects it.
       </p>
     );
   }

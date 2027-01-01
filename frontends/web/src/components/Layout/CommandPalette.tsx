@@ -148,7 +148,7 @@ export function CommandPalette({ isOpen, onClose, inWorkspace, disabledCommands 
       {
         id: "switch-project",
         title: "Switch project…",
-        description: "Find a project or app by name, repo or app",
+        description: "Find a project by name or repo",
         icon: <ArrowLeftRight className="w-4 h-4" />,
         category: "navigation",
         keywords: ["project", "switch", "app", "repo", "open", "go"],

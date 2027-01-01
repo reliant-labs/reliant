@@ -74,7 +74,7 @@ it("loads lazily, labels a partial page, and clears rows on denial and session e
   await act(async () => {
     button(tree, "Refresh issues").props.onPress();
   });
-  expect(content(tree)).toContain("No open issues seen in the last hour.");
+  expect(content(tree)).toContain("No open issues seen in the last 24 hours.");
   await act(async () => {
     tree.unmount();
   });
@@ -160,12 +160,12 @@ it("says which window it covers, so older open issues are not reported as absent
     tree = create(<OrganizationIssues org={{ id: "a", name: "Acme", isDefault: false }} />);
   });
   expect(button(tree, "Organization issues").props.accessibilityValue).toEqual({
-    text: "All environments · Last hour · Acme",
+    text: "All environments · Last 24 hours · Acme",
   });
   await act(async () => {
     button(tree, "Organization issues").props.onPress();
   });
-  expect(content(tree)).toContain("No open issues seen in the last hour.");
+  expect(content(tree)).toContain("No open issues seen in the last 24 hours.");
   expect(content(tree)).not.toContain("returned for this organization");
   await act(async () => {
     tree.unmount();

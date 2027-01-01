@@ -157,7 +157,7 @@ func newTerminalWSTelemetry(p terminalTelemetryProviders) *terminalWSTelemetry {
 	otel.Handle(err)
 	t.started, err = meter.Int64Counter("reliant.terminal.sessions.started",
 		metric.WithUnit("{session}"),
-		metric.WithDescription("Terminal websocket connections upgraded, by whether the browser was reconnecting."))
+		metric.WithDescription("Terminal websocket connections upgraded, by whether the browser was reconnecting and how it authenticated."))
 	otel.Handle(err)
 	t.ended, err = meter.Int64Counter("reliant.terminal.sessions.ended",
 		metric.WithUnit("{session}"),
@@ -262,10 +262,11 @@ func (s *terminalWSSession) placed(projectID, worktreeID string) {
 }
 
 // opened records the upgrade: from here the connection counts as a session.
-func (s *terminalWSSession) opened(ctx context.Context) {
+// credential is how it authenticated (the credential* constants).
+func (s *terminalWSSession) opened(ctx context.Context, credential string) {
 	s.upgraded = true
 	s.t.active.Add(ctx, 1)
-	s.t.started.Add(ctx, 1, metric.WithAttributes(attribute.Bool("reconnect", s.reconnect)))
+	s.t.started.Add(ctx, 1, metric.WithAttributes(attribute.Bool("reconnect", s.reconnect), attribute.String("credential", credential)))
 }
 
 // created records the daemon's session id.

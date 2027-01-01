@@ -1,7 +1,7 @@
 /**
  * An org page whose org takes longer to resolve than the router's pending
- * time: the router commits the page early, for its spinner, and runs its
- * commit hooks only then (lib/routeOrg.ts). Real router, real layout, real
+ * time: the router shows its spinner first, with no commit hook
+ * (lib/routeOrg.ts). Real router, real layout, real
  * interceptor; `defaultPendingMs` is short so that nothing here waits a second.
  */
 import { create } from '@bufbuild/protobuf'
@@ -83,7 +83,7 @@ function Page() {
   return <div data-testid="page">{JSON.stringify(getRouteOrgScope())}</div>
 }
 
-function open(url: string) {
+function open(url: string, pendingMs = 5) {
   const root = createRootRoute({ component: () => <Outlet />, ...routeOrgScopeHooks })
   const layout = createOrgLayoutRoute(() => root, { Guard: PassThrough, deps })
   const inbox = createRoute({ getParentRoute: () => layout, path: '/inbox', component: Page })
@@ -92,7 +92,7 @@ function open(url: string) {
   const router = createRouter({
     routeTree: root.addChildren([settings, layout.addChildren([inbox, other])]),
     history: createMemoryHistory({ initialEntries: [url] }),
-    defaultPendingMs: 5,
+    defaultPendingMs: pendingMs,
     defaultPendingMinMs: 0,
   })
   ;(globalThis as { __RELIANT_ROUTER?: unknown }).__RELIANT_ROUTER = router
@@ -103,7 +103,7 @@ function open(url: string) {
 
 type TestRouter = ReturnType<typeof open>
 const committed = (router: TestRouter) => router.state.matches.at(-1)?.pathname
-/** The router has committed `path` early, with its org still unknown. */
+/** The router shows the spinner of `path`, with its org still unknown. */
 async function committedEarly(router: TestRouter, path: string) {
   await waitFor(() => expect(committed(router)).toBe(path))
   expect(screen.queryByTestId('page')).toBeNull()
@@ -198,8 +198,52 @@ describe('an org page whose org resolves slowly', () => {
     const retry = await screen.findByTestId('org-load-retry')
     await act(async () => retry.click())
     const second = await read(1)
-    await waitFor(() => expect(router.state.isLoading).toBe(false)) // committed early again
+    await new Promise((resolve) => setTimeout(resolve, 50)) // past the pending time again
+    expect(await startChat()).toContain('Your organizations could not be loaded')
+    expect(sent).toEqual([])
     second.answer()
+    await screen.findByTestId('page')
+    expect(await startChat()).toBe('sent')
+    expect(sent).toEqual(['org-a'])
+  })
+
+  it.each([
+    ['another org', '/o/acme/inbox', 'page'],
+    ['a page outside the org tree', '/settings', 'settings'],
+  ])('sends nothing while the spinner stands for an org not yet known, coming from %s', async (_, from, testid) => {
+    useActiveOrgStore.setState({ chosenId: 'org-a', effectiveId: 'org-a', segments: { 'org-a': 'acme' } })
+    const router = open(from)
+    if (testid === 'page') (await read(0)).answer()
+    await screen.findByTestId(testid)
+    const asked = reads.length
+    await go(router, '/o/side/inbox')
+    // The page left behind is gone or hidden: the spinner is what is on screen.
+    await waitFor(() => {
+      const left = screen.queryByTestId(testid)
+      if (left) expect(left).not.toBeVisible()
+    })
+    const request = startChat()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(sent).toEqual([])
+    ;(await read(asked)).answer()
+    expect(await request).toBe('sent')
+    expect(sent).toEqual(['org-b'])
+  })
+
+  it('asks again for the next account when it changes while an org page is on its way, its spinner not yet up', async () => {
+    const router = open('/settings', 60_000)
+    await screen.findByTestId('settings')
+    await go(router, '/o/acme/inbox')
+    await read(0)
+    user = 'bob'
+    await act(async () => {
+      beginSessionTransition()
+      clearRouteOrgForAccountTransition()
+      setSessionOwner(user)
+      resolveRouteOrgAfterAccountTransition()
+    })
+    ;(await read(1)).answer()
+    ;(await read(0)).answer()
     await screen.findByTestId('page')
     expect(await startChat()).toBe('sent')
     expect(sent).toEqual(['org-a'])

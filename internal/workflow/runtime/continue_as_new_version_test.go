@@ -191,10 +191,15 @@ func closeEvent(h *historypb.History) enumspb.EventType {
 }
 
 func versionMarkers(h *historypb.History) int {
+	return changeMarkers(h, lowerContinueAsNewChangeID)
+}
+
+// changeMarkers counts the version markers h holds for changeID.
+func changeMarkers(h *historypb.History, changeID string) int {
 	n := 0
 	for _, ev := range h.Events {
 		if a := ev.GetMarkerRecordedEventAttributes(); a != nil && a.GetMarkerName() == "Version" {
-			if strings.Contains(fmt.Sprint(a.GetDetails()), lowerContinueAsNewChangeID) {
+			if strings.Contains(fmt.Sprint(a.GetDetails()), changeID) {
 				n++
 			}
 		}

@@ -62,6 +62,7 @@ import { Toaster } from './lib/toast'
 import { NewBuildPrompt } from './components/NewBuildPrompt'
 import { ClientMinimumWatch } from './components/ClientMinimumWatch'
 import { SystemStatusWatch } from './components/SystemStatusWatch'
+import { LocalSignInWatch } from './components/LocalSignInWatch'
 import { GlobalUpdateHandler } from './components/Settings/GlobalUpdateHandler'
 import { ContextualTipsLayer, OnboardingWizard } from './components/Onboarding'
 import { GitHubSyncStatus } from './components/Layout/GitHubSyncBanner'
@@ -461,6 +462,8 @@ function RootShell() {
       {/* The notice while the managed service is degraded or down, from the
           control plane's public status summary (lib/systemStatus.ts). */}
       <SystemStatusWatch />
+      {/* The desktop app only: this computer's token was revoked. */}
+      <LocalSignInWatch />
       {/* The desktop app's update dialog: the sidebar button, Settings and
           the app menu's "Check for Updates…" open it from any route. */}
       <GlobalUpdateHandler />
@@ -1625,8 +1628,8 @@ export const router = createRouter({
 // starts it (lib/routedChatOpen). Subscribed here, with the router, so the
 // app's first navigation (a reload, a deep link) is seen too.
 watchRoutedChatOpens(router, (pathname) => {
-  const { foundRoute, routeParams } = router.getMatchedRoutes(pathname)
-  return foundRoute?.id === mobileChatRoute.id ? routeParams.chatId : undefined
+  const [, rawParams, foundRoute] = router.getMatchedRoutes(pathname)
+  return foundRoute?.id === mobileChatRoute.id ? rawParams.chatId : undefined
 })
 
 // The desktop app's `reliant://open?url=` links (a chat, from the web's "Open

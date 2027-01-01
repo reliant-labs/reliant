@@ -1,6 +1,8 @@
-import type { ChatState } from "@reliantlabs/sdk/client";
+import { sortMessagesForDisplay, type ChatState } from "@reliantlabs/sdk/client";
 import { ContentBlockType, MessageRole } from "../gen/reliant/v1/chat_pb";
-import { transcriptKind } from "./transcript-visibility";
+import { isMainThread } from "@reliantlabs/app-core/transcript-entries";
+import { messageKind } from "@reliantlabs/app-core/transcript-message";
+import { heldMessages } from "./turn-work";
 
 export type AgentRun = { id: string; title: string; status?: string };
 
@@ -37,32 +39,24 @@ export function isMainAgentMessage(
 ): boolean {
   if (message.chatId !== state.chatId) return false;
   const rootId = agentRuns(state, rootWorkflowId)[0].id;
-  return (
-    message.thread === rootId ||
-    !message.thread ||
-    message.thread === "0" ||
-    message.thread === state.chatId
-  );
+  return message.thread === rootId || isMainThread(message.thread, state.chatId);
 }
 
 /** The loaded window only; never substitute messages from another thread. */
 export function agentRunMessages(state: ChatState, threadId: string, rootWorkflowId?: string) {
-  const saved = new Set(state.messages.map((message) => message.id));
-  return [
-    ...state.messages,
-    ...Object.values(state.streaming).filter((message) => !saved.has(message.id)),
-  ]
+  // Fetched history and the live window overlap, so order them as one.
+  return sortMessagesForDisplay(heldMessages(state), state.chatId)
     .filter(
       (message) =>
         message.chatId === state.chatId &&
         (threadId === agentRuns(state, rootWorkflowId)[0].id
           ? isMainAgentMessage(state, message, rootWorkflowId)
           : message.thread === threadId) &&
-        transcriptKind(message) !== "hidden",
+        messageKind(message) !== "hidden",
     )
     .map((message) => ({
       id: message.id,
-      markdown: message.role === MessageRole.ASSISTANT && transcriptKind(message) === "message",
+      markdown: message.role === MessageRole.ASSISTANT && messageKind(message) === "message",
       text: message.contentBlocks
         .filter((block) => block.type === ContentBlockType.TEXT)
         .map((block) => block.content ?? "")

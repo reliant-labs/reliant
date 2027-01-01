@@ -33,8 +33,11 @@ const (
 	ProjectGroupMembership_PROJECT_GROUP_MEMBERSHIP_UNSPECIFIED ProjectGroupMembership = 0
 	// The listed projects, in their listed order.
 	ProjectGroupMembership_PROJECT_GROUP_MEMBERSHIP_EXPLICIT ProjectGroupMembership = 1
-	// Every project carrying at least one of the rule's tags, by name. Kept up
-	// to date as tags change.
+	// Deprecated. Every project carrying at least one of the rule's tags, by
+	// name, kept up to date as tags change. No group becomes one in a request
+	// with folder_rules.
+	//
+	// Deprecated: Marked as deprecated in reliant/v1/project_group.proto.
 	ProjectGroupMembership_PROJECT_GROUP_MEMBERSHIP_TAG_RULE ProjectGroupMembership = 2
 )
 
@@ -79,7 +82,8 @@ func (ProjectGroupMembership) EnumDescriptor() ([]byte, []int) {
 	return file_reliant_v1_project_group_proto_rawDescGZIP(), []int{0}
 }
 
-// ProjectGroup is a named group of projects, resolved for the caller.
+// ProjectGroup is a named group of projects (a folder), resolved for the
+// caller.
 type ProjectGroup struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -89,34 +93,39 @@ type ProjectGroup struct {
 	// Who created the group. A PRIVATE group is theirs alone.
 	CreatedByUserId string `protobuf:"bytes,3,opt,name=created_by_user_id,json=createdByUserId,proto3" json:"created_by_user_id,omitempty"`
 	Name            string `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
-	// PRIVATE (its creator's) or ORG (every live member of the org sees it).
+	// PRIVATE (its creator's alone) or ORG (also seen by the live members of
+	// the org who can read a project in it).
 	Visibility v1.ResourceVisibility  `protobuf:"varint,5,opt,name=visibility,proto3,enum=reliant.v1.ResourceVisibility" json:"visibility,omitempty"`
 	Membership ProjectGroupMembership `protobuf:"varint,6,opt,name=membership,proto3,enum=reliant.v1.ProjectGroupMembership" json:"membership,omitempty"`
-	// The rule of a TAG_RULE group: a project is a member when it carries any
-	// of these `key:value` tags. Empty for an EXPLICIT group.
+	// Deprecated. The rule of a TAG_RULE group: a project is a member when it
+	// carries any of these `key:value` tags. Empty for an EXPLICIT group.
+	//
+	// Deprecated: Marked as deprecated in reliant/v1/project_group.proto.
 	TagRule []string `protobuf:"bytes,7,rep,name=tag_rule,json=tagRule,proto3" json:"tag_rule,omitempty"`
 	// The members the caller may read, in group order (EXPLICIT: the listed
 	// order; TAG_RULE: by name). Never a project the caller cannot read.
 	MemberProjectIds []string `protobuf:"bytes,8,rep,name=member_project_ids,json=memberProjectIds,proto3" json:"member_project_ids,omitempty"`
 	// len(member_project_ids), for a list that shows counts only.
 	MemberCount int32 `protobuf:"varint,9,opt,name=member_count,json=memberCount,proto3" json:"member_count,omitempty"`
-	// True when the caller may change or delete the group: its creator for a
-	// PRIVATE group, an owner or admin of its org for an ORG group.
+	// True when the caller may rename or delete the group, or change who sees
+	// it: its creator, or, for an ORG group, an owner or admin of its org.
+	// False does not stop them adding or taking out projects they own, in a
+	// request with folder_rules.
 	CanEdit bool `protobuf:"varint,10,opt,name=can_edit,json=canEdit,proto3" json:"can_edit,omitempty"`
 	// RFC 3339.
 	CreatedAt string `protobuf:"bytes,11,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	UpdatedAt string `protobuf:"bytes,12,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
 	// "Share projects added to this group later": while set, an EXPLICIT ORG
-	// group shares with the organization each project an editor adds to it
-	// that the editor owns, as it is added (the share SetProjectVisibility
-	// makes, recorded the same way). It never shares a project the editor
-	// does not own, and clearing it makes nothing private. False for a group
-	// that never set it.
+	// group shares with the organization each project someone who may rename
+	// it adds to it and owns, as it is added (the share SetProjectVisibility
+	// makes, recorded the same way), unless the request sets folder_rules. It
+	// never shares a project they do not own, and clearing it makes nothing
+	// private. False for a group that never set it.
 	ShareAddedProjects bool `protobuf:"varint,13,opt,name=share_added_projects,json=shareAddedProjects,proto3" json:"share_added_projects,omitempty"`
-	// True when an EXPLICIT group lists projects of its organization the
-	// caller may not read (private projects of other people): a teammate's
-	// empty org group, or an editor's members only their owners can share.
-	// Never says which projects, or how many.
+	// Deprecated: always false. A group no longer says that it lists projects
+	// the caller cannot read.
+	//
+	// Deprecated: Marked as deprecated in reliant/v1/project_group.proto.
 	HasUnreadableMembers bool `protobuf:"varint,14,opt,name=has_unreadable_members,json=hasUnreadableMembers,proto3" json:"has_unreadable_members,omitempty"`
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
@@ -194,6 +203,7 @@ func (x *ProjectGroup) GetMembership() ProjectGroupMembership {
 	return ProjectGroupMembership_PROJECT_GROUP_MEMBERSHIP_UNSPECIFIED
 }
 
+// Deprecated: Marked as deprecated in reliant/v1/project_group.proto.
 func (x *ProjectGroup) GetTagRule() []string {
 	if x != nil {
 		return x.TagRule
@@ -243,6 +253,7 @@ func (x *ProjectGroup) GetShareAddedProjects() bool {
 	return false
 }
 
+// Deprecated: Marked as deprecated in reliant/v1/project_group.proto.
 func (x *ProjectGroup) GetHasUnreadableMembers() bool {
 	if x != nil {
 		return x.HasUnreadableMembers
@@ -537,12 +548,14 @@ type CreateProjectGroupRequest struct {
 	Name  string  `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	// PRIVATE or ORG.
 	Visibility v1.ResourceVisibility `protobuf:"varint,3,opt,name=visibility,proto3,enum=reliant.v1.ResourceVisibility" json:"visibility,omitempty"`
-	// EXPLICIT or TAG_RULE.
+	// EXPLICIT. TAG_RULE (deprecated) is FAILED_PRECONDITION with folder_rules.
 	Membership ProjectGroupMembership `protobuf:"varint,4,opt,name=membership,proto3,enum=reliant.v1.ProjectGroupMembership" json:"membership,omitempty"`
 	// The members of an EXPLICIT group, in order. Must be empty for TAG_RULE.
 	MemberProjectIds []string `protobuf:"bytes,5,rep,name=member_project_ids,json=memberProjectIds,proto3" json:"member_project_ids,omitempty"`
-	// The rule of a TAG_RULE group (at least one tag). Must be empty for
-	// EXPLICIT. Each tag is `key:value` (see Project.tags).
+	// Deprecated. The rule of a TAG_RULE group (at least one tag). Must be
+	// empty for EXPLICIT. Each tag is `key:value` (see Project.tags).
+	//
+	// Deprecated: Marked as deprecated in reliant/v1/project_group.proto.
 	TagRule []string `protobuf:"bytes,6,rep,name=tag_rule,json=tagRule,proto3" json:"tag_rule,omitempty"`
 	// Projects to share with the organization in the same transaction that
 	// creates the group (an ORG group only): each must be one of its members
@@ -552,8 +565,12 @@ type CreateProjectGroupRequest struct {
 	ShareProjectIds []string `protobuf:"bytes,7,rep,name=share_project_ids,json=shareProjectIds,proto3" json:"share_project_ids,omitempty"`
 	// Sets ProjectGroup.share_added_projects (an EXPLICIT ORG group only).
 	ShareAddedProjects bool `protobuf:"varint,8,opt,name=share_added_projects,json=shareAddedProjects,proto3" json:"share_added_projects,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// Follow a folder's rules (see the service): the caller must own every
+	// listed project, each leaves every other group in the same transaction,
+	// and TAG_RULE is FAILED_PRECONDITION.
+	FolderRules   bool `protobuf:"varint,9,opt,name=folder_rules,json=folderRules,proto3" json:"folder_rules,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CreateProjectGroupRequest) Reset() {
@@ -621,6 +638,7 @@ func (x *CreateProjectGroupRequest) GetMemberProjectIds() []string {
 	return nil
 }
 
+// Deprecated: Marked as deprecated in reliant/v1/project_group.proto.
 func (x *CreateProjectGroupRequest) GetTagRule() []string {
 	if x != nil {
 		return x.TagRule
@@ -638,6 +656,13 @@ func (x *CreateProjectGroupRequest) GetShareProjectIds() []string {
 func (x *CreateProjectGroupRequest) GetShareAddedProjects() bool {
 	if x != nil {
 		return x.ShareAddedProjects
+	}
+	return false
+}
+
+func (x *CreateProjectGroupRequest) GetFolderRules() bool {
+	if x != nil {
+		return x.FolderRules
 	}
 	return false
 }
@@ -701,13 +726,15 @@ type UpdateProjectGroupRequest struct {
 	GroupId    string                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
 	Name       *string                `protobuf:"bytes,2,opt,name=name,proto3,oneof" json:"name,omitempty"`
 	Visibility *v1.ResourceVisibility `protobuf:"varint,3,opt,name=visibility,proto3,enum=reliant.v1.ResourceVisibility,oneof" json:"visibility,omitempty"`
-	// Set: switches how members are chosen. Switching to TAG_RULE needs a
-	// tag_rule (set here or already stored); switching to EXPLICIT keeps the
+	// Set: switches how members are chosen. Switching to TAG_RULE (deprecated)
+	// is FAILED_PRECONDITION with folder_rules; switching to EXPLICIT keeps the
 	// stored member list, if any, unless members is set too.
 	Membership *ProjectGroupMembership `protobuf:"varint,4,opt,name=membership,proto3,enum=reliant.v1.ProjectGroupMembership,oneof" json:"membership,omitempty"`
 	// Set: replaces an EXPLICIT group's member list (see UpdateProjectGroup).
 	Members *ProjectGroupMembers `protobuf:"bytes,5,opt,name=members,proto3" json:"members,omitempty"`
-	// Set: replaces a TAG_RULE group's rule.
+	// Deprecated. Set: replaces a TAG_RULE group's rule.
+	//
+	// Deprecated: Marked as deprecated in reliant/v1/project_group.proto.
 	TagRule *ProjectGroupTagRule `protobuf:"bytes,6,opt,name=tag_rule,json=tagRule,proto3" json:"tag_rule,omitempty"`
 	// Projects to share with the organization in the same transaction as the
 	// change, once the group is (or becomes) ORG: each must be one of its
@@ -724,8 +751,14 @@ type UpdateProjectGroupRequest struct {
 	// to keep private. An id also in share_project_ids is INVALID_ARGUMENT.
 	// Naming a project that stays private anyway changes nothing.
 	KeepPrivateProjectIds []string `protobuf:"bytes,9,rep,name=keep_private_project_ids,json=keepPrivateProjectIds,proto3" json:"keep_private_project_ids,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	// Follow a folder's rules (see the service): each project members adds
+	// must be the caller's and leaves every other group in the same
+	// transaction, someone who may not rename the group may add or take out
+	// their own, share_added_projects shares nothing, and switching to
+	// TAG_RULE is FAILED_PRECONDITION.
+	FolderRules   bool `protobuf:"varint,10,opt,name=folder_rules,json=folderRules,proto3" json:"folder_rules,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpdateProjectGroupRequest) Reset() {
@@ -793,6 +826,7 @@ func (x *UpdateProjectGroupRequest) GetMembers() *ProjectGroupMembers {
 	return nil
 }
 
+// Deprecated: Marked as deprecated in reliant/v1/project_group.proto.
 func (x *UpdateProjectGroupRequest) GetTagRule() *ProjectGroupTagRule {
 	if x != nil {
 		return x.TagRule
@@ -819,6 +853,13 @@ func (x *UpdateProjectGroupRequest) GetKeepPrivateProjectIds() []string {
 		return x.KeepPrivateProjectIds
 	}
 	return nil
+}
+
+func (x *UpdateProjectGroupRequest) GetFolderRules() bool {
+	if x != nil {
+		return x.FolderRules
+	}
+	return false
 }
 
 type UpdateProjectGroupResponse struct {
@@ -962,7 +1003,7 @@ var File_reliant_v1_project_group_proto protoreflect.FileDescriptor
 const file_reliant_v1_project_group_proto_rawDesc = "" +
 	"\n" +
 	"\x1ereliant/v1/project_group.proto\x12\n" +
-	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x17reliant/v1/common.proto\x1a\x18reliant/v1/project.proto\"\xb7\x04\n" +
+	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x17reliant/v1/common.proto\x1a\x18reliant/v1/project.proto\"\xbf\x04\n" +
 	"\fProjectGroup\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\x06org_id\x18\x02 \x01(\tH\x00R\x05orgId\x88\x01\x01\x12+\n" +
@@ -973,8 +1014,8 @@ const file_reliant_v1_project_group_proto_rawDesc = "" +
 	"visibility\x12B\n" +
 	"\n" +
 	"membership\x18\x06 \x01(\x0e2\".reliant.v1.ProjectGroupMembershipR\n" +
-	"membership\x12\x19\n" +
-	"\btag_rule\x18\a \x03(\tR\atagRule\x12,\n" +
+	"membership\x12\x1d\n" +
+	"\btag_rule\x18\a \x03(\tB\x02\x18\x01R\atagRule\x12,\n" +
 	"\x12member_project_ids\x18\b \x03(\tR\x10memberProjectIds\x12!\n" +
 	"\fmember_count\x18\t \x01(\x05R\vmemberCount\x12\x19\n" +
 	"\bcan_edit\x18\n" +
@@ -983,8 +1024,8 @@ const file_reliant_v1_project_group_proto_rawDesc = "" +
 	"created_at\x18\v \x01(\tR\tcreatedAt\x12\x1d\n" +
 	"\n" +
 	"updated_at\x18\f \x01(\tR\tupdatedAt\x120\n" +
-	"\x14share_added_projects\x18\r \x01(\bR\x12shareAddedProjects\x124\n" +
-	"\x16has_unreadable_members\x18\x0e \x01(\bR\x14hasUnreadableMembersB\t\n" +
+	"\x14share_added_projects\x18\r \x01(\bR\x12shareAddedProjects\x128\n" +
+	"\x16has_unreadable_members\x18\x0e \x01(\bB\x02\x18\x01R\x14hasUnreadableMembersB\t\n" +
 	"\a_org_id\"A\n" +
 	"\x18ListProjectGroupsRequest\x12\x1a\n" +
 	"\x06org_id\x18\x01 \x01(\tH\x00R\x05orgId\x88\x01\x01B\t\n" +
@@ -1001,7 +1042,7 @@ const file_reliant_v1_project_group_proto_rawDesc = "" +
 	"projectIds\"5\n" +
 	"\x13ProjectGroupTagRule\x12\x1e\n" +
 	"\x04tags\x18\x01 \x03(\tB\n" +
-	"\xbaH\a\x92\x01\x04\x10\x14\x18\x01R\x04tags\"\xca\x03\n" +
+	"\xbaH\a\x92\x01\x04\x10\x14\x18\x01R\x04tags\"\xef\x03\n" +
 	"\x19CreateProjectGroupRequest\x12\x1a\n" +
 	"\x06org_id\x18\x01 \x01(\tH\x00R\x05orgId\x88\x01\x01\x12\x1d\n" +
 	"\x04name\x18\x02 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18dR\x04name\x12J\n" +
@@ -1013,15 +1054,15 @@ const file_reliant_v1_project_group_proto_rawDesc = "" +
 	"membership\x18\x04 \x01(\x0e2\".reliant.v1.ProjectGroupMembershipB\n" +
 	"\xbaH\a\x82\x01\x04\x18\x01\x18\x02R\n" +
 	"membership\x129\n" +
-	"\x12member_project_ids\x18\x05 \x03(\tB\v\xbaH\b\x92\x01\x05\x10\xc8\x01\x18\x01R\x10memberProjectIds\x12%\n" +
-	"\btag_rule\x18\x06 \x03(\tB\n" +
-	"\xbaH\a\x92\x01\x04\x10\x14\x18\x01R\atagRule\x127\n" +
+	"\x12member_project_ids\x18\x05 \x03(\tB\v\xbaH\b\x92\x01\x05\x10\xc8\x01\x18\x01R\x10memberProjectIds\x12'\n" +
+	"\btag_rule\x18\x06 \x03(\tB\f\xbaH\a\x92\x01\x04\x10\x14\x18\x01\x18\x01R\atagRule\x127\n" +
 	"\x11share_project_ids\x18\a \x03(\tB\v\xbaH\b\x92\x01\x05\x10\xc8\x01\x18\x01R\x0fshareProjectIds\x120\n" +
-	"\x14share_added_projects\x18\b \x01(\bR\x12shareAddedProjectsB\t\n" +
+	"\x14share_added_projects\x18\b \x01(\bR\x12shareAddedProjects\x12!\n" +
+	"\ffolder_rules\x18\t \x01(\bR\vfolderRulesB\t\n" +
 	"\a_org_id\"z\n" +
 	"\x1aCreateProjectGroupResponse\x12.\n" +
 	"\x05group\x18\x01 \x01(\v2\x18.reliant.v1.ProjectGroupR\x05group\x12,\n" +
-	"\x12shared_project_ids\x18\x02 \x03(\tR\x10sharedProjectIds\"\xf6\x04\n" +
+	"\x12shared_project_ids\x18\x02 \x03(\tR\x10sharedProjectIds\"\x9d\x05\n" +
 	"\x19UpdateProjectGroupRequest\x12\"\n" +
 	"\bgroup_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\agroupId\x12\"\n" +
 	"\x04name\x18\x02 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18dH\x00R\x04name\x88\x01\x01\x12O\n" +
@@ -1033,11 +1074,13 @@ const file_reliant_v1_project_group_proto_rawDesc = "" +
 	"membership\x18\x04 \x01(\x0e2\".reliant.v1.ProjectGroupMembershipB\n" +
 	"\xbaH\a\x82\x01\x04\x18\x01\x18\x02H\x02R\n" +
 	"membership\x88\x01\x01\x129\n" +
-	"\amembers\x18\x05 \x01(\v2\x1f.reliant.v1.ProjectGroupMembersR\amembers\x12:\n" +
-	"\btag_rule\x18\x06 \x01(\v2\x1f.reliant.v1.ProjectGroupTagRuleR\atagRule\x127\n" +
+	"\amembers\x18\x05 \x01(\v2\x1f.reliant.v1.ProjectGroupMembersR\amembers\x12>\n" +
+	"\btag_rule\x18\x06 \x01(\v2\x1f.reliant.v1.ProjectGroupTagRuleB\x02\x18\x01R\atagRule\x127\n" +
 	"\x11share_project_ids\x18\a \x03(\tB\v\xbaH\b\x92\x01\x05\x10\xc8\x01\x18\x01R\x0fshareProjectIds\x125\n" +
 	"\x14share_added_projects\x18\b \x01(\bH\x03R\x12shareAddedProjects\x88\x01\x01\x12D\n" +
-	"\x18keep_private_project_ids\x18\t \x03(\tB\v\xbaH\b\x92\x01\x05\x10\xc8\x01\x18\x01R\x15keepPrivateProjectIdsB\a\n" +
+	"\x18keep_private_project_ids\x18\t \x03(\tB\v\xbaH\b\x92\x01\x05\x10\xc8\x01\x18\x01R\x15keepPrivateProjectIds\x12!\n" +
+	"\ffolder_rules\x18\n" +
+	" \x01(\bR\vfolderRulesB\a\n" +
 	"\x05_nameB\r\n" +
 	"\v_visibilityB\r\n" +
 	"\v_membershipB\x17\n" +
@@ -1047,11 +1090,11 @@ const file_reliant_v1_project_group_proto_rawDesc = "" +
 	"\x12shared_project_ids\x18\x02 \x03(\tR\x10sharedProjectIds\"?\n" +
 	"\x19DeleteProjectGroupRequest\x12\"\n" +
 	"\bgroup_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\agroupId\"\x1c\n" +
-	"\x1aDeleteProjectGroupResponse*\x90\x01\n" +
+	"\x1aDeleteProjectGroupResponse*\x94\x01\n" +
 	"\x16ProjectGroupMembership\x12(\n" +
 	"$PROJECT_GROUP_MEMBERSHIP_UNSPECIFIED\x10\x00\x12%\n" +
-	"!PROJECT_GROUP_MEMBERSHIP_EXPLICIT\x10\x01\x12%\n" +
-	"!PROJECT_GROUP_MEMBERSHIP_TAG_RULE\x10\x022\xed\x06\n" +
+	"!PROJECT_GROUP_MEMBERSHIP_EXPLICIT\x10\x01\x12)\n" +
+	"!PROJECT_GROUP_MEMBERSHIP_TAG_RULE\x10\x02\x1a\x02\b\x012\xed\x06\n" +
 	"\x13ProjectGroupService\x12\xae\x01\n" +
 	"\x11ListProjectGroups\x12$.reliant.v1.ListProjectGroupsRequest\x1a%.reliant.v1.ListProjectGroupsResponse\"L\xa2\xbb\x18E:C:Aread-only: lists groups and their members as the caller sees them\x90\x02\x01\x12\xa3\x01\n" +
 	"\x0fGetProjectGroup\x12\".reliant.v1.GetProjectGroupRequest\x1a#.reliant.v1.GetProjectGroupResponse\"G\xa2\xbb\x18@:>:<read-only: one group and its members as the caller sees them\x90\x02\x01\x12\xc7\x01\n" +

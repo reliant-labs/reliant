@@ -16,7 +16,8 @@ import (
 
 // The writes of Stores that add an automation's item to its owner's Inbox, or
 // take it away: a firing recorded failed (it never launched), and a source
-// that needs a new sign-in or got one. Each is the embedded store's write,
+// that needs a new sign-in or got one, and an alert connection that has failed
+// for a while or works again. Each is the embedded store's write,
 // announced once it has committed (chatupdates.AnnounceInbox). LaunchLedger and
 // NewPauser do the same for a launch and a system pause.
 
@@ -24,6 +25,7 @@ import (
 const (
 	inboxLaunchFailed = "automation launch failed"
 	inboxSourceSignIn = "automation source sign-in"
+	inboxAlerts       = "automation alert connection"
 	inboxPaused       = "automation paused"
 	inboxEdited       = "automation edited"
 )
@@ -117,6 +119,16 @@ func (s Stores) UpsertTriggerRegistration(ctx context.Context, reg *core.Trigger
 	}
 	chatupdates.AnnounceInboxOf(ctx, s.inbox, inboxSourceSignIn, reg.TriggerID, triggerOwner(s.Context, reg.TriggerID))
 	return nil
+}
+
+// RecordAlertConnection announces a write that lists the automation in its
+// owner's Inbox, or takes it away.
+func (s Stores) RecordAlertConnection(ctx context.Context, triggerID string, started time.Time, failure string) (core.AlertConnectionWrite, error) {
+	w, err := s.EventStores.RecordAlertConnection(ctx, triggerID, started, failure)
+	if err == nil && alertConnectionMovesInbox(w) {
+		chatupdates.AnnounceInboxOf(ctx, s.inbox, inboxAlerts, triggerID, triggerOwner(s.Context, triggerID))
+	}
+	return w, err
 }
 
 // triggerOwner reads whose Inbox trigger id's items are in.

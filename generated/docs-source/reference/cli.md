@@ -36954,7 +36954,8 @@ Replace a webhook trigger's token, and print the new one once.
 
 The old token stops working at once, so give the new one to the sender. A
 webhook Reliant delivers to itself (a managed webhook, such as alerting) has
-no token to print: rotating re-provisions its sender with a new one.
+no token to print: rotating re-provisions its sender with a new one. Alerts
+sent right after that can arrive about 5 minutes late.
 
 ```
 reliant trigger rotate <id-or-name>

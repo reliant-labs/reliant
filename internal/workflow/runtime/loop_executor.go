@@ -1449,9 +1449,15 @@ func (e *InlineLoopExecutor) buildIterationInputs() (map[string]interface{}, err
 // a version is fixed once per run, so a chat paused today would never pass the
 // gate and could not recover on its next message.
 func (e *InlineLoopExecutor) syncIterationInputs(iterInputs map[string]interface{}) {
+	e.syncInputs(iterInputs, e.iterationOwnedKeys)
+}
+
+// syncInputs is syncIterationInputs for an iteration whose loop's args set
+// ownedKeys: a parallel one holds its own.
+func (e *InlineLoopExecutor) syncInputs(iterInputs map[string]interface{}, ownedKeys map[string]bool) {
 	inherit := e.inputPolicy() == core.InputPolicyInlineInheritParentInputs
 	for key, parentValue := range e.workflowInputs {
-		if key == "loop" || key == "iter" || key == InputKeyWrittenInputs || e.iterationOwnedKeys[key] {
+		if key == "loop" || key == "iter" || key == InputKeyWrittenInputs || ownedKeys[key] {
 			continue
 		}
 		current, exists := iterInputs[key]

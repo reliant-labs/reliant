@@ -5,8 +5,8 @@
  * header): the scope switcher over the page (Layout/scope/ScopeSwitcher.tsx,
  * project groups, owner 2026-11-29). All projects, a group, a project or a
  * tag, the same panel as the sidebar's scope chip: a project opens its chats
- * (or, on an app's page, the same section of its app); an app with no code
- * here opens its console.
+ * (or, on an app's page, the same section of its app); apps without a project
+ * are one row, which opens them on the Projects page.
  */
 
 import { useRouterState } from "@tanstack/react-router";

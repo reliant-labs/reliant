@@ -2203,7 +2203,13 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 		// PausedForMachine marks the chat so the api-server resumes it when
 		// the machine connects (internal/queueddelivery) — and only this pause:
 		// a user's own pause must stay paused.
-		_ = notifyWorkflowStatus(callerCtx, input.ChatID, workflowID, input.WorkflowName, "paused", parentWorkflowID, thread, &workflowStatusOpts{PausedForMachine: true})
+		forMachine := !pauser.pausedFromOutside()
+		_ = notifyWorkflowStatus(callerCtx, input.ChatID, workflowID, input.WorkflowName, "paused", parentWorkflowID, thread, &workflowStatusOpts{PausedForMachine: forMachine})
+		if forMachine && pauser.keepsOutsidePause() {
+			// The user paused during that write, which may have put the mark
+			// back after their pause cleared it.
+			_ = notifyWorkflowStatus(callerCtx, input.ChatID, workflowID, input.WorkflowName, "paused", parentWorkflowID, thread, nil)
+		}
 
 		// Signal-based pause: arm the pause and block until resume.
 		// Mirrors the retry-exhaustion self-pause. We deliberately do NOT
@@ -5049,7 +5055,7 @@ func startDetachedSpawn(
 	prep *spawnPrepResult,
 ) {
 	logger := workflow.GetLogger(ctx)
-	workflow.Go(ctx, func(gCtx workflow.Context) {
+	workflow.Go(outsideParallelLoops(ctx), func(gCtx workflow.Context) {
 		// A panic inside this coroutine cannot be caught by DynamicWorkflow's
 		// deferred recover() — recover only works within the goroutine that
 		// panicked. Left unguarded, the Temporal dispatcher surfaces it
@@ -6880,7 +6886,9 @@ func getStringInput(inputs map[string]interface{}, key string, defaultVal string
 // humanizeRetryError extracts a clean, actionable error message from a retry exhaustion error.
 func humanizeRetryError(stepID string, err error) string {
 	errStr := err.Error()
-	lower := strings.ToLower(errStr)
+	// Matched without Temporal's frames: their event ids and worker identity
+	// (a pid, a host name) can hold a "403" or "dns" that says nothing.
+	lower := strings.ToLower(cleanTemporalError(errStr))
 
 	var hint string
 	switch {
