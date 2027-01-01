@@ -341,9 +341,9 @@ export function NewChat({
   useLayoutEffect(() => {
     currentScalarGroups.current = scalarGroups;
     scalarScopeToken.current = {};
-    // External schema changes retire the open page and invalid drafts synchronously.
+    // External schema changes retire the page and its callbacks; reopening renders fresh controls.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (!scalarGroups.length) setShowWorkflowSettings(false);
+    setShowWorkflowSettings(false);
     const values = Object.fromEntries(
       Object.entries(scalarDraftRef.current.values).filter(([name, value]) =>
         scalarGroups.some((group) =>

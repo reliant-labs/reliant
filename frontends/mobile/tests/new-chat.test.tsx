@@ -248,6 +248,52 @@ it("retires a removed schema field and its stale callback without leaving a blan
   act(() => tree.unmount());
 });
 
+it("reopens editable surviving settings after a partial schema refresh", async () => {
+  mockDefinition = scalarDefinition();
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<NewChat initialProjectId="p" onStart={jest.fn()} />);
+  });
+  await openContext(tree);
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Workflow settings" }).props.onPress(),
+  );
+  const stale = tree.root.findByProps({ accessibilityLabel: "note" }).props.onChangeText;
+  mockDefinition = {
+    workflow: {
+      inputs: {
+        note: createMessage(InputSchema, {
+          type: "string",
+          config: { case: "stringInput", value: {} },
+        }),
+      },
+    },
+  };
+  await act(async () => tree.update(<NewChat initialProjectId="p" onStart={jest.fn()} />));
+  expect(tree.root.findAllByProps({ children: "Chat context" }).length).toBeGreaterThan(0);
+  await act(async () => stale("stale"));
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Workflow settings" }).props.onPress(),
+  );
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "note" }).props.onChangeText("fresh"),
+  );
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Apply note" }).props.onPress(),
+  );
+  await act(async () => tree.root.findByProps({ accessibilityLabel: "Done" }).props.onPress());
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "First message" }).props.onChangeText("draft"),
+  );
+  mockStart.mockResolvedValueOnce({ chat: { id: "c", generalChat: false } });
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Start chat" }).props.onPress(),
+  );
+  const request = mockStart.mock.calls[0][0] as { workflowParams: Record<string, Value> };
+  expect(toJson(ValueSchema, request.workflowParams.note)).toBe("fresh");
+  act(() => tree.unmount());
+});
+
 it("sends a root scalar and pins the effective workflow on the first turn", async () => {
   mockPreferences = { defaultWorkflow: "custom-agent" };
   mockDefinition = {
