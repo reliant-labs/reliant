@@ -147,6 +147,7 @@ type InlineLoopExecutor struct {
 	budget        *budgetMeter
 	budgetReached string
 	budgetMessage string
+	budgetUsedUp  *budgetMeter
 }
 
 // detachedSpawnBaseline is a snapshot of a thread's monotonic "something for
@@ -1155,6 +1156,7 @@ func (e *InlineLoopExecutor) execute() (*reliantv1.LoopOutput, error) {
 				reenteredOnHint = true
 				continue
 			}
+			e.updateBudgetMessage()
 			e.logger.Debug("[InlineLoop] While condition no longer satisfied or budget used up, exiting",
 				"loopID", e.loopID,
 				"iteration", e.iteration-1,

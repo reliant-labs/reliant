@@ -98,6 +98,9 @@ function catalog(): ProjectCatalog {
   });
 }
 
+/** App-only rows are folded until opened. */
+const openApps = () => fireEvent.click(screen.getByTestId("projects-section-apps-toggle"));
+
 const rowBox = (key: string) =>
   within(screen.getAllByTestId("projects-row").find((row) => row.getAttribute("data-row-key") === key)!).getByTestId("projects-row-select");
 
@@ -111,6 +114,7 @@ beforeEach(() => {
 describe("bulk selection on the Projects page", () => {
   it("selects rows one by one, and shows the actions only with a selection", () => {
     render(<ProjectsBody />);
+    openApps();
     expect(screen.getByTestId("projects-selected-count")).toHaveTextContent("Select all 4");
     expect(screen.queryByTestId("projects-bulk-delete")).not.toBeInTheDocument();
 
@@ -146,6 +150,7 @@ describe("bulk selection on the Projects page", () => {
   it("hides the selection in one write, and unhides an all-hidden selection", () => {
     state.hidden = new Set(["notes"]);
     render(<ProjectsBody />);
+    openApps();
     fireEvent.click(rowBox("shop"));
     fireEvent.click(rowBox("app:ledger"));
     fireEvent.click(screen.getByTestId("projects-bulk-hide"));
@@ -161,6 +166,7 @@ describe("bulk selection on the Projects page", () => {
 
   it("opens the dialog on the rows that can be deleted, leaving a shared project to be hidden", () => {
     render(<ProjectsBody />);
+    openApps();
     fireEvent.click(screen.getByTestId("projects-select-all"));
     expect(screen.getByTestId("projects-bulk-delete")).toHaveTextContent("Delete 3");
     expect(screen.getByTestId("projects-bulk-blocked")).toHaveTextContent("1 can only be hidden");
@@ -171,6 +177,7 @@ describe("bulk selection on the Projects page", () => {
   it("does not let a member delete an app-only row, and says why on the row", () => {
     state.authority = "member";
     render(<ProjectsBody />);
+    openApps();
     const ledger = rowBox("app:ledger");
     expect(ledger).toHaveAttribute("data-delete-blocked", "true");
     expect(rowBox("shop")).not.toHaveAttribute("data-delete-blocked");
