@@ -1,4 +1,14 @@
-/** Platform-independent timing and header formatting for a work fold. */
+/** Platform-independent rules and formatting for a work fold. */
+
+/** Sender mail requiring attention remains a boundary rather than joining work.
+ * `kind` is the AgentMessageKind protobuf wire value; unknown kinds retain the
+ * existing forward-compatible behavior of folding like ordinary mail.
+ */
+export function isFoldableAgentMail(sender: { threadId: string; kind: number } | undefined, warning: boolean, hasAttachments: boolean): boolean {
+  // CANCELLED = 3, FAILED = 4, WAIT_RESULT = 7 (chat.proto).
+  return !!sender?.threadId && !warning && !hasAttachments && ![3, 4, 7].includes(sender.kind);
+}
+
 export type TurnWorkCountKey = "read" | "searched" | "web" | "ran" | "edited" | "planned" | "spawned" | "other";
 export type TurnWorkCounts = Record<TurnWorkCountKey, number>;
 

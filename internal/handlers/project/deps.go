@@ -190,6 +190,11 @@ type MoveLedger interface {
 	// ProjectPipelineEnrolled is whether a repository of the project is
 	// enrolled in the pipeline with a mode other than off (G1).
 	ProjectPipelineEnrolled(ctx context.Context, projectID string) (bool, error)
+	// ProjectOwnedHostedApps is the hosted apps the project owns, which
+	// refuse a move; DropGoneProjectAppLink deletes the link of one the
+	// org no longer has, only while it is still the row read.
+	ProjectOwnedHostedApps(ctx context.Context, projectID string) ([]core.OwnedHostedApp, error)
+	DropGoneProjectAppLink(ctx context.Context, read core.OwnedHostedApp) (bool, error)
 }
 
 // ProjectMerges folds one project into another (MergeProjects) and previews
