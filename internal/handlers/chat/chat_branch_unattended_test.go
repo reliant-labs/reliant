@@ -34,8 +34,8 @@ func newLaunchedByEnv(t *testing.T, kind core.TriggerEventKind) *sourceDeletedEn
 	return e
 }
 
-// branch branches chatID at its last message.
-func (e *sourceDeletedEnv) branch(t *testing.T, chatID string) *reliantv1.Chat {
+// branchAtEnd branches chatID at its last message.
+func (e *sourceDeletedEnv) branchAtEnd(t *testing.T, chatID string) *reliantv1.Chat {
 	t.Helper()
 	msgs := e.transcript(t, chatID)
 	require.NotEmpty(t, msgs)
@@ -44,8 +44,8 @@ func (e *sourceDeletedEnv) branch(t *testing.T, chatID string) *reliantv1.Chat {
 	return resp.Msg.GetChat()
 }
 
-// turn sends a branch its first message and answers it.
-func (e *sourceDeletedEnv) turn(t *testing.T, branchID string) {
+// converse sends a branch its first message and answers it.
+func (e *sourceDeletedEnv) converse(t *testing.T, branchID string) {
 	t.Helper()
 	e.branchID = branchID
 	e.startBranch(t, "branch question")
@@ -65,16 +65,16 @@ func TestABranchOfAnUnattendedRunKeepsThatAboutItsHistory(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			t.Parallel()
 			e := newLaunchedByEnv(t, core.TriggerEventKind(kind))
-			branch := e.branch(t, e.sourceID)
+			branch := e.branchAtEnd(t, e.sourceID)
 			assert.True(t, branch.GetHistoryUnattended())
 
 			// The branch's own run is the person's; the history is not.
-			e.turn(t, branch.GetId())
+			e.converse(t, branch.GetId())
 			stored := e.stored(t, branch.GetId())
 			assert.Equal(t, string(core.TriggerEventKindChatStart), stored.LaunchKind)
 			assert.True(t, stored.HistoryUnattended)
 
-			assert.True(t, e.branch(t, branch.GetId()).GetHistoryUnattended(), "a branch of the branch")
+			assert.True(t, e.branchAtEnd(t, branch.GetId()).GetHistoryUnattended(), "a branch of the branch")
 		})
 	}
 }
@@ -82,20 +82,20 @@ func TestABranchOfAnUnattendedRunKeepsThatAboutItsHistory(t *testing.T) {
 func TestABranchOfAPersonsChatHasNoUnattendedHistory(t *testing.T) {
 	t.Parallel()
 	e := newLaunchedByEnv(t, core.TriggerEventKindChatStart)
-	branch := e.branch(t, e.sourceID)
+	branch := e.branchAtEnd(t, e.sourceID)
 	assert.False(t, branch.GetHistoryUnattended())
-	e.turn(t, branch.GetId())
-	assert.False(t, e.branch(t, branch.GetId()).GetHistoryUnattended())
+	e.converse(t, branch.GetId())
+	assert.False(t, e.branchAtEnd(t, branch.GetId()).GetHistoryUnattended())
 }
 
 func TestABranchKeepsItsUnattendedHistoryWhenItsSourceIsDeleted(t *testing.T) {
 	t.Parallel()
 	e := newLaunchedByEnv(t, core.TriggerEventKindSchedule)
-	branch := e.branch(t, e.sourceID)
-	e.turn(t, branch.GetId())
+	branch := e.branchAtEnd(t, e.sourceID)
+	e.converse(t, branch.GetId())
 
 	e.deleteSource(t)
 
 	assert.True(t, e.stored(t, branch.GetId()).HistoryUnattended)
-	assert.True(t, e.branch(t, branch.GetId()).GetHistoryUnattended(), "a branch made after the source is gone")
+	assert.True(t, e.branchAtEnd(t, branch.GetId()).GetHistoryUnattended(), "a branch made after the source is gone")
 }
