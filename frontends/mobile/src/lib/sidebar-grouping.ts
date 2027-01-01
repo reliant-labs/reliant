@@ -1,4 +1,4 @@
-import { compareChats, sortChats } from "@reliantlabs/app-core";
+import { compareChats, sortChats, type ChatSortOption } from "@reliantlabs/app-core";
 import { groupWorkspaceChats } from "@reliantlabs/app-core/chat-grouping";
 import {
   activityNeedsAttention,
@@ -6,21 +6,43 @@ import {
   mainWorkspaceOf,
   workspaceOfChat,
 } from "@reliantlabs/app-core/chat-visibility";
+import {
+  splitGroupChats,
+  type GroupSectionScope,
+  type SectionGroup,
+} from "@reliantlabs/app-core/project-group-chats";
 import type { Chat } from "../gen/reliant/v1/chat_pb";
 import type { WorktreeSummary } from "../gen/reliant/v1/worktree_pb";
 
-const sortOrder = "needs_attention_first";
 const needsAttention = (chat: Chat) => activityNeedsAttention(chat.activity, chat.unread);
 
 /** Group only the chats already in the native list; never hide a chat on missing data. */
-export function sidebarGroups(chats: readonly Chat[], mainWorktrees?: readonly WorktreeSummary[]) {
+export function sidebarGroups(
+  chats: readonly Chat[],
+  mainWorktrees?: readonly WorktreeSummary[],
+  {
+    sortOrder = "newest_first",
+    groups,
+    scope = { mode: "all" },
+    pinned,
+  }: {
+    sortOrder?: ChatSortOption;
+    /** The project groups the person sees; undefined while loading. */
+    groups?: readonly SectionGroup[];
+    scope?: GroupSectionScope;
+    /** Projects the person pinned on web: listed first, as there. */
+    pinned?: ReadonlySet<string>;
+  } = {},
+) {
   const generalChats: Chat[] = [];
+  const ofProjects: Chat[] = [];
+  for (const chat of chats) (chat.generalChat ? generalChats : ofProjects).push(chat);
+  const { sections, rest } = splitGroupChats(ofProjects, groups, scope, {
+    sortOrder,
+    needsAttention,
+  });
   const byProject = new Map<string, Chat[]>();
-  for (const chat of chats) {
-    if (chat.generalChat) {
-      generalChats.push(chat);
-      continue;
-    }
+  for (const chat of rest) {
     const id = chat.projectId || "";
     const projectChats = byProject.get(id) ?? [];
     projectChats.push(chat);
@@ -49,9 +71,15 @@ export function sidebarGroups(chats: readonly Chat[], mainWorktrees?: readonly W
     };
   });
   projects.sort((a, b) => {
+    const pins = Number(!!pinned?.has(b.id)) - Number(!!pinned?.has(a.id));
+    if (pins) return pins;
     if (!a.chats.length) return b.chats.length ? 1 : 0;
     if (!b.chats.length) return -1;
     return compareChats(a.chats[0], b.chats[0], sortOrder, needsAttention);
   });
-  return { generalChats: sortChats(generalChats, sortOrder, needsAttention), projects };
+  return {
+    generalChats: sortChats(generalChats, sortOrder, needsAttention),
+    groupSections: sections,
+    projects,
+  };
 }

@@ -11,6 +11,7 @@
  * (`project-filter-trigger`), and its label still names what the list shows.
  */
 
+import { CHAT_SORT_OPTIONS } from "@reliantlabs/app-core";
 import { MoreHorizontal } from "lucide-react";
 
 import type { ChatSortOption } from "../../store/chatListPreferencesStore";
@@ -20,15 +21,7 @@ import DropdownMenu, { type MenuGroup } from "../forge-ui/dropdown_menu";
 import { projectFilterGroups, projectFilterLabel } from "./ProjectFilterMenu";
 import { SIDEBAR_HEADING_HOVER_ACTION, SIDEBAR_ICON_BUTTON } from "./sidebar/primitives";
 
-/** The sort orders, in the menu's order. */
-export const CHAT_SORT_OPTIONS: { value: ChatSortOption; label: string }[] = [
-  { value: "recent_activity", label: "Recent activity" },
-  { value: "needs_attention_first", label: "Needs attention" },
-  { value: "newest_first", label: "Newest first" },
-  { value: "oldest_first", label: "Oldest first" },
-  { value: "alphabetical_asc", label: "A → Z" },
-  { value: "alphabetical_desc", label: "Z → A" },
-];
+export { CHAT_SORT_OPTIONS };
 
 export const SHOW_ALL_PROJECTS_LABEL = "Show every project";
 

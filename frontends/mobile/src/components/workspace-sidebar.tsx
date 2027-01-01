@@ -1,14 +1,28 @@
 import { navigation } from "@reliantlabs/app-core/navigation";
+import { isChatActive } from "@reliantlabs/app-core/chat-visibility";
+import {
+  chatGroupOf,
+  groupChatListed,
+  type GroupSectionScope,
+  type SectionGroup,
+} from "@reliantlabs/app-core/project-group-chats";
 import type { SFSymbol } from "expo-symbols";
+import type { ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { ChatActivity, type Chat } from "../gen/reliant/v1/chat_pb";
 import type { WorktreeSummary } from "../gen/reliant/v1/worktree_pb";
 import { activityLabel, chatRecency } from "../lib/agent-history";
+import { useLargeText } from "../lib/large-text";
 import { navigationIcons } from "../lib/navigation-icons";
 import { sidebarGroups } from "../lib/sidebar-grouping";
 import { usePalette } from "../lib/theme";
+import { DEFAULT_SIDEBAR_VIEW } from "../lib/sidebar-view";
+import { ArchivedChats } from "./archived-chats";
+import { ChatListOptions, type SidebarViewControls } from "./chat-list-options";
 import { NativeIcon, NativeIconButton } from "./native-icon";
-import { RecentMachineFilter, type RecentMachineMenu } from "./recent-machine-filter";
+import type { RecentMachineMenu } from "./recent-machine-filter";
+
+const ALL_PROJECTS: GroupSectionScope = { mode: "all" };
 
 export type WorkspaceSidebarProps = {
   chats: Chat[];
@@ -30,6 +44,15 @@ export type WorkspaceSidebarProps = {
   onRetry?: () => void;
   projectNames?: ReadonlyMap<string, string>;
   machineMenu?: RecentMachineMenu;
+  /** The list's filter, order and folded sections; absent, it shows everything. */
+  controls?: SidebarViewControls;
+  /** The project groups the person sees; undefined while loading. */
+  groups?: readonly SectionGroup[];
+  scope?: GroupSectionScope;
+  /** The projects the list is narrowed to, if it is. */
+  scopeProjectIds?: readonly string[];
+  pinned?: ReadonlySet<string>;
+  orgId?: string;
 };
 
 export function ChatRow({
@@ -44,6 +67,7 @@ export function ChatRow({
   projectName?: string;
 }) {
   const c = usePalette();
+  const largeText = useLargeText();
   const status = activityLabel[chat.activity];
   const time = chatRecency(chat.lastActive || chat.updatedAt);
   const tone =
@@ -61,11 +85,14 @@ export function ChatRow({
       onPress={() => open(chat)}
       style={({ pressed }) => [
         styles.chatRow,
+        largeText && styles.chatRowStacked,
         (selected || pressed) && { backgroundColor: selected ? c.selected : c.surface },
       ]}
     >
-      <View style={styles.chatBody}>
-        <Text style={[styles.chatTitle, { color: c.ink }]}>{chat.title || "Untitled chat"}</Text>
+      <View style={largeText ? styles.chatBodyStacked : styles.chatBody}>
+        <Text numberOfLines={2} style={[styles.chatTitle, { color: c.ink }]}>
+          {chat.title || "Untitled chat"}
+        </Text>
         {projectName ? (
           <Text style={[styles.caption, { color: c.quiet }]}>{projectName}</Text>
         ) : null}
@@ -120,6 +147,72 @@ function NavRow({
   );
 }
 
+/**
+ * A heading that folds the chats under it. Folded, it says how many there are
+ * and whether one is waiting on the person, as web's does.
+ */
+function Section({
+  title,
+  icon,
+  nested,
+  chats,
+  folded,
+  onToggle,
+  children,
+}: {
+  title: string;
+  icon?: SFSymbol;
+  nested?: boolean;
+  chats: readonly Chat[];
+  folded: boolean;
+  /** Absent where nothing keeps the fold. */
+  onToggle?: () => void;
+  children: ReactNode;
+}) {
+  const c = usePalette();
+  const needsYou = chats.some((chat) => chat.activity === ChatActivity.AWAITING_INPUT);
+  return (
+    <View>
+      <Pressable
+        accessibilityRole={onToggle ? "button" : "header"}
+        accessibilityLabel={[
+          title,
+          folded ? `${chats.length} ${chats.length === 1 ? "chat" : "chats"}` : "",
+          folded && needsYou ? "a chat needs you" : "",
+        ]
+          .filter(Boolean)
+          .join(", ")}
+        accessibilityState={onToggle ? { expanded: !folded } : undefined}
+        disabled={!onToggle}
+        onPress={onToggle}
+        style={({ pressed }) => [styles.heading, pressed && { backgroundColor: c.surface }]}
+      >
+        {onToggle ? (
+          <View style={styles.chevron}>
+            <NativeIcon
+              name={folded ? "chevron.right" : "chevron.down"}
+              color={c.quiet}
+              size={11}
+            />
+          </View>
+        ) : null}
+        {icon ? <NativeIcon name={icon} color={c.quiet} size={13} /> : null}
+        <Text
+          numberOfLines={1}
+          style={[nested ? styles.nestedTitle : styles.title, { color: nested ? c.quiet : c.ink }]}
+        >
+          {title}
+        </Text>
+        {folded && needsYou ? (
+          <View style={[styles.needsYou, { backgroundColor: c.attention }]} />
+        ) : null}
+        {folded ? <Text style={[styles.count, { color: c.quiet }]}>{chats.length}</Text> : null}
+      </Pressable>
+      {folded ? null : children}
+    </View>
+  );
+}
+
 export function WorkspaceSidebar({
   chats,
   mainWorktrees,
@@ -140,9 +233,40 @@ export function WorkspaceSidebar({
   onRetry,
   projectNames,
   machineMenu,
+  controls,
+  groups,
+  scope = ALL_PROJECTS,
+  scopeProjectIds,
+  pinned,
+  orgId,
 }: WorkspaceSidebarProps) {
   const c = usePalette();
-  const { generalChats, projects } = sidebarGroups(chats, mainWorktrees);
+  const { show, sort, folded } = controls?.view ?? DEFAULT_SIDEBAR_VIEW;
+  const activeOnly = show === "active";
+  // The open chat stays: opening an unread one marks it read, which must not
+  // take it out from under the person.
+  const shown = activeOnly
+    ? chats.filter((chat) => chat.id === selected || isChatActive(chat.activity, chat.unread))
+    : chats;
+  const { generalChats, groupSections, projects } = sidebarGroups(shown, mainWorktrees, {
+    sortOrder: sort,
+    groups,
+    scope,
+    pinned,
+  });
+  const fold = (key: string) => ({
+    folded: folded.includes(key),
+    onToggle: controls ? () => controls.toggleFolded(key) : undefined,
+  });
+  const row = (chat: Chat) => (
+    <ChatRow key={chat.id} chat={chat} selected={chat.id === selected} open={open} />
+  );
+  const archivedHere = (chat: Chat) => {
+    const group = chatGroupOf(chat, groups);
+    if (group) return groupChatListed(chat, group, scope);
+    if (scope.mode === "all") return true;
+    return !chat.generalChat && !!scopeProjectIds?.includes(chat.projectId);
+  };
   return (
     <View style={styles.root}>
       {onSearch || onNew || onClose ? (
@@ -195,61 +319,102 @@ export function WorkspaceSidebar({
             onPress={onRuns}
           />
         ) : null}
-        <View style={machineMenu ? styles.sectionRow : undefined}>
+        <View style={controls ? styles.sectionRow : undefined}>
           <Text
             accessibilityRole="header"
-            style={[styles.section, !machineMenu && styles.sectionStandalone, { color: c.quiet }]}
+            style={[styles.section, !controls && styles.sectionStandalone, { color: c.quiet }]}
           >
-            {`Recent ${navigation.chats.label.toLowerCase()}`}
+            {show === "archived"
+              ? `Archived ${navigation.chats.label.toLowerCase()}`
+              : `Recent ${navigation.chats.label.toLowerCase()}`}
           </Text>
-          {machineMenu ? <RecentMachineFilter menu={machineMenu} /> : null}
+          {controls ? <ChatListOptions controls={controls} machineMenu={machineMenu} /> : null}
         </View>
-        {loading ? <Text style={[styles.message, { color: c.quiet }]}>Loading chats…</Text> : null}
-        {failed ? (
-          <View style={styles.message}>
-            <Text style={{ color: c.quiet }}>Chats unavailable</Text>
-            {onRetry ? (
-              <Pressable accessibilityRole="button" onPress={onRetry} style={styles.retry}>
-                <Text style={{ color: c.action }}>Retry</Text>
-              </Pressable>
+        {show === "archived" ? (
+          <ArchivedChats
+            orgId={orgId}
+            listed={archivedHere}
+            projectNames={projectNames}
+            selected={selected}
+            open={open}
+          />
+        ) : (
+          <>
+            {loading ? (
+              <Text style={[styles.message, { color: c.quiet }]}>Loading chats…</Text>
             ) : null}
-          </View>
-        ) : null}
-        {!loading && !failed && chats.length === 0 ? (
-          <Text style={[styles.message, { color: c.quiet }]}>
-            {machineMenu?.filter ? "No recent chats match this filter" : "No recent chats"}
-          </Text>
-        ) : null}
-        {generalChats.map((chat) => (
-          <ChatRow key={chat.id} chat={chat} selected={chat.id === selected} open={open} />
-        ))}
-        {projects.map((project) => (
-          <View key={project.id}>
-            <Text accessibilityRole="header" style={[styles.section, { color: c.quiet }]}>
-              {projectNames?.get(project.id) ?? "Project"}
-            </Text>
-            {project.workspaces.map((workspace) => (
-              <View key={workspace.worktreeId}>
-                {workspace.labelled ? (
-                  <Text
-                    accessibilityRole="header"
-                    style={[styles.caption, styles.workspaceLabel, { color: c.quiet }]}
-                  >
-                    {workspace.worktreeName}
-                  </Text>
+            {failed ? (
+              <View style={styles.message}>
+                <Text style={{ color: c.quiet }}>Chats unavailable</Text>
+                {onRetry ? (
+                  <Pressable accessibilityRole="button" onPress={onRetry} style={styles.retry}>
+                    <Text style={{ color: c.action }}>Retry</Text>
+                  </Pressable>
                 ) : null}
-                {workspace.chats.length === 0 ? (
-                  <Text style={[styles.message, { color: c.quiet }]}>
-                    {machineMenu?.filter ? "No chats shown" : "No chats yet"}
-                  </Text>
-                ) : null}
-                {workspace.chats.map((chat) => (
-                  <ChatRow key={chat.id} chat={chat} selected={chat.id === selected} open={open} />
-                ))}
               </View>
+            ) : null}
+            {!loading && !failed && shown.length === 0 ? (
+              <Text style={[styles.message, { color: c.quiet }]}>
+                {machineMenu?.filter
+                  ? "No recent chats match this filter"
+                  : activeOnly
+                    ? "No active chats"
+                    : "No recent chats"}
+              </Text>
+            ) : null}
+            {generalChats.length ? (
+              <Section title="No project" chats={generalChats} {...fold("general")}>
+                {generalChats.map(row)}
+              </Section>
+            ) : null}
+            {groupSections.map((section) => (
+              <Section
+                key={section.groupId}
+                title={section.groupName}
+                icon="folder"
+                chats={section.chats}
+                {...fold(`group:${section.groupId}`)}
+              >
+                {section.chats.map(row)}
+              </Section>
             ))}
-          </View>
-        ))}
+            {projects.map((project) => (
+              <Section
+                key={project.id}
+                title={projectNames?.get(project.id) ?? "Project"}
+                chats={project.chats}
+                {...fold(`project:${project.id}`)}
+              >
+                {project.workspaces
+                  // A main workspace is listed with no chats, but not as an active one.
+                  .filter((workspace) => !activeOnly || workspace.chats.length)
+                  .map((workspace) => {
+                    const rows = workspace.chats.length ? (
+                      workspace.chats.map(row)
+                    ) : (
+                      <Text style={[styles.message, { color: c.quiet }]}>
+                        {machineMenu?.filter ? "No chats shown" : "No chats yet"}
+                      </Text>
+                    );
+                    return workspace.labelled ? (
+                      <Section
+                        key={workspace.worktreeId}
+                        nested
+                        title={workspace.worktreeName}
+                        icon="arrow.triangle.branch"
+                        chats={workspace.chats}
+                        {...fold(workspace.worktreeId)}
+                      >
+                        {rows}
+                      </Section>
+                    ) : (
+                      <View key={workspace.worktreeId}>{rows}</View>
+                    );
+                  })}
+              </Section>
+            ))}
+          </>
+        )}
       </ScrollView>
       {onSettings ? (
         <View style={[styles.footer, { borderColor: c.border }]}>
@@ -297,11 +462,26 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     gap: 8,
   },
+  // At large text sizes the time goes under the title, not into its width.
+  chatRowStacked: { flexDirection: "column", gap: 3 },
   chatBody: { flex: 1, minWidth: 0, gap: 3 },
+  chatBodyStacked: { alignSelf: "stretch", gap: 3 },
   chatTitle: { fontSize: 15, lineHeight: 21, fontWeight: "500" },
   caption: { fontSize: 13 },
   unread: { fontWeight: "600" },
-  workspaceLabel: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 4 },
+  heading: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+  },
+  chevron: { width: 12, alignItems: "center" },
+  title: { flex: 1, fontSize: 15, fontWeight: "600" },
+  nestedTitle: { flex: 1, fontSize: 13 },
+  needsYou: { width: 8, height: 8, borderRadius: 4 },
+  count: { fontSize: 13, fontVariant: ["tabular-nums"] },
   time: { fontSize: 11, paddingTop: 3, fontVariant: ["tabular-nums"] },
   badge: {
     minWidth: 22,

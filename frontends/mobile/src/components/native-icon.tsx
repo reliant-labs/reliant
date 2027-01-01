@@ -7,6 +7,7 @@ import { TAB_SHELL } from "../shell/flag";
 // is iOS-first; other preview platforms have a legible non-native fallback.
 const fallback: Partial<Record<SFSymbol, string>> = {
   "line.3.horizontal": "≡",
+  "line.3.horizontal.decrease": "≡",
   "sidebar.leading": "◫",
   "square.and.pencil": "✎",
   "chevron.left": "‹",

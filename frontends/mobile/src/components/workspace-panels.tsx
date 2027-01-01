@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
+import type { ProjectGroup } from "../gen/reliant/v1/project_group_pb";
 import type { Project } from "../gen/reliant/v1/project_pb";
 import { RunDisplayState, RunOutcome } from "../gen/reliant/v1/run_pb";
 import { runs } from "../lib/chats";
@@ -65,19 +66,25 @@ function PanelRow({
 
 export function ProjectPicker({
   projects,
+  groups = [],
   selected,
+  selectedGroup,
   loading,
   failed,
   onRetry,
   onPick,
+  onPickGroup,
   onCancel,
 }: {
   projects: Project[];
+  groups?: readonly ProjectGroup[];
   selected?: string;
+  selectedGroup?: string;
   loading: boolean;
   failed: boolean;
   onRetry: () => void;
   onPick: (id?: string) => void;
+  onPickGroup?: (group: ProjectGroup) => void;
   onCancel: () => void;
 }) {
   const c = usePalette();
@@ -90,7 +97,30 @@ export function ProjectPicker({
         <NativeIconButton name="xmark" label="Cancel project selection" onPress={onCancel} />
       </View>
       <PanelBody>
-        <PanelRow title="All projects" active={!selected} onPress={() => onPick()} />
+        <PanelRow
+          title="All projects"
+          active={!selected && !selectedGroup}
+          onPress={() => onPick()}
+        />
+        {groups.length ? (
+          <>
+            <Text accessibilityRole="header" style={[styles.meta, { color: c.quiet }]}>
+              Groups
+            </Text>
+            {groups.map((group) => (
+              <PanelRow
+                key={group.id}
+                title={group.name}
+                subtitle={`${group.memberProjectIds.length} ${group.memberProjectIds.length === 1 ? "project" : "projects"}`}
+                active={group.id === selectedGroup}
+                onPress={() => onPickGroup?.(group)}
+              />
+            ))}
+            <Text accessibilityRole="header" style={[styles.meta, { color: c.quiet }]}>
+              Projects
+            </Text>
+          </>
+        ) : null}
         {loading ? <Text style={{ color: c.quiet }}>Loading projects…</Text> : null}
         {failed ? <Action label="Retry projects" colors={c} onPress={onRetry} /> : null}
         {projects.map(({ id, name }) => (

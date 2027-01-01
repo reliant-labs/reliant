@@ -1,4 +1,7 @@
-import { activeWorkspaceChats, isProjectHiddenFromSidebar } from "@reliantlabs/app-core/chat-visibility";
+import {
+  activeWorkspaceChats,
+  isProjectHiddenFromSidebar,
+} from "@reliantlabs/app-core/chat-visibility";
 import {
   parseSidebarProjectSettings,
   SIDEBAR_PROJECTS_KEY,
@@ -10,6 +13,23 @@ import { useMemo } from "react";
 import type { Chat } from "../gen/reliant/v1/chat_pb";
 import type { WorktreeSummary } from "../gen/reliant/v1/worktree_pb";
 import { settings } from "./chats";
+
+/** The person's pinned and hidden projects, chosen on web. */
+export function useSidebarProjectPrefs({ enabled, orgId }: { enabled: boolean; orgId?: string }) {
+  const stored = useQuery({
+    queryKey: ["sidebar-projects"],
+    // False where settings cannot be read (the read-only preview).
+    enabled,
+    queryFn: ({ signal }) => settings.getSetting({ key: SIDEBAR_PROJECTS_KEY }, { signal }),
+    refetchOnWindowFocus: true,
+    refetchInterval: 60_000,
+  });
+  const value = stored.data?.setting?.value;
+  return useMemo(
+    () => sidebarProjectPrefsFor(parseSidebarProjectSettings(value), orgId),
+    [value, orgId],
+  );
+}
 
 /**
  * The chats the phone lists, by web's rules: none on a closed workspace, and,
@@ -27,26 +47,14 @@ export function useListedChats({
 }: {
   chats: Chat[];
   mainWorktrees?: readonly WorktreeSummary[];
-  /** False where settings cannot be read (the read-only preview). */
   enabled: boolean;
   orgId?: string;
-  /** The project the list is narrowed to: its chats show even if it is hidden. */
+  /** The project or group the list is narrowed to: its chats show even if a project is hidden. */
   projectId?: string;
   /** The project of the open chat: never hidden. */
   currentProjectId?: string;
 }) {
-  const stored = useQuery({
-    queryKey: ["sidebar-projects"],
-    enabled,
-    queryFn: ({ signal }) => settings.getSetting({ key: SIDEBAR_PROJECTS_KEY }, { signal }),
-    refetchOnWindowFocus: true,
-    refetchInterval: 60_000,
-  });
-  const value = stored.data?.setting?.value;
-  const prefs = useMemo(
-    () => sidebarProjectPrefsFor(parseSidebarProjectSettings(value), orgId),
-    [value, orgId],
-  );
+  const prefs = useSidebarProjectPrefs({ enabled, orgId });
   return useMemo(() => {
     const active = activeWorkspaceChats(chats, mainWorktrees);
     if (projectId) return active;
