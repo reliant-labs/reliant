@@ -849,6 +849,7 @@ type DeployServiceClient interface {
 	// anything creates one. Empty excludes no environment from the org-wide
 	// static count, and a refusal carries no hold link (there is no environment
 	// to link it to).
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: may record the founder's default free-hosting designation
 	CheckDeployCapacity(context.Context, *connect.Request[v1.CheckDeployCapacityRequest]) (*connect.Response[v1.CheckDeployCapacityResponse], error)
 	// ReportLocalSession upserts one `forge env up` worktree's presence.
 	//
@@ -2541,6 +2542,7 @@ type DeployServiceHandler interface {
 	// anything creates one. Empty excludes no environment from the org-wide
 	// static count, and a refusal carries no hold link (there is no environment
 	// to link it to).
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: may record the founder's default free-hosting designation
 	CheckDeployCapacity(context.Context, *connect.Request[v1.CheckDeployCapacityRequest]) (*connect.Response[v1.CheckDeployCapacityResponse], error)
 	// ReportLocalSession upserts one `forge env up` worktree's presence.
 	//

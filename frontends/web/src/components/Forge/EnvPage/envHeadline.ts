@@ -58,7 +58,12 @@ export function envHeadline(
   const workloads = status?.workloads ?? [];
   const runStates = workloads.map(runStateOf);
 
-  // Billing first: when the owner stopped it AND billing lapsed, the platform
+  // A suspended organization stops everything in it, whatever else holds a
+  // workload, and nobody here can end it.
+  const orgSuspended = runStates.find((state) => state.kind === "org-suspended");
+  if (orgSuspended) return { tone: "problem", text: orgSuspended.label, detail: orgSuspended.detail };
+
+  // Billing next: when the owner stopped it AND billing lapsed, the platform
   // reports billing (the one the owner cannot clear by pressing Start), and
   // "Stopped by you" would hide the fix.
   const billing = runStates.find((state) => state.kind === "billing");

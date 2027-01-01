@@ -101,6 +101,12 @@ OAuth traces, account identifiers, or export rows.
   system-browser handoff, sign-out, and daemon startup on supported packaged
   desktop platforms. Confirm existing CLI, SDK and daemon `rlat_` credentials
   still reach the endpoints they did before the switch.
+- [ ] **R6 — The packaged desktop app.** With forge sign-in, against a control
+  plane that accepts `app://bundle`: sign in; open a chat (reliant-api) and the
+  organization settings (the control plane); save a generated video with its
+  Download link; sign out. Repeat each case of
+  `electron/test/forge-auth-electron.test.js` by hand in that build: the app's
+  API answers the app's own window and nothing else.
 - [ ] **R8 — Approved change and rollback.** Record the final delta result,
   the expected one-time re-sign-in (no silent token exchange), and the plan for
   guests, which the managed app does not migrate as guest sessions. Prove
