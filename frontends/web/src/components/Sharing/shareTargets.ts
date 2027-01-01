@@ -36,10 +36,11 @@ export function canShareProject(project: { org_id?: string; viewer_access?: bool
 }
 
 /**
- * The id of the caller's saved workflow that is still shared with its org, to
- * make private (SetWorkflowDraftSharing), else null. Saved workflows are no
- * longer shared, so only one shared before has anything to stop. ListWorkflows
- * answers only the owner's saved workflows (source "user").
+ * The id of the caller's saved workflow that is shared with its org, to make
+ * private (SetWorkflowDraftSharing), else null. The app no longer offers to
+ * share one, so only one shared earlier, or by an older client, has anything
+ * to stop. ListWorkflows answers only the owner's saved workflows (source
+ * "user").
  */
 export function sharedWorkflowDraftId(
   workflow: { source?: string; draftId?: string; shared?: boolean } | null | undefined,

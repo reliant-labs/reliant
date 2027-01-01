@@ -9,16 +9,11 @@ import (
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
-	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
-// savedWorkflowSharingEnded is the refusal of sharing a saved workflow: a
-// workflow is shared by committing it to a repository.
-const savedWorkflowSharingEnded = "saved workflows are no longer shared; export it and commit the file to .reliant/workflows/ to share it"
-
-// SetWorkflowDraftSharing makes a saved workflow private again. Sharing one
-// with its org (ORG) is refused, whoever asks and before the workflow is read;
-// one that is still shared is made private by SetChatVisibility's rules.
+// SetWorkflowDraftSharing is SetChatVisibility for a saved workflow
+// (org-sharing.md §8.5): sharing one publishes its definition for the team to
+// read and fork; it never lets a viewer run it as its owner.
 func (s *Service) SetWorkflowDraftSharing(
 	ctx context.Context,
 	req *connect.Request[pb.SetWorkflowDraftSharingRequest],
@@ -27,9 +22,6 @@ func (s *Service) SetWorkflowDraftSharing(
 	to, err := visibilityFrom(req.Msg.GetVisibility())
 	if err != nil {
 		return nil, err
-	}
-	if to == core.VisibilityOrg {
-		return nil, svcerr.FailedPrecondition(savedWorkflowSharingEnded)
 	}
 	ctx = authz.WithViewerReads(ctx)
 	workflow, err := s.deps.WorkflowDrafts.GetWorkflowDraft(ctx, req.Msg.GetWorkflowId())

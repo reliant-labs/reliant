@@ -59,7 +59,7 @@ func exportableDrafts(t *testing.T, userID string) []*db.WorkflowDraft {
 }
 
 // To share a saved workflow its owner exports it and commits the file to
-// .reliant/workflows/ (sharing it from the app is refused). So an exported
+// .reliant/workflows/ (the app no longer offers to share it). So an exported
 // file, exactly as Export names and writes it, must be one the machine's
 // loader reads and a teammate's library lists, as the same workflow.
 func TestExportedWorkflowLoadsFromTheRepository(t *testing.T) {
@@ -70,15 +70,14 @@ func TestExportedWorkflowLoadsFromTheRepository(t *testing.T) {
 		bySlug[d.Slug] = d
 	}
 
-	exporter := NewTestWorkflow(t, WithWorkflowDeps(Deps{
-		Logger: testkit.Logger(t),
-		Drafts: &MockDrafts{GetWorkflowDraftBySlugFunc: func(_ context.Context, userID, slug string) (*db.WorkflowDraft, error) {
-			if userID != owner {
-				return nil, nil
-			}
-			return bySlug[slug], nil
-		}},
-	}))
+	exporterDeps := listVerdictDrafts{}.deps(testkit.Logger(t))
+	exporterDeps.Drafts = &MockDrafts{GetWorkflowDraftBySlugFunc: func(_ context.Context, userID, slug string) (*db.WorkflowDraft, error) {
+		if userID != owner {
+			return nil, nil
+		}
+		return bySlug[slug], nil
+	}}
+	exporter := NewTestWorkflow(t, WithWorkflowDeps(exporterDeps))
 	project := t.TempDir()
 	dir := filepath.Join(project, ".reliant", "workflows")
 	require.NoError(t, os.MkdirAll(dir, 0o755))

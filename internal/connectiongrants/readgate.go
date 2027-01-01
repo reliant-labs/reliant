@@ -23,8 +23,8 @@ const ReasonWorkflowNotReadable = "connection_grant_workflow_not_readable"
 // workflow is pending on the connection, or a grant of it is live. The
 // request is the owner's own act of putting the workflow up for review: it is
 // filed by a run of it. False: only a workflow the administrator can read
-// anyway (their own, or one still shared with the organization) can be
-// previewed, granted or approved. Saved workflows are no longer shared, so
+// anyway (their own, or one shared with the organization) can be previewed,
+// granted or approved. The apps no longer offer to share a saved workflow, so
 // for another member's the request is the way in.
 //
 // It widens no read anywhere else: nothing here changes a workflow's

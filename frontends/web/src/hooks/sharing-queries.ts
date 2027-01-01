@@ -184,8 +184,8 @@ export function useSetProjectShared() {
 }
 
 /**
- * Make a saved workflow that is still shared with its org private: the owner's
- * action in the Workflows library (saved workflows are no longer shared, so
+ * Make a saved workflow that is shared with its org private: the owner's
+ * action in the Workflows library (the app no longer offers to share one, so
  * there is nothing to turn on). On success every shared list is re-read, and
  * so is every workflow read (the library reads the workflow's visibility from
  * them).

@@ -126,9 +126,10 @@ export interface WorkflowResponse {
    */
   orgId?: string;
   /**
-   * Whether a saved workflow is still shared with its org's members, from
-   * before saved workflows stopped being shared. Absent for builtin and
-   * project workflows, and from a server older than the field.
+   * Whether a saved workflow is shared with its org's members
+   * (SharingService.SetWorkflowDraftSharing, which the app now only uses to
+   * stop sharing). Absent for builtin and project workflows, and from a server
+   * older than the field.
    */
   shared?: boolean;
 }

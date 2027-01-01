@@ -3,8 +3,8 @@
 /**
  * A chat row's ⋯ menu and sharing: its owner gets the chat header's share
  * dialog ("Share…", or "Stop sharing…" once shared). A chat with no org, or no
- * control plane to share through, offers neither. Saved workflows are not
- * shared, so a chat started from one offers nothing for it.
+ * control plane to share through, offers neither. The app does not offer to
+ * share a saved workflow, so a chat started from one offers nothing for it.
  */
 
 import { render, screen, within } from "@testing-library/react";

@@ -307,8 +307,8 @@ func TestFilerFilesTheRequest(t *testing.T) {
 	require.Len(t, reqs, 1)
 }
 
-// A connection is approved for a workflow with nothing shared (saved workflows
-// are no longer shared): the owner's request opens it, and the private child
+// A connection is approved for a workflow with nothing shared (the apps no
+// longer offer to share one): the owner's request opens it, and the private child
 // it runs, to the administrator, who approves it; the grant keeps it readable.
 func TestAConnectionApprovalNeedsNoSharedWorkflow(t *testing.T) {
 	f := newFixture(t)

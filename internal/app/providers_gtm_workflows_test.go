@@ -226,7 +226,7 @@ func (g gtmOrgGate) Allowed(ctx context.Context, _ featuregate.Feature, userID, 
 	return member, err
 }
 
-// Campaigns need no shared workflow (saved workflows are no longer shared):
+// Campaigns need no shared workflow (the apps no longer offer to share one):
 // the owner links their own, a teammate sees it by that link without its
 // definition, and no one else's unlinked one is listed.
 func TestGtmCampaignWithAnUnsharedWorkflow(t *testing.T) {
