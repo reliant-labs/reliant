@@ -42,12 +42,6 @@ func newFollowStartEnv(t *testing.T) followStartEnv {
 	return e
 }
 
-func (e followStartEnv) exec(t *testing.T, q string, args ...any) {
-	t.Helper()
-	_, err := e.repo.ORM().Bun().NewRaw(q, args...).Exec(context.Background())
-	require.NoError(t, err, q)
-}
-
 func (e followStartEnv) shared(t *testing.T, projectID string) {
 	e.exec(t, `UPDATE projects SET org_id = ?, visibility = 'org', shared_at = NOW() WHERE id = ?`, followOrg, projectID)
 }
@@ -124,7 +118,7 @@ func TestStartChatAskingToFollowStaysPrivate(t *testing.T) {
 			return nil
 		},
 		"a command-line run": func(*testing.T, *followStartEnv) func(*reliantv1.StartChatRequest) {
-			return func(r *reliantv1.StartChatRequest) { r.CliRun = true }
+			return func(r *reliantv1.StartChatRequest) { r.CliRun = boolPtr(true) }
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
