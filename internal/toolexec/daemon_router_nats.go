@@ -88,6 +88,10 @@ type NATSDaemonRouter struct {
 	// from the drop (rideOutDisconnect).
 	drops *streamDrops
 
+	// endUserChats answers which chats have an end user, and so no machine
+	// (refuseNoMachine).
+	endUserChats endUserChatCache
+
 	// jsOnce lazily initializes the JetStream context the first time
 	// EnqueueDaemonCommand is called. JetStream is only used for the
 	// pending-commands stream — the rest of the router is core NATS only,
@@ -114,6 +118,7 @@ type NATSRouterOption func(*NATSDaemonRouter)
 func WithDatabase(repo DaemonRecords) NATSRouterOption {
 	return func(r *NATSDaemonRouter) {
 		r.db = repo
+		r.endUserChats.source, _ = repo.(EndUserChats)
 	}
 }
 
@@ -202,29 +207,38 @@ func (r *NATSDaemonRouter) resolveDefaultDaemonID(ctx context.Context, userID st
 	return r.resolveDaemonID(ctx, userID, nil)
 }
 
-// resolveFollowUpDaemonID picks the daemon for an operation that follows an
-// earlier request (cancel, background, kill, terminal I/O, config load).
-// Order: the daemon that request was sent to (requestID, when known), then the
-// run's selector carried in ctx, and only then the user's default — the case
-// where nothing about the run named a daemon at all.
-func (r *NATSDaemonRouter) resolveFollowUpDaemonID(ctx context.Context, userID string, requestIDs ...string) (string, error) {
-	for _, id := range requestIDs {
-		if daemonID, ok := r.inflight.lookup(userID, id); ok {
-			return daemonID, nil
-		}
-	}
+// resolveFollowUpDaemonID picks the daemon for an operation that follows
+// earlier work (kill, terminal I/O, config load): the run's selector carried
+// in ctx, and only then the user's default — the case where nothing about the
+// run named a daemon at all.
+func (r *NATSDaemonRouter) resolveFollowUpDaemonID(ctx context.Context, userID string) (string, error) {
 	return r.resolveDaemonID(ctx, userID, DaemonSelectorFromContext(ctx))
 }
 
 // resolveSignalDaemonID picks the daemon for a cancel or a move to the
-// background: the machine the caller names (callmachine.With), else
-// resolveFollowUpDaemonID's. A named machine that is not connected is
-// errDaemonNotConnected, because publishing to it would be lost without an
-// error. When its state cannot be read the signal is sent to it all the same.
+// background: the machine the caller names (callmachine.With), else the one
+// this process sent the request to, else the one resolveFollowUpDaemonID
+// would pick. A named machine that is not connected is errDaemonNotConnected,
+// because publishing to it would be lost without an error. When its state
+// cannot be read the signal is sent to it all the same.
+//
+// A signal starts nothing: it ends or detaches what was already sent. So it
+// does not ask the chat whether it may use a machine (refuseNoMachine), and
+// goes out for a chat that is deleted or cannot be read. A context marked
+// nomachine.With is still refused when the machine has to be chosen: the mark
+// costs no read.
 func (r *NATSDaemonRouter) resolveSignalDaemonID(ctx context.Context, userID string, requestIDs ...string) (string, error) {
 	daemonID := callmachine.FromContext(ctx)
 	if daemonID == "" {
-		return r.resolveFollowUpDaemonID(ctx, userID, requestIDs...)
+		for _, id := range requestIDs {
+			if sentTo, ok := r.inflight.lookup(userID, id); ok {
+				return sentTo, nil
+			}
+		}
+		if nomachine.Is(ctx) {
+			return "", nomachine.ErrNoMachine
+		}
+		return r.routeDaemonID(ctx, userID, DaemonSelectorFromContext(ctx))
 	}
 	online, err := r.IsDaemonOnline(ctx, userID, &DaemonSelector{ID: daemonID})
 	if err != nil {
@@ -265,20 +279,28 @@ func (r *NATSDaemonRouter) PlacementDaemonID(ctx context.Context, userID, daemon
 	return rec.id, nil
 }
 
-// resolveDaemonID resolves a daemon ID for a user, optionally using a selector.
-// Resolution order:
+// resolveDaemonID resolves the daemon work for a user goes to, optionally
+// using a selector: routeDaemonID's choice, for work that may use a machine.
+func (r *NATSDaemonRouter) resolveDaemonID(ctx context.Context, userID string, selector *DaemonSelector) (string, error) {
+	// A run with no machine never resolves one. Every send that runs something
+	// and resolves its machine passes here; one that names its machine asks
+	// refuseNoMachine itself.
+	if err := r.refuseNoMachine(ctx); err != nil {
+		return "", err
+	}
+	return r.routeDaemonID(ctx, userID, selector)
+}
+
+// routeDaemonID chooses the daemon, without asking whether the work may use
+// one (refuseNoMachine): beside resolveDaemonID, only a signal calls it
+// (resolveSignalDaemonID). Resolution order:
 //  1. Local resolver (connected daemons on this gateway)
 //  2. The daemon registry's own records (lookupDaemonRecord) — read from this
 //     process's database, never fetched from anyone
 //
 // Resolution never wakes anything: a suspended daemon yields ErrDaemonPending.
 // Waking is EnsureAwake's job alone.
-func (r *NATSDaemonRouter) resolveDaemonID(ctx context.Context, userID string, selector *DaemonSelector) (string, error) {
-	// A run with no machine never resolves one. Every send path resolves
-	// through here, so this one check closes them all.
-	if nomachine.Is(ctx) {
-		return "", nomachine.ErrNoMachine
-	}
+func (r *NATSDaemonRouter) routeDaemonID(ctx context.Context, userID string, selector *DaemonSelector) (string, error) {
 	selector, err := r.routingSelector(ctx, userID, selector)
 	if err != nil {
 		return "", err
@@ -872,8 +894,8 @@ func (r *NATSDaemonRouter) EnsureAwake(ctx context.Context, userID string, selec
 // The token is the user's session or, for a ctx marked by automationcred.Allow,
 // the delegated token bound to the selector's PINNED daemon.
 func (r *NATSDaemonRouter) Wake(ctx context.Context, userID string, selector *DaemonSelector) (WakeResult, error) {
-	if nomachine.Is(ctx) {
-		return WakeResult{}, nomachine.ErrNoMachine
+	if err := r.refuseNoMachine(ctx); err != nil {
+		return WakeResult{}, err
 	}
 	selector, err := r.routingSelector(ctx, userID, selector)
 	if err != nil {
@@ -1263,6 +1285,9 @@ func (r *NATSDaemonRouter) SendDaemonCommand(ctx context.Context, userID string,
 // (e.g. every worktree.create for one worktree must hit the same daemon that
 // will own it on disk) so the operation and any recorded owner id agree.
 func (r *NATSDaemonRouter) SendDaemonCommandToDaemon(ctx context.Context, userID string, daemonID string, commandType string, payload []byte, timeoutMs int32) ([]byte, error) {
+	if err := r.refuseNoMachine(ctx); err != nil {
+		return nil, err
+	}
 	data, reqID, err := r.buildDaemonCommand(ctx, commandType, payload, timeoutMs)
 	if err != nil {
 		return nil, err
@@ -1821,6 +1846,9 @@ func (r *NATSDaemonRouter) SendLoadProjectConfigs(ctx context.Context, userID st
 // SendLoadProjectConfigsToDaemon is SendLoadProjectConfigs on one named
 // machine: for a checkout path that is true only on that machine's disk.
 func (r *NATSDaemonRouter) SendLoadProjectConfigsToDaemon(ctx context.Context, userID, daemonID string, projectPath string, requestID string) error {
+	if err := r.refuseNoMachine(ctx); err != nil {
+		return err
+	}
 	payload, err := json.Marshal(map[string]string{
 		"project_path": projectPath,
 		"request_id":   requestID,
@@ -1849,6 +1877,9 @@ func (r *NATSDaemonRouter) SendWatchProjectConfigs(ctx context.Context, userID s
 // SendWatchProjectConfigsToDaemon is SendWatchProjectConfigs on one named
 // machine.
 func (r *NATSDaemonRouter) SendWatchProjectConfigsToDaemon(ctx context.Context, userID, daemonID string, projectPath string, includeInitial bool) error {
+	if err := r.refuseNoMachine(ctx); err != nil {
+		return err
+	}
 	payload, err := json.Marshal(map[string]interface{}{
 		"project_path":    projectPath,
 		"include_initial": includeInitial,
@@ -2090,6 +2121,9 @@ const (
 // the daemon's next connect and dispatches it via SendDaemonCommand,
 // healing creation-time races where the daemon wasn't yet online.
 func (r *NATSDaemonRouter) EnqueueDaemonCommand(ctx context.Context, userID, commandType string, payload []byte, timeoutMs int32) (int, error) {
+	if err := r.refuseNoMachine(ctx); err != nil {
+		return 0, err
+	}
 	if userID == "" {
 		return 0, fmt.Errorf("userID required")
 	}

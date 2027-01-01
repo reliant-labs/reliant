@@ -102,6 +102,18 @@ var featureGatedTools = map[string]featuregate.Feature{
 	ToolFilterNewGtmProspects: featuregate.GTM,
 	// The blog publisher's step (gtm_publish_pr_tools.go).
 	ToolRecordGtmPublishPR: featuregate.GTM,
+	// Shared tasks and goals (work_tools.go), dark until featuregate.Work is
+	// granted.
+	ToolListWork:        featuregate.Work,
+	ToolGetWorkTask:     featuregate.Work,
+	ToolSaveWorkTask:    featuregate.Work,
+	ToolMoveWorkTask:    featuregate.Work,
+	ToolCommentWorkTask: featuregate.Work,
+	ToolLinkWorkTask:    featuregate.Work,
+	ToolListWorkGoals:   featuregate.Work,
+	ToolSaveWorkGoal:    featuregate.Work,
+	ToolClaimWorkTask:   featuregate.Work,
+	ToolFinishWorkClaim: featuregate.Work,
 	// Waits (wait_tools.go), dark until featuregate.Wait is granted.
 	ToolWaitFor:    featuregate.Wait,
 	ToolListWaits:  featuregate.Wait,

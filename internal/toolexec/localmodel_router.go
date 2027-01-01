@@ -152,6 +152,9 @@ func (s *LocalModelHTTPStream) Close() {
 // A daemon that is offline (nothing subscribed for it) or that does not accept
 // the request fails fast with *LocalModelDaemonUnavailableError.
 func (r *NATSDaemonRouter) OpenLocalModelHTTP(ctx context.Context, userID, daemonID string, req *reliantv1.LocalModelHTTPRequest) (*LocalModelHTTPStream, error) {
+	if err := r.refuseNoMachine(ctx); err != nil {
+		return nil, err
+	}
 	if userID == "" || daemonID == "" {
 		return nil, fmt.Errorf("local model relay requires a user id and a daemon id")
 	}
@@ -242,6 +245,9 @@ func (r *NATSDaemonRouter) OpenLocalModelHTTP(ctx context.Context, userID, daemo
 // waits (bounded to about LocalModelRefreshTimeout) for the next inventory the
 // daemon sends.
 func (r *NATSDaemonRouter) RefreshLocalModels(ctx context.Context, userID, daemonID string) (*reliantv1.LocalModelInventory, error) {
+	if err := r.refuseNoMachine(ctx); err != nil {
+		return nil, err
+	}
 	if userID == "" || daemonID == "" {
 		return nil, fmt.Errorf("local model refresh requires a user id and a daemon id")
 	}

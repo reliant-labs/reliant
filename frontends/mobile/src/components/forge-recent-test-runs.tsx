@@ -18,6 +18,11 @@ export function ForgeRecentTestRunsPanel({ runs }: { runs: ForgeRecentTestRun[] 
             <Text style={{ color: c.ink }}>
               {run.ingest === "ingested" ? `Outcome: ${run.outcome}` : "Outcome: not yet available"}
             </Text>
+            <Text style={{ color: c.quiet }}>
+              {run.coveragePercent === null
+                ? "Run coverage: not recorded"
+                : `Run coverage: ${run.coveragePercent}%`}
+            </Text>
             {run.commit ? <Text style={{ color: c.quiet }}>Commit: {run.commit}</Text> : null}
             {run.createdAt ? (
               <Text style={{ color: c.quiet }}>Recorded: {run.createdAt}</Text>

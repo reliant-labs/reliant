@@ -19,13 +19,13 @@ import { useTourNavigation } from "@/components/Onboarding/useTourNavigation";
 import type { JourneyId } from "@/components/Onboarding/tourParam";
 import { PageMain, ShellPageHeader } from "@/components/Layout/shell/shellFrame";
 import { DEMO_BUILT_PATH, type RouteComponentLike } from "@/lib/demoLayer";
-import { browserOptedOut, demoTelemetry, demoTelemetryNotice } from "@/lib/demoTelemetry";
 import { trackEvent } from "@/lib/analytics";
 import { mobilePathFor } from "@/lib/mobileRedirect";
 import { isPhoneDevice } from "@/lib/phoneShape";
 
 import { signupHref, trackSignupClick } from "./signup";
 import { useDemoLayerState } from "./state";
+import { useDemoTelemetryNotice } from "./useDemoTelemetryNotice";
 
 /**
  * The journey "Take the tour" opens (Onboarding/JOURNEYS.md): the demo's
@@ -39,7 +39,7 @@ export function DemoWelcome() {
   const tour = useTourNavigation();
   const location = useRouterState({ select: (s) => s.location });
   const setWelcomed = useDemoLayerState((state) => state.setWelcomed);
-  const notice = demoTelemetryNotice(demoTelemetry(), browserOptedOut());
+  const notice = useDemoTelemetryNotice();
 
   const takeTour = () => {
     trackEvent("demo_welcome_choice", { choice: "tour" });
