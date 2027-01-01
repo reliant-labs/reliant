@@ -116,6 +116,7 @@ describe("the group editor's share prompt", () => {
       expect.stringContaining("forge"),
     ]);
     expect(prompt).toHaveTextContent("read-only");
+    expect(prompt).toHaveTextContent("repositories, apps and team memory.");
     expect(prompt).toHaveTextContent("Your chats stay private until you share each one.");
     expect(within(screen.getByTestId("group-share-added")).getByRole("checkbox")).toBeChecked();
     expect(screen.getByTestId("group-share-confirm")).toHaveTextContent("Share group and 2 projects");

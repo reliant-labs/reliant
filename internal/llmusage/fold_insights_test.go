@@ -33,7 +33,7 @@ func TestFoldInsightsDrainsEachLedgerInBatches(t *testing.T) {
 	tx := &llmusage.MockTxRunner{RunTxFunc: func(ctx context.Context, _ orm.TxPolicy, fn func(context.Context) error) error {
 		return fn(ctx)
 	}}
-	svc, err := llmusage.New(llmusage.Deps{Ledger: ledger, Tools: toolLedger, Tx: tx})
+	svc, err := llmusage.New(llmusage.Deps{Ledger: ledger, Tools: toolLedger, Contributions: &llmusage.MockContributions{}, Tx: tx})
 	if err != nil {
 		t.Fatal(err)
 	}

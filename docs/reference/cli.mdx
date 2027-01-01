@@ -648,6 +648,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge scaffold library`](#reliant-forge-scaffold-library) | Scaffold a library-shaped Go package (no contract.go) and pre-register the contracts.exclude entry |
 | [`reliant forge scaffold operator`](#reliant-forge-scaffold-operator) | Scaffold a new Kubernetes operator |
 | [`reliant forge scaffold package`](#reliant-forge-scaffold-package) | Scaffold a new internal package (also spelled 'forge package new') |
+| [`reliant forge scaffold regression-test`](#reliant-forge-scaffold-regression-test) | Scaffold a Go test from a production issue: the failing call, with made-up values of the recorded shape |
 | [`reliant forge scaffold rpc`](#reliant-forge-scaffold-rpc) | Scaffold a custom RPC on the service's handler package |
 | [`reliant forge scaffold scenario`](#reliant-forge-scaffold-scenario) | Scaffold a new frontend mock scenario |
 | [`reliant forge scaffold service`](#reliant-forge-scaffold-service) | Scaffold one or more Go services |
@@ -30848,6 +30849,7 @@ With a NOUN it scaffolds exactly that one thing, no marker required:
   forge scaffold handler-file `<svc>` `<name>`        an additional RPC-group file in handlers/`<svc>`/
   forge scaffold variant `<pkg>` `<Name>` [--root R]  one more configuration of internal/`<pkg>`, as its own type
   forge scaffold rpc `<svc>` `<Name>`                 a custom RPC: pb-through *Service stub when the RPC is in the proto; signed stub + proto snippet otherwise
+  forge scaffold regression-test `<issue-id>` `<env>`  a failing test's skeleton, from a production issue
 
 Everything written is scaffold-once and yours from birth — re-running
 with nothing missing is a clean no-op. Births are one-time: after birth,
@@ -30878,6 +30880,7 @@ reliant forge scaffold [flags]
 | [`library`](#reliant-forge-scaffold-library) | Scaffold a library-shaped Go package (no contract.go) and pre-register the contracts.exclude entry |
 | [`operator`](#reliant-forge-scaffold-operator) | Scaffold a new Kubernetes operator |
 | [`package`](#reliant-forge-scaffold-package) | Scaffold a new internal package (also spelled 'forge package new') |
+| [`regression-test`](#reliant-forge-scaffold-regression-test) | Scaffold a Go test from a production issue: the failing call, with made-up values of the recorded shape |
 | [`rpc`](#reliant-forge-scaffold-rpc) | Scaffold a custom RPC on the service's handler package |
 | [`scenario`](#reliant-forge-scaffold-scenario) | Scaffold a new frontend mock scenario |
 | [`service`](#reliant-forge-scaffold-service) | Scaffold one or more Go services |
@@ -31341,6 +31344,61 @@ reliant forge scaffold package <name> [flags]
 | `--kind` | `string` | - | package kind template (e.g. eventbus, client) |
 | `--no-generate` | `bool` | - | skip the post-scaffold 'forge generate' run (scaffold-only mode for parallel-agent rounds); run 'forge generate' before 'forge lint' |
 | `--type` | `string` | `service` | package shape: service|adapter (see --help) |
+
+---
+
+#### reliant forge scaffold regression-test
+
+Scaffold a Go test from a production issue: the failing call, with made-up values of the recorded shape
+
+Write the skeleton of a test that reproduces an error issue of `<env>`
+(forge obs issues `<env>`), as regression_`<issue>`_test.go beside the code.
+
+It reads the issue's newest event and its trace, picks the deepest failing rpc
+handler or component this project can construct, and writes the call: the
+generated harness or mocks, a request of the recorded shape, a dependency that
+failed in production failing again, and the assertion that the call must not
+end in a server fault or a panic (tdd.NoServerFault).
+
+No recorded text is written or printed. An ID becomes a placeholder, a string
+filler of its length, a number over 1000 another of as many digits; small
+numbers, bools and enums are kept. Of the error, only its Go type, SQLSTATE and
+the function it came from are.
+
+It is a skeleton. Telemetry holds no database rows, no text and no answers of
+dependencies, so run it, and add what it lists until it fails the way
+production did. An rpc handler's failure or a panic may have been recorded
+without its arguments: the test then says so.
+
+Until the test has failed that way, a pass means "not reproduced", not "fixed".
+How much a failure with the recorded facts proves is failure.match: strong when
+the function and a telling error type or SQLSTATE were recorded, weak when less
+was, none when nothing was.
+
+Go handlers (unary rpcs) and components only. An existing file is never
+overwritten.
+
+Examples:
+  forge scaffold regression-test 7f3a91c2 prod
+  forge scaffold regression-test 7f3a91c2 prod --json
+
+JSON schema forge.scaffold.regression-test/v1: ok, exit_code and error; file
+(the test it wrote), issue_id, `target{kind,package,function,procedure}`,
+`failure{origin,type,sqlstate,match}`, inputs[]`{name,value,recorded}` with recorded
+one of value, placeholder, shape or nothing,
+failed_dependencies[]`{field,method,class}` and
+unfilled_deps[]`{field,type}`, the Deps fields to supply.
+
+```
+reliant forge scaffold regression-test <issue-id> <env> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--json` | `bool` | - | print what the test was generated from as one JSON document (the test is still written) |
 
 ---
 
