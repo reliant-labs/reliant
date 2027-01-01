@@ -154,6 +154,12 @@ func EnsureProjectForApp(ctx context.Context, db orm.Context, in EnsureProjectFo
 		if err := LockOrgApp(ctx, db, in.OrgID, in.AppName); err != nil {
 			return err
 		}
+		// Even when the legacy insert leaves an existing owner untouched,
+		// this live app reaffirms its link. Invalidate any cleanup snapshot
+		// before every return path (including a nested repository match).
+		if err := reaffirmAppLink(ctx, db, in.OrgID, in.AppName); err != nil {
+			return err
+		}
 		if err := LockOrgRemote(ctx, db, in.OrgID, remote); err != nil {
 			return err
 		}

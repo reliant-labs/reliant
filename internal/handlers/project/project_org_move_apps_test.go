@@ -309,6 +309,57 @@ func TestMoveProjectToOrg_ALinkRewrittenSinceTheReadIsNotDeleted(t *testing.T) {
 	}
 }
 
+// The app is recreated after ListHostedApps answered but before cleanup.
+// Reaffirming the same link must invalidate that stale absence, even when
+// the legacy route has no app id and preserves the existing owner.
+func TestMoveProjectToOrg_AReaffirmedLinkIsNotDeleted(t *testing.T) {
+	for _, route := range []string{"legacy own repo", "legacy new project", "legacy nested repo", "current existing id"} {
+		t.Run(route, func(t *testing.T) {
+			f := newAppsMove(t)
+			appID := ""
+			if route == "current existing id" {
+				appID = "app-1"
+			}
+			f.link("shop", appID)
+			// Exercise advancement even when the stored version is ahead of
+			// the transaction clock; no sleeps or clock-dependent assertion.
+			_, err := f.repo.ORM().Bun().NewRaw(`UPDATE project_hosted_apps
+SET updated_at = NOW() + interval '1 day' WHERE app_name = 'shop'`).Exec(context.Background())
+			require.NoError(t, err)
+			if route == "legacy own repo" {
+				_, err = f.repo.ORM().Bun().NewRaw(`UPDATE projects SET remote_url = 'https://github.com/acme/shop' WHERE id = 'p-app'`).Exec(context.Background())
+				require.NoError(t, err)
+			}
+			if route == "legacy nested repo" {
+				_, err = f.repo.ORM().Bun().NewRaw(`INSERT INTO repos (id, project_id, name, relative_path, remote_url)
+VALUES ('root', 'p-app', 'root', '.', 'https://github.com/acme/root'),
+       ('nested', 'p-app', 'nested', 'nested', 'https://github.com/acme/shop')`).Exec(context.Background())
+				require.NoError(t, err)
+			}
+			f.beforeDrop = func(read core.OwnedHostedApp) {
+				assert.Equal(t, 1, f.lists, "the stale app-list response already returned")
+				f.apps = []string{"shop"}
+				if route == "current existing id" {
+					_, err = store.LinkAppToProject(context.Background(), f.repo.ORM(), store.LinkAppToProjectInput{
+						OrgID: "acme", OwnerUserID: "test-user", AppName: "shop", AppID: appID,
+					})
+				} else {
+					_, err = store.EnsureProjectForApp(context.Background(), f.repo.ORM(), store.EnsureProjectForAppInput{
+						OrgID: "acme", UserID: "test-user", AppName: "shop", Remote: "https://github.com/acme/shop",
+					})
+				}
+				require.NoError(t, err)
+				links, err := store.ProjectOwnedHostedApps(context.Background(), f.repo.ORM(), "p-app")
+				require.NoError(t, err)
+				require.Len(t, links, 1)
+				assert.True(t, links[0].UpdatedAt.After(read.UpdatedAt))
+			}
+			f.requireOwnsApp(f.move(), "shop")
+			assert.Equal(t, []string{"shop:" + appID}, f.links())
+		})
+	}
+}
+
 // Any error from the app list refuses the move and deletes nothing.
 func TestMoveProjectToOrg_UnreadableAppsRefuseAndDeleteNothing(t *testing.T) {
 	for name, tc := range map[string]struct {

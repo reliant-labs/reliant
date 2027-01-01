@@ -477,11 +477,10 @@ WHERE l.org_id = ?0 AND l.app_name = ?1 FOR UPDATE OF l`, in.OrgID, in.AppName).
 	if len(links) == 1 {
 		l := links[0]
 		if l.InOrg && (l.HostedAppID == nil || *l.HostedAppID == in.AppID) {
-			if l.HostedAppID == nil {
-				if _, err := db.Bun().NewRaw(`UPDATE project_hosted_apps SET hosted_app_id = ?2, updated_at = NOW()
+			if _, err := db.Bun().NewRaw(`UPDATE project_hosted_apps SET hosted_app_id = ?2,
+updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond')
 WHERE org_id = ?0 AND app_name = ?1`, in.OrgID, in.AppName, in.AppID).Exec(ctx); err != nil {
-					return LinkAppToProjectResult{}, fmt.Errorf("adopt the app's id: %w", err)
-				}
+				return LinkAppToProjectResult{}, fmt.Errorf("reaffirm the app's link and adopt its id: %w", err)
 			}
 			if l.Deleted {
 				return LinkAppToProjectResult{Outcome: AppLinkHeldByDeletedProject}, nil
@@ -620,9 +619,22 @@ func insertAppLink(ctx context.Context, db orm.Context, orgID, appName string, a
 	if _, err := db.Bun().NewRaw(`INSERT INTO project_hosted_apps (org_id, app_name, hosted_app_id, project_id, linked_by, created_project)
 VALUES (?0, ?1, ?2, ?3, ?4, ?5)
 ON CONFLICT (org_id, app_name) DO UPDATE SET hosted_app_id = EXCLUDED.hosted_app_id, project_id = EXCLUDED.project_id,
-	linked_by = EXCLUDED.linked_by, created_project = EXCLUDED.created_project, updated_at = NOW()`,
+	linked_by = EXCLUDED.linked_by, created_project = EXCLUDED.created_project,
+	updated_at = GREATEST(clock_timestamp(), project_hosted_apps.updated_at + interval '1 microsecond')`,
 		orgID, appName, appID, projectID, by, created).Exec(ctx); err != nil {
 		return fmt.Errorf("link the app to its project: %w", err)
+	}
+	return nil
+}
+
+// reaffirmAppLink invalidates cleanup snapshots without changing ownership or
+// hiding the project again. The caller holds LockOrgApp. Advance even when the
+// transaction started before the snapshot, or the stored timestamp is ahead.
+func reaffirmAppLink(ctx context.Context, db orm.Context, orgID, appName string) error {
+	if _, err := db.Bun().NewRaw(`UPDATE project_hosted_apps
+SET updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond')
+WHERE org_id = ?0 AND app_name = ?1`, orgID, appName).Exec(ctx); err != nil {
+		return fmt.Errorf("reaffirm the app's link: %w", err)
 	}
 	return nil
 }
