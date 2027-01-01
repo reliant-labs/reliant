@@ -20,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/manifest"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/triggers"
 	"github.com/reliant-labs/reliant/internal/triggers/triggerspec"
 )
@@ -243,9 +244,11 @@ func (s *Service) recordedFor(ctx context.Context, userID, triggerID string, ver
 	byKey := make(map[string]string, len(verdicts))
 	since := verdicts[0].Item.OccurredAt
 	for _, v := range verdicts {
-		key := triggerID + ":" + v.Item.ID
-		keys, ids = append(keys, key), append(ids, v.Item.ID)
-		byKey[key] = v.Item.ID
+		ids = append(ids, v.Item.ID)
+		for _, key := range store.TriggerEventKeys(core.TriggerEventKindIntegration, triggerID+":"+v.Item.ID) {
+			keys = append(keys, key)
+			byKey[key] = v.Item.ID
+		}
 		if v.Item.OccurredAt.Before(since) {
 			since = v.Item.OccurredAt
 		}

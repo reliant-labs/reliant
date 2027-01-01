@@ -85,6 +85,17 @@ export function getOrgScope(): OrgScope {
   return scopeOf(getRouteOrgScope(), userId, effectiveId, resolved, failure);
 }
 
+/**
+ * The org to record something as having happened in, right now: an org page's
+ * org, or outside the org tree the tab's once the membership list has confirmed
+ * it. A saved choice alone may name an org the person has left. Null otherwise.
+ */
+export function getConfirmedOrgId(): string | null {
+  const { ready, orgId } = getOrgScope();
+  const confirmed = getRouteOrgScope().kind === "member" || useActiveOrgStore.getState().resolved;
+  return ready && confirmed ? orgId : null;
+}
+
 /** The org scope, re-rendering when it changes. The same object for an unchanged scope. */
 export function useOrgScope(): OrgScope {
   const userId = useActiveOrgStore((s) => s.userId);

@@ -67,11 +67,12 @@ func (c *endUserChatCache) has(ctx context.Context, chatID string) (bool, error)
 	return has, nil
 }
 
-// refuseNoMachine is asked by every call that wants to reach a machine. It
-// refuses a context marked nomachine.With, and work for a chat with an end user
-// (nomachine.ChatID), whatever named the machine. Work for no chat is not
-// judged here. A chat that cannot be read refuses this call: it is never taken
-// to have no end user.
+// refuseNoMachine is asked by every call that wants to run something on a
+// machine. It refuses a context marked nomachine.With, and work for a chat with
+// an end user (nomachine.ChatID), whatever named the machine. Work for no chat
+// is not judged here. A chat that cannot be read refuses this call: it is never
+// taken to have no end user. A cancel and a move to the background run nothing
+// and do not ask (resolveSignalDaemonID).
 func (r *NATSDaemonRouter) refuseNoMachine(ctx context.Context) error {
 	if nomachine.Is(ctx) {
 		return nomachine.ErrNoMachine

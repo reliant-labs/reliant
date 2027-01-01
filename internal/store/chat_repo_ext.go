@@ -607,7 +607,8 @@ func RemoveChat(ctx context.Context, db orm.Context, id string) error {
 	// millions of lines, more than a request has time for, and a request that
 	// is cut off leaves less of it to the next. It keeps what belongs to
 	// something that outlives the chat: an activation's firings
-	// (trigger_events) and configuration history (trigger_changes), the
+	// (trigger_events), without what they hold of the chat
+	// (singleChatPurgeSteps), and configuration history (trigger_changes), the
 	// integration write log (integration_writes) and video jobs
 	// (video_generation_jobs).
 	//
@@ -627,7 +628,7 @@ func RemoveChat(ctx context.Context, db orm.Context, id string) error {
 		if len(ids) == 0 {
 			return nil
 		}
-		if err := purgeLockedChats(ctx, db, ids); err != nil {
+		if err := purgeLockedChats(ctx, db, ids, singleChatPurgeSteps...); err != nil {
 			return fmt.Errorf("delete chat: %w", err)
 		}
 		return nil

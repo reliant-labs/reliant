@@ -31,6 +31,7 @@ func TestLaunchErrors_CarryTheirKind(t *testing.T) {
 		{"not found", &NotFoundError{Reason: "chat not found", Err: cause}, connect.CodeNotFound, "chat not found"},
 		{"internal", &InternalError{Reason: "failed to create chat", Err: cause}, connect.CodeInternal, "failed to create chat"},
 		{"already launched", &AlreadyLaunchedError{ChatID: "chat-1"}, connect.CodeAlreadyExists, "already launched: chat chat-1"},
+		{"already launched, its chat deleted", &AlreadyLaunchedError{ChatID: "chat-1", ChatDeleted: true}, connect.CodeAlreadyExists, "already launched: its chat was deleted"},
 		{"not pending", ErrNotPending, connect.CodeFailedPrecondition, "chat has already started; use SendMessage"},
 		{"client message reused", ErrClientMessageReused, connect.CodeAlreadyExists, "client_message_id was already used for a different message; use a new id for a new message"},
 		{"workflow lookup", &WorkflowLookupError{Err: cause}, connect.CodeInternal, "failed to look up workflow"},
