@@ -24,7 +24,7 @@ it("decodes protobuf JSON including omitted defaults and preserves decimal IDs",
       scope,
     ),
   ).toEqual([
-    { id: row.runId, lane: "", commit: "", createdAt: "", outcome: "unknown", ingest: "unknown" },
+    { id: row.runId, lane: "", commit: "", createdAt: "", coveragePercent: null, outcome: "unknown", ingest: "unknown" },
   ]);
   expect(
     decodeForgeRecentTestRuns(
@@ -53,6 +53,16 @@ it("rejects mismatched explicit row scope and malformed pages", () => {
   expect(() => decodeForgeRecentTestRuns({}, { ...scope, orgId: "" })).toThrow();
 });
 
+it("validates optional per-run coverage without confusing zero and absent", () => {
+  for (const value of [0, 42.75, 100]) {
+    expect(decodeForgeRecentTestRuns({ runs: [{ ...row, coveragePercent: value }] }, scope)[0].coveragePercent).toBe(value);
+  }
+  expect(decodeForgeRecentTestRuns({ runs: [{ ...row, coveragePercent: null }] }, scope)[0].coveragePercent).toBeNull();
+  for (const value of [-1, 100.01, NaN, Infinity, "0", {}, false]) {
+    expect(() => decodeForgeRecentTestRuns({ runs: [{ ...row, coveragePercent: value }] }, scope)).toThrow("Invalid test run coverage");
+  }
+});
+
 it("distinguishes ingest from outcome, unknown and empty", async () => {
   const runs = decodeForgeRecentTestRuns(
     {
@@ -66,12 +76,14 @@ it("distinguishes ingest from outcome, unknown and empty", async () => {
         {
           ...row,
           runId: "3",
+          coveragePercent: 0,
           ingestState: "TEST_RUN_INGEST_STATE_INGESTED",
           outcome: "TEST_RUN_OUTCOME_UNDETERMINED",
         },
         {
           ...row,
           runId: "4",
+          coveragePercent: 78.25,
           ingestState: "TEST_RUN_INGEST_STATE_INGESTED",
           outcome: "TEST_RUN_OUTCOME_PASSED",
         },
@@ -84,6 +96,9 @@ it("distinguishes ingest from outcome, unknown and empty", async () => {
     tree = create(<ForgeRecentTestRunsPanel runs={runs} />);
   });
   let text = JSON.stringify(tree.toJSON());
+  expect(text).toContain("Run coverage: not recorded");
+  expect(text).toContain("Run coverage: 0%");
+  expect(text).toContain("Run coverage: 78.25%");
   expect(text).toContain("Ingest: pending");
   expect(text).toContain("Ingest: failed");
   expect(text).toContain("Outcome: not yet available");
