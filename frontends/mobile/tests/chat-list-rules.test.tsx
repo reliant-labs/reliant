@@ -125,7 +125,7 @@ describe("useListedChats", () => {
 });
 
 describe("WorkspaceSidebar", () => {
-  it("puts chats that need attention first and says which are unread", async () => {
+  it("lists the newest first, as web does, or by the order the person chose", async () => {
     const at = (minute: number) => `2027-01-01T00:0${minute}:00Z`;
     const rows: Chat[] = [
       chat("newest", { createdAt: at(5), lastMessageAt: at(5) }),
@@ -143,11 +143,28 @@ describe("WorkspaceSidebar", () => {
       tree = create(<WorkspaceSidebar chats={rows} mainWorktrees={mains} open={() => {}} />);
     });
     const names = new Set<unknown>([...rows.map((row) => row.id), "Unread"]);
-    const drawn = tree.root
-      .findAllByType(Text)
-      .map((node) => node.props.children)
-      .filter((value) => names.has(value));
-    expect(drawn).toEqual(["asks", "failed", "unread", "Unread", "spoke", "newest"]);
+    const drawn = () =>
+      tree.root
+        .findAllByType(Text)
+        .map((node) => node.props.children)
+        .filter((value) => names.has(value));
+    expect(drawn()).toEqual(["newest", "asks", "failed", "unread", "Unread", "spoke"]);
+    await act(async () => {
+      tree.update(
+        <WorkspaceSidebar
+          chats={rows}
+          mainWorktrees={mains}
+          open={() => {}}
+          controls={{
+            view: { show: "all", sort: "needs_attention_first", folded: [] },
+            setShow: jest.fn(),
+            setSort: jest.fn(),
+            toggleFolded: jest.fn(),
+          }}
+        />,
+      );
+    });
+    expect(drawn()).toEqual(["asks", "failed", "unread", "Unread", "spoke", "newest"]);
   });
 });
 
@@ -157,7 +174,9 @@ it("names the shared rules' values as the protos do", () => {
     ABANDONED: WorktreeStatus.ABANDONED,
   });
   expect(CHAT_ACTIVITY).toEqual({
+    IDLE: ChatActivity.IDLE,
     AWAITING_INPUT: ChatActivity.AWAITING_INPUT,
     ERROR: ChatActivity.ERROR,
+    PAUSED: ChatActivity.PAUSED,
   });
 });

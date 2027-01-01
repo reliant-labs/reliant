@@ -70,7 +70,14 @@ import {
   type NotificationTarget,
 } from "../src/lib/notification-routing";
 import { useSidebarEdgeSwipe } from "../src/lib/sidebar-edge-swipe";
-import { useListedChats } from "../src/lib/chat-list";
+import { useListedChats, useSidebarProjectPrefs } from "../src/lib/chat-list";
+import {
+  chatScopeKey,
+  listScopeChats,
+  searchScopeChats,
+  useProjectGroups,
+} from "../src/lib/project-groups";
+import { useSidebarView } from "../src/lib/sidebar-view";
 import { usePalette } from "../src/lib/theme";
 import { formatDestination, parseDestination } from "../src/lib/destinations";
 
@@ -388,6 +395,7 @@ function Agents({
   const [query, setQuery] = useState("");
   const [lookup, setLookup] = useState("");
   const [projectId, setProjectId] = useState<string>();
+  const [groupId, setGroupId] = useState<string>();
   const [creatingWorkspace, setCreatingWorkspace] = useState<string>();
   const [workspaceAttemptKeys] = useState(() => new Map<string, string>());
   const [selected, setSelected] = useState<Chat>();
@@ -442,7 +450,12 @@ function Agents({
     () => new Map(visibleProjects.map(({ id, name }) => [id, name])),
     [visibleProjects],
   );
-  const projectName = (projectId && projectNames.get(projectId)) || "All projects";
+  const groups = useProjectGroups({ enabled: !readOnly, orgId });
+  // A group that is gone, or no longer the person's to see, is every project.
+  const group = groupId ? groups?.find(({ id }) => id === groupId) : undefined;
+  const projectName = group?.name || (projectId && projectNames.get(projectId)) || "All projects";
+  const chatScope = { orgId, projectId, group };
+  const scopeProjectIds = group?.memberProjectIds ?? (projectId ? [projectId] : undefined);
   // ListProjects is owner-scoped. Use the selected project row, not the open chat,
   // and retain server-scoped legacy rows that do not declare an organization.
   const workspaceProjectId =
@@ -459,9 +472,9 @@ function Agents({
         )?.id
       : undefined;
   const recent = useQuery({
-    queryKey: ["recent-chats", projectId ?? ""],
+    queryKey: ["recent-chats", chatScopeKey(chatScope)],
     // The server's own default: the list rules leave chats out of this page.
-    queryFn: ({ signal }) => chats.listChats({ orgId, projectId, limit: 100 }, { signal }),
+    queryFn: ({ signal }) => listScopeChats({ ...chatScope, limit: 100 }, { signal }),
     refetchInterval: 15_000,
     refetchOnWindowFocus: true,
   });
@@ -472,9 +485,9 @@ function Agents({
     return () => clearTimeout(timer);
   }, [readOnly, searching, term]);
   const search = useQuery({
-    queryKey: ["search-chats", projectId ?? "", lookup],
+    queryKey: ["search-chats", chatScopeKey(chatScope), lookup],
     queryFn: ({ signal }) =>
-      chats.searchChats({ orgId, projectId, query: lookup, limit: 50 }, { signal }),
+      searchScopeChats({ ...chatScope, query: lookup, limit: 50 }, { signal }),
     // The cloud preview grant deliberately lacks SearchChats. Never attempt it there.
     enabled: searching && !readOnly && !!term && term === lookup,
   });
@@ -492,9 +505,11 @@ function Agents({
     mainWorktrees: recent.data?.mainWorktrees,
     enabled: !readOnly,
     orgId,
-    projectId,
+    projectId: group?.id ?? projectId,
     currentProjectId: selected?.projectId,
   });
+  const sidebarView = useSidebarView(subject, orgId);
+  const { pinned } = useSidebarProjectPrefs({ enabled: !readOnly, orgId });
   const searchResults = chatSearchResults({
     term,
     chats: recentChats,
@@ -710,7 +725,10 @@ function Agents({
   function started(chat: Chat) {
     showChat(chat);
     // A general chat must be findable in recents even if the drawer was filtered.
-    if (chat.generalChat) setProjectId(undefined);
+    if (chat.generalChat) {
+      setProjectId(undefined);
+      setGroupId(undefined);
+    }
     setNewForm((n) => n + 1);
     void client.invalidateQueries({ queryKey: ["recent-chats"] });
   }
@@ -765,7 +783,9 @@ function Agents({
     ) : pickingProject ? (
       <ProjectPicker
         projects={visibleProjects}
+        groups={groups}
         selected={projectId}
+        selectedGroup={group?.id}
         loading={projectList.isPending}
         failed={projectList.isError}
         onRetry={() => void projectList.refetch()}
@@ -773,12 +793,21 @@ function Agents({
         onPick={(id) => {
           const accept = () => {
             setProjectId(id);
+            setGroupId(undefined);
             setCreatingWorkspace(undefined);
             setPickingProject(false);
           };
           if (!readOnly) newChat.current?.changeProject(id ?? "", accept);
           else accept();
         }}
+        onPickGroup={({ id }) =>
+          newChat.current?.changeGroup(id, () => {
+            setProjectId(undefined);
+            setGroupId(id);
+            setCreatingWorkspace(undefined);
+            setPickingProject(false);
+          })
+        }
       />
     ) : (
       <View style={{ flex: 1 }}>
@@ -792,6 +821,17 @@ function Agents({
         <WorkspaceSidebar
           chats={listedChats}
           machineMenu={recentMachineFilter.menu}
+          // The preview grant cannot read the archive, and has no list to keep.
+          controls={readOnly ? undefined : sidebarView}
+          groups={groups}
+          scope={
+            group
+              ? { mode: "many", projectIds: group.memberProjectIds, lensGroupId: group.id }
+              : { mode: projectId ? "one" : "all" }
+          }
+          scopeProjectIds={scopeProjectIds}
+          pinned={pinned}
+          orgId={orgId}
           mainWorktrees={recent.data?.mainWorktrees}
           selected={screen === "conversation" ? selected?.id : undefined}
           loading={recent.isPending}
@@ -1163,6 +1203,8 @@ function Agents({
                   ref={newChat}
                   onStart={started}
                   initialProjectId={projectId}
+                  initialGroupId={group?.id}
+                  groups={groups}
                   orgId={orgId}
                   canCreateWorkspace={!PERSON_MODE || (!!verifiedOrgId && verifiedOrgId === orgId)}
                 />

@@ -7,6 +7,7 @@ import { Alert, Image, Modal, TextInput } from "react-native";
 import { act, create } from "react-test-renderer";
 import { NewChat, type NewChatHandle } from "../src/components/new-chat";
 import { MessageRole } from "../src/gen/reliant/v1/chat_pb";
+import type { ProjectGroup } from "../src/gen/reliant/v1/project_group_pb";
 import { WorktreeStatus } from "../src/gen/reliant/v1/worktree_pb";
 
 const mockProjects = [
@@ -1486,5 +1487,41 @@ it("keeps the draft and initial project when context is opened and the prop chan
   expect(
     tree.root.findByProps({ accessibilityLabel: "Start chat" }).props.accessibilityState.disabled,
   ).toBe(false);
+  act(() => tree.unmount());
+});
+
+it("starts a chat on a project group, on its first project the person can work in", async () => {
+  const ref = createRef<NewChatHandle>();
+  const accepted = jest.fn();
+  // The first member is someone else's project, which the server leaves out too.
+  const groups = [
+    { id: "g", name: "Shop", memberProjectIds: ["theirs", "q", "p"] },
+    { id: "none", name: "Not mine", memberProjectIds: ["theirs"] },
+  ] as unknown as ProjectGroup[];
+  mockStart.mockResolvedValue({ chat: { id: "c", generalChat: false } });
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<NewChat ref={ref} onStart={() => {}} groups={groups} orgId="o" />);
+  });
+  await act(async () => ref.current?.changeGroup("g", accepted));
+  expect(accepted).toHaveBeenCalledTimes(1);
+  expect(
+    tree.root.findAll((node) =>
+      String(node.props.accessibilityLabel).startsWith("Change chat context, Shop,"),
+    ).length,
+  ).toBeGreaterThan(0);
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "First message" }).props.onChangeText("hello"),
+  );
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Start chat" }).props.onPress(),
+  );
+  expect(mockStart.mock.calls[0][0]).toEqual(
+    expect.objectContaining({ projectGroupId: "g", projectId: "q" }),
+  );
+  // A group with nothing to work in narrows the list, but starts no chat.
+  await act(async () => ref.current?.changeGroup("none", accepted));
+  expect(accepted).toHaveBeenCalledTimes(2);
+  expect(tree.root.findAllByProps({ accessibilityLabel: "Choose a project" }).length).toBeTruthy();
   act(() => tree.unmount());
 });
