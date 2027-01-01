@@ -25,7 +25,7 @@ func (s *Service) DeleteProjectGroup(
 	if err != nil {
 		return nil, err
 	}
-	if err := authz.ProjectGroupEditDenial(ctx, userID, g, len(members) > 0); err != nil {
+	if err := authz.ProjectGroupEditDenial(ctx, userID, g, readsToChange(members)); err != nil {
 		return nil, refusal(ctx, err)
 	}
 	// Like an update, deletion must not act on an authorization snapshot

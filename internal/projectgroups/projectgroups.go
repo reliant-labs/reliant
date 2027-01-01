@@ -6,8 +6,8 @@
 // the projects it names (an explicit list, or every project of its org
 // carrying a tag of its rule) that the caller may read, each decided ONCE
 // through internal/authz exactly as the Projects list decides it: their own
-// projects, and the projects others shared with the org (as a viewer). So a
-// group never widens access: a project the caller cannot read is never
+// projects, and as a viewer the projects others shared with the org or named
+// them on. So a group never widens access: a project the caller cannot read is never
 // returned, not even by id, and two members of one org can see different
 // members of the same group.
 //
@@ -50,9 +50,13 @@ type Resolver struct {
 type Member struct {
 	Project *core.Project
 	// Viewer is true when the caller reads the project as a viewer (shared
-	// with the org, not theirs): answer it in the viewer's shape
+	// with the org or with them, not theirs): answer it in the viewer's shape
 	// (projectproto.ForViewer), and never work in it.
 	Viewer bool
+	// NamedOnly is true when they read it only because they were named on it
+	// (authz.ReadsProjectByGrantOnly): it shows them the folder, and never
+	// lets them change one.
+	NamedOnly bool
 }
 
 // TagCount is a tag and how many of the projects the caller may read carry
@@ -190,7 +194,7 @@ func (r Resolver) TagCounts(ctx context.Context, userID, orgID string) ([]TagCou
 
 // readableProjects decides each project ONCE, as the Projects list does
 // (ReadProjectAccess on a context that serves viewers): the caller's own
-// project in the owner's shape, one shared with the org in a viewer's. A
+// project in the owner's shape, one shared with the org or them in a viewer's. A
 // project the caller may not read, or one scheduled for deletion, is absent.
 func readableProjects(ctx context.Context, userID string, projects []*core.Project) map[string]Member {
 	viewing := authz.PrefetchProjectGrants(authz.WithViewerReads(ctx), userID, projects)
@@ -206,7 +210,7 @@ func readableProjects(ctx context.Context, userID string, projects []*core.Proje
 		if err != nil {
 			continue
 		}
-		out[p.ID] = Member{Project: p, Viewer: access.Viewer()}
+		out[p.ID] = Member{Project: p, Viewer: access.Viewer(), NamedOnly: authz.ReadsProjectByGrantOnly(access, p)}
 	}
 	return out
 }

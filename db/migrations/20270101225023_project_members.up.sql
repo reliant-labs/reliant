@@ -1,7 +1,7 @@
 -- forge:backward-compatible — a new table the previous release never reads or writes; its trigger on projects only deletes from that table.
 
 -- Migration: project_members
--- Created: 2027-01-01T14:18:35Z
+-- Created: 2027-01-01T22:50:23Z
 --
 -- The people a project's owner named to read it (control-plane
 -- docs/design/per-person-sharing.md §2.1): one row per person. There is no
