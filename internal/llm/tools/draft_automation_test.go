@@ -113,7 +113,7 @@ func TestBuildAutomationDraft_TrimsNameAndAssumptions(t *testing.T) {
 	assert.Equal(t, []string{"a", "b", "c", "d", "e"}, d.GetAssumptions())
 }
 
-// The chat card reads the draft from the result metadata, as protojson.
+// A workflow step reads the draft from the result metadata, as protojson.
 func TestDraftAutomationTool_ReturnsTheDraftAsMetadata(t *testing.T) {
 	t.Parallel()
 	tool := &draftAutomationTool{}

@@ -119,5 +119,5 @@ export { SpawnSendToolRenderer } from './SpawnSendToolRenderer';
 export { RunToolRenderer } from './RunToolRenderer';
 export { GenerateVideoToolRenderer } from './GenerateVideoToolRenderer';
 export { RequestMachineToolRenderer, RequestMachineCard, requestMachineReason } from './RequestMachineToolRenderer';
-export { DraftAutomationCard, DraftAutomationToolRenderer, draftFromToolResult, isDraftAutomationTool } from './DraftAutomationToolRenderer';
+export { DraftAutomationCard, DraftAutomationToolRenderer, draftFromToolCall, isDraftAutomationTool } from './DraftAutomationToolRenderer';
 export { WorkflowEditToolRenderer } from './WorkflowEditToolRenderer';

@@ -839,14 +839,15 @@ function ChatMessageComponent({
         />
       ));
     // A drafted automation is a decision for the user too: its card
-    // ("Review & create") shows once the draft is back and valid.
+    // ("Review & create") shows once the draft is back and valid. It is not a
+    // viewer's decision.
     const draftCards = executions
-      .filter((exec) => isDraftAutomationTool(exec.call.name) && exec.result && !exec.result.is_error)
+      .filter((exec) => !isViewer && isDraftAutomationTool(exec.call.name) && exec.result && !exec.result.is_error)
       .map((exec) => (
         <DraftAutomationCard
           key={`${keyBase}-draft-automation-${exec.call.id}`}
           chatId={chatId || undefined}
-          metadata={exec.result?.metadata}
+          input={exec.call.input}
         />
       ));
     // A wait_for parks the chat on a condition: its card says on what, until

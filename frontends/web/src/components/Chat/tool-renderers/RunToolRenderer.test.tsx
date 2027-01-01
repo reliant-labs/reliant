@@ -48,7 +48,7 @@ function ctx(overrides: Partial<ToolRenderContext> = {}): ToolRenderContext {
 }
 
 describe("RunToolRenderer", () => {
-  it("start_run links the started run from the result metadata", async () => {
+  it("start_run links the started run from the result's text", async () => {
     renderWithRouter(
       <RunToolRenderer
         ctx={ctx({
@@ -56,8 +56,7 @@ describe("RunToolRenderer", () => {
           isExecuting: false,
           result: {
             name: "start_run",
-            content: "Started run chat-77. It is running now",
-            metadata: JSON.stringify({ run_id: "chat-77", chat_id: "chat-77" }),
+            content: "Started run chat-77. It is running now, detached from you",
           },
         })}
       />,
@@ -75,8 +74,7 @@ describe("RunToolRenderer", () => {
           isExecuting: false,
           result: {
             name: "start_run",
-            content: "This start was already done",
-            metadata: JSON.stringify({ run_id: "chat-77", chat_id: "chat-77", already_started: true }),
+            content: "This start was already done: the run is chat-77 (this call attached to it; nothing new was started).",
           },
         })}
       />,
@@ -99,8 +97,7 @@ describe("RunToolRenderer", () => {
           isExecuting: false,
           result: {
             name: "get_run",
-            content: "Run chat-5: Nightly",
-            metadata: JSON.stringify({ run_id: "chat-5", title: "Nightly", state: "failed" }),
+            content: "Run chat-5: Nightly\nState: failed\n",
           },
         })}
       />,

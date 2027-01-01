@@ -11,29 +11,30 @@ import { fireEvent, render, screen } from "@testing-library/react";
 vi.mock("@/hooks/chat-queries", () => ({ useChat: () => ({ data: { projectId: "proj-7" } }) }));
 
 import { useAutomationDialogStore, closeAutomationDialog } from "../../Automations/dialog/openAutomationDialog";
-import { DraftAutomationCard, draftFromToolResult, isDraftAutomationTool } from "./DraftAutomationToolRenderer";
+import { DraftAutomationCard, draftFromToolCall, isDraftAutomationTool } from "./DraftAutomationToolRenderer";
 
-const metadata = JSON.stringify({
-  draft: {
-    definition: { message: "Review the PR.", integration: { integration: "github", events: ["pull_request.opened"] } },
-    summary: "When a pull request is opened, review it",
-  },
-});
+const input = {
+  when: { kind: "integration", integration: "github", events: ["pull_request.opened"] },
+  prompt: "Review the PR.",
+  summary: "When a pull request is opened, review it",
+};
 
 beforeEach(() => closeAutomationDialog());
 
 describe("DraftAutomationCard", () => {
-  it("reads the draft from the result metadata, and nothing else", () => {
-    expect(draftFromToolResult(metadata)?.summary).toBe("When a pull request is opened, review it");
-    expect(draftFromToolResult(undefined)).toBeUndefined();
-    expect(draftFromToolResult("not json")).toBeUndefined();
+  it("reads the draft from the call's arguments", () => {
+    expect(draftFromToolCall(input)?.summary).toBe("When a pull request is opened, review it");
+    expect(draftFromToolCall(undefined)).toBeUndefined();
+    expect(draftFromToolCall("not json")).toBeUndefined();
+    expect(draftFromToolCall({ ...input, when: { kind: "email" } })).toBeUndefined();
+    expect(draftFromToolCall({ ...input, prompt: " " })).toBeUndefined();
     expect(isDraftAutomationTool("draft_automation")).toBe(true);
     expect(isDraftAutomationTool("mcp__reliant__draft_automation")).toBe(true);
     expect(isDraftAutomationTool("list_triggers")).toBe(false);
   });
 
   it("opens the automation dialog prefilled, in the chat's project", () => {
-    render(<DraftAutomationCard chatId="chat-1" metadata={metadata} />);
+    render(<DraftAutomationCard chatId="chat-1" input={input} />);
     expect(screen.getByText("When a pull request is opened, review it")).toBeInTheDocument();
     expect(screen.getByText("Nothing runs until you review it and press Create.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Review & create" }));
@@ -43,8 +44,8 @@ describe("DraftAutomationCard", () => {
     expect(request?.prefill?.source).toMatchObject({ kind: "passthrough", arm: { case: "integration" } });
   });
 
-  it("renders nothing for a failed draft", () => {
-    const { container } = render(<DraftAutomationCard chatId="chat-1" metadata={undefined} />);
+  it("renders nothing for arguments that are no draft", () => {
+    const { container } = render(<DraftAutomationCard chatId="chat-1" input={{}} />);
     expect(container).toBeEmptyDOMElement();
   });
 });

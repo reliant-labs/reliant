@@ -7,9 +7,9 @@
  * job is to turn that id into a link to the run's page.
  *
  * The id is the run's chat id — the tools document `run_id` as "the run id
- * (chat id)" — which is exactly what /runs/$runId takes. It is read from the
- * result metadata once the call has finished, and for get_run from the input
- * before then, so the link exists while the call is still in flight.
+ * (chat id)" — which is exactly what /runs/$runId takes. A start_run's is read
+ * from its result's text, the only part of a result a chat stores, and a
+ * get_run's from its input, so that link exists while the call is in flight.
  */
 
 import { memo } from "react";
@@ -21,23 +21,22 @@ import { ToolErrorText } from "./ToolErrorText";
 import { formatErrorMessage } from "../../../lib/utils";
 import { runPath } from "@/lib/paths";
 
-interface RunToolMetadata {
-  run_id?: string;
-  chat_id?: string;
-  already_started?: boolean;
+interface RunToolResult {
+  runId?: string;
+  alreadyStarted?: boolean;
   title?: string;
   state?: string;
-  workflow?: string;
 }
 
-function parseMetadata(metadata?: string): RunToolMetadata {
-  if (!metadata) return {};
-  try {
-    const parsed: unknown = JSON.parse(metadata);
-    return parsed && typeof parsed === "object" ? (parsed as RunToolMetadata) : {};
-  } catch {
-    return {};
-  }
+/** What a start_run or get_run result's text says of the run (internal/llm/tools/start_run.go, get_run.go). */
+export function runToolResult(content: string | undefined): RunToolResult {
+  const started = /^Started run ([\w-]+)\. /.exec(content ?? "");
+  if (started) return { runId: started[1] };
+  const attached = /^This start was already done: the run is ([\w-]+) /.exec(content ?? "");
+  if (attached) return { runId: attached[1], alreadyStarted: true };
+  const read = /^Run ([\w-]+): (.*)\nState: (\w+)\n/.exec(content ?? "");
+  if (read) return { runId: read[1], title: read[2] === "(untitled)" ? undefined : read[2], state: read[3] };
+  return {};
 }
 
 function stringField(input: unknown, key: string): string | undefined {
@@ -49,13 +48,12 @@ function stringField(input: unknown, key: string): string | undefined {
 function RunToolRendererComponent({ ctx }: ToolContentProps) {
   const { input, result } = ctx;
   const isStart = ctx.toolName.toLowerCase().endsWith("start_run");
-  const metadata = parseMetadata(result?.metadata);
   const isError = result?.is_error ?? false;
+  const run = isError ? {} : runToolResult(result?.content);
 
-  const runId =
-    (!isError && (metadata.chat_id || metadata.run_id)) || (isStart ? undefined : stringField(input, "run_id"));
-  const title = metadata.title || stringField(input, "title");
-  const workflow = metadata.workflow || stringField(input, "workflow");
+  const runId = run.runId || (isStart ? undefined : stringField(input, "run_id"));
+  const title = run.title || stringField(input, "title");
+  const workflow = stringField(input, "workflow");
 
   return (
     <div className="tool-content-run px-2 py-1.5 text-xs" data-testid="run-tool-renderer">
@@ -68,10 +66,10 @@ function RunToolRendererComponent({ ctx }: ToolContentProps) {
             <span className="text-muted-foreground">{isStart ? "New run" : "Run"}</span>
           )}
           {workflow && <span className="text-muted-foreground"> · {workflow}</span>}
-          {metadata.state && (
+          {run.state && (
             <>
               <span className="text-muted-foreground"> · </span>
-              <span className="text-muted-foreground">{metadata.state}</span>
+              <span className="text-muted-foreground">{run.state}</span>
             </>
           )}
         </span>
@@ -85,7 +83,7 @@ function RunToolRendererComponent({ ctx }: ToolContentProps) {
           </Link>
         )}
       </div>
-      {isStart && metadata.already_started && (
+      {isStart && run.alreadyStarted && (
         <p className="mt-1 text-muted-foreground">
           This run was already started by an earlier attempt; nothing new was started.
         </p>

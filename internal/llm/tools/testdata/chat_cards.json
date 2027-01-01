@@ -1,0 +1,107 @@
+{
+  "drafts": [
+    {
+      "name": "schedule",
+      "input": {
+        "when": { "kind": "schedule", "cron": ["  0 9  * * 1-5 "] },
+        "prompt": " Summarise yesterday's failed CI runs. ",
+        "summary": "Every weekday at 9:00, summarise failed CI",
+        "name": "  Morning   CI   digest ",
+        "assumptions": ["a", " ", "b", "c", "d", "e", "f"]
+      },
+      "draft": {
+        "definition": {
+          "name": "Morning CI digest",
+          "message": "Summarise yesterday's failed CI runs.",
+          "schedule": { "cron": ["0 9 * * 1-5"], "overlap": "TRIGGER_OVERLAP_POLICY_SKIP" }
+        },
+        "summary": "Every weekday at 9:00, summarise failed CI",
+        "assumptions": ["a", "b", "c", "d", "e"]
+      }
+    },
+    {
+      "name": "interval with a zone, a workflow and its inputs",
+      "input": {
+        "when": { "kind": "schedule", "interval": "30m", "timezone": "Europe/Paris" },
+        "prompt": "Check the queue.",
+        "summary": "Every 30 minutes, check the queue",
+        "workflow": "builtin://agent",
+        "params": { "depth": 2, "strict": true }
+      },
+      "draft": {
+        "definition": {
+          "workflow": "builtin://agent",
+          "params": { "depth": 2, "strict": true },
+          "message": "Check the queue.",
+          "schedule": { "interval": "30m", "timezone": "Europe/Paris", "overlap": "TRIGGER_OVERLAP_POLICY_SKIP" }
+        },
+        "summary": "Every 30 minutes, check the queue"
+      }
+    },
+    {
+      "name": "integration",
+      "input": {
+        "when": {
+          "kind": "integration",
+          "integration": "github",
+          "events": ["pull_request.opened", " "],
+          "match": { "repository": "acme/app" },
+          "filter": "trigger.payload.data.pull_request.draft == false"
+        },
+        "prompt": "Review the PR.",
+        "summary": "When a pull request is opened, review it"
+      },
+      "draft": {
+        "definition": {
+          "message": "Review the PR.",
+          "filter": "trigger.payload.data.pull_request.draft == false",
+          "integration": { "integration": "github", "events": ["pull_request.opened"], "match": { "repository": "acme/app" } }
+        },
+        "summary": "When a pull request is opened, review it"
+      }
+    },
+    {
+      "name": "webhook",
+      "input": { "when": { "kind": "webhook" }, "prompt": "Handle it.", "summary": "When something calls it, handle it" },
+      "draft": {
+        "definition": { "message": "Handle it.", "webhook": {} },
+        "summary": "When something calls it, handle it"
+      }
+    },
+    {
+      "name": "workflow outcome, with arguments written as JSON strings",
+      "input": {
+        "when": "{\"kind\":\"workflow_event\",\"workflows\":[\"deploy\"],\"outcomes\":[\"failed\"]}",
+        "prompt": "Open an issue.",
+        "summary": "When deploy fails, open an issue",
+        "assumptions": "[\"Only the deploy workflow\"]"
+      },
+      "draft": {
+        "definition": {
+          "message": "Open an issue.",
+          "workflowEvent": { "workflows": ["deploy"], "outcomes": ["failed"] }
+        },
+        "summary": "When deploy fails, open an issue",
+        "assumptions": ["Only the deploy workflow"]
+      }
+    }
+  ],
+  "started": [
+    {
+      "already_started": false,
+      "run_id": "6f1e2c1a-0c5e-4a53-9a55-0d8f6f0b7a11",
+      "text": "Started run 6f1e2c1a-0c5e-4a53-9a55-0d8f6f0b7a11. It is running now, detached from you — it has not finished. Check on it with get_run(run_id=\"6f1e2c1a-0c5e-4a53-9a55-0d8f6f0b7a11\"); list_runs shows all your runs."
+    },
+    {
+      "already_started": true,
+      "run_id": "6f1e2c1a-0c5e-4a53-9a55-0d8f6f0b7a11",
+      "text": "This start was already done: the run is 6f1e2c1a-0c5e-4a53-9a55-0d8f6f0b7a11 (this call attached to it; nothing new was started). Check it with get_run(run_id=\"6f1e2c1a-0c5e-4a53-9a55-0d8f6f0b7a11\")."
+    }
+  ],
+  "read": {
+    "run_id": "target",
+    "title": "Nightly: audit",
+    "state": "running",
+    "text_start": "Run target: Nightly: audit\nState: running\n"
+  }
+}

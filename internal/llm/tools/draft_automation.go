@@ -64,8 +64,10 @@ type DraftOptions struct {
 }
 
 // DraftAutomationMetadata is draft_automation's result metadata: the draft,
-// as protojson AutomationDraft, which the chat renders as a "Review & create"
-// card that opens the automation dialog prefilled.
+// as protojson AutomationDraft, for a workflow step that calls the tool. A chat
+// stores no metadata: its "Review & create" card, which opens the automation
+// dialog prefilled, makes the same draft from the call's arguments
+// (testdata/chat_cards.json holds the two together).
 type DraftAutomationMetadata struct {
 	Draft json.RawMessage `json:"draft"`
 }

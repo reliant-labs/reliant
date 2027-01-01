@@ -46,7 +46,6 @@ export interface ToolResultData {
   tool_call_id?: string;
   name: string;
   content: string;
-  metadata?: string;
   is_error?: boolean;
   /**
    * Images the tool produced, as attachment metadata. Populated for any tool

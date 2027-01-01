@@ -51,7 +51,6 @@ export interface ToolResultData {
   tool_call_id: string;
   name: string;
   content: string;
-  metadata?: string;
   is_error?: boolean;
   /** Images the tool produced, rendered inside the tool card. */
   attachments?: Attachment[];

@@ -11,7 +11,7 @@
  * a decision for the person, not a record of work.
  */
 
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import { CalendarClock } from "lucide-react";
 
 import { automationDraftFromJson, type AutomationDraft } from "@/hooks/trigger-model";
@@ -19,17 +19,76 @@ import { useChat } from "@/hooks/chat-queries";
 import { draftToPrefill } from "../../Automations/dialog/draftToPrefill";
 import { openAutomationDialog } from "../../Automations/dialog/openAutomationDialog";
 import Button from "../../forge-ui/button";
+import { toolInputObject } from "../askUserUtils";
 import type { ToolContentProps } from "./types";
 
-/** The draft in a draft_automation result's metadata, or undefined (an error, or still running). */
-export function draftFromToolResult(metadata: string | undefined): AutomationDraft | undefined {
-  if (!metadata) return undefined;
+const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
+
+/** An argument a model may have written as a JSON string of itself; the server accepts those too. */
+function decoded(value: unknown): unknown {
+  if (typeof value !== "string") return value;
   try {
-    const parsed: unknown = JSON.parse(metadata);
-    return parsed && typeof parsed === "object" ? automationDraftFromJson((parsed as { draft?: unknown }).draft) : undefined;
+    return JSON.parse(value);
   } catch {
     return undefined;
   }
+}
+
+function texts(value: unknown): string[] {
+  const list = decoded(value);
+  return Array.isArray(list) ? list.map(text).filter(Boolean) : [];
+}
+
+/** The `when` argument as the AutomationDraft source it became on the server. */
+function draftSource(when: Record<string, unknown>): Record<string, unknown> | undefined {
+  switch (text(when.kind)) {
+    case "schedule": {
+      const interval = text(when.interval);
+      return {
+        schedule: {
+          cron: texts(when.cron).map((c) => c.replace(/\s+/g, " ")),
+          timezone: text(when.timezone),
+          overlap: "TRIGGER_OVERLAP_POLICY_SKIP",
+          ...(interval ? { interval } : {}),
+        },
+      };
+    }
+    case "webhook":
+      return { webhook: {} };
+    case "integration":
+      return { integration: { integration: text(when.integration), events: texts(when.events), match: decoded(when.match) ?? {} } };
+    case "workflow_event":
+      return { workflowEvent: { workflows: texts(when.workflows), outcomes: texts(when.outcomes) } };
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * The draft a draft_automation call proposed, from its arguments, or
+ * undefined. A call the server accepted proposed exactly this: its result,
+ * as the chat gets it, is only a sentence for the model.
+ */
+export function draftFromToolCall(input: unknown): AutomationDraft | undefined {
+  const args = toolInputObject(input);
+  const when = decoded(args?.when);
+  if (!args || !when || typeof when !== "object") return undefined;
+  const source = draftSource(when as Record<string, unknown>);
+  const summary = text(args.summary);
+  const message = text(args.prompt);
+  if (!source || !summary || !message) return undefined;
+  return automationDraftFromJson({
+    summary,
+    assumptions: texts(args.assumptions).slice(0, 5),
+    definition: {
+      name: Array.from(text(args.name).replace(/\s+/g, " ")).slice(0, 80).join(""),
+      workflow: text(args.workflow),
+      message,
+      params: decoded(args.params) ?? {},
+      filter: text((when as Record<string, unknown>).filter),
+      ...source,
+    },
+  });
 }
 
 export function isDraftAutomationTool(name: string): boolean {
@@ -38,12 +97,13 @@ export function isDraftAutomationTool(name: string): boolean {
 
 interface DraftAutomationCardProps {
   chatId?: string;
-  metadata?: string;
+  /** The call's arguments. */
+  input: unknown;
 }
 
-function DraftAutomationCardComponent({ chatId, metadata }: DraftAutomationCardProps) {
+function DraftAutomationCardComponent({ chatId, input }: DraftAutomationCardProps) {
   const { data: chat } = useChat(chatId);
-  const draft = draftFromToolResult(metadata);
+  const draft = useMemo(() => draftFromToolCall(input), [input]);
   if (!draft) return null;
 
   const review = () =>
@@ -75,7 +135,8 @@ export const DraftAutomationCard = memo(DraftAutomationCardComponent);
 
 /** The tool-content router's entry, for surfaces that render tool content. */
 function DraftAutomationToolRendererComponent({ ctx }: ToolContentProps) {
-  return <DraftAutomationCard chatId={ctx.chatId} metadata={ctx.result?.metadata} />;
+  if (!ctx.result || ctx.result.is_error || ctx.result.elided) return null;
+  return <DraftAutomationCard chatId={ctx.chatId} input={ctx.input} />;
 }
 
 export const DraftAutomationToolRenderer = memo(DraftAutomationToolRendererComponent);
