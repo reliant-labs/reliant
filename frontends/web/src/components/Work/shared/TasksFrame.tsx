@@ -6,12 +6,12 @@
  * filled in on a new task.
  */
 
-import { Plus } from "lucide-react";
+import { Plus, Settings2 } from "lucide-react";
 import type { ReactNode } from "react";
 
 import Button from "@/components/forge-ui/button";
 import Link from "@/components/forge-ui/link";
-import { tasksBoardPath, tasksListPath, tasksPath } from "@/lib/paths";
+import { tasksBoardPath, tasksListPath, tasksPath, tasksSettingsPath } from "@/lib/paths";
 import { cn } from "@/lib/utils";
 
 import { NewTaskDialog } from "../Task/NewTaskDialog";
@@ -59,6 +59,14 @@ export function TasksFrame({ view, orgId, who, children }: { view: TasksView; or
         <div className="flex items-center gap-2 max-sm:order-last max-sm:basis-full">
           <ViewSwitch view={view} />
           <FilterButton orgId={orgId} who={who} />
+          <Link
+            href={tasksSettingsPath()}
+            aria-label="Lanes and tags"
+            title="Lanes and tags"
+            className={cn("flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/5 hover:text-foreground", FOCUS_RING)}
+          >
+            <Settings2 className="size-4" aria-hidden="true" />
+          </Link>
         </div>
         <Button leftIcon={<Plus />} onClick={() => set({ new: true })}>
           New task
