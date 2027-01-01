@@ -30,7 +30,7 @@ function optionalString(value: unknown): string {
 function coveragePercent(value: unknown): number | null {
   if (value == null) return null;
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 100) {
-    throw new Error("Invalid test run coverage");
+    return null;
   }
   return value;
 }

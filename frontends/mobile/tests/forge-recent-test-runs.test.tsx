@@ -59,8 +59,37 @@ it("validates optional per-run coverage without confusing zero and absent", () =
   }
   expect(decodeForgeRecentTestRuns({ runs: [{ ...row, coveragePercent: null }] }, scope)[0].coveragePercent).toBeNull();
   for (const value of [-1, 100.01, NaN, Infinity, "0", {}, false]) {
-    expect(() => decodeForgeRecentTestRuns({ runs: [{ ...row, coveragePercent: value }] }, scope)).toThrow("Invalid test run coverage");
+    expect(decodeForgeRecentTestRuns({ runs: [{ ...row, coveragePercent: value }] }, scope)[0].coveragePercent).toBeNull();
   }
+});
+
+it("keeps all runs and outcomes visible on a mixed valid/invalid coverage page", async () => {
+  const runs = decodeForgeRecentTestRuns(
+    {
+      runs: [
+        { ...row, runId: "1", lane: "valid-before", coveragePercent: 42.75, ingestState: 2, outcome: 1 },
+        { ...row, runId: "2", lane: "invalid-coverage", coveragePercent: "bad", ingestState: 2, outcome: 2 },
+        { ...row, runId: "3", lane: "valid-after", coveragePercent: 0, ingestState: 2, outcome: 1 },
+      ],
+    },
+    scope,
+  );
+  expect(runs.map((run) => run.id)).toEqual(["1", "2", "3"]);
+  expect(runs.map((run) => run.coveragePercent)).toEqual([42.75, null, 0]);
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<ForgeRecentTestRunsPanel runs={runs} />);
+  });
+  const text = JSON.stringify(tree.toJSON());
+  for (const run of runs) expect(text).toContain(run.lane);
+  expect(text.match(/Outcome: passed/g)).toHaveLength(2);
+  expect(text.match(/Outcome: failed/g)).toHaveLength(1);
+  expect(text).toContain("Run coverage: 42.75%");
+  expect(text).toContain("Run coverage: not recorded");
+  expect(text).toContain("Run coverage: 0%");
+  await act(async () => {
+    tree.unmount();
+  });
 });
 
 it("distinguishes ingest from outcome, unknown and empty", async () => {
