@@ -26,8 +26,20 @@ verify_bundle() {
       android:versionName) [[ $value == "$RELEASE_VERSION" ]] || fail 'bundle version name mismatch' ;;
     esac
   done
-  value=$(bundletool dump manifest --bundle="$file" --xpath='/manifest/application/@android:debuggable') || fail 'cannot inspect debuggable flag'
-  [[ -z $value || $value == false ]] || fail 'debuggable bundle rejected'
+  # A missing attribute makes bundletool's XPath lookup fail, just like a tool
+  # error. Parse a successful full dump instead: Android defaults absence to false.
+  bundletool dump manifest --bundle="$file" > "$tmp/manifest.xml" || fail 'cannot inspect manifest'
+  value=$(python3 - "$tmp/manifest.xml" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+assert root.tag == "manifest", "unexpected manifest root"
+apps = root.findall("application")
+assert len(apps) == 1, "expected one application"
+print(apps[0].get("{http://schemas.android.com/apk/res/android}debuggable", "false"))
+PY
+  ) || fail 'cannot inspect debuggable flag'
+  [[ $value == false ]] || fail 'debuggable bundle rejected'
   output=$(jarsigner -verify "$file" 2>&1) || fail 'bundle signature verification failed'
   [[ $output == *'jar verified.'* && $output != *'unsigned entries'* && $output != *'not signed'* ]] || fail 'unsigned bundle rejected'
   output=$(keytool -printcert -jarfile "$file" 2>&1) || fail 'cannot inspect bundle signer'

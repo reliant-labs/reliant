@@ -21,6 +21,17 @@ For Android, an administrator stores these five values in the approved Reliant/F
 
 The runner preserves the signed IPA/AAB, source SHA, app version, artifact digest, and attempt/acceptance markers under `~/.reliant-mobile-releases/<platform>/<build_number>/`. Keep this directory private. A failed or interrupted upload can still have reached the store. Check its server-side status before choosing a new number; don't remove the local reservation just to force a retry. This workflow never overwrites a prior artifact, widens a track, or promotes a public release.
 
+## Contain and recover a bad internal build
+
+The release operator who approved the run owns the store checks and recovery, with an App Store Connect or Play Console administrator if their permissions are insufficient. If processing fails, the wrong build appears, or testers report a broken build, stop further release attempts and notify internal testers not to install or use that build. Store controls stop future distribution; they cannot uninstall copies already on devices.
+
+- **iOS:** In **App Store Connect → TestFlight**, select the exact version/build and use **Expire Build** to stop testing it. Remove it from internal testing groups as needed and verify it is no longer available to those testers. If processing is still pending, reconcile its eventual status and expire it when the console permits. Do not assume an upload failure means the build is absent.
+- **Android:** In **Play Console → Testing → Internal testing**, inspect the exact release/versionCode. Discard it if it is still a draft; if already active, halt the release or remove/deactivate it from internal testing where the console supports that state. Verify the resulting track contents and tester access. If the active completed release cannot be withdrawn in that state, notify testers and prioritize a corrected higher-versionCode internal release; do not claim that distribution has stopped merely because an attempt was halted.
+
+Preserve the runner's reservation, signed artifact, digest, source SHA and attempt/acceptance markers. Record the store's build status and the containment action alongside the release evidence; reconcile any ambiguous upload before proceeding. Never delete a reservation to retry, replace an accepted artifact, or reuse its build number. For replacement, choose a new increasing platform build number, run the checks on the corrected merged commit and obtain release approval again. Do not promote either build to a public track as a recovery shortcut.
+
+After replacement, the release operator repeats the live verification: confirm signing/store acceptance and completed processing, the exact version/build and intended internal track or TestFlight group, then have an internal tester install and launch it and verify production sign-in and a conversation. Confirm the bad build is unavailable where withdrawal is supported and tell testers which corrected build to install. Record the outcome; an accepted upload alone is not recovery.
+
 ## Forge's role
 
 The upload commands use the same tool and internal Play flags as Forge's `testflight.Upload` and `googleplay.Upload` presets. The workflow uses selected flags directly for now: Apple also needs this project's explicit `testFlightInternalTestingOnly` export, and Linux consumes two different credential types (APK signing and Play upload) through approved execution. No Forge backend environment is deployed by this workflow. Adopting the full `forge.ShellBuild`/`forge.BuildOutput` release ledger is a separate step once both artifact paths are verified on their release runners. Public release should be a separate approval and use a production-eligible tested build, not the iOS internal-only IPA.
@@ -32,6 +43,7 @@ reliant workflow validate .reliant/workflows/mobile-internal-release.yaml
 reliant workflow scenario run .reliant/workflows/mobile-internal-release.yaml
 bash scripts/mobile-release/test-ios.sh
 bash scripts/mobile-release/test-android.sh
+bash scripts/mobile-release/test-run.sh
 ```
 
 The scenarios exercise the actual workflow control flow with mocked activities. The shell tests use fake platform tools. They do not verify real signing, a Play account, or delivery to testers.

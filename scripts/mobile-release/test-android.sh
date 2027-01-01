@@ -13,7 +13,21 @@ case "$*" in
   *'/manifest/@package'*) echo "${MOCK_PACKAGE:-com.reliant.mobile}" ;;
   *'/manifest/@android:versionCode'*) echo "${MOCK_CODE:-42}" ;;
   *'/manifest/@android:versionName'*) echo "${MOCK_VERSION:-1.0.0}" ;;
-  *'/manifest/application/@android:debuggable'*) printf '%s' "${MOCK_DEBUG:-false}" ;;
+  *'/manifest/application/@android:debuggable'*)
+    if [[ ${MOCK_DEBUG:-false} == absent ]]; then
+      echo 'XPath expression did not match any nodes' >&2
+      exit 1
+    fi
+    printf '%s' "${MOCK_DEBUG:-false}" ;;
+  'dump manifest --bundle='*)
+    case "${MOCK_DEBUG:-false}" in
+      tool-error) exit 1 ;;
+      malformed) echo '<manifest'; exit 0 ;;
+      no-application) echo '<manifest/>'; exit 0 ;;
+      absent) attr= ;;
+      *) attr="android:debuggable=\"${MOCK_DEBUG:-false}\"" ;;
+    esac
+    printf '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application %s/></manifest>\n' "$attr" ;;
   *) exit 1 ;;
 esac
 MOCK
@@ -46,6 +60,16 @@ reject MOCK_PACKAGE=com.other.app
 reject MOCK_CODE=43
 reject MOCK_VERSION=2.0
 reject MOCK_DEBUG=true
+reject MOCK_DEBUG=tool-error
+reject MOCK_DEBUG=malformed
+reject MOCK_DEBUG=no-application
+# Reproduce bundletool's missing-node exit, then prove the full-dump path accepts
+# that same ordinary release manifest without ignoring actual tool failures.
+if MOCK_DEBUG=absent bundletool dump manifest --bundle="$RELEASE_DIR/Reliant.aab" --xpath='/manifest/application/@android:debuggable' > /dev/null 2>&1; then
+  echo 'missing attribute must fail XPath lookup' >&2; exit 1
+fi
+MOCK_DEBUG=absent bash "$script" upload
+[[ -s $t/args ]]
 reject 'MOCK_SIGNATURE=jar is unsigned.'
 reject 'MOCK_SIGNER=CN=Android Debug'
 reject RELEASE_BUILD_NUMBER=2100000001

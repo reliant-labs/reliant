@@ -31,6 +31,13 @@ type gateRun struct {
 	created   map[string]interface{}
 	result    WorkflowResult
 	elapsed   time.Duration
+	// statuses is what the run reported of itself, and when after its start.
+	statuses []reportedStatus
+}
+
+type reportedStatus struct {
+	status string
+	after  time.Duration
 }
 
 // runGateWorkflow runs a one-node workflow whose node is gate, with the
@@ -79,7 +86,12 @@ func runGateWorkflow(t *testing.T, gate *reliantv1.Node, inputs map[string]inter
 	reg("ActivityLoadWorkflow", func(_ context.Context, _ types.LoadWorkflowInput) (LoadedWorkflow, error) {
 		return LoadedWorkflow{WorkflowJSON: wfBytes}, nil
 	})
-	reg("WorkflowStatus", func(_ context.Context, _ map[string]interface{}) (interface{}, error) { return nil, nil })
+	start := env.Now()
+	reg("WorkflowStatus", func(_ context.Context, in map[string]interface{}) (interface{}, error) {
+		status, _ := in["status"].(string)
+		run.statuses = append(run.statuses, reportedStatus{status, env.Now().Sub(start).Round(time.Minute)})
+		return nil, nil
+	})
 	reg("WorkflowCheckpoint", func(_ context.Context, _ types.WorkflowCheckpointInput) (map[string]interface{}, error) {
 		return map[string]interface{}{"success": true}, nil
 	})
@@ -94,7 +106,6 @@ func runGateWorkflow(t *testing.T, gate *reliantv1.Node, inputs map[string]inter
 		env.RegisterDelayedCallback(func() { env.SignalWorkflow(channel, signal) }, time.Minute)
 	}
 
-	start := env.Now()
 	env.ExecuteWorkflow(DynamicWorkflow, WorkflowInput{
 		ChatID:       "chat-gate",
 		WorkflowName: "gate",
@@ -248,6 +259,26 @@ func TestQuestionTimeoutBoundsAnAttendedWait(t *testing.T) {
 			run := runGateWorkflow(t, questionGate(tc.timeout, ""), map[string]interface{}{}, nil)
 			require.Contains(t, run.scheduled, "QuestionCreate")
 			require.Equal(t, tc.want, run.elapsed.Round(time.Minute))
+		})
+	}
+}
+
+// While a run waits on a gate it reports nothing, so its row stays active; the
+// timeout ends the wait and the run goes on. A task claim the run holds is
+// renewed for as long as that (internal/worksweep) and no longer.
+func TestGateTimeoutEndsTheWaitAndTheRunReportsIt(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		gate *reliantv1.Node
+		want time.Duration
+	}{
+		"a question":  {questionGate("", ""), defaultQuestionTimeout},
+		"an approval": {approvalGate("", ""), defaultApprovalTimeout},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			run := runGateWorkflow(t, tc.gate, map[string]interface{}{}, nil)
+			require.Equal(t, []reportedStatus{{"started", 0}, {"completed", tc.want}}, run.statuses)
 		})
 	}
 }
