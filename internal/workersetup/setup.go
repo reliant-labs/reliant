@@ -518,7 +518,8 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 		}
 	}
 	// Launches recorded events: the inbound fire's activity, and the run
-	// events of workflows with a concurrency limit (workflowevent.Dispatcher).
+	// events of pool-bound triggers and of workflows with a concurrency limit
+	// (workflowevent.Dispatcher).
 	var eventFirer *triggers.EventFirer
 	if cfg.TriggerLauncher != nil && cfg.Database != nil {
 		// Places pool-bound triggers' runs on a member (internal/machinepool).
@@ -594,7 +595,8 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 		Name: workflowevent.DispatchWorkflowName,
 	})
 	if cfg.TriggerLauncher != nil {
-		dispatcher := workflowevent.NewDispatcher(triggers.NewStoresPublishing(cfg.Database, cfg.Publisher), dispatchTriggerReads{store.NewTriggerExtStore(cfg.Database), store.NewTriggerEventExtStore(cfg.Database)}, cfg.TriggerLauncher, nil).WithWorkflows(declarations).WithAutoPause(triggerAutoPause(cfg))
+		dispatcher := workflowevent.NewDispatcher(triggers.NewStoresPublishing(cfg.Database, cfg.Publisher), dispatchTriggerReads{store.NewTriggerExtStore(cfg.Database), store.NewTriggerEventExtStore(cfg.Database)}, cfg.TriggerLauncher, nil).WithWorkflows(declarations).WithAutoPause(triggerAutoPause(cfg)).
+			WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(cfg.Database)})
 		if eventFirer != nil {
 			dispatcher = dispatcher.WithFirer(eventFirer)
 		}

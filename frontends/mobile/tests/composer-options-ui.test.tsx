@@ -57,6 +57,49 @@ it("shows Extra settings in the existing sheet with saved values", async () => {
   act(() => tree.unmount());
 });
 
+it("retires unapplied text when the mounted settings scope or schema changes", async () => {
+  const count = (max: number) => createMessage(InputSchema, {
+    type: "number", config: { case: "numberInput", value: { max } },
+  });
+  const changeA = jest.fn();
+  const changeB = jest.fn();
+  const props = {
+    chat: { projectId: "p", workflowName: "a" } as Chat,
+    disabled: false, selected: null, params: {}, selectedPresets: {},
+    onOptionsChange: jest.fn(), onSelect: jest.fn(),
+    scalarInputs: { count: count(10) }, scalarScopeKey: "a", onScalarChange: changeA,
+  };
+  let tree!: ReturnType<typeof create>;
+  try {
+    await act(async () => { tree = create(<ComposerOptions {...props} />); });
+    await act(async () => tree.root.findByProps({ accessibilityLabel: "Chat options" }).props.onPress());
+    await act(async () => tree.root.findByProps({ accessibilityLabel: "Extra settings, " }).props.onPress());
+    const editor = () => tree.root.findByProps({ accessibilityLabel: "count" });
+    await act(async () => editor().props.onChangeText("8"));
+    expect(tree.root.findAllByProps({ accessibilityLabel: "Apply count" }).length).toBeGreaterThan(0);
+    const next = { ...props, chat: { ...props.chat, workflowName: "b" } as Chat,
+      scalarScopeKey: "b", onScalarChange: changeB };
+    await act(async () => tree.update(<ComposerOptions {...next} />));
+    expect(editor().props.value).toBe("");
+    expect(tree.root.findAllByProps({ accessibilityLabel: "Apply count" })).toHaveLength(0);
+    await act(async () => editor().props.onSubmitEditing());
+    expect(changeA).not.toHaveBeenCalled();
+    expect(changeB).not.toHaveBeenCalled();
+
+    await act(async () => editor().props.onChangeText("invalid"));
+    await act(async () => editor().props.onSubmitEditing());
+    expect(tree.root.findAllByProps({ accessibilityRole: "alert" }).length).toBeGreaterThan(0);
+    await act(async () => tree.update(<ComposerOptions {...next} scalarInputs={{ count: count(5) }} />));
+    expect(editor().props.value).toBe("");
+    expect(tree.root.findAllByProps({ accessibilityLabel: "Apply count" })).toHaveLength(0);
+    expect(tree.root.findAllByProps({ accessibilityRole: "alert" })).toHaveLength(0);
+    await act(async () => editor().props.onSubmitEditing());
+    expect(changeB).not.toHaveBeenCalled();
+  } finally {
+    if (tree) await act(async () => tree.unmount());
+  }
+});
+
 it("opens current settings in one tap and updates their values", async () => {
   const change = jest.fn();
   const props = {

@@ -44,7 +44,7 @@ export function ComposerWorkflowSettings({
           </Text>
           {params.map(([name, field]) => (
             <ScalarSetting
-              key={`${field.type}:${name}`}
+              key={JSON.stringify([name, field])}
               name={name}
               field={field}
               value={nativeWorkflowSettingValue(values, name, field)}

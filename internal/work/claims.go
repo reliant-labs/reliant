@@ -665,12 +665,17 @@ func (s *service) ListRunClaims(ctx context.Context, afterID string, limit int) 
 	out := make([]RunClaim, len(found))
 	for i, c := range found {
 		out[i] = RunClaim{ID: c.ID, OrgID: c.OrgID, TaskID: c.TaskID, RunID: c.RunID, Fence: c.Fence}
+		if c.LeaseUntil != nil {
+			out[i].LeaseUntil = *c.LeaseUntil
+		}
 	}
 	return out, nil
 }
 
 // SweepClaim implements Service. A claim still recorded active is renewed for
-// a running run even past its lease: nothing else took it.
+// a running run even past its lease: nothing else took it. One renewed since
+// it was listed is left alone: a chat's next turn revives its run and claims
+// again, and the state given may be from before that.
 func (s *service) SweepClaim(ctx context.Context, claim RunClaim, state RunState) error {
 	if state < RunRunning || state > RunFailed {
 		return invalid("state", "not a run state")
@@ -683,14 +688,20 @@ func (s *service) SweepClaim(ctx context.Context, claim RunClaim, state RunState
 		if ClaimState(c.State) != ClaimActive || c.Fence != claim.Fence || HolderKind(c.HolderKind) != HolderRun {
 			return nil
 		}
+		// Renewed since it was listed.
+		if c.LeaseUntil == nil || !c.LeaseUntil.Equal(claim.LeaseUntil) {
+			return nil
+		}
 		switch state {
 		case RunRunning:
 			return s.extend(ctx, c)
 		case RunPaused:
-			if c.LeaseUntil != nil && !c.LeaseUntil.After(s.now()) {
-				return s.endClaim(ctx, system(c.OrgID), t, c, ClaimLapsed, lapsedReason)
+			// Released, not lapsed, and before the next claim or move in the
+			// org finds it past its lease and lapses it.
+			if c.LeaseUntil.Sub(s.now()) > PausedReleaseMargin {
+				return nil
 			}
-			return nil
+			return s.endClaim(ctx, system(c.OrgID), t, c, ClaimReleased, "the run was paused")
 		case RunEnded:
 			return s.endClaim(ctx, system(c.OrgID), t, c, ClaimReleased, "the run ended")
 		default:

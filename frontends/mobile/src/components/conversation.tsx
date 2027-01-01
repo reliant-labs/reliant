@@ -609,7 +609,7 @@ function Transcript({
 
   async function send() {
     if (!canSend || sendInFlight.current || runInFlight.current) return;
-    if (!canConfigure && (activeModel || activeOptions)) return;
+    if (!pendingSend.current && !canConfigure && (activeModel || activeOptions)) return;
     cancelJump();
     cancelResize();
     userScrolling.current = false;
@@ -620,7 +620,10 @@ function Transcript({
     const body = text.trim();
     const ids = uploads.attachmentIds;
     const scalarDraft = scalarRef.current.token === scalarToken ? scalarRef.current.values : {};
-    const draftKey = JSON.stringify([body, ids, activeModel, activeOptions, scalarDraft]);
+    // Only explicit composer edits retire a pending request. Metadata/schema
+    // refreshes may filter the editable draft, but cannot change a retry's payload.
+    // Text/settings callbacks clear pendingSend; attachment edits are detected here.
+    const draftKey = JSON.stringify([body, ids]);
     if (pendingSend.current?.draftKey !== draftKey) {
       const workflowParams = {
         ...activeOptions?.params,
@@ -945,6 +948,7 @@ function Transcript({
                 params={activeOptions?.params ?? {}}
                 selectedPresets={activeOptions?.presets ?? current.selectedPresets}
                 scalarInputs={scalarInputs}
+                scalarScopeKey={JSON.stringify([scalarScope, schemaKey])}
                 scalarDraft={scalarState.token === scalarToken ? scalarState.values : {}}
                 onScalarChange={(name, value) => {
                   if (

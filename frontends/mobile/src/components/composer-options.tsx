@@ -35,6 +35,7 @@ export function ComposerOptions({
   onOptionsChange,
   onSelect,
   scalarInputs,
+  scalarScopeKey,
   scalarDraft,
   onScalarChange,
   children,
@@ -55,6 +56,7 @@ export function ComposerOptions({
   ) => void;
   onSelect: (selection: ModelSelection) => void;
   scalarInputs?: Record<string, Input>;
+  scalarScopeKey?: string;
   scalarDraft?: Readonly<Record<string, WorkflowScalarValue>>;
   onScalarChange?: (name: string, value: WorkflowScalarValue | undefined) => void;
   children?: ReactNode;
@@ -310,6 +312,7 @@ export function ComposerOptions({
         ) : null}
         {page === "settings" && hasScalarSettings && scalarInputs && onScalarChange ? (
           <ComposerWorkflowSettings
+            key={scalarScopeKey}
             inputs={scalarInputs}
             values={{ ...chat.selection?.params, ...params, ...scalarDraft }}
             resettableNames={Object.keys(scalarDraft ?? {})}

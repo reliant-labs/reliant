@@ -204,6 +204,43 @@ it("retains a compatible retry snapshot and omits presets for scalar and mode ch
   }
 });
 
+it.each(["definition failure", "schema shrink", "workflow change"])(
+  "retries the exact unresolved request after %s",
+  async (refresh) => {
+    const number = (max: number) => createMessage(InputSchema, {
+      type: "number", config: { case: "numberInput", value: { max } },
+    });
+    mockDefinition = { workflow: { inputs: { count: number(10) } } };
+    mockMeta = { ...mockChat, projectId: "p", workflowName: "agent" } as Chat;
+    mockSend.mockClear();
+    mockSend.mockRejectedValueOnce(new Error("response lost"));
+    let tree!: ReturnType<typeof create>;
+    try {
+      await act(async () => { tree = create(<Conversation chat={mockChat} />); });
+      const options = () => tree.root.findByType(ComposerOptions).props;
+      const send = () => tree.root.findAllByType(NativeIconButton)
+        .find((node) => node.props.label === "Send message")!.props.onPress();
+      await act(async () => options().onScalarChange("count", 8));
+      await act(async () => tree.root.findByType(TextInput).props.onChangeText("Hello"));
+      await act(async () => send());
+      expect(mockSend.mock.calls[0][1]).toEqual({
+        attachments: ["attachment"], workflowParams: { count: 8 }, selectedPresets: undefined,
+      });
+      if (refresh === "definition failure") mockDefinitionError = true;
+      else if (refresh === "schema shrink") {
+        mockDefinition = { workflow: { inputs: { count: number(5) } } };
+      } else mockMeta = { ...mockMeta, workflowName: "other" } as Chat;
+      await act(async () => tree.update(<Conversation chat={mockChat} />));
+      expect(options().scalarDraft).toEqual({});
+      await act(async () => send());
+      expect(mockSend.mock.calls[1]).toEqual(mockSend.mock.calls[0]);
+    } finally {
+      if (tree) await act(async () => tree.unmount());
+      mockMeta = mockChat;
+    }
+  },
+);
+
 it("preserves nested presets and ordered scalar edits on explicit selection", async () => {
   const number = createMessage(InputSchema, { type: "number", config: { case: "numberInput", value: {} } });
   mockDefinition = { workflow: { inputs: { count: number } } };
