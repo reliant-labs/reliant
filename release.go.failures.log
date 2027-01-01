@@ -1,0 +1,103 @@
+### failures: every one's own output (each up to 5000 lines), from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/09ac34e68f31.20270101T034822Z/go.log /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-09ac34e68f31.20270101T034823Z.go.kmnVNU/test-go.log
+=== FAIL go TestListNodes_InvokeToolOffersTheNodeExposedTools (test-go.log)
+--- FAIL: TestListNodes_InvokeToolOffersTheNodeExposedTools (1.22s)
+    catalog_node_options_test.go:79: 
+        	Error Trace:	github.com/reliant-labs/reliant/internal/handlers/catalog/catalog_node_options_test.go:79
+        	            				github.com/reliant-labs/reliant/internal/featuregate/mock_gen.go:45
+        	            				github.com/reliant-labs/reliant/internal/handlers/catalog/rpc_list_tools.go:112
+        	            				github.com/reliant-labs/reliant/internal/handlers/catalog/rpc_list_nodes.go:69
+        	            				github.com/reliant-labs/reliant/internal/handlers/catalog/rpc_list_nodes.go:147
+        	            				github.com/reliant-labs/reliant/internal/handlers/catalog/catalog_node_options_test.go:28
+        	            				github.com/reliant-labs/reliant/internal/handlers/catalog/catalog_node_options_test.go:87
+        	Error:      	Not equal: 
+        	            	expected: "gtm"
+        	            	actual  : "work"
+        	            	
+        	            	Diff:
+        	            	--- Expected
+        	            	+++ Actual
+        	            	@@ -1,2 +1,2 @@
+        	            	-(featuregate.Feature) (len=3) "gtm"
+        	            	+(featuregate.Feature) (len=4) "work"
+        	            	 
+        	Test:       	TestListNodes_InvokeToolOffersTheNodeExposedTools
+    --- FAIL: TestListNodes_InvokeToolOffersTheNodeExposedTools/entitled_caller:_every_node-exposed_tool (1.21s)
+        catalog_node_options_test.go:88: 
+            	Error Trace:	github.com/reliant-labs/reliant/internal/handlers/catalog/catalog_node_options_test.go:88
+            	Error:      	Not equal: 
+            	            	expected: 1
+            	            	actual  : 2
+            	Test:       	TestListNodes_InvokeToolOffersTheNodeExposedTools/entitled_caller:_every_node-exposed_tool
+            	Messages:   	asked once per feature
+    catalog_node_options_test.go:79: 
+        	Error Trace:	github.com/reliant-labs/reliant/internal/handlers/catalog/catalog_node_options_test.go:79
+        	            				github.com/reliant-labs/reliant/internal/featuregate/mock_gen.go:45
+        	            				github.com/reliant-labs/reliant/internal/handlers/catalog/rpc_list_tools.go:112
+        	            				github.com/reliant-labs/reliant/internal/handlers/catalog/rpc_list_nodes.go:69
+        	            				github.com/reliant-labs/reliant/internal/handlers/catalog/rpc_list_nodes.go:147
+        	            				github.com/reliant-labs/reliant/internal/handlers/catalog/catalog_node_options_test.go:28
+        	            				github.com/reliant-labs/reliant/internal/handlers/catalog/catalog_node_options_test.go:100
+        	Error:      	Not equal: 
+        	            	expected: "gtm"
+        	            	actual  : "work"
+        	            	
+        	            	Diff:
+        	            	--- Expected
+        	            	+++ Actual
+        	            	@@ -1,2 +1,2 @@
+        	            	-(featuregate.Feature) (len=3) "gtm"
+        	            	+(featuregate.Feature) (len=4) "work"
+        	            	 
+        	Test:       	TestListNodes_InvokeToolOffersTheNodeExposedTools
+    catalog_node_options_test.go:79: 
+        	Error Trace:	github.com/reliant-labs/reliant/internal/handlers/catalog/catalog_node_options_test.go:79
+        	            				github.com/reliant-labs/reliant/internal/featuregate/mock_gen.go:45
+        	            				github.com/reliant-labs/reliant/internal/handlers/catalog/rpc_list_tools.go:112
+        	            				github.com/reliant-labs/reliant/internal/handlers/catalog/rpc_list_nodes.go:69
+        	            				github.com/reliant-labs/reliant/internal/handlers/catalog/rpc_list_nodes.go:147
+        	            				github.com/reliant-labs/reliant/internal/handlers/catalog/catalog_node_options_test.go:28
+        	            				github.com/reliant-labs/reliant/internal/handlers/catalog/catalog_node_options_test.go:100
+        	Error:      	Not equal: 
+        	            	expected: "gtm"
+        	            	actual  : "work"
+        	            	
+        	            	Diff:
+        	            	--- Expected
+        	            	+++ Actual
+        	            	@@ -1,2 +1,2 @@
+        	            	-(featuregate.Feature) (len=3) "gtm"
+        	            	+(featuregate.Feature) (len=4) "work"
+        	            	 
+        	Test:       	TestListNodes_InvokeToolOffersTheNodeExposedTools
+=== FAIL go TestListTools_FeatureGatedToolsAreListedOnlyToEntitledCallers (test-go.log)
+--- FAIL: TestListTools_FeatureGatedToolsAreListedOnlyToEntitledCallers (0.01s)
+    list_tools_entitlement_test.go:56: 
+        	Error Trace:	github.com/reliant-labs/reliant/internal/handlers/catalog/list_tools_entitlement_test.go:56
+        	            				github.com/reliant-labs/reliant/internal/featuregate/mock_gen.go:45
+        	            				github.com/reliant-labs/reliant/internal/handlers/catalog/rpc_list_tools.go:112
+        	            				github.com/reliant-labs/reliant/internal/handlers/catalog/rpc_list_tools.go:31
+        	            				github.com/reliant-labs/reliant/internal/handlers/catalog/list_tools_entitlement_test.go:45
+        	            				github.com/reliant-labs/reliant/internal/handlers/catalog/list_tools_entitlement_test.go:77
+        	            				runtime/asm_amd64.s:1264
+        	Error:      	[]featuregate.Feature{"gtm", "wait"} does not contain "work"
+        	Test:       	TestListTools_FeatureGatedToolsAreListedOnlyToEntitledCallers
+    list_tools_entitlement_test.go:56: 
+        	Error Trace:	github.com/reliant-labs/reliant/internal/handlers/catalog/list_tools_entitlement_test.go:56
+        	            				github.com/reliant-labs/reliant/internal/featuregate/mock_gen.go:45
+        	            				github.com/reliant-labs/reliant/internal/handlers/catalog/rpc_list_tools.go:112
+        	            				github.com/reliant-labs/reliant/internal/handlers/catalog/rpc_list_tools.go:31
+        	            				github.com/reliant-labs/reliant/internal/handlers/catalog/list_tools_entitlement_test.go:45
+        	            				github.com/reliant-labs/reliant/internal/handlers/catalog/list_tools_entitlement_test.go:92
+        	            				runtime/asm_amd64.s:1264
+        	Error:      	[]featuregate.Feature{"gtm", "wait"} does not contain "work"
+        	Test:       	TestListTools_FeatureGatedToolsAreListedOnlyToEntitledCallers
+    list_tools_entitlement_test.go:56: 
+        	Error Trace:	github.com/reliant-labs/reliant/internal/handlers/catalog/list_tools_entitlement_test.go:56
+        	            				github.com/reliant-labs/reliant/internal/featuregate/mock_gen.go:45
+        	            				github.com/reliant-labs/reliant/internal/handlers/catalog/rpc_list_tools.go:112
+        	            				github.com/reliant-labs/reliant/internal/handlers/catalog/rpc_list_tools.go:31
+        	            				github.com/reliant-labs/reliant/internal/handlers/catalog/list_tools_entitlement_test.go:45
+        	            				github.com/reliant-labs/reliant/internal/handlers/catalog/list_tools_entitlement_test.go:92
+        	            				runtime/asm_amd64.s:1264
+        	Error:      	[]featuregate.Feature{"gtm", "wait"} does not contain "work"
+        	Test:       	TestListTools_FeatureGatedToolsAreListedOnlyToEntitledCallers
