@@ -16,6 +16,7 @@ import {
   type CorpusMessage,
   type CorpusScenario,
 } from "../../../../../../packages/app-core/test/transcript-corpus";
+import { transcriptRules } from "../../../../../../packages/app-core/test/transcript-rules";
 import { ApprovalSchema, ApprovalStatus } from "../../../gen/reliant/v1/approval_pb";
 import { AgentMessageKind, ContentBlockType, DisplayStyle, MessageRole, MessageSchema, type Message } from "../../../gen/reliant/v1/chat_pb";
 import { sortMessagesForDisplay } from "../../../lib/messageOrder";
@@ -153,5 +154,11 @@ describe("shared transcript corpus", () => {
     expect(ids("release", true, false, chats)).toEqual(["old", "new", "mid"]);
     // Web falls back to title matches when the server search fails.
     expect(ids("release", true, true)).toEqual(["old", "mid"]);
+  });
+});
+
+describe("shared transcript rules", () => {
+  it.each(transcriptRules)("$rule", ({ actual, expected }) => {
+    expect(actual()).toEqual(expected);
   });
 });

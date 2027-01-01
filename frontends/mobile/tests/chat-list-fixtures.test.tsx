@@ -130,15 +130,18 @@ describe("shared chat list fixtures", () => {
         </QueryClientProvider>,
       );
     });
-    // Neither the unread chat nor the blocked one moves: native has no such sort.
-    expect(drawn(tree)).toEqual(outline(fixtureOrders.newest_first.projects));
+    try {
+      // Neither the unread chat nor the blocked one moves: native has no such sort.
+      expect(drawn(tree)).toEqual(outline(fixtureOrders.newest_first.projects));
 
-    for (const { filter, projects } of fixtureMachineFilters) {
-      await act(async () => menu!.setFilter(filter));
-      expect(drawn(tree)).toEqual(outline(projects, true));
+      for (const { filter, projects } of fixtureMachineFilters) {
+        await act(async () => menu!.setFilter(filter));
+        expect(drawn(tree)).toEqual(outline(projects, true));
+      }
+    } finally {
+      await act(async () => tree.unmount());
+      client.clear();
     }
-    await act(async () => tree.unmount());
-    client.clear();
   });
 
   it("draws search history as the server listed it, and matches titles in that order", async () => {

@@ -17,6 +17,7 @@ import {
   type CorpusMessage,
   type CorpusScenario,
 } from "../../../packages/app-core/test/transcript-corpus";
+import { transcriptRules } from "../../../packages/app-core/test/transcript-rules";
 import { createChatState, reduceChat } from "../../../sdk/ts/src/client/chat-reducer";
 import { ApprovalStatus } from "../src/gen/reliant/v1/approval_pb";
 import {
@@ -147,5 +148,11 @@ describe("shared transcript corpus", () => {
     expect(ids("release", true, false, chats)).toEqual(["old", "new", "mid"]);
     // Native offers a retry rather than title matches.
     expect(ids("release", true, true)).toEqual([]);
+  });
+});
+
+describe("shared transcript rules", () => {
+  it.each(transcriptRules)("$rule", ({ actual, expected }) => {
+    expect(actual()).toEqual(expected);
   });
 });
