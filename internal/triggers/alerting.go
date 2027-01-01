@@ -11,6 +11,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/controlplane"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/dblock"
@@ -32,8 +33,9 @@ import (
 // declared `source: alerting` is removed, and an enabled activation whose
 // receiver is missing (a failed write, a declaration that just became
 // `source: alerting`) is provisioned, and so is one whose receiver delivers
-// other severities than the declaration now asks for, or whose last
-// provision left its token pending (see Provision).
+// other severities than the declaration now asks for, whose last provision
+// left its token pending (see connect), or whose last provision is recorded as
+// failed (see Provision).
 
 // DefaultAlertSeverities are what a `source: alerting` webhook that names no
 // severities receives. Provision sends them explicitly, so the severities a
@@ -56,6 +58,13 @@ type AlertingStore interface {
 	GetProject(ctx context.Context, id string) (*core.Project, error)
 	ListReposByProject(ctx context.Context, projectID string) ([]*core.Repo, error)
 	ListAllWorkflowTriggerActivations(ctx context.Context) ([]*core.Trigger, error)
+	// AlertConnectionClock, RecordAlertConnection, ForgetAlertConnections and
+	// ListFailedAlertConnections keep whether a trigger could be connected
+	// (alert_connection.go).
+	AlertConnectionClock(ctx context.Context) (time.Time, error)
+	RecordAlertConnection(ctx context.Context, triggerID string, started time.Time, failure string) (core.AlertConnectionWrite, error)
+	ForgetAlertConnections(ctx context.Context) error
+	ListFailedAlertConnections(ctx context.Context) ([]string, error)
 }
 
 // AlertingLocker elects the one replica that sweeps at a time. *dblock.Locker
@@ -123,7 +132,7 @@ func IsAlertingWebhook(t *core.Trigger) bool {
 // Manages reports whether this deployment delivers to t itself.
 func (a *Alerting) Manages(t *core.Trigger) bool { return a != nil && IsAlertingWebhook(t) }
 
-// Provision has the control plane deliver t's org's alerts to it with a new
+// connect has the control plane deliver t's org's alerts to it with a new
 // token, in three writes that each leave delivery working:
 //
 //  1. the token is staged as pending: its hash, which the webhook receiver
@@ -148,7 +157,7 @@ func (a *Alerting) Manages(t *core.Trigger) bool { return a != nil && IsAlerting
 // A failure is the svcerr kind the person enabling the trigger is told, with
 // the control plane's (or the store's) error kept as its cause: the remote
 // verdict is never forwarded as it is.
-func (a *Alerting) Provision(ctx context.Context, t *core.Trigger) error {
+func (a *Alerting) connect(ctx context.Context, t *core.Trigger) error {
 	token, hash, err := a.stagedToken(ctx, t)
 	if err != nil {
 		return provisionError(err)
@@ -307,6 +316,9 @@ type AlertingReport struct {
 	// left with a pending token: a provision whose handover or promotion
 	// failed.
 	Unpromoted int
+	// Reconnected counts receivers re-provisioned only because their last
+	// provision was recorded as failed: it ended before a token was staged.
+	Reconnected int
 }
 
 // Sweep converges the control plane's receivers onto the enabled
@@ -325,6 +337,22 @@ func (a *Alerting) Sweep(ctx context.Context) (AlertingReport, error) {
 		return report, nil
 	}
 	defer release()
+	ctx, announced := chatupdates.WithInboxPassBudget(ctx)
+	defer announced()
+
+	// What is recorded decides only what the owner reads and what is repeated
+	// sooner, so the sweep goes on without it.
+	failed := map[string]bool{}
+	if err := a.store.ForgetAlertConnections(ctx); err != nil {
+		logging.WarnContext(ctx, "could not forget the alert connections of triggers that are off", "error", err)
+	}
+	if ids, err := a.store.ListFailedAlertConnections(ctx); err != nil {
+		logging.WarnContext(ctx, "could not list the failed alert connections", "error", err)
+	} else {
+		for _, id := range ids {
+			failed[id] = true
+		}
+	}
 
 	have, err := a.receivers.ListAutopilotReceivers(ctx)
 	if err != nil {
@@ -368,9 +396,12 @@ func (a *Alerting) Sweep(ctx context.Context) (AlertingReport, error) {
 	// then unknown, and only a provision that completes settles it; it hands
 	// over the same pending token, so retrying rotates nothing). All wait
 	// out the grace, which the re-projection and each token write restart.
+	// One whose last provision is recorded as failed is repeated on every
+	// pass without the grace: that provision is over, and its owner is told
+	// of the failure until one succeeds.
 	cutoff := a.now().Add(-AlertingGrace)
 	for id, t := range want {
-		if t.UpdatedAt.After(cutoff) {
+		if t.UpdatedAt.After(cutoff) && !failed[id] {
 			continue
 		}
 		severities, isHeld := held[id]
@@ -382,7 +413,7 @@ func (a *Alerting) Sweep(ctx context.Context) (AlertingReport, error) {
 				errs = append(errs, fmt.Errorf("trigger %s: read its token: %w", id, err))
 				continue
 			}
-			if unpromoted = creds != nil && len(creds.PendingTokenHash) > 0; !unpromoted {
+			if unpromoted = creds != nil && len(creds.PendingTokenHash) > 0; !unpromoted && !failed[id] {
 				continue
 			}
 		}
@@ -402,6 +433,9 @@ func (a *Alerting) Sweep(ctx context.Context) (AlertingReport, error) {
 		case unpromoted:
 			report.Unpromoted++
 			logging.InfoContext(ctx, "re-provisioned an alert receiver whose last token was never promoted", "trigger_id", id)
+		case isHeld:
+			report.Reconnected++
+			logging.InfoContext(ctx, "re-provisioned an alert receiver whose last provision had failed", "trigger_id", id)
 		default:
 			report.Provisioned++
 		}

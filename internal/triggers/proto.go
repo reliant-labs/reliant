@@ -69,7 +69,8 @@ func overlapToProto(overlap string) reliantv1.TriggerOverlapPolicy {
 //
 // firings is the trigger's recent window, newest first; the newest becomes
 // last_event and the whole window yields health. reg is a polled trigger's
-// source state, folded into health (WithSource).
+// source state, or an alerting webhook's alert connection, folded into health
+// (WithSource, WithAlertConnection).
 func ToProto(t *core.Trigger, nextFireAt *time.Time, firings []*core.TriggerEventWithRun, reg *core.TriggerRegistration) (*reliantv1.Trigger, error) {
 	params, err := paramsToProto(t.Params)
 	if err != nil {
@@ -101,7 +102,7 @@ func ToProto(t *core.Trigger, nextFireAt *time.Time, firings []*core.TriggerEven
 		ProjectName:       t.ProjectName,
 		DaemonName:        t.DaemonName,
 		MachineState:      t.MachineState,
-		Health:            WithSource(ComputeHealth(firings), reg, time.Now()),
+		Health:            WithAlertConnection(WithSource(ComputeHealth(firings), reg, time.Now()), t, reg),
 		Filter:            t.Filter,
 		ConnectionId:      t.ConnectionID,
 		WorkflowTrigger:   t.WorkflowTrigger,

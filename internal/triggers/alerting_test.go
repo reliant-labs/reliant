@@ -80,6 +80,34 @@ type fakeAlertingStore struct {
 	promoteFails int
 	// beforeStage runs before a staging write: another provision racing.
 	beforeStage func()
+	// failures is the sentence recorded for each trigger, "" for a connection
+	// that worked. connErr fails every read and write of them.
+	failures map[string]string
+	connErr  error
+}
+
+func (s *fakeAlertingStore) AlertConnectionClock(context.Context) (time.Time, error) {
+	return time.Now(), s.connErr
+}
+
+func (s *fakeAlertingStore) RecordAlertConnection(ctx context.Context, id string, _ time.Time, failure string) (core.AlertConnectionWrite, error) {
+	if err := errors.Join(s.connErr, ctx.Err()); err != nil {
+		return core.AlertConnectionWrite{}, err
+	}
+	s.failures[id] = failure
+	return core.AlertConnectionWrite{After: &core.AlertConnectionState{}}, nil
+}
+
+func (s *fakeAlertingStore) ForgetAlertConnections(context.Context) error { return s.connErr }
+
+func (s *fakeAlertingStore) ListFailedAlertConnections(context.Context) ([]string, error) {
+	var ids []string
+	for id, failure := range s.failures {
+		if failure != "" {
+			ids = append(ids, id)
+		}
+	}
+	return ids, s.connErr
 }
 
 func (s *fakeAlertingStore) StageTriggerWebhookPendingToken(_ context.Context, id string, h, sealed []byte) (bool, error) {
@@ -162,9 +190,10 @@ func alertingTrigger(id string, enabled bool, updated time.Time) *core.Trigger {
 func newAlertingFixture() (*Alerting, *fakeReceivers, *fakeAlertingStore) {
 	rec := &fakeReceivers{held: map[string]controlplane.AutopilotReceiver{}}
 	st := &fakeAlertingStore{hashes: map[string][]byte{}, pending: map[string][]byte{}, pendingSealed: map[string][]byte{},
-		listed:  &rec.calls,
-		project: &core.Project{ID: "p", ForgeProjectName: ptr.Of("shop"), RemoteURL: ptr.Of("git@github.com:acme/shop.git")},
-		repos:   []*core.Repo{{RemoteURL: ptr.Of("git@github.com:acme/shop.git")}, {RemoteURL: ptr.Of("https://github.com/acme/infra")}, {}},
+		failures: map[string]string{},
+		listed:   &rec.calls,
+		project:  &core.Project{ID: "p", ForgeProjectName: ptr.Of("shop"), RemoteURL: ptr.Of("git@github.com:acme/shop.git")},
+		repos:    []*core.Repo{{RemoteURL: ptr.Of("git@github.com:acme/shop.git")}, {RemoteURL: ptr.Of("https://github.com/acme/infra")}, {}},
 	}
 	a := NewAlerting(AlertingDeps{Receivers: rec, Store: st, Sealer: fakeSealer{}, Locker: fakeAlertingLocker{held: &st.locked},
 		PublicURL: "https://api.example.com/"})
@@ -451,6 +480,7 @@ func TestSweepLeavesAnOrglessOwnerQuietly(t *testing.T) {
 	require.NoError(t, err)
 	assert.Zero(t, rep.Provisioned)
 	assert.Empty(t, st.hashes, "a refused provision stores no token")
+	assert.Equal(t, alertsNoOrg, st.failures["t"], "its owner is told")
 }
 
 // A stored alerting webhook renders its severities back.
