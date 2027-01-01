@@ -22,7 +22,7 @@ import { VariableSelect } from "../Observability/Dashboards/parts";
 import { formatAgo, formatIn } from "../Observability/format";
 import { useObsReadOnly } from "../Observability/obsReadOnly";
 import { ObsError } from "../Observability/ObsStates";
-import { formatDelta, inProgressWords, scoreDelta, categoryScore, type AuditCategory, type AuditSite, type AuditTarget, type SiteAudit } from "./siteAuditModel";
+import { formatDelta, inProgressWords, missingFiles, scoreDelta, categoryScore, type AuditCategory, type AuditSite, type AuditTarget, type SiteAudit } from "./siteAuditModel";
 import { rateScore, type Rating } from "./speedInsightsModel";
 import { useRunSiteAudit, useSiteAuditScores } from "./useSiteAudit";
 
@@ -65,6 +65,18 @@ export function ScoreCell({ score }: { score: number | null }) {
   return <span className={cn("inline-flex min-w-9 justify-center text-ui font-semibold tabular-nums", rating ? SCORE_INK[rating] : "text-ink-muted")}>{score ?? "—"}</span>;
 }
 
+/** Beside a score: the site's own scripts or stylesheets that did not load when it was taken (missingFiles). */
+export function MissingFilesNote({ audit, route }: { audit: SiteAudit | undefined; route?: string }) {
+  const { files, routes } = missingFiles(audit);
+  if (files.length === 0 || (route !== undefined && !routes.has(route))) return null;
+  const label = route !== undefined ? "A file didn't load" : files.length === 1 ? "1 script or stylesheet didn't load" : `${files.length} scripts or stylesheets didn't load`;
+  return (
+    <span className="text-meta" title={route === undefined ? files.join("\n") : undefined} data-testid="site-audit-missing-files">
+      <Status tone="warning" label={label} size="sm" />
+    </span>
+  );
+}
+
 /** What a score summary says before the site's first audit has reported. */
 export const FIRST_AUDIT_PENDING = "Your first audit runs after the next release";
 
@@ -90,6 +102,7 @@ export function SiteAuditScoreSummary({ envId, frontend, category }: { envId: st
             ? `${formatDelta(delta)} since ${scores.audit.previous.release || "the previous audit"}`
             : `Release ${scores[category].release || "audited"}`}
       </p>
+      <MissingFilesNote audit={scores.audit} />
     </div>
   );
 }
@@ -244,6 +257,7 @@ export function AuditHeaderCard({
               </span>
             )}
           </div>
+          <MissingFilesNote audit={audit} />
           <p className="text-meta text-ink-muted" data-testid="site-audit-when">
             {[
               run.release ? `Release ${run.release}` : null,

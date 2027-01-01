@@ -52,6 +52,11 @@
  * secret write in a protected environment asks for it, and so does
  * DeployService's RestoreManagedDatabase / DiscardRestoredDatabase in any
  * environment, with purpose DATABASE_RESTORE on the two step-up calls.
+ *
+ * Deleting a protected environment asks for a code of its own, good for one
+ * delete (DeployService.BeginEnvironmentDeletionStepUp /
+ * CompleteEnvironmentDeletionStepUp), and refuses with a reason of its own
+ * (isEnvironmentDeletionStepUpRequired): neither code stands in for the other.
  */
 
 import { Code, ConnectError } from "@connectrpc/connect";
@@ -76,6 +81,11 @@ export const STEP_UP_REQUIRED_REASON = "step_up_required" as const;
  */
 export function isStepUpRequired(err: unknown): boolean {
   return err instanceof ConnectError && err.code === Code.FailedPrecondition && hasErrorReason(err, STEP_UP_REQUIRED_REASON);
+}
+
+/** True when a delete was refused because the environment is protected and there is no live code for deleting it. */
+export function isEnvironmentDeletionStepUpRequired(err: unknown): boolean {
+  return err instanceof ConnectError && err.code === Code.FailedPrecondition && hasErrorReason(err, "environment_deletion_step_up_required");
 }
 
 /** A code is this long once normalised. */

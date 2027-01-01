@@ -10111,11 +10111,8 @@ export const DeployService: GenService<{
    * (promotion_id, name, run_id), so a CI retry of the same step returns the
    * existing row rather than duplicating it.
    *
-   * A check's evidence is authorized at deploy:write (a person: org member),
-   * below promote's authority, so a test job's token needs none of it. A
-   * deploy's own gates ("apply", "cluster-rollout", "external_upload/<name>")
-   * are read as fact, so they take what promoting to the promotion's
-   * environment takes: deploy:write on that environment. See DeployGate.
+   * Recording one takes what promoting to the promotion's environment takes:
+   * deploy:write on that environment. See DeployGate.
    *
    * @generated from rpc controlplane.v1.DeployService.RecordGate
    */

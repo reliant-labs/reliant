@@ -52,6 +52,9 @@ type View struct {
 	Roots []string
 	// Keep is put back, the shallowest first.
 	Keep []Kept
+	// ReadOnly protects declared readable paths outside Roots in place. They
+	// must not be restored over paths the rest of the plan hides.
+	ReadOnly []string `json:",omitempty"`
 	// Cover are directories inside a kept one that stay empty, but for what
 	// Keep names in them: a checkout of another repository inside the command's.
 	Cover []string `json:",omitempty"`
@@ -295,7 +298,11 @@ func ownView(in planEnv, declared []string) (v *View, tools []Overlay, refused [
 		case linked(r) || real == "/" || holdsAny(real, roots):
 			refused = append(refused, r)
 		case !under(real, own...) || under(real, v.Cover...):
-			add(Kept{Path: real, ReadOnly: true})
+			if under(real, roots...) {
+				add(Kept{Path: real, ReadOnly: true})
+			} else {
+				v.ReadOnly = append(v.ReadOnly, real)
+			}
 		}
 	}
 
@@ -336,6 +343,9 @@ func ownView(in planEnv, declared []string) (v *View, tools []Overlay, refused [
 func restrictToOwn(p Plan, in planEnv, declared []string) Plan {
 	v, tools, refused := ownView(in, declared)
 	p.View, p.Unkept = v, dedupe(refused) // not cleanAbs, which drops "/"
+	// Protect these in place, after hidden paths have been removed, rather
+	// than binding their original contents back into the view.
+	p.ReadOnly = cleanAbs(append(p.ReadOnly, v.ReadOnly...))
 	var writes []string
 	for _, k := range v.Keep {
 		if !k.ReadOnly {

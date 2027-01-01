@@ -201,6 +201,55 @@ git config --global alias.x; true`)
 	assert.ErrorIs(t, rules.CheckWrite(kept["what is readable"]), ErrFileScope)
 }
 
+func TestOwnFiles_ReadableOutsideRootsRules(t *testing.T) {
+	m := newOwnMachine(t)
+	outside := filepath.Join(filepath.Dir(m.home), "data")
+	file := marker(t, filepath.Join(outside, "input.txt"))
+	// An outside-root working directory ordinarily allows file-tool writes.
+	dir := filepath.Dir(outside)
+	plan := PlanFor(dir, nil, m.own(outside))
+	require.False(t, under(outside, plan.View.Roots...))
+	assert.Contains(t, plan.ReadOnly, outside)
+	for _, k := range plan.View.Keep {
+		assert.NotEqual(t, outside, k.Path, "do not restore outside paths over other sandbox masks")
+	}
+	scope := m.scope()
+	scope.Dir = dir
+	assert.NoError(t, FileRulesFor(t.Context(), &scope).CheckWrite(file), "control: otherwise writable")
+	scope.Readable = []string{outside}
+	rules := FileRulesFor(t.Context(), &scope)
+	f, err := rules.OpenRead(file)
+	require.NoError(t, err)
+	require.NoError(t, f.Close())
+	assert.ErrorIs(t, rules.CheckWrite(file), ErrFileScope)
+	assert.ErrorIs(t, rules.CheckWrite(filepath.Join(outside, "new.txt")), ErrFileScope)
+}
+
+func TestOwnFiles_ReadableOutsideRootsSandbox(t *testing.T) {
+	testkit.Slow(t, "runs commands in real user, mount and PID namespaces")
+	requireSandbox(t)
+	m := newOwnMachine(t)
+	outside := filepath.Join(filepath.Dir(m.home), "data")
+	file := marker(t, filepath.Join(outside, "input.txt"))
+	dir := filepath.Dir(outside)
+	require.False(t, under(outside, PlanFor(dir, nil, m.own(outside)).View.Roots...))
+	// Prove the directory is user-writable without the readable declaration.
+	out, code := m.run(t, dir, m.own(), nil, "echo control > "+outside+"/control.txt")
+	require.Equal(t, 0, code, out)
+	require.FileExists(t, filepath.Join(outside, "control.txt"))
+	out, code = m.run(t, dir, m.own(outside), nil, `
+cat `+file+` || exit 1
+if echo changed > `+file+`; then exit 2; fi
+if echo new > `+outside+`/new.txt; then exit 3; fi
+`)
+	require.Equal(t, 0, code, out)
+	assert.Contains(t, out, "MARK "+file)
+	raw, err := os.ReadFile(file)
+	require.NoError(t, err)
+	assert.Equal(t, "MARK "+file, string(raw))
+	assert.NoFileExists(t, filepath.Join(outside, "new.txt"))
+}
+
 // What a command rewrites in its checkout opens nothing for the next one.
 func TestOwnFiles_ARewrittenCheckoutOpensNoOtherRepository(t *testing.T) {
 	testkit.Slow(t, "runs commands in real user, mount and PID namespaces")

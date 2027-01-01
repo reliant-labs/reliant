@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
+import { agentMailFixture } from "../../../../../../packages/app-core/test/agent-mail-fixture";
 import {
   AgentMessageKind,
   MessageSenderSchema,
@@ -18,6 +19,7 @@ import {
   buildSimplifiedTimeline,
   createFoldKeys,
   createSegmentReader,
+  isFoldableActivityMessage,
   isSurfacedMediaTool,
   type FoldKeys,
 } from "./simplifiedTurns";
@@ -110,6 +112,15 @@ const mail = (id: string, extra: MessageExtra = {}) =>
   row(msg(id, MessageRole.USER, [{ t: `report ${id}` }], { sender: sender(AgentMessageKind.MESSAGE), ...extra }));
 const notice = (id = "notice", text = 'spawn "research" completed', extra: MessageExtra = {}) =>
   row(msg(id, MessageRole.SYSTEM, [{ t: text }], { displayStyle: DisplayStyle.INFO, ...extra }));
+
+it.each(agentMailFixture)("classifies shared agent-mail boundary: $name", (fixture) => {
+  const message = msg("mail", MessageRole.USER, [{ t: "report" }], {
+    sender: create(MessageSenderSchema, { threadId: fixture.threadId, kind: fixture.kind as AgentMessageKind }),
+    displayStyle: "warning" in fixture && fixture.warning ? DisplayStyle.WARNING : DisplayStyle.UNSPECIFIED,
+    attachments: "attachment" in fixture && fixture.attachment ? create(MessageSchema, { attachments: [{ id: "file" }] }).attachments : [],
+  });
+  expect(isFoldableActivityMessage(message)).toBe(fixture.expected);
+});
 
 describe("buildSimplifiedTimeline", () => {
   it("never folds prose: a turn reads as its narration with the tool run folded between", () => {
