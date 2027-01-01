@@ -144,6 +144,9 @@ var endUserIDComparisons = map[string]string{
 	"internal/store/chat_repo_ext.go chatToRow":                              "a machine placement, and a marked chat is stored with no machine",
 	"internal/store/attachment_repo_ext.go GetAttachmentsForChat":            "the mark is read where the chat names no end user",
 	"internal/store/chats_with_activity_repo_ext.go chatFromView":            "a machine placement, and a marked chat is stored with no machine",
+
+	// A chat's, where a marked chat is meant to answer as the owner's own.
+	"internal/handlers/change_attribution/rpc_list_change_contributions.go teamMaySee": "lists no words of the chat, so a marked run's pull request is listed to the team like the owner's others",
 }
 
 func TestOnlyListedCodeComparesAnEndUserID(t *testing.T) {
