@@ -282,12 +282,15 @@ const subAgentLateMessageChangeID = "subagent-late-message-gets-a-turn"
 // one report goes to its parent. A wake for input a turn already read costs a
 // turn that drains nothing and yields without calling the provider.
 //
-// A cancelled agent never runs again: the stop wins.
+// A cancelled agent never runs again: the stop wins. Nor does one whose budget
+// is used up, for a message from the run's own agents: it completes, and the
+// message is marked undelivered, by its thread's completion (ThreadStatus) if it
+// was queued by then and by the reconciler's next sweep if it came after.
 //
 // Versioned unconditionally (not only when woken): the yield below lets other
 // coroutines run first, which can reorder their commands against a history
 // recorded without it.
-func subAgentOwesLateMessageTurn(ctx workflow.Context, tracker *ChildWorkflowTracker, thread string, pauseCtrl *PauseController) bool {
+func subAgentOwesLateMessageTurn(ctx workflow.Context, tracker *ChildWorkflowTracker, toolCallID, thread string, pauseCtrl *PauseController) bool {
 	if tracker == nil || thread == "" || pauseCtrl.IsCancelled() {
 		return false
 	}
@@ -300,7 +303,10 @@ func subAgentOwesLateMessageTurn(ctx workflow.Context, tracker *ChildWorkflowTra
 	// absorbPendingWakes: that would take a signal from the handler mid-run,
 	// skipping what it does for other threads.)
 	yieldToRunnableCoroutines(ctx)
-	return tracker.wakeSinceLastTurn(thread) && !pauseCtrl.IsCancelled()
+	if !tracker.wakeSinceLastTurn(thread) || pauseCtrl.IsCancelled() {
+		return false
+	}
+	return !tracker.unreadWakesFromOwnAgents(thread) || tracker.usedUpForSpawn(ctx, toolCallID) == ""
 }
 
 // lateWakeSuccessorInput is the fresh run started for a late wake: graph
