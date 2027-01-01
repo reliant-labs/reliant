@@ -1,3 +1,4 @@
+import { navigation } from "@reliantlabs/app-core/navigation";
 import { useEffect, useState } from "react";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { listAlerts, alertsBrowserUrl, type Alert } from "../lib/alerts";
@@ -9,17 +10,18 @@ import { Action } from "./action";
 export function OrganizationAlerts({ org }: { org: Organization }) {
   const c = usePalette();
   const [open, setOpen] = useState(false);
+  const title = `Organization ${navigation.alerts.label.toLowerCase()}`;
   return (
     <View style={styles.section}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Organization alerts"
+        accessibilityLabel={title}
         accessibilityState={{ expanded: open }}
         style={styles.trigger}
         onPress={() => setOpen(!open)}
       >
         <Text style={[styles.heading, { color: c.ink }]}>
-          Organization alerts {open ? "−" : "+"}
+          {title} {open ? "−" : "+"}
         </Text>
         <Text style={{ color: c.quiet }}>All environments · {org.name || org.id}</Text>
       </Pressable>
@@ -99,7 +101,7 @@ function AlertList({ org }: { org: Organization }) {
       />
       {url ? (
         <Action
-          label="Open alerts in browser"
+          label={`Open ${navigation.alerts.label.toLowerCase()} in browser`}
           colors={c}
           onPress={() => {
             setLinkError(false);

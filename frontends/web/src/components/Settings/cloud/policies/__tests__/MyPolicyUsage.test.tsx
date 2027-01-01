@@ -81,6 +81,16 @@ describe("MyPolicyUsage", () => {
     expect(screen.getByTestId("policy-usage-audit")).toHaveTextContent("Over the limit: for now that is counted, and nothing is refused.");
   });
 
+  it("calls a cap with no period set monthly, as it is counted", async () => {
+    renderUsage(() => ({
+      enforced: true,
+      org: { cap: { usdNanos: usd(400), period: SpendPeriod.UNSPECIFIED }, spentUsdNanos: usd(380), periodStart: NOV1, periodEnd: DEC1 },
+    }));
+    const org = await screen.findByTestId("policy-usage-org");
+    expect(org).toHaveTextContent("Acme has used $380 of its $400 monthly limit.");
+    expect(org).toHaveTextContent("Resets Dec 1.");
+  });
+
   it("shows 'not available yet' for a control plane without the rpc", async () => {
     renderUsage({ error: new ConnectError("unimplemented", Code.Unimplemented) });
     expect(await screen.findByText("Your usage against these limits: not available yet.")).toBeInTheDocument();

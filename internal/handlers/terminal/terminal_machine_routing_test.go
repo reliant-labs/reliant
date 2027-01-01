@@ -150,6 +150,7 @@ func routingCheckouts() fakeTerminalCheckouts {
 		worktrees: map[string]*db.Worktree{
 			mainID:      {ID: mainID, ProjectID: "p1", IsMain: true, Status: active, Path: routingProjectPath},
 			branchID:    {ID: branchID, ProjectID: "p1", DaemonID: &ownerB, Status: active},
+			"wt-made":   {ID: "wt-made", ProjectID: "p1", DaemonID: &ownerB, Status: active, Path: "/wt/made"},
 			"wt-theirs": {ID: "wt-theirs", ProjectID: "p-theirs", DaemonID: &theirs, Status: active},
 		},
 		projectOwners: map[string]string{"p-theirs": "someone-else"},
@@ -231,6 +232,29 @@ func TestTerminalWS_RoutesToTheWorkspaceMachine(t *testing.T) {
 			wantDir:  routingProjectPath,
 		},
 		{
+			// No directory asked for: the workspace's own, not the user's
+			// home, which is where a daemon starts a shell with none.
+			name:     "main worktree without a directory opens in the machine's checkout",
+			query:    url.Values{"worktreeId": {"wt-main"}, "chatId": {"chat-on-d"}},
+			want:     "daemon-d",
+			wantName: "default",
+			wantDir:  routingPathOnD,
+		},
+		{
+			name:     "branch worktree without a directory opens at its path",
+			query:    url.Values{"worktreeId": {"wt-made"}, "projectId": {"p1"}},
+			want:     "daemon-b",
+			wantName: "self-hosted machine daemon-b",
+			wantDir:  "/wt/made",
+		},
+		{
+			name:     "no project and no directory is a plain shell",
+			query:    url.Values{},
+			want:     routingDefaultDaemon,
+			wantName: "self-hosted machine daemon-d",
+			wantDir:  "",
+		},
+		{
 			// No project to place by: default resolution, pinned and named.
 			name:     "no project is pinned to default resolution",
 			query:    url.Values{"workingDir": {"/tmp"}},
@@ -257,6 +281,15 @@ func TestTerminalWS_RoutesToTheWorkspaceMachine(t *testing.T) {
 			require.Equal(t, []string{tc.wantDir}, router.workingDirs())
 		})
 	}
+}
+
+// A workspace with no folder on record opens no shell anywhere.
+func TestTerminalWS_AWorkspaceWithoutAFolderIsRefused(t *testing.T) {
+	router := &machineRecordingRouter{}
+	first := openTerminal(t, router, routingCheckouts(), url.Values{"worktreeId": {"wt-branch"}, "projectId": {"p1"}})
+	require.Equal(t, "error", first["type"], "%v", first)
+	require.Equal(t, wsErrorWorkingDirMissing, first["code"])
+	require.Empty(t, router.machinesFor("terminal.create"))
 }
 
 // A chat whose machine has no checkout of the project: nothing is sent to

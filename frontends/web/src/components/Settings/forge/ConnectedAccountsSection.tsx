@@ -1,4 +1,4 @@
-// Connected social accounts (GitHub, Google): the providers the login policy
+// Connected social accounts (GitHub, Google, Apple): the providers the login policy
 // declares, each connected or not, plus any link to a provider the policy no
 // longer declares (which can still be disconnected).
 //

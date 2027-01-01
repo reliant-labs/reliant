@@ -20,7 +20,6 @@ import {
   Activity,
   ArrowUpRight,
   BadgeCheck,
-  BarChart3,
   CalendarDays,
   Compass,
   Megaphone,
@@ -30,21 +29,17 @@ import {
   SquareKanban,
   SquareCheckBig,
   Target,
-  Bell,
   BookOpen,
   Bot,
   Boxes,
-  Bug,
   ChartLine,
   ClipboardCheck,
-  CircleHelp,
   Cpu,
   Flame,
   Sparkles,
   GitPullRequest,
   MonitorPlay,
   Network,
-  PieChart,
   Puzzle,
   Route,
   ScrollText,
@@ -57,7 +52,6 @@ import {
   CreditCard,
   Database,
   Ellipsis,
-  Gauge,
   Globe,
   HardDrive,
   KeyRound,
@@ -73,14 +67,13 @@ import {
   Server,
   Settings,
   Table2,
-  Tag,
   UserRound,
   Wrench,
 } from "lucide-react";
-import { workNavigation } from "@reliantlabs/app-core/work-navigation";
-import { workIcons } from "../workIcons";
+import { navigation, topLevelNavigation } from "@reliantlabs/app-core/navigation";
+import { navIcons } from "../navIcons";
 import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 
 import { connectorsPath, goalsPath, gtmLibraryPath, gtmPath, tasksPath, homePath, inboxPath, phonePath, projectChatsPath, projectPath, projectsPath, runsPath, sandboxesPath, settingsPath, usageBillingPath, withSearch, workflowLibraryPath, type GtmPage } from "@/lib/paths";
 import { changesUIEnabled } from "@/lib/changesFeature";
@@ -106,11 +99,10 @@ import {
 import { isAt, isAtOrBelow } from "../navLocation";
 import { adminActions } from "./adminActions";
 import { isChatPage } from "../shellProject";
-import { BrandMark } from "../../../icons/BrandMark";
 import { gtmWaitingCount } from "../../../Gtm/shared/waiting";
 import type { GtmAttentionCounts, NavArea, NavBadge, NavBadgeOf, NavCtx, NavGroup, NavHeading, NavItem, NavRow, NavSlot } from "./types";
 
-const icon = (Icon: typeof Activity): ReactNode => <Icon className="size-4" aria-hidden="true" />;
+const icon = (Icon: ComponentType<{ className?: string; "aria-hidden"?: "true" }>): ReactNode => <Icon className="size-4" aria-hidden="true" />;
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -154,7 +146,7 @@ export const overview: NavRow = {
 export const storage = consoleRow("storage", "Storage", { kind: "storage" }, icon(HardDrive), ["storage"]);
 /** The app's database browser (`/data`), "Databases" under Data ▾ (U17). */
 export const databases = consoleRow("databases", "Databases", { kind: "data" }, icon(Table2), ["data"]);
-export const releases = consoleRow("releases", "Releases", { kind: "releases" }, icon(Tag), ["releases", "release"]);
+export const releases = consoleRow("releases", navigation.releases.label, { kind: "releases" }, icon(navIcons[navigation.releases.icon]), ["releases", "release"]);
 
 /** The Environments page's previews view (`?show=previews`), a URL of its own. */
 const showsPreviews = (ctx: NavCtx) => ctx.search.show === "previews";
@@ -237,7 +229,7 @@ export const inbox: NavSlot = slot("inbox");
  */
 export const agentsInbox: NavSlot = { kind: "slot", id: "slot-agents-inbox", slot: "inbox" };
 /** Its href and match, for the slot's row and the tests. */
-export const inboxRow: NavRow = { kind: "row", id: "inbox", label: workNavigation.inbox.label, icon: icon(workIcons[workNavigation.inbox.icon]), href: () => inboxPath(), match: (ctx) => isAtOrBelow(ctx.pathname, inboxPath()) };
+export const inboxRow: NavRow = { kind: "row", id: "inbox", label: navigation.inbox.label, icon: icon(navIcons[navigation.inbox.icon]), href: () => inboxPath(), match: (ctx) => isAtOrBelow(ctx.pathname, inboxPath()) };
 // ── Tasks ───────────────────────────────────────────────────────────────────
 
 const tasksWaitingBadge: NavBadgeOf = (ctx) =>
@@ -343,10 +335,10 @@ export const dashboards: NavGroup = {
 
 /** One Observability view: the focused app's, or the org-wide page across several projects. */
 /** The flat nav's icon for each Observability view (NavRow `flatIcon`). */
-const OBS_VIEW_ICONS: Record<ObsNavView, typeof Activity> = {
+const OBS_VIEW_ICONS: Record<ObsNavView, Parameters<typeof icon>[0]> = {
   graph: Network,
   rpc: Route,
-  errors: Bug,
+  errors: navIcons[navigation.issues.icon],
   sessions: MonitorPlay,
   logs: ScrollText,
   traces: Waypoints,
@@ -355,7 +347,7 @@ const OBS_VIEW_ICONS: Record<ObsNavView, typeof Activity> = {
   metrics: ChartLine,
   profiles: Flame,
   dashboards: LayoutGrid,
-  alerts: Bell,
+  alerts: navIcons[navigation.alerts.icon],
 };
 
 function obsRow(view: ObsNavView, extra: Partial<NavRow> = {}): NavRow {
@@ -447,8 +439,8 @@ export const observabilityGroup: NavGroup = {
   kind: "group",
   id: "observability",
   tour: "nav-observability",
-  label: "Observability",
-  icon: icon(Gauge),
+  label: topLevelNavigation.observe.label,
+  icon: icon(navIcons[topLevelNavigation.observe.icon]),
   href: (ctx) =>
     ctx.mode !== "one" ? withSearch(orgPath({ kind: "observability" }), { env: ctx.console?.env }) : ctx.app ? withSearch(obsOverviewPath(ctx.app), { env: ctx.console?.env }) : undefined,
   match: isObsOverview,
@@ -556,8 +548,8 @@ export const productAnalytics: NavRow = {
   kind: "row",
   id: "analytics",
   tour: "nav-analytics",
-  label: "Product analytics",
-  flatIcon: icon(PieChart),
+  label: navigation.analytics.label,
+  flatIcon: icon(navIcons[navigation.analytics.icon]),
   href: consoleHref({ kind: "analytics" }),
   match: (ctx) => analyticsTabOf(ctx) !== null || (ctx.page?.kind === "dashboard" && hubKeys(ctx).includes(ctx.page.key)),
   page: "analytics",
@@ -574,8 +566,8 @@ export const productAnalytics: NavRow = {
 export const insightsGroup: NavGroup = {
   kind: "group",
   id: "insights",
-  label: "Insights",
-  icon: icon(BarChart3),
+  label: topLevelNavigation.insights.label,
+  icon: icon(navIcons[topLevelNavigation.insights.icon]),
   children: (ctx) => [
     productAnalytics,
     ...(experimentsShown(ctx) ? [experimentsRow] : []),
@@ -595,7 +587,7 @@ export const workflowsGroup: NavGroup = {
   icon: icon(WorkflowsIcon),
   trail: "workflows-pill",
   children: [
-    { kind: "row", id: "workflows-runs", label: workNavigation.runs.label, flatIcon: icon(workIcons[workNavigation.runs.icon]), href: () => runsPath(), match: (ctx) => workflowsTabForPath(ctx.pathname) === "runs" },
+    { kind: "row", id: "workflows-runs", label: navigation.runs.label, flatIcon: icon(navIcons[navigation.runs.icon]), href: () => runsPath(), match: (ctx) => workflowsTabForPath(ctx.pathname) === "runs" },
     { kind: "row", id: "workflows-library", label: "Library", flatIcon: icon(BookOpen), href: () => workflowLibraryPath(), match: (ctx) => workflowsTabForPath(ctx.pathname) === "workflows" },
   ],
 };
@@ -636,12 +628,14 @@ export const isAgentsRoute = (ctx: NavCtx): boolean =>
 // Inbox joined it under New chat (owner, 2026-11-24); it stays at the top level too.
 const agentsChildren: readonly NavItem[] = [slot("new-chat"), agentsInbox, slot("phone"), workflowsGroup, sandboxes, connectors, slot("chat-list")];
 
+const AgentsIcon = navIcons[topLevelNavigation.agents.icon];
+
 /** Agents › — one of the two drill-ins; its mark is Reliant's, to set it apart. */
 export const agentsArea: NavArea = {
   kind: "area",
   id: "agents",
-  label: "Agents",
-  icon: <BrandMark className="size-4 shrink-0" />,
+  label: topLevelNavigation.agents.label,
+  icon: <AgentsIcon className="size-4 shrink-0" />,
   match: isAgentsRoute,
   // Its first page: the chats (the project's, or every project's).
   href: (ctx) => (ctx.mode === "one" && ctx.projectId ? projectChatsPath(ctx.projectId) : homePath()),
@@ -726,8 +720,8 @@ export const isSettingsRoute = (ctx: NavCtx) =>
 export const settings: NavRow = {
   kind: "row",
   id: "settings",
-  label: "Settings",
-  icon: icon(Settings),
+  label: navigation.settings.label,
+  icon: icon(navIcons[navigation.settings.icon]),
   href: () => settingsPath(),
   match: isSettingsRoute,
   action: "update-button",
@@ -738,7 +732,7 @@ export const settings: NavRow = {
  * Help's slot (sidebar/HelpMenu draws it in the app). Its label, icon and
  * test id are HelpMenu's trigger's, drawn only when a host disables the slot.
  */
-export const help: NavSlot = { ...slot("help"), label: "Help", icon: icon(CircleHelp), testId: "nav-help" };
+export const help: NavSlot = { ...slot("help"), label: navigation.help.label, icon: icon(navIcons[navigation.help.icon]), testId: "nav-help" };
 
 /**
  * The footer. Help sits beside Settings: the journeys, the docs and the

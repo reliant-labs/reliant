@@ -214,7 +214,8 @@ func TestAgentPoolResumeThatCannotConnectGivesBackUnusedTokens(t *testing.T) {
 }
 
 // An edit of an automation that is on: like the app's, it is kept and the
-// automation stays on, with the connection it had.
+// automation stays on. What became of its connection is not known, so the
+// answer promises nothing about it.
 func TestAgentEditThatCannotReconnectStaysOn(t *testing.T) {
 	e := newAgentAlertingEnv(t)
 	created, err := e.create()
@@ -223,7 +224,9 @@ func TestAgentEditThatCannotReconnectStaysOn(t *testing.T) {
 	e.alerting.err = errNotConnected
 	message := "Triage it well."
 	_, err = e.act(tools.ToolUpdateTriggerActivation, tools.ActivationParams{TriggerID: created.ID, Message: &message})
-	assert.Contains(t, said(t, err), "The change was saved and the automation is still on")
+	assert.Equal(t, "The change was saved and the automation is still on, but its connection to your alerts could not be updated: "+
+		"could not connect your organization's alerts right now; try again. "+
+		"Until that works it may get no alerts, or alerts as they were set before. Update the automation again to retry.", said(t, err))
 	got := e.stored(t, created.ID)
 	assert.True(t, got.Enabled)
 	assert.Equal(t, message, got.Message)

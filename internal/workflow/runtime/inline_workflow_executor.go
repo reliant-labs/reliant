@@ -1277,10 +1277,7 @@ func (e *InlineWorkflowExecutor) executeSubWorkflow() (map[string]interface{}, e
 						// a tool batch an interrupt cancelled is settled
 						// instead of run again (interrupt_settle.go).
 						executor.noteCancelled(running)
-						newRunning := executor.Start(&core.TriggeredNode{
-							Node:  running.Node,
-							Event: running.Event,
-						})
+						newRunning := executor.startAgain(running, stepEvent.Error)
 						runningSteps = append(runningSteps, newRunning)
 						continue
 					}
@@ -1299,10 +1296,7 @@ func (e *InlineWorkflowExecutor) executeSubWorkflow() (map[string]interface{}, e
 						"error", stepEvent.Error,
 					)
 					_ = workflow.Sleep(e.ctx, 0)
-					newRunning := executor.Start(&core.TriggeredNode{
-						Node:  running.Node,
-						Event: running.Event,
-					})
+					newRunning := executor.startAgain(running, stepEvent.Error)
 					runningSteps = append(runningSteps, newRunning)
 					continue
 				}
@@ -1321,10 +1315,7 @@ func (e *InlineWorkflowExecutor) executeSubWorkflow() (map[string]interface{}, e
 						if waited.Err != nil {
 							return nil, waited.Err
 						}
-						newRunning := executor.Start(&core.TriggeredNode{
-							Node:  running.Node,
-							Event: running.Event,
-						})
+						newRunning := executor.startAgain(running, stepEvent.Error)
 						runningSteps = append(runningSteps, newRunning)
 						continue
 					}
@@ -1348,10 +1339,7 @@ func (e *InlineWorkflowExecutor) executeSubWorkflow() (map[string]interface{}, e
 								"thread", e.threadForError(),
 								"error", stepEvent.Error,
 							)
-							newRunning := executor.Start(&core.TriggeredNode{
-								Node:  running.Node,
-								Event: running.Event,
-							})
+							newRunning := executor.startAgain(running, stepEvent.Error)
 							runningSteps = append(runningSteps, newRunning)
 							continue
 						}
@@ -1424,11 +1412,7 @@ func (e *InlineWorkflowExecutor) executeSubWorkflow() (map[string]interface{}, e
 					)
 
 					// Retry the step
-					triggeredNode := &core.TriggeredNode{
-						Node:  running.Node,
-						Event: running.Event,
-					}
-					newRunning := executor.Start(triggeredNode)
+					newRunning := executor.startAgain(running, stepEvent.Error)
 					runningSteps = append(runningSteps, newRunning)
 					continue
 				}

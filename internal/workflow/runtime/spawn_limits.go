@@ -136,6 +136,13 @@ func (t *ChildWorkflowTracker) admitSpawns(ctx workflow.Context, parentThread st
 	if len(configs) == 0 {
 		return configs, nil
 	}
+	// Before the caps, whose refusal says to spawn again later.
+	if refuseSpawnOnUsedUpBudget(ctx, configs[0]) != nil {
+		for _, cfg := range configs {
+			refused = append(refused, refuseSpawnOnUsedUpBudget(ctx, cfg).toToolResult())
+		}
+		return nil, refused
+	}
 	limits := t.spawnLimits.Resolved()
 	mine, total := t.liveSpawnCounts(parentThread)
 	// A spawn told to stop holds no slot. Versioned only when that changes

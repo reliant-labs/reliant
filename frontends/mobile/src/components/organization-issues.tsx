@@ -1,7 +1,9 @@
+import { navigation } from "@reliantlabs/app-core/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { getIdentityEpoch, onSessionTokenChange } from "../lib/auth/session-token";
 import { ControlPlaneReadError } from "../lib/control-plane-read";
+import { formatDestination } from "../lib/destinations";
 import { listOrganizationIssues, type IssuePage } from "../lib/issues";
 import type { Organization } from "../lib/organizations";
 import { usePalette } from "../lib/theme";
@@ -14,17 +16,18 @@ export function OrganizationIssues({ org }: { org: Organization }) {
   const epoch = useSyncExternalStore(onSessionTokenChange, getIdentityEpoch, getIdentityEpoch);
   // A new identity must receive a newly membership-resolved organization from the owner.
   if (epoch !== initialEpoch) return null;
+  const title = `Organization ${navigation.issues.records}`;
   return (
     <View style={styles.section}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Organization issues"
+        accessibilityLabel={title}
         accessibilityState={{ expanded: open }}
         style={styles.trigger}
         onPress={() => setOpen((value) => !value)}
       >
         <Text style={[styles.heading, { color: c.ink }]}>
-          Organization issues {open ? "−" : "+"}
+          {title} {open ? "−" : "+"}
         </Text>
         <Text style={{ color: c.quiet }}>All environments · {org.name || org.id}</Text>
       </Pressable>
@@ -41,8 +44,8 @@ function IssueList({ org }: { org: Organization }) {
   const [revision, setRevision] = useState(0);
   const [linkError, setLinkError] = useState(false);
   const { id, name, isDefault } = org;
-  const errorsUrl = /^[a-zA-Z0-9_-]+$/.test(id)
-    ? `https://app.reliantlabs.io/o/${encodeURIComponent(id)}/observability/errors`
+  const errorsUrl = /^[a-zA-Z0-9_-]{1,192}$/.test(id)
+    ? `https://app.reliantlabs.io${formatDestination({ kind: "issues", orgSegment: id })}`
     : undefined;
   useEffect(() => {
     const controller = new AbortController();
@@ -111,7 +114,7 @@ function IssueList({ org }: { org: Organization }) {
       {errorsUrl ? (
         <>
           <Action
-            label="Open Errors in browser"
+            label={`Open ${navigation.issues.label} in browser`}
             colors={c}
             onPress={() => {
               setLinkError(false);

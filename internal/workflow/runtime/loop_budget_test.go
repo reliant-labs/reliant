@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -79,6 +80,9 @@ func newBudgetEnv(t *testing.T, env *testsuite.TestWorkflowEnvironment) *canSpaw
 	e.wfJSON, err = protojson.Marshal(wf)
 	require.NoError(t, err)
 	e.settleTools = true
+	env.RegisterActivityWithOptions(func(context.Context, map[string]interface{}) (map[string]interface{}, error) {
+		return map[string]interface{}{}, nil // none an earlier run left
+	}, activity.RegisterOptions{Name: LookupStoppedSubAgentActivityName})
 	return e
 }
 
@@ -217,14 +221,17 @@ type modelCall struct {
 }
 
 // holdCalls holds each key of after in flight until the workflow has charged
-// the call it names and acted on that, and that call until the key is in
-// flight, so that a test sets which calls are running when a budget is used up.
+// the call it names and acted on that, and that call until every key that names
+// it is in flight, so that a test sets which calls are running when a budget is
+// used up.
 func holdCalls(t *testing.T, e *canSpawnEnv, after map[modelCall]modelCall) {
 	t.Helper()
+	var mu sync.Mutex
+	waiting := map[modelCall]int{}
 	running, charged := map[modelCall]chan struct{}{}, map[modelCall]chan struct{}{}
-	for held, call := range after {
+	for _, call := range after {
+		waiting[call]++
 		running[call], charged[call] = make(chan struct{}), make(chan struct{})
-		require.NotContains(t, after, call, "%v would wait for a call that is held itself", held)
 	}
 	over := make(chan struct{})
 	t.Cleanup(func() { close(over) })
@@ -235,7 +242,6 @@ func holdCalls(t *testing.T, e *canSpawnEnv, after map[modelCall]modelCall) {
 		}
 	}
 
-	var mu sync.Mutex
 	threads, done := map[string]string{}, map[string]int{}
 	e.env.SetOnActivityStartedListener(func(info *activity.Info, _ context.Context, args converter.EncodedValues) {
 		var input types.ActivityInput
@@ -258,10 +264,16 @@ func holdCalls(t *testing.T, e *canSpawnEnv, after map[modelCall]modelCall) {
 		}
 	})
 	e.onLLM = func(thread string, n int) {
-		if call, held := after[modelCall{thread, n}]; held {
-			close(running[call])
+		this := modelCall{thread, n}
+		if call, held := after[this]; held {
+			mu.Lock()
+			if waiting[call]--; waiting[call] == 0 {
+				close(running[call])
+			}
+			mu.Unlock()
 			wait(charged[call])
-		} else if ch, ok := running[modelCall{thread, n}]; ok {
+		}
+		if ch, ok := running[this]; ok {
 			wait(ch)
 		}
 	}
@@ -275,59 +287,74 @@ func spawnTurnOf(toolCallIDs ...string) []scriptedToolCallsResponse {
 	return []scriptedToolCallsResponse{turn}
 }
 
+// totalCalls is every model call made.
+func (e *canSpawnEnv) totalCalls() int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	total := 0
+	for _, n := range e.llmCalls {
+		total += n
+	}
+	return total
+}
+
 // A sub-agent's calls count towards the budget of the agent that started it,
-// and all stop once it is used up. Nothing is interrupted and a loop takes a
-// turn before it looks, so each agent running then, or started by a turn that
-// was, still takes or finishes one turn.
+// and all stop once it is used up. Nothing is interrupted, so each agent running
+// then finishes its turn, and no sub-agent is started.
 func TestLoopBudget_CountsSubAgents(t *testing.T) {
 	t.Parallel()
 	const chatID = "chat-budget-spawn"
 	parent, child := "thread-"+chatID, canChildThread("tc-spawn")
-	nested := func(id string) string { return DeterministicWorkflowID(child, id) }
 
-	// More sub-agents than one agent may run: the last two are refused.
+	// As many sub-agents as one agent may run, all in their first call when the
+	// parent's second uses the budget up.
 	var many []string
-	manyScripts, manyCalls := map[string][]scriptedToolCallsResponse{}, map[string]int{parent: 1}
-	for i := range types.DefaultMaxConcurrentSubAgents + 2 {
+	manyScripts, manyAfter, manyCalls := map[string][]scriptedToolCallsResponse{}, map[modelCall]modelCall{}, map[string]int{parent: 2}
+	for i := range types.DefaultMaxConcurrentSubAgents {
 		id := fmt.Sprintf("tc-%d", i)
 		many = append(many, id)
 		manyScripts[canChildThread(id)] = repeatTurns("m", 10)
-		if i < types.DefaultMaxConcurrentSubAgents {
-			manyCalls[canChildThread(id)] = 1
-		}
+		manyAfter[modelCall{canChildThread(id), 1}] = modelCall{parent, 2}
+		manyCalls[canChildThread(id)] = 1
 	}
 	manyScripts[parent] = spawnTurnOf(many...)
 
 	for name, tc := range map[string]struct {
-		budget  float64 // a call costs 0.10
+		inputs  map[string]interface{} // a call costs 0.10
 		scripts map[string][]scriptedToolCallsResponse
 		after   map[modelCall]modelCall
 		calls   map[string]int
+		reached string
 	}{
 		"no other call running when it is used up": {
-			budget:  0.5,
+			inputs:  map[string]interface{}{"max_cost_usd": 0.5},
 			scripts: map[string][]scriptedToolCallsResponse{parent: spawnTurnOf("tc-spawn"), child: repeatTurns("c", 10)},
 			after:   map[modelCall]modelCall{{child, 1}: {parent, 2}},
 			calls:   map[string]int{parent: 2, child: 3},
 		},
 		"the parent's call running when it is used up": {
-			budget:  0.5,
+			inputs:  map[string]interface{}{"max_cost_usd": 0.5},
 			scripts: map[string][]scriptedToolCallsResponse{parent: spawnTurnOf("tc-spawn"), child: repeatTurns("c", 10)},
 			after:   map[modelCall]modelCall{{parent, 2}: {child, 4}},
 			calls:   map[string]int{parent: 2, child: 4},
 		},
-		"used up by the turn that starts as many as may run": {
-			budget:  0.1,
+		"as many sub-agents as may run are running when it is used up": {
+			inputs:  map[string]interface{}{"max_cost_usd": 0.2},
 			scripts: manyScripts,
+			after:   manyAfter,
 			calls:   manyCalls,
 		},
-		"a sub-agent started by that turn starts its own": {
-			budget: 0.1,
-			scripts: map[string][]scriptedToolCallsResponse{
-				parent: spawnTurnOf("tc-spawn"), child: append(spawnTurnOf("tc-a", "tc-b"), repeatTurns("c", 10)...),
-				nested("tc-a"): repeatTurns("a", 10), nested("tc-b"): repeatTurns("b", 10),
-			},
-			calls: map[string]int{parent: 1, child: 1, nested("tc-a"): 1, nested("tc-b"): 1},
+		"used up by the turn that asks for sub-agents": {
+			inputs:  map[string]interface{}{"max_cost_usd": 0.1},
+			scripts: map[string][]scriptedToolCallsResponse{parent: spawnTurnOf(append(many, "tc-8", "tc-9")...)},
+			calls:   map[string]int{parent: 1},
+		},
+		// A turn's tool calls are counted when it ends, its spawns included.
+		"the tool calls are used up by the turn that starts a sub-agent": {
+			inputs:  map[string]interface{}{"max_tool_calls": 1},
+			scripts: map[string][]scriptedToolCallsResponse{parent: spawnTurnOf("tc-spawn"), child: append(spawnTurnOf("tc-a", "tc-b"), repeatTurns("c", 10)...)},
+			calls:   map[string]int{parent: 1, child: 1},
+			reached: budgetReachedToolCalls,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -339,11 +366,459 @@ func TestLoopBudget_CountsSubAgents(t *testing.T) {
 			e.turnOutput = costs(0.1)
 			holdCalls(t, e, tc.after)
 
-			env.ExecuteWorkflow(DynamicWorkflow, budgetInput(chatID, map[string]interface{}{"max_cost_usd": tc.budget}))
+			env.ExecuteWorkflow(DynamicWorkflow, budgetInput(chatID, tc.inputs))
 
-			assert.Equal(t, budgetReachedCost, budgetOutputs(t, env)["reached"])
+			out := budgetOutputs(t, env)
 			assert.Equal(t, tc.calls, e.llmCalls)
 			assert.Len(t, e.enqueued, len(tc.calls)-1, "each sub-agent reported to its parent")
+			if tc.reached != "" {
+				assert.Equal(t, tc.reached, out["reached"])
+				return
+			}
+			assert.Equal(t, budgetReachedCost, out["reached"])
+			assert.Equal(t, fmt.Sprintf("the agent has spent $%.2f of its $%.2f budget", float64(e.totalCalls())*0.1, tc.inputs["max_cost_usd"]),
+				out["message"], "what every call cost, the sub-agents' last ones included")
+		})
+	}
+}
+
+// What an agent is told when it asks for a sub-agent on a used-up budget: it
+// must not try again, whatever else would have refused it.
+func TestLoopBudget_RefusedSpawnIsFinal(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		state LoopBudgetState
+		names string
+	}{
+		"spend":      {LoopBudgetState{MaxCostNanos: 1e9, CostNanos: 1e9}, "the max_cost_usd budget is used up (the agent has spent $1.00 of its $1.00 budget)"},
+		"tool calls": {LoopBudgetState{MaxToolCalls: 2, ToolCalls: 3}, "the max_tool_calls budget is used up (the agent has made 3 tool calls and may make 2)"},
+		"time":       {LoopBudgetState{MaxMinutes: 5, StartedAtMs: 1}, "the max_minutes budget is used up"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var suite temporaltest.WorkflowTestSuite
+			env := suite.NewTestWorkflowEnvironment()
+			env.RegisterWorkflowWithOptions(func(ctx workflow.Context) ([]interface{}, error) {
+				ctx = withBudgetScope(ctx, &budgetScope{meter: &budgetMeter{LoopBudgetState: tc.state}})
+				tracker := &ChildWorkflowTracker{spawnLimits: types.SpawnLimits{PerAgent: 1, Total: 1}}
+				admitted, refused := tracker.admitSpawns(ctx, "p", []*spawnChildWorkflowConfig{{toolCallID: "a"}, {toolCallID: "b"}})
+				if len(admitted) > 0 {
+					return nil, errors.New("a sub-agent was admitted")
+				}
+				return refused, nil
+			}, workflow.RegisterOptions{Name: "refused-spawn"})
+			env.ExecuteWorkflow("refused-spawn")
+			require.NoError(t, env.GetWorkflowError())
+			var refused []map[string]interface{}
+			require.NoError(t, env.GetWorkflowResult(&refused))
+			require.Len(t, refused, 2)
+			for i, id := range []string{"a", "b"} {
+				assert.Equal(t, id, refused[i]["tool_call_id"])
+				assert.Equal(t, true, refused[i]["is_error"])
+				assert.Contains(t, refused[i]["content"], "No sub-agent was started: "+tc.names)
+				assert.Contains(t, refused[i]["content"], "do not try again")
+			}
+		})
+	}
+}
+
+// beforeRestartsHeld runs env as a history recorded before
+// budgetHoldsForRestartsChangeID. Called last: nothing registers after a mock.
+func beforeRestartsHeld(env *testsuite.TestWorkflowEnvironment) {
+	env.OnGetVersion(budgetHoldsForRestartsChangeID, workflow.DefaultVersion, workflow.Version(1)).Return(workflow.DefaultVersion)
+}
+
+// A message that reaches a sub-agent after its last turn does not run it again
+// on a used-up budget when one of the run's own agents sent it.
+func TestLoopBudget_LateMessageToASubAgent(t *testing.T) {
+	t.Parallel()
+	const chatID = "chat-budget-late-message"
+	parent, child := "thread-"+chatID, canChildThread("tc-spawn")
+	helper := DeterministicWorkflowID(child, "tc-h0")
+	own := ThreadWakeSignal{Thread: child, KeepsRunIdentity: true, FromOwnAgent: true}
+	for name, tc := range map[string]struct {
+		sig   ThreadWakeSignal
+		old   bool
+		calls map[string]int
+	}{
+		"from its helper": {sig: own, calls: map[string]int{parent: 2, child: 2, helper: 1}},
+		// One turn, whose own spawn is refused.
+		"from a person": {sig: ThreadWakeSignal{Thread: child, FromUser: true}, calls: map[string]int{parent: 2, child: 3, helper: 1}},
+		"from its helper, recorded before this was so": {sig: own, old: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			const rounds = 30
+			var suite temporaltest.WorkflowTestSuite
+			env := suite.NewTestWorkflowEnvironment()
+			e := newBudgetEnv(t, env)
+			e.scripts[parent] = spawnTurnOf("tc-spawn")
+			for i := range rounds {
+				e.scripts[child] = append(e.scripts[child], spawnTurnOf(fmt.Sprintf("tc-h%d", i))...)
+			}
+			e.turnOutput = costs(0.1)
+			// The helper's call uses the budget up and writes to the sub-agent
+			// while the sub-agent is in the turn after.
+			holdCalls(t, e, map[modelCall]modelCall{{child, 2}: {helper, 1}, {parent, 2}: {helper, 1}})
+			hold := e.onLLM
+			e.onLLM = func(thread string, n int) {
+				hold(thread, n)
+				if thread != parent && thread != child {
+					env.SignalWorkflow(ThreadWakeSignalName, tc.sig)
+				}
+			}
+
+			if tc.old {
+				beforeRestartsHeld(env)
+			}
+			env.ExecuteWorkflow(DynamicWorkflow, budgetInput(chatID, map[string]interface{}{"max_cost_usd": 0.3}))
+
+			out := budgetOutputs(t, env)
+			assert.Equal(t, budgetReachedCost, out["reached"])
+			if tc.old {
+				assert.Greater(t, e.totalCalls(), rounds)
+				return
+			}
+			assert.Equal(t, tc.calls, e.llmCalls)
+			assert.Equal(t, 1, e.enqueuedFor("tc-spawn"), "the sub-agent reported to its parent, once")
+			assert.Contains(t, e.toolStatusesFor("tc-spawn"), "completed")
+			assert.Equal(t, fmt.Sprintf("the agent has spent $%.2f of its $0.30 budget", float64(e.totalCalls())*0.1), out["message"])
+		})
+	}
+}
+
+// The one turn a person's message gets on a used-up budget. A step whose worker
+// went away is run again within it; the turn itself is not, and the report says
+// why.
+func TestLoopBudget_TurnForAPersonIsNotTriedAgain(t *testing.T) {
+	t.Parallel()
+	const chatID = "chat-budget-person-turn"
+	parent, child := "thread-"+chatID, canChildThread("tc-spawn")
+	helper := DeterministicWorkflowID(child, "tc-h")
+	for name, tc := range map[string]struct {
+		workerStops bool
+		calls       int // of the sub-agent, attempts included
+		status      string
+		report      string
+	}{
+		"its worker stops during the model call": {workerStops: true, calls: 4, status: "completed", report: "child result"},
+		"the turn fails outside a step":          {calls: 3, status: "failed", report: "not tried again, its budget is used up: the agent has spent $0."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var suite temporaltest.WorkflowTestSuite
+			env := suite.NewTestWorkflowEnvironment()
+			e := newBudgetEnv(t, env)
+			yaml := strings.Replace(budgetE2EYAML, "while: (outputs", "while: >-\n      outputs.text == 'broken' ? int(outputs.text) > 0 : (outputs", 1)
+			yaml = strings.Replace(yaml, "        tool_calls: \"{{nodes.call_llm.tool_calls}}\"\n      entry", "        tool_calls: \"{{nodes.call_llm.tool_calls}}\"\n        text: \"{{nodes.call_llm.response_text}}\"\n      entry", 1)
+			wf, err := wfyaml.ParseWorkflow([]byte(yaml))
+			require.NoError(t, err)
+			e.wfJSON, err = protojson.Marshal(wf)
+			require.NoError(t, err)
+			e.scripts[parent] = spawnTurnOf("tc-spawn")
+			e.scripts[child] = append(spawnTurnOf("tc-h"), spawnTurnOf("tc-refused")...)
+			holdCalls(t, e, map[modelCall]modelCall{{child, 2}: {helper, 1}, {parent, 2}: {helper, 1}})
+			hold := e.onLLM
+			e.onLLM = func(thread string, n int) {
+				hold(thread, n)
+				if thread == helper {
+					env.SignalWorkflow(ThreadWakeSignalName, ThreadWakeSignal{Thread: child, FromUser: true})
+				}
+			}
+			env.RegisterActivityWithOptions(func(_ context.Context, in types.ActivityInput) (map[string]interface{}, error) {
+				out, err := e.callLLM(in)
+				e.mu.Lock()
+				defer e.mu.Unlock()
+				out["cost"] = 0.1
+				if in.Runtime.Thread == child && e.llmCalls[child] == 3 {
+					if tc.workerStops {
+						return nil, workerShutdownError(callLLMActivityName, context.Canceled)
+					}
+					out["response_text"] = "broken"
+				}
+				return out, err
+			}, activity.RegisterOptions{Name: "CallLLM"})
+
+			env.ExecuteWorkflow(DynamicWorkflow, budgetInput(chatID, map[string]interface{}{"max_cost_usd": 0.3}))
+
+			budgetOutputs(t, env)
+			assert.Equal(t, tc.calls, e.llmCalls[child])
+			assert.Contains(t, e.toolStatusesFor("tc-spawn"), tc.status)
+			require.Equal(t, 1, e.enqueuedFor("tc-spawn"))
+			for _, m := range e.enqueued {
+				if m["tool_call_id"] == "tc-spawn" {
+					assert.Contains(t, m["body"], tc.report)
+				}
+			}
+		})
+	}
+}
+
+// failCall makes the model call fail as one whose retries are used up.
+func failCall(env *testsuite.TestWorkflowEnvironment, e *canSpawnEnv, call modelCall) {
+	env.RegisterActivityWithOptions(func(_ context.Context, in types.ActivityInput) (map[string]interface{}, error) {
+		out, err := e.callLLM(in)
+		e.mu.Lock()
+		n := e.llmCalls[in.Runtime.Thread]
+		e.mu.Unlock()
+		if (modelCall{in.Runtime.Thread, n}) == call {
+			return nil, temporal.NewNonRetryableApplicationError("the provider failed", "ProviderError", nil)
+		}
+		for k, v := range e.turnOutput(in.Runtime.Thread) {
+			out[k] = v
+		}
+		return out, err
+	}, activity.RegisterOptions{Name: "CallLLM"})
+}
+
+// A sub-agent that stopped on a failure is not resumed on a used-up budget for a
+// message of the run's own agents, nor does the run go on as a new one to resume
+// it.
+func TestLoopBudget_MessageToAStoppedSubAgent(t *testing.T) {
+	t.Parallel()
+	const chatID = "chat-budget-stopped"
+	parent, stopped, other := "thread-"+chatID, canChildThread("tc-stops"), canChildThread("tc-other")
+	own := ThreadWakeSignal{Thread: stopped, KeepsRunIdentity: true, FromOwnAgent: true}
+	person := ThreadWakeSignal{Thread: stopped, FromUser: true}
+	toTheOther := ThreadWakeSignal{Thread: other, FromUser: true}
+	for name, tc := range map[string]struct {
+		sig       ThreadWakeSignal
+		atTheEnd  bool // else while the other sub-agent is running
+		old       bool
+		turns     int // of the sub-agent that stopped
+		others    int // of the other, 0 for its one
+		continues bool
+	}{
+		"its own agent's, while the run goes on":               {sig: own, turns: 1},
+		"its own agent's, as the run ends":                     {sig: own, atTheEnd: true, turns: 1},
+		"a person's, while the run goes on":                    {sig: person, turns: 2},
+		"a person's to the other sub-agent":                    {sig: toTheOther, turns: 1, others: 2},
+		"a person's, as the run ends":                          {sig: person, atTheEnd: true, turns: 1, continues: true},
+		"its own agent's, while it goes on, recorded before":   {sig: own, old: true, turns: 2},
+		"its own agent's, as the run ends, recorded before it": {sig: own, atTheEnd: true, old: true, turns: 1, continues: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var suite temporaltest.WorkflowTestSuite
+			env := suite.NewTestWorkflowEnvironment()
+			e := newBudgetEnv(t, env)
+			e.scripts[parent] = append(spawnTurnOf("tc-stops", "tc-other"), repeatTurns("p", 5)...)
+			e.turnOutput = costs(0.1)
+			failCall(env, e, modelCall{stopped, 1})
+			// The parent's second call uses the budget up once the one sub-agent
+			// has stopped; the other is in its only turn.
+			holdCalls(t, e, map[modelCall]modelCall{{parent, 2}: {stopped, 1}, {other, 1}: {parent, 2}})
+			hold := e.onLLM
+			e.onLLM = func(thread string, n int) {
+				hold(thread, n)
+				if thread == other && n == 1 && !tc.atTheEnd {
+					env.SignalWorkflow(ThreadWakeSignalName, tc.sig)
+				}
+			}
+			env.RegisterActivityWithOptions(func(_ context.Context, in map[string]interface{}) (map[string]interface{}, error) {
+				if in["thread"] == parent && in["status"] == "completed" && tc.atTheEnd {
+					env.SignalWorkflow(ThreadWakeSignalName, tc.sig)
+				}
+				return map[string]interface{}{"success": true}, nil
+			}, activity.RegisterOptions{Name: "WorkflowStatus"})
+
+			if tc.old {
+				beforeRestartsHeld(env)
+			}
+			env.ExecuteWorkflow(DynamicWorkflow, budgetInput(chatID, map[string]interface{}{"max_cost_usd": 0.2}))
+
+			require.True(t, env.IsWorkflowCompleted())
+			var contErr *workflow.ContinueAsNewError
+			assert.Equal(t, tc.continues, errors.As(env.GetWorkflowError(), &contErr), "%v", env.GetWorkflowError())
+			assert.Equal(t, map[string]int{parent: 2, stopped: tc.turns, other: max(tc.others, 1)}, e.llmCalls)
+		})
+	}
+}
+
+// Completion bookkeeping can receive a wake before resumeStoppedSpawn checks
+// budgets. An uncapped root must not hand off a stopped, exhausted sub-agent.
+func TestLoopBudget_StoppedSubAgentsOwnBudgetAtTheEnd(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		sig       ThreadWakeSignal
+		continues bool
+	}{
+		"its own agent": {sig: ThreadWakeSignal{KeepsRunIdentity: true, FromOwnAgent: true}},
+		"a person":      {sig: ThreadWakeSignal{FromUser: true}, continues: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			const chatID = "chat-budget-own-late"
+			parent, child := "thread-"+chatID, canChildThread("tc-spawn")
+			var suite temporaltest.WorkflowTestSuite
+			env := suite.NewTestWorkflowEnvironment()
+			e := newBudgetEnv(t, env)
+			// The child fails after a successful call has used up its own cap.
+			yaml := strings.Replace(budgetE2EYAML, "while: (outputs", "while: 'inputs.max_cost_usd > 0.0 ? int(outputs.text) > 0 : (outputs", 1)
+			yaml = strings.Replace(yaml, "size(outputs.tool_calls) > 0)\n", "size(outputs.tool_calls) > 0)'\n", 1)
+			yaml = strings.Replace(yaml, "        tool_calls: \"{{nodes.call_llm.tool_calls}}\"\n      entry", "        tool_calls: \"{{nodes.call_llm.tool_calls}}\"\n        text: \"{{nodes.call_llm.response_text}}\"\n      entry", 1)
+			wf, err := wfyaml.ParseWorkflow([]byte(yaml))
+			require.NoError(t, err)
+			e.wfJSON, err = protojson.Marshal(wf)
+			require.NoError(t, err)
+			env.RegisterActivityWithOptions(func(context.Context, types.LoadPresetParamsInput) (map[string]interface{}, error) {
+				return map[string]interface{}{"max_cost_usd": 0.1}, nil
+			}, activity.RegisterOptions{Name: "LoadPresetParams"})
+			e.scripts[parent] = spawnTurnOf("tc-spawn")
+			e.turnOutput = costs(0.1)
+			env.RegisterActivityWithOptions(func(_ context.Context, in map[string]interface{}) (map[string]interface{}, error) {
+				if in["thread"] == parent && in["status"] == "completed" {
+					sig := tc.sig
+					sig.Thread = child
+					env.SignalWorkflow(ThreadWakeSignalName, sig)
+				}
+				return map[string]interface{}{"success": true}, nil
+			}, activity.RegisterOptions{Name: "WorkflowStatus"})
+
+			env.ExecuteWorkflow(DynamicWorkflow, budgetInput(chatID, nil))
+
+			require.True(t, env.IsWorkflowCompleted())
+			var contErr *workflow.ContinueAsNewError
+			assert.Equal(t, tc.continues, errors.As(env.GetWorkflowError(), &contErr), "%v", env.GetWorkflowError())
+			if !tc.continues {
+				require.NoError(t, env.GetWorkflowError())
+			}
+			assert.Equal(t, 1, e.llmCalls[child], "the exhausted sub-agent stays stopped")
+			assert.Contains(t, e.toolStatusesFor("tc-spawn"), "failed")
+		})
+	}
+}
+
+// The same as the run ends, when nothing was refused before: the budgets looked
+// at are the stopped sub-agent's own and those above it.
+func TestLoopBudget_StoppedSubAgentAsTheRunEnds(t *testing.T) {
+	t.Parallel()
+	const chatID = "chat-budget-stopped-end"
+	parent, mid := "thread-"+chatID, canChildThread("tc-mid")
+	leaf := DeterministicWorkflowID(mid, "tc-leaf")
+	own := func(thread string) ThreadWakeSignal {
+		return ThreadWakeSignal{Thread: thread, KeepsRunIdentity: true, FromOwnAgent: true}
+	}
+	person := func(thread string) ThreadWakeSignal { return ThreadWakeSignal{Thread: thread, FromUser: true} }
+	for name, tc := range map[string]struct {
+		rootCap, subAgentCap float64 // a call costs 0.10; every sub-agent has the one cap of its own
+		leaf                 bool    // the sub-agent started one that stopped first
+		wakes                []ThreadWakeSignal
+		old                  bool
+		resumed              []string // by the run it continues as, none if it ends
+	}{
+		"its own budget is used up":                        {subAgentCap: 0.1, wakes: []ThreadWakeSignal{own(mid)}},
+		"its own budget is used up, a person's message":    {subAgentCap: 0.1, wakes: []ThreadWakeSignal{person(mid)}, resumed: []string{mid}},
+		"its own budget is used up, recorded before":       {subAgentCap: 0.1, wakes: []ThreadWakeSignal{own(mid)}, old: true, resumed: []string{mid}},
+		"its own budget has room":                          {subAgentCap: 1, wakes: []ThreadWakeSignal{own(mid)}, resumed: []string{mid}},
+		"the run's is used up, its own has room":           {rootCap: 0.3, subAgentCap: 1, wakes: []ThreadWakeSignal{own(mid)}},
+		"the one between is used up, its own has room":     {subAgentCap: 0.4, leaf: true, wakes: []ThreadWakeSignal{own(mid), own(leaf)}},
+		"the same, and a person writes to the one between": {subAgentCap: 0.4, leaf: true, wakes: []ThreadWakeSignal{person(mid), own(leaf)}, resumed: []string{mid}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var suite temporaltest.WorkflowTestSuite
+			env := suite.NewTestWorkflowEnvironment()
+			e := newBudgetEnv(t, env)
+			env.RegisterActivityWithOptions(func(context.Context, types.LoadPresetParamsInput) (map[string]interface{}, error) {
+				return map[string]interface{}{"max_cost_usd": tc.subAgentCap}, nil
+			}, activity.RegisterOptions{Name: "LoadPresetParams"})
+			e.turnOutput = costs(0.1)
+			e.scripts[parent] = spawnTurnOf("tc-mid")
+			e.scripts[mid] = repeatTurns("m", 1)
+			calls := map[string]int{mid: 1}
+			if tc.leaf {
+				// It waits for the other, and uses its budget up on the turn after.
+				e.scripts[mid] = append(append(spawnTurnOf("tc-leaf"), scriptedToolCallsResponse{}), repeatTurns("m", 1)...)
+				e.scripts[leaf] = repeatTurns("l", 1)
+				holdCalls(t, e, map[modelCall]modelCall{{mid, 2}: {leaf, 1}})
+				calls = map[string]int{mid: 3, leaf: 1}
+			}
+			// A sub-agent stops on an error after its call was counted.
+			env.RegisterActivityWithOptions(func(context.Context, types.ActivityInput) (map[string]interface{}, error) {
+				return nil, temporal.NewNonRetryableApplicationError("the tools failed", "ToolsError", nil)
+			}, activity.RegisterOptions{Name: executeToolsActivityName})
+			env.RegisterActivityWithOptions(func(_ context.Context, in map[string]interface{}) (map[string]interface{}, error) {
+				if in["thread"] == parent && in["status"] == "completed" {
+					for _, sig := range tc.wakes {
+						env.SignalWorkflow(ThreadWakeSignalName, sig)
+					}
+				}
+				return map[string]interface{}{"success": true}, nil
+			}, activity.RegisterOptions{Name: "WorkflowStatus"})
+
+			if tc.old {
+				beforeRestartsHeld(env)
+			}
+			env.ExecuteWorkflow(DynamicWorkflow, budgetInput(chatID, map[string]interface{}{"max_cost_usd": tc.rootCap}))
+
+			require.True(t, env.IsWorkflowCompleted())
+			delete(e.llmCalls, parent)
+			assert.Equal(t, calls, e.llmCalls)
+			if len(tc.resumed) == 0 {
+				require.NoError(t, env.GetWorkflowError(), "the run ends")
+				return
+			}
+			var resumed []string
+			for _, h := range carriedInput(t, env).Resume.ResumeStopped {
+				resumed = append(resumed, h.ChildThread)
+			}
+			assert.Equal(t, tc.resumed, resumed)
+		})
+	}
+}
+
+// A sub-agent's own budget lasts through the retries after an error that may
+// pass.
+func TestLoopBudget_RetriesKeepTheSubAgentsBudget(t *testing.T) {
+	t.Parallel()
+	const chatID = "chat-budget-retries"
+	parent, child := "thread-"+chatID, canChildThread("tc-spawn")
+	for name, tc := range map[string]struct {
+		old   bool
+		calls int
+	}{
+		"its budget ends them":     {calls: 3},
+		"a history from before it": {old: true, calls: 40},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var suite temporaltest.WorkflowTestSuite
+			env := suite.NewTestWorkflowEnvironment()
+			e := newBudgetEnv(t, env)
+			yaml := strings.Replace(budgetE2EYAML, "while: (outputs", "while: 'inputs.max_cost_usd > 0.0 ? int(outputs.text) > 0 : (outputs", 1)
+			yaml = strings.Replace(yaml, "size(outputs.tool_calls) > 0)\n", "size(outputs.tool_calls) > 0)'\n", 1)
+			yaml = strings.Replace(yaml, "        tool_calls: \"{{nodes.call_llm.tool_calls}}\"\n      entry", "        tool_calls: \"{{nodes.call_llm.tool_calls}}\"\n        text: \"{{nodes.call_llm.response_text}}\"\n      entry", 1)
+			wf, err := wfyaml.ParseWorkflow([]byte(yaml))
+			require.NoError(t, err)
+			e.wfJSON, err = protojson.Marshal(wf)
+			require.NoError(t, err)
+			// Only the sub-agent's preset sets a budget.
+			env.RegisterActivityWithOptions(func(context.Context, types.LoadPresetParamsInput) (map[string]interface{}, error) {
+				return map[string]interface{}{"max_cost_usd": 0.3}, nil
+			}, activity.RegisterOptions{Name: "LoadPresetParams"})
+			e.scripts[parent] = spawnTurnOf("tc-spawn")
+			e.turnOutput = func(thread string) map[string]interface{} {
+				e.mu.Lock()
+				defer e.mu.Unlock()
+				out := map[string]interface{}{"cost": 0.1}
+				if thread == child && e.llmCalls[child] >= 40 {
+					out["response_text"] = "0" // the error has passed
+				}
+				return out
+			}
+
+			if tc.old {
+				beforeRestartsHeld(env)
+			}
+			env.ExecuteWorkflow(DynamicWorkflow, budgetInput(chatID, nil))
+
+			budgetOutputs(t, env)
+			assert.Equal(t, tc.calls, e.llmCalls[child])
+			require.Equal(t, 1, e.enqueuedFor("tc-spawn"))
+			if !tc.old {
+				assert.Contains(t, e.enqueued[0]["body"], "not tried again, its budget is used up: the agent has spent $0.30 of its $0.30 budget")
+			}
 		})
 	}
 }

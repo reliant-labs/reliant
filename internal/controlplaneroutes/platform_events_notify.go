@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 	"unicode"
+
+	"github.com/reliant-labs/reliant/internal/auth"
 )
 
 // PlatformEventsNotifyPath is control-plane's doorbell: after an org's
@@ -41,7 +43,7 @@ type platformEventsNotifyRequest struct {
 // read from the log by each trigger's poll, with that trigger's credential,
 // so a ring can make a poll sooner and can never deliver or skip an event.
 // 202 once the ring is taken; the polls are asked for in the background.
-func NewPlatformEventsNotifyHandler(bell PlatformEventsDoorbell, secret string) http.Handler {
+func NewPlatformEventsNotifyHandler(bell PlatformEventsDoorbell, keys *auth.InternalServiceKeys) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != http.MethodPost {
@@ -49,7 +51,7 @@ func NewPlatformEventsNotifyHandler(bell PlatformEventsDoorbell, secret string) 
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		if secret == "" || bell == nil || !validHostedRedeemBearer(r.Header.Get("Authorization"), secret) {
+		if bell == nil || !keys.ValidBearer(r.Context(), r.Header.Get("Authorization")) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}

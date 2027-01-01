@@ -20,7 +20,6 @@ import (
 // workspace over them, created exactly as the server creates one: a
 // worktree.create per repo into <HOME>/.reliant/worktrees/<workspace>/<rel>.
 type ensureFixture struct {
-	home       string
 	project    string
 	root       string // the workspace root, the chat's working directory
 	branch     string
@@ -37,7 +36,7 @@ func newEnsureFixture(t *testing.T, rels ...string) *ensureFixture {
 		t.Fatal(err)
 	}
 	project := filepath.Join(t.TempDir(), "proj")
-	f := &ensureFixture{home: home, project: project, branch: "feat/recover", worktreeID: uniqueWorkspaceID(t, "wt-1"), rels: rels}
+	f := &ensureFixture{project: project, branch: "feat/recover", worktreeID: uniqueWorkspaceID(t, "wt-1"), rels: rels}
 	for _, rel := range rels {
 		newRepo(t, filepath.Join(project, rel))
 	}
@@ -239,10 +238,10 @@ func TestEnsure_FallsBackToTheMainCheckoutWhenTheBranchIsGone(t *testing.T) {
 	}
 }
 
-// What the prod incident looked like: the volume holding the project AND its
-// worktrees is gone. There is nothing to recreate from and no main checkout;
-// calls run in $HOME rather than not at all.
-func TestEnsure_FallsBackToHomeWhenTheProjectIsGoneToo(t *testing.T) {
+// The volume holding the project AND its worktrees is gone. There is nothing to
+// recreate from and no main checkout, so there is nowhere to run: not $HOME,
+// not the temp directory.
+func TestEnsure_NamesNoFolderWhenTheProjectIsGoneToo(t *testing.T) {
 	testkit.Slow(t, "creates real git checkouts and worktrees on disk")
 	t.Parallel()
 	f := newEnsureFixture(t, "api", "web")
@@ -254,11 +253,11 @@ func TestEnsure_FallsBackToHomeWhenTheProjectIsGoneToo(t *testing.T) {
 	}
 
 	resp := ensureVia(t, newWorkspaceEnsurer(), f.request("thread-a"))
-	if resp.Status != toolexec.WorkspaceFallback || resp.Path != f.home {
-		t.Fatalf("ensure = %+v, want fallback to $HOME %s", resp, f.home)
+	if resp.Status != toolexec.WorkspaceFallback || resp.Path != "" || resp.Notice != nil {
+		t.Fatalf("ensure = %+v, want fallback to no folder, with no notice that something ran", resp)
 	}
-	if !strings.Contains(resp.Notice.Reason, "missing on this machine") {
-		t.Errorf("reason %q does not say the repository is missing", resp.Notice.Reason)
+	if !strings.Contains(resp.Detail, "missing on this machine") {
+		t.Errorf("detail %q does not say the repository is missing", resp.Detail)
 	}
 }
 
