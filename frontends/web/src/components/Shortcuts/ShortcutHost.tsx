@@ -55,6 +55,7 @@ import { chatOnScreen } from "../../lib/keyboard/contexts";
 import { OFF_WORKSPACE } from "../../lib/keyboard/scope";
 import { surfaceForPath } from "../../lib/surface";
 import { logger } from "../../lib/logger";
+import { replyToSelection } from "../Chat/quoteTarget";
 import { SequenceHint } from "../Layout/SequenceHint";
 import { revealShellNav, toggleShellNav } from "../Layout/shell/shellFrame";
 import { homePath, projectChatsPath, settingsPath, workflowsPath } from "@/lib/paths";
@@ -399,7 +400,15 @@ function createHostCore(
     const overlay = OVERLAY_OF[name];
     return overlay && !live.current.overlays[overlay] ? undefined : base[name];
   };
-  const lookup: ShortcutHandlerLookup = (name) => layerHandler(name) ?? hostHandler(name);
+  const lookup: ShortcutHandlerLookup = (name) => {
+    const handler = layerHandler(name) ?? hostHandler(name);
+    if (name !== "onFocusChat" || !handler) return handler;
+    // With text selected in a message, "go to the chat" is a reply to it,
+    // whoever handles the key otherwise.
+    return () => {
+      if (!replyToSelection()) handler();
+    };
+  };
   const isSuspended = () => suspensions > 0;
 
   const host: ShortcutHostApi = {
