@@ -389,23 +389,29 @@ export function WorkspaceSidebar({
                 {project.workspaces
                   // A main workspace is listed with no chats, but not as an active one.
                   .filter((workspace) => !activeOnly || workspace.chats.length)
-                  .map((workspace) => (
-                    <Section
-                      key={workspace.worktreeId}
-                      nested
-                      title={workspace.worktreeName}
-                      icon="arrow.triangle.branch"
-                      chats={workspace.chats}
-                      {...fold(workspace.worktreeId)}
-                    >
-                      {workspace.chats.length === 0 ? (
-                        <Text style={[styles.message, { color: c.quiet }]}>
-                          {machineMenu?.filter ? "No chats shown" : "No chats yet"}
-                        </Text>
-                      ) : null}
-                      {workspace.chats.map(row)}
-                    </Section>
-                  ))}
+                  .map((workspace) => {
+                    const rows = workspace.chats.length ? (
+                      workspace.chats.map(row)
+                    ) : (
+                      <Text style={[styles.message, { color: c.quiet }]}>
+                        {machineMenu?.filter ? "No chats shown" : "No chats yet"}
+                      </Text>
+                    );
+                    return workspace.labelled ? (
+                      <Section
+                        key={workspace.worktreeId}
+                        nested
+                        title={workspace.worktreeName}
+                        icon="arrow.triangle.branch"
+                        chats={workspace.chats}
+                        {...fold(workspace.worktreeId)}
+                      >
+                        {rows}
+                      </Section>
+                    ) : (
+                      <View key={workspace.worktreeId}>{rows}</View>
+                    );
+                  })}
               </Section>
             ))}
           </>

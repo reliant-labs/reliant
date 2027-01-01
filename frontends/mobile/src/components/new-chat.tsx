@@ -35,6 +35,7 @@ import { ChatSheet } from "./chat-sheet";
 import { CreateWorkspace } from "./create-workspace";
 import { ComposerWorkflowSettings } from "./composer-workflow-settings";
 import { NativeIcon, NativeIconButton } from "./native-icon";
+import { useShell } from "../shell/context";
 
 // Keep in sync with workflow.RuntimeInjectedInputs; underscore-prefixed keys are reserved.
 const protectedInputs = new Set([
@@ -179,6 +180,8 @@ export function NewChat({
     // leaves the new chat without a destination.
     changeGroup: (id, onAccepted) => changeDestination("", onAccepted, id),
   }));
+  // Workspace creation is not watched while another tab is showing.
+  const agentsVisible = useShell()?.agentsVisible !== false;
   const workspaceList = useInfiniteQuery({
     queryKey: ["chat-worktrees", projectId, composerOrgId],
     enabled: !!project && !project.noCheckout,
@@ -191,6 +194,7 @@ export function NewChat({
     getNextPageParam: (page) => page.nextPageToken || undefined,
     // Sidebar creation can settle after its modal is dismissed; update loaded pages.
     refetchInterval: (query) =>
+      agentsVisible &&
       query.state.data?.pages.some((page) =>
         page.worktrees.some(
           (item) =>
@@ -239,7 +243,8 @@ export function NewChat({
     refetchOnReconnect: false,
     refetchInterval: (query) => {
       const item = query.state.data?.worktree;
-      return !!pendingWorkspace &&
+      return agentsVisible &&
+        !!pendingWorkspace &&
         query.state.status === "success" &&
         Date.now() - pendingWorkspace.startedAt < 120_000 &&
         item?.id === pendingWorkspace.id &&
@@ -567,7 +572,7 @@ export function NewChat({
     ...(modelList.data?.unavailableModels ?? []),
   ]);
   const modelName =
-    selectedModel?.label ||
+    selectedModel?.name ||
     (modelKey ? "Selected model unavailable" : inheritedLabel || "Agent decides");
   const modeName = selectedMode
     ? selectedMode === "plan"

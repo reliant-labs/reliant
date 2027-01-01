@@ -59,7 +59,16 @@ export function sidebarGroups(
       sortOrder,
       needsAttention,
     );
-    return { id, workspaces, chats: workspaces.flatMap((group) => group.chats) };
+    return {
+      id,
+      // A chat with no workspace is listed under its project alone. One whose
+      // workspace cannot be found still says so.
+      workspaces: workspaces.map((group) => ({
+        ...group,
+        labelled: group.worktreeId !== `no-worktree:${id}`,
+      })),
+      chats: workspaces.flatMap((group) => group.chats),
+    };
   });
   projects.sort((a, b) => {
     const pins = Number(!!pinned?.has(b.id)) - Number(!!pinned?.has(a.id));

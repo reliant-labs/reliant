@@ -1,6 +1,7 @@
-import { SymbolView, type SFSymbol } from "expo-symbols";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { SymbolView, type AndroidSymbol, type SFSymbol } from "expo-symbols";
+import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { usePalette } from "../lib/theme";
+import { TAB_SHELL } from "../shell/flag";
 
 // iOS uses the system glyphs at the expected optical weight. The native app
 // is iOS-first; other preview platforms have a legible non-native fallback.
@@ -23,6 +24,17 @@ const fallback: Partial<Record<SFSymbol, string>> = {
   "stop.fill": "■",
   "play.fill": "▶",
   checkmark: "✓",
+  "checkmark.circle.fill": "✓",
+  "exclamationmark.triangle.fill": "▲",
+  "exclamationmark.circle.fill": "!",
+  "questionmark.circle": "?",
+  "arrow.uturn.backward": "↶",
+  "arrow.up.circle": "↑",
+  "arrow.up.right": "↗",
+  "building.2": "▦",
+  "square.stack.3d.up": "▤",
+  "bubble.left.and.bubble.right": "▢",
+  "chevron.up.chevron.down": "⇅",
   bell: "○",
   tray: "▱",
   folder: "▰",
@@ -36,6 +48,74 @@ const fallback: Partial<Record<SFSymbol, string>> = {
   doc: "▤",
 };
 
+// The tab shell draws Material Symbols on Android, beside Material's own bar.
+const material: Partial<Record<SFSymbol, AndroidSymbol>> = {
+  "line.3.horizontal": "menu",
+  "sidebar.leading": "left_panel_open",
+  "square.and.pencil": "edit_square",
+  "chevron.left": "chevron_left",
+  "chevron.right": "chevron_right",
+  "chevron.down": "keyboard_arrow_down",
+  "chevron.up": "keyboard_arrow_up",
+  xmark: "close",
+  "arrow.up": "arrow_upward",
+  "arrow.down.to.line": "vertical_align_bottom",
+  plus: "add",
+  magnifyingglass: "search",
+  ellipsis: "more_horiz",
+  "slider.horizontal.3": "tune",
+  "pause.fill": "pause",
+  "stop.fill": "stop",
+  "play.fill": "play_arrow",
+  checkmark: "check",
+  "checkmark.circle.fill": "check_circle",
+  "checkmark.shield": "verified_user",
+  "exclamationmark.triangle.fill": "warning",
+  "exclamationmark.circle": "error",
+  "exclamationmark.circle.fill": "error",
+  "questionmark.circle": "help",
+  "arrow.uturn.backward": "undo",
+  "arrow.up.circle": "arrow_circle_up",
+  "arrow.up.right": "open_in_new",
+  "building.2": "apartment",
+  "square.stack.3d.up": "layers",
+  "bubble.left.and.bubble.right": "forum",
+  "chevron.up.chevron.down": "unfold_more",
+  bell: "notifications",
+  tray: "inbox",
+  folder: "folder",
+  gearshape: "settings",
+  "text.bubble": "chat",
+  paperclip: "attach_file",
+  clock: "schedule",
+  "ellipsis.bubble": "sms",
+  photo: "image",
+  doc: "description",
+  "rectangle.portrait.and.arrow.right": "logout",
+  "chart.bar": "bar_chart",
+  "chart.pie": "pie_chart",
+  desktopcomputer: "computer",
+  "list.bullet": "list",
+  "person.crop.rectangle": "account_box",
+  "point.3.connected.trianglepath.dotted": "account_tree",
+  pencil: "edit",
+  "person.2": "group",
+  "doc.on.doc": "content_copy",
+  "square.and.arrow.up": "share",
+  safari: "open_in_browser",
+  "arrow.right": "arrow_forward",
+  eye: "visibility",
+  "eye.slash": "visibility_off",
+  "pencil.and.outline": "edit_note",
+  wrench: "build",
+  terminal: "terminal",
+  "doc.text": "article",
+  globe: "language",
+  "gauge.with.dots.needle.33percent": "speed",
+  ladybug: "bug_report",
+  tag: "sell",
+};
+
 export function NativeIcon({
   name,
   color,
@@ -46,7 +126,22 @@ export function NativeIcon({
   size?: number;
 }) {
   const palette = usePalette();
+  const { fontScale } = useWindowDimensions();
   const tint = color ?? palette.ink;
+  const symbol = TAB_SHELL && Platform.OS === "android" ? material[name] : undefined;
+  const glyph = (
+    <Text
+      style={{
+        color: tint,
+        fontSize: size,
+        lineHeight: size,
+        fontWeight: "600",
+        textAlign: "center",
+      }}
+    >
+      {fallback[name] ?? "•"}
+    </Text>
+  );
   return (
     <View
       style={[styles.glyph, { width: size, height: size }]}
@@ -63,18 +158,18 @@ export function NativeIcon({
           tintColor={tint}
           style={{ width: size, height: size }}
         />
+      ) : symbol ? (
+        <SymbolView
+          name={{ android: symbol }}
+          // The glyph is text, which grows with the font setting inside a box
+          // that does not; an icon keeps its size, as the system's do.
+          size={size / Math.max(1, fontScale)}
+          tintColor={tint}
+          style={{ width: size, height: size }}
+          fallback={glyph}
+        />
       ) : (
-        <Text
-          style={{
-            color: tint,
-            fontSize: size,
-            lineHeight: size,
-            fontWeight: "600",
-            textAlign: "center",
-          }}
-        >
-          {fallback[name] ?? "•"}
-        </Text>
+        glyph
       )}
     </View>
   );

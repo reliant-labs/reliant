@@ -253,6 +253,9 @@ shortcuts:
   # Cmd+L is the browser's "focus the address bar"; Reliant overrides it in a
   # tab, because Cmd+L is "go to the chat" in Cursor and the editors like it.
   # The address bar is still a click (or F6) away.
+  #
+  # With text selected in a message of the chat it replies to that text: the
+  # composer gets it as a quote (Chat/quoteTarget.ts, replyToSelection).
   - id: focusChat
     name: Focus Chat Input
     description: Move the cursor to the chat composer

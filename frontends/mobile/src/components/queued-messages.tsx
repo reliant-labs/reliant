@@ -5,6 +5,7 @@ import { AgentMessageKind } from "../gen/reliant/v1/chat_pb";
 import { chats } from "../lib/chats";
 import { usePalette } from "../lib/theme";
 import { Action } from "./action";
+import { usePollInterval } from "../shell/context";
 import { NativeIcon } from "./native-icon";
 
 type QueuedMessage = Awaited<ReturnType<typeof chats.listQueuedAgentMessages>>["messages"][number];
@@ -33,13 +34,14 @@ export function QueuedMessages({
   const [busy, setBusy] = useState("");
   const busyRef = useRef(false);
   const [error, setError] = useState("");
+  const poll = usePollInterval(60_000);
   const query = useQuery({
     queryKey: key,
     queryFn: ({ signal }) =>
       chats.listQueuedAgentMessages({ chatId, threadId }, { signal, timeoutMs: 15_000 }),
     networkMode: "always",
     enabled: enabled && !!threadId,
-    refetchInterval: enabled && threadId && running ? 60_000 : false,
+    refetchInterval: enabled && threadId && running ? poll : false,
     refetchOnWindowFocus: "always",
   });
   const refresh = async () => {

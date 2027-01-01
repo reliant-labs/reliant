@@ -1107,7 +1107,7 @@ it("opens agent and model choices directly without changing the draft", async ()
     tree.root.findByProps({ accessibilityLabel: "Model: Agent decides" }).props.onPress(),
   );
   await act(async () => pressContext(tree, "radio", "Available · Cloud"));
-  expect(tree.root.findByProps({ accessibilityLabel: "Model: Available · Cloud" })).toBeTruthy();
+  expect(tree.root.findByProps({ accessibilityLabel: "Model: Available" })).toBeTruthy();
   expect(tree.root.findByType(TextInput).props.value).toBe("draft");
   act(() => tree.unmount());
 });
