@@ -497,8 +497,11 @@ func (s *Service) SendMessage(
 		return replayResponse(chat, early), nil
 	}
 
-	// Before the writes below, which a refused send must not leave behind. It
-	// is asked again under the run-control lock, where the answer holds.
+	// Before the writes below, which a refused send must not leave behind.
+	// Both are asked again under the run-control lock, where the answer holds.
+	if err := s.refuseUnlessContinuable(ctx, chat, sender); err != nil {
+		return nil, err
+	}
 	if err := s.refuseWhileCompacting(ctx, chat.ID); err != nil {
 		return nil, err
 	}
@@ -626,6 +629,9 @@ func (s *Service) SendMessage(
 		}
 	}
 
+	if err := s.settleHold(ctx, chat, sender); err != nil {
+		return nil, err
+	}
 	if err := s.settleCompaction(ctx, chat); err != nil {
 		return nil, err
 	}

@@ -1,7 +1,8 @@
 import { getActivityDisplayText } from "@reliantlabs/app-core/thread-activity";
 import type { ChatState } from "@reliantlabs/sdk/client";
-import { ContentBlockType, ToolCallStatus } from "../gen/reliant/v1/chat_pb";
+import { ToolCallStatus } from "../gen/reliant/v1/chat_pb";
 import type { TranscriptMessage } from "./transcript-rows";
+import { heldMessages, toolCallOwners } from "./turn-work";
 
 export interface SpawnActivity {
   id?: string;
@@ -33,17 +34,7 @@ export function spawnProjection(
     "chatId" | "messages" | "streaming" | "threads" | "toolCalls" | "workflowStatus"
   >,
 ) {
-  const counts = new Map<string, number>();
-  const saved = new Set(state.messages.map((m) => m.id));
-  for (const message of [
-    ...state.messages,
-    ...Object.values(state.streaming).filter((m) => !saved.has(m.id)),
-  ]) {
-    for (const block of message.contentBlocks) {
-      if (block.type === ContentBlockType.TOOL_CALL && block.toolCallId)
-        counts.set(block.toolCallId, (counts.get(block.toolCallId) || 0) + 1);
-    }
-  }
+  const owners = toolCallOwners(heldMessages(state));
   type Thread = ChatState["threads"][number];
   const children = new Map<string, Thread | null>();
   const calls = new Map<string, Thread | null>();
@@ -62,7 +53,7 @@ export function spawnProjection(
     if (!message.surfacedSpawn) return undefined;
     const block = message.contentBlocks[0];
     if (!block?.toolCallId) return undefined;
-    const unambiguous = counts.get(block.toolCallId) === 1;
+    const unambiguous = owners.get(block.toolCallId)?.count === 1;
     const live = unambiguous ? state.toolCalls.get(block.toolCallId) : undefined;
     const childId = unambiguous ? block.childWorkflowId || live?.childWorkflowId : undefined;
     const thread = unambiguous

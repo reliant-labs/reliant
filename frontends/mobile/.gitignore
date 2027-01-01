@@ -35,3 +35,7 @@ coverage/
 
 # typescript
 *.tsbuildinfo
+
+# Local Expo modules keep their native sources; only the generated app is ignored.
+!modules/*/android/
+modules/*/android/build/

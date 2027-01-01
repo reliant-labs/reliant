@@ -260,6 +260,22 @@ func TestMoveProjectOrgClearsPersonalFunding(t *testing.T) {
 	assert.Equal(t, 1, f.count(`SELECT count(*) FROM thread_funding WHERE thread_id = 'c-stay'`))
 }
 
+// A project's groups are its org's: the move takes it out of them.
+func TestMoveProjectOrgTakesTheProjectOutOfItsGroups(t *testing.T) {
+	f := newCredFixture(t)
+	f.mvProject("p-move")
+	f.mvProject("p-stay")
+	f.exec(`INSERT INTO project_groups (id, org_id, created_by, name) VALUES ('g-1', $1, $2, 'Shop')`, mvSrc, mvOwner)
+	f.exec(`INSERT INTO project_group_members (group_id, project_id, position) VALUES ('g-1', 'p-move', 0), ('g-1', 'p-stay', 1)`)
+
+	move := f.mvPrepared("p-move")
+	_, err := f.commit(context.Background(), core.ProjectOrgMoveCommit{MoveID: move.ID})
+	require.NoError(t, err)
+
+	assert.Equal(t, 0, f.count(`SELECT count(*) FROM project_group_members WHERE project_id = 'p-move'`))
+	assert.Equal(t, 1, f.count(`SELECT count(*) FROM project_group_members WHERE project_id = 'p-stay'`))
+}
+
 // thread_funding records who pays for a thread's calls: a write on the same
 // account is a no-op, a change replaces it, and the row outlives the account's
 // deletion (no foreign key to provider_accounts), going only with its thread.
@@ -296,6 +312,63 @@ func TestThreadFundingPersistsAcrossAccountDeletion(t *testing.T) {
 	assert.False(t, found)
 	require.NoError(t, rowreads.Of(f.env.Repo).DeleteChat(ctx, "c-1"))
 	assert.Equal(t, 0, f.count(`SELECT count(*) FROM thread_funding`), "it goes with its thread")
+}
+
+// The source org's alerts may still be sent with a webhook's old tokens, so the
+// move ends the previous one (WebhookPreviousTokenGrace), and the renewal after
+// it keeps none, pending already or not, also once the trigger is on again.
+func TestMoveProjectOrgEndsThePreviousWebhookToken(t *testing.T) {
+	f := newCredFixture(t)
+	ctx := context.Background()
+	stage := func(id string) {
+		t.Helper()
+		_, err := store.StageTriggerWebhookPendingToken(ctx, f.env.ORM, id, []byte("new"), []byte("sealed"), true)
+		require.NoError(t, err)
+	}
+	const pending, idle, stay = "t-pending", "t-idle", "t-stay"
+	f.mvProject("p-move")
+	f.mvProject("p-stay")
+	f.mvTrigger(pending, "p-move")
+	f.mvTrigger(idle, "p-move")
+	f.mvTrigger(stay, "p-stay")
+	f.exec(`UPDATE triggers SET webhook_token_hash = 'old'`)
+	f.exec(`UPDATE triggers SET webhook_token_hash = 'current', webhook_token_previous_hash = 'old', webhook_token_previous_until = now() + interval '1 minute'`)
+	stage(pending)
+	stage(stay)
+
+	_, err := f.commit(ctx, core.ProjectOrgMoveCommit{MoveID: f.mvPrepared("p-move").ID})
+	require.NoError(t, err)
+	previous := func(id string) string {
+		t.Helper()
+		creds, err := store.GetTriggerWebhookCredentials(ctx, f.env.ORM, id)
+		require.NoError(t, err)
+		assert.Equal(t, len(creds.PreviousTokenHash) > 0, creds.PreviousTokenUntil != nil)
+		return string(creds.PreviousTokenHash)
+	}
+	assert.Empty(t, previous(pending))
+	assert.Empty(t, previous(idle))
+	assert.Equal(t, "old", previous(stay), "a trigger that did not move keeps it")
+
+	for _, id := range []string{pending, idle} {
+		moved, err := store.GetTrigger(ctx, f.env.ORM, id)
+		require.NoError(t, err)
+		resumed, err := store.ResumePausedTrigger(ctx, f.env.ORM, id, core.TriggerPausedOrgMove, moved.UpdatedAt)
+		require.NoError(t, err)
+		require.True(t, resumed)
+	}
+	stage(pending)
+	stage(idle)
+	for _, id := range []string{pending, idle, stay} {
+		require.NoError(t, store.PromoteTriggerWebhookPendingToken(ctx, f.env.ORM, id, []byte("new")))
+	}
+	assert.Empty(t, previous(pending), "the renewal pending at the move keeps nothing")
+	assert.Empty(t, previous(idle), "nor does the first one after it")
+	assert.Equal(t, "current", previous(stay))
+
+	// The move's word is settled: the next renewal keeps its predecessor again.
+	stage(idle)
+	require.NoError(t, store.PromoteTriggerWebhookPendingToken(ctx, f.env.ORM, idle, []byte("new")))
+	assert.Equal(t, "new", previous(idle))
 }
 
 // The move re-stamps every moved trigger's unattended funding for the target

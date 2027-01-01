@@ -84,6 +84,16 @@ import (
 // decides who sees and edits a group, and internal/projectgroups resolves its
 // members for one viewer. The visibility predicate of
 // ListProjectGroupsVisibleTo is a filter the caller confirms through authz.
+//
+// VISIBILITY AND folder_saved_at. An ORG group is stored as visibility
+// 'private' with folder_saved_at equal to updated_at, so the release before
+// folders, which shows an 'org' group to the whole org, shows it to its
+// creator alone. That release saves a group without naming folder_saved_at
+// and stamps updated_at, so its save ends the equality: a group changed
+// there is private here too. Rows written before folders store 'org' until
+// saved. This file maps both to core.ProjectGroupOrg and back, and never
+// writes 'org'. A query that filters on the column counts folder_saved_at =
+// updated_at as 'org'.
 
 // ErrProjectGroupNotFound is a group that does not exist.
 var ErrProjectGroupNotFound = svcerr.NotFound("project group")
@@ -93,7 +103,7 @@ var ErrProjectGroupNotFound = svcerr.NotFound("project group")
 // ctx already carries one). created_at and updated_at are stamped now.
 func InsertProjectGroup(ctx context.Context, db orm.Context, g *core.ProjectGroup) error {
 	return db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
-		now := time.Now().UTC()
+		now := projectGroupNow()
 		g.CreatedAt, g.UpdatedAt = now, now
 		if err := CreateProjectGroup(ctx, db, projectGroupFromCore(g)); err != nil {
 			return fmt.Errorf("create project group: %w", err)
@@ -141,10 +151,11 @@ func getProjectGroup(ctx context.Context, db orm.Context, id string, lock bool) 
 }
 
 // ListProjectGroupsVisibleTo lists the groups userID may see in orgID, by
-// name: the org's 'org' groups and userID's own 'private' ones there. An
-// empty orgID (a deployment without orgs) lists userID's groups that have
-// no org. It is a visibility predicate; the caller confirms each group
-// through authz (a member who has left the org sees none of them).
+// name: the org's ORG groups and userID's own there. An empty orgID (a
+// deployment without orgs) lists userID's groups that have no org. It is a
+// visibility predicate; the caller confirms each group through authz (an ORG
+// group of another person is seen only by a live member who can read a
+// project in it, and a member who has left the org sees none).
 func ListProjectGroupsVisibleTo(ctx context.Context, db orm.Context, orgID, userID string) ([]*core.ProjectGroup, error) {
 	if userID == "" {
 		return []*core.ProjectGroup{}, nil
@@ -157,7 +168,8 @@ func ListProjectGroupsVisibleTo(ctx context.Context, db orm.Context, orgID, user
 		q = q.Where("org_id = ?", orgID).
 			WhereGroup(" AND ", func(sq *bun.SelectQuery) *bun.SelectQuery {
 				return sq.Where("visibility = ?", string(core.ProjectGroupOrg)).
-					WhereOr("(visibility = ? AND created_by = ?)", string(core.ProjectGroupPrivate), userID)
+					WhereOr("folder_saved_at = updated_at").
+					WhereOr("created_by = ?", userID)
 			})
 	}
 	if err := q.OrderExpr("lower(name), id").Scan(ctx); err != nil {
@@ -166,15 +178,53 @@ func ListProjectGroupsVisibleTo(ctx context.Context, db orm.Context, orgID, user
 	return withProjectGroupMembers(ctx, db, rows)
 }
 
+// LockListedProjects locks the rows of the projects a group change lists,
+// shares or rewrites (FOR NO KEY UPDATE, in id order) for ctx's transaction,
+// before it locks the group, never after. Two changes adding one project to
+// two groups take turns on it, so the second sees the first's row, and neither
+// a merge nor a move of the project runs in between. An id that names no
+// project is ignored.
+func LockListedProjects(ctx context.Context, db orm.Context, projectIDs []string) error {
+	if !orm.InTx(ctx) {
+		return errors.New("LockListedProjects must run inside a transaction")
+	}
+	if len(projectIDs) == 0 {
+		return nil
+	}
+	var locked []string
+	err := db.Bun().NewRaw(`SELECT id FROM projects WHERE id IN (?) ORDER BY id FOR NO KEY UPDATE`, bun.List(projectIDs)).
+		Scan(ctx, &locked)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("lock the listed projects: %w", err)
+	}
+	return nil
+}
+
+// RemoveProjectsFromOtherGroups takes projectIDs out of every group but
+// keepGroupID. The caller holds their locks (LockListedProjects), which every
+// change to their member rows takes first.
+func RemoveProjectsFromOtherGroups(ctx context.Context, db orm.Context, projectIDs []string, keepGroupID string) error {
+	if len(projectIDs) == 0 {
+		return nil
+	}
+	if _, err := db.Bun().NewDelete().Model((*ProjectGroupMember)(nil)).
+		Where("project_id IN (?)", bun.List(projectIDs)).
+		Where("group_id <> ?", keepGroupID).
+		Exec(ctx); err != nil {
+		return fmt.Errorf("take projects out of their other groups: %w", err)
+	}
+	return nil
+}
+
 // ReplaceProjectGroup writes g's name, visibility, membership, tag rule,
 // creator and share-added flag, replaces its member list with g.MemberIDs (in order), and stamps
 // updated_at, as one unit. A group that does not exist is
 // ErrProjectGroupNotFound.
 func ReplaceProjectGroup(ctx context.Context, db orm.Context, g *core.ProjectGroup) error {
 	return db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
-		g.UpdatedAt = time.Now().UTC()
+		g.UpdatedAt = projectGroupNow()
 		res, err := db.Bun().NewUpdate().Model(projectGroupFromCore(g)).
-			Column(ProjectGroupFieldName, ProjectGroupFieldVisibility, ProjectGroupFieldMembership,
+			Column(ProjectGroupFieldName, ProjectGroupFieldVisibility, ProjectGroupFieldFolderSavedAt, ProjectGroupFieldMembership,
 				ProjectGroupFieldTagRule, ProjectGroupFieldCreatedBy, ProjectGroupFieldShareAddedProjects,
 				ProjectGroupFieldUpdatedAt).
 			WherePK().
@@ -248,22 +298,36 @@ func withProjectGroupMembers(ctx context.Context, db orm.Context, rows []*Projec
 	return out, nil
 }
 
+// projectGroupNow is a write's time at the precision the column keeps, so
+// updated_at and folder_saved_at are stored equal.
+func projectGroupNow() time.Time {
+	return time.Now().UTC().Truncate(time.Microsecond)
+}
+
 func projectGroupFromCore(g *core.ProjectGroup) *ProjectGroup {
+	// Never a stored 'org' (VISIBILITY AND folder_saved_at, above).
 	visibility := string(g.Visibility)
+	var folderSavedAt *time.Time
+	if g.Visibility == core.ProjectGroupOrg {
+		visibility = string(core.ProjectGroupPrivate)
+		savedAt := g.UpdatedAt
+		folderSavedAt = &savedAt
+	}
 	tags := g.TagRule
 	if tags == nil {
 		tags = []string{}
 	}
 	return &ProjectGroup{
-		ID:         g.ID,
-		OrgID:      g.OrgID,
-		CreatedBy:  g.CreatedBy,
-		Name:       g.Name,
-		Visibility: &visibility,
-		Membership: string(g.Membership),
-		TagRule:    tags,
-		CreatedAt:  g.CreatedAt,
-		UpdatedAt:  g.UpdatedAt,
+		ID:            g.ID,
+		OrgID:         g.OrgID,
+		CreatedBy:     g.CreatedBy,
+		Name:          g.Name,
+		Visibility:    &visibility,
+		FolderSavedAt: folderSavedAt,
+		Membership:    string(g.Membership),
+		TagRule:       tags,
+		CreatedAt:     g.CreatedAt,
+		UpdatedAt:     g.UpdatedAt,
 		// Written by both the insert and ReplaceProjectGroup.
 		ShareAddedProjects: g.ShareAddedProjects,
 	}
@@ -285,6 +349,9 @@ func projectGroupToCore(row *ProjectGroup) *core.ProjectGroup {
 	}
 	if row.Visibility != nil {
 		g.Visibility = core.ProjectGroupVisibility(*row.Visibility)
+	}
+	if row.FolderSavedAt != nil && row.FolderSavedAt.Equal(row.UpdatedAt) {
+		g.Visibility = core.ProjectGroupOrg
 	}
 	return g
 }

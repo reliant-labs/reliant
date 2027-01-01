@@ -51,6 +51,8 @@ export const ERROR_REASONS = [
   // ── reliant: handlers ──
   /** SendMessage on a chat whose root run has not started (handlers/chat). */
   "chat_not_started",
+  /** The chat is held for a reason the message names, and starts or continues no run (internal/chathold). Nothing was saved. FailedPrecondition. */
+  "chat_held",
   /** Input to a live run in which no agent is running right now; nothing was queued (handlers/chat run_recipient.go). */
   "run_no_listening_agent",
   /** Input to a run with several agents running in parallel that names none of them; the message lists them (handlers/chat run_recipient.go). */

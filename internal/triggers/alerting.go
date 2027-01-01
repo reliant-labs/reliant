@@ -137,11 +137,17 @@ func (a *Alerting) Manages(t *core.Trigger) bool { return a != nil && IsAlerting
 // still being pending, so it never drops one staged after it. Sweep
 // re-provisions every receiver whose trigger is left with a pending token.
 //
+// The sender uses the new token only once Alertmanager has read it, so the
+// token it replaces may go on working for a while
+// (store.WebhookPreviousTokenGrace): keepPrevious, true when the connection is
+// only renewed (an edit, a sweep). It is false when the old token must end: the
+// person rotated it, or the automation was off.
+//
 // A failure is the svcerr kind the person enabling the trigger is told, with
 // the control plane's (or the store's) error kept as its cause: the remote
 // verdict is never forwarded as it is.
-func (a *Alerting) connect(ctx context.Context, t *core.Trigger) error {
-	token, hash, err := a.stagedToken(ctx, t)
+func (a *Alerting) connect(ctx context.Context, t *core.Trigger, keepPrevious bool) error {
+	token, hash, err := a.stagedToken(ctx, t, keepPrevious)
 	if err != nil {
 		return provisionError(err)
 	}
@@ -166,7 +172,7 @@ func (a *Alerting) connect(ctx context.Context, t *core.Trigger) error {
 // now. A pending token that cannot be opened fails the provision and stays
 // pending: replacing it is exactly what could leave the control plane with a
 // token neither stored hash accepts.
-func (a *Alerting) stagedToken(ctx context.Context, t *core.Trigger) (string, []byte, error) {
+func (a *Alerting) stagedToken(ctx context.Context, t *core.Trigger, keepPrevious bool) (string, []byte, error) {
 	tenant, aad := vault.UserTenant(t.UserID), WebhookPendingTokenAAD(t.ID)
 	for range 2 {
 		creds, err := a.store.GetTriggerWebhookCredentials(ctx, t.ID)
@@ -183,6 +189,12 @@ func (a *Alerting) stagedToken(ctx context.Context, t *core.Trigger) (string, []
 			if !WebhookTokenMatches(creds.PendingTokenHash, token) {
 				return "", nil, errors.New("the alert receiver's pending token does not match its hash")
 			}
+			if !keepPrevious {
+				// Staged for a renewal, perhaps; this one ends the old token.
+				if _, err := a.store.StageTriggerWebhookPendingToken(ctx, t.ID, creds.PendingTokenHash, creds.PendingTokenSealed, false); err != nil {
+					return "", nil, fmt.Errorf("end the alert receiver's old token: %w", err)
+				}
+			}
 			return token, creds.PendingTokenHash, nil
 		}
 		token, hash, err := NewWebhookToken()
@@ -193,7 +205,7 @@ func (a *Alerting) stagedToken(ctx context.Context, t *core.Trigger) (string, []
 		if err != nil {
 			return "", nil, fmt.Errorf("seal the alert receiver's pending token: %w", err)
 		}
-		staged, err := a.store.StageTriggerWebhookPendingToken(ctx, t.ID, hash, sealed)
+		staged, err := a.store.StageTriggerWebhookPendingToken(ctx, t.ID, hash, sealed, keepPrevious)
 		if err != nil {
 			return "", nil, fmt.Errorf("store the alert receiver's pending token: %w", err)
 		}
@@ -400,7 +412,8 @@ func (a *Alerting) Sweep(ctx context.Context) (AlertingReport, error) {
 				continue
 			}
 		}
-		if err := a.Provision(ctx, t); err != nil {
+		// One with no receiver was off, or never connected: its token ends.
+		if err := a.Provision(ctx, t, isHeld); err != nil {
 			var refused *controlplane.AutopilotError
 			if errors.As(err, &refused) && refused.Reason == controlplane.ReasonAutopilotNoOrg {
 				continue // the owner has no organization yet; nothing to receive

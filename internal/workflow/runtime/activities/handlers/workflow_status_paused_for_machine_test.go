@@ -8,10 +8,12 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.temporal.io/sdk/client"
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
@@ -118,4 +120,56 @@ func TestWorkflowStatus_ChildReportDoesNotClearPausedForMachine(t *testing.T) {
 	}, &out))
 
 	assert.True(t, f.marked(t))
+}
+
+// signalledRun is a Temporal whose run takes every signal.
+type signalledRun struct{ client.Client }
+
+func (signalledRun) SignalWorkflow(context.Context, string, string, string, interface{}) error {
+	return nil
+}
+
+// A person's pause clears the mark and the run's own report sets it, in
+// whichever order they arrive. The run reports "paused" once more, without the
+// mark, when the person's pause came during its report; so in every order the
+// mark is gone in the end. A mark that stayed behind is cleared by the next
+// resume, and by the next pause.
+func TestWorkflowStatus_APersonsPauseEndsWithoutTheMark(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		steps []string
+		want  bool
+	}{
+		"the person after the run's report":        {[]string{"marked", "pause"}, false},
+		"the person during the run's report":       {[]string{"pause", "marked", "unmarked"}, false},
+		"the person again after the second report": {[]string{"pause", "marked", "unmarked", "pause"}, false},
+		"the person between the two reports":       {[]string{"marked", "pause", "unmarked"}, false},
+		"left behind":                              {[]string{"pause", "marked"}, true},
+		"left behind, then resumed":                {[]string{"pause", "marked", "resume"}, false},
+		"left behind, then paused again":           {[]string{"pause", "marked", "pause"}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newPausedForMachineFixture(t)
+			ctx := context.Background()
+			pause := workflow.NewPauseService(workflow.PauseServiceDeps{
+				Temporal: signalledRun{}, Store: rowreads.WithRepo(f.h.Repo()),
+				Workflows: store.NewWorkflowExtStore(f.h.Repo().ORM()), MachinePause: store.NewChatExtStore(f.h.Repo().ORM()),
+			})
+			for _, step := range tc.steps {
+				switch step {
+				case "marked":
+					f.report(t, "paused", func(in *WorkflowStatusInput) { in.PausedForMachine = true })
+				case "unmarked":
+					f.report(t, "paused", nil)
+				case "pause":
+					require.NoError(t, pause.PauseWorkflow(ctx, f.workflowID, f.chatID, "manual"))
+				case "resume":
+					require.NoError(t, pause.ResumeWorkflow(ctx, f.workflowID, f.chatID, nil))
+				}
+			}
+			assert.Equal(t, tc.want, f.marked(t))
+		})
+	}
 }

@@ -1131,6 +1131,7 @@ func (e *StepExecutor) startAction(
 	rtx.SaveMessage = e.saveMessageRequest(node)
 	rtx.Observe = e.observeRequest(node)
 	write.stamp(&rtx)
+	rtx.InParallelLoop = write != nil && parallelLoopFrom(e.ctx) != nil
 	input := types.ActivityInput{Runtime: rtx, Node: evalResult}
 
 	future := workflow.ExecuteActivity(e.activityOptions(node), activityName, input)

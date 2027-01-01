@@ -14,6 +14,7 @@
  */
 
 import { useMemo } from "react";
+import { chatSearchResults, WEB_CHAT_SEARCH_POLICY } from "@reliantlabs/app-core/chat-search";
 import { useQueries, useQuery, type QueryClient } from "@tanstack/react-query";
 import type { Chat } from "../types/chat";
 import type { SearchChatsResponse } from "../gen/reliant/v1/chat_pb";
@@ -65,8 +66,8 @@ export async function fetchThreadWorkflowInputs(
 
 /** How long typing must pause before a search is sent. */
 export const CHAT_SEARCH_DEBOUNCE_MS = 300;
-const RECENT_LIMIT = 10;
-const RESULT_LIMIT = 15;
+// Only this many matches are shown: the request asks for no more.
+const RESULT_LIMIT = WEB_CHAT_SEARCH_POLICY.resultLimit!;
 
 export interface ChatSearchHit {
   chatId: string;
@@ -83,21 +84,6 @@ function toHit(chat: { id: string; title: string; updatedAt: string }): ChatSear
 
 function chatsOf(response: SearchChatsResponse): SearchChatsResponse["chats"] {
   return response.chats;
-}
-
-function recentOf(chats: Chat[]): ChatSearchHit[] {
-  return [...chats]
-    .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
-    .slice(0, RECENT_LIMIT)
-    .map(toHit);
-}
-
-function titleMatches(chats: Chat[], term: string): ChatSearchHit[] {
-  const needle = term.toLowerCase();
-  return chats
-    .filter((chat) => chat.title.toLowerCase().includes(needle))
-    .slice(0, RESULT_LIMIT)
-    .map(toHit);
 }
 
 /** `lists` and `also`, each chat once, the first's order kept. */
@@ -217,18 +203,19 @@ export function useChatSearch(scope: string | null, query: string, enabled = tru
   const groupHits = groupId ? groupSearch.data : NO_HITS;
   const failed = projectSearches.some((search) => search.isError) || (!!groupId && groupSearch.isError);
   const results = useMemo(() => {
-    if (!term) return recentOf(chats);
-    if (searchesServer && !failed) {
-      if (!projectHits || !groupHits) return [];
-      // A server that ignores the group filter never shows another group's chats.
-      const ofGroup = groupHits.filter((chat) => chat.projectGroupId === groupId);
-      let hits = unionById(projectHits, ofGroup);
-      // Several searches, one order: most recently active first.
-      hits.sort((a, b) => Date.parse(b.lastActive) - Date.parse(a.lastActive));
-      if (listed) hits = hits.filter(listed);
-      return hits.slice(0, RESULT_LIMIT).map(toHit);
-    }
-    return titleMatches(chats, term);
+    // A server that ignores the group filter never shows another group's chats.
+    const hits = projectHits && groupHits
+      ? unionById(projectHits, groupHits.filter((chat) => chat.projectGroupId === groupId))
+      : undefined;
+    return chatSearchResults<{ id: string; title: string; updatedAt: string; lastActive?: string }>({
+      term,
+      chats,
+      hits,
+      serverSearch: searchesServer,
+      failed,
+      policy: WEB_CHAT_SEARCH_POLICY,
+      listed: listed as ((chat: { id: string }) => boolean) | undefined,
+    }).map(toHit);
   }, [term, chats, searchesServer, failed, projectHits, groupHits, groupId, listed]);
   const isLoading = searchesServer && (projectSearches.some((search) => search.isFetching) || (!!groupId && groupSearch.isFetching));
   const titleOnly = searchesServer && failed;

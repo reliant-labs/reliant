@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { Project } from "../gen/reliant/v1/project_pb";
 import { RunDisplayState, RunOutcome } from "../gen/reliant/v1/run_pb";
 import { runs } from "../lib/chats";
+import { usePollInterval } from "../shell/context";
 import { usePalette } from "../lib/theme";
 import { Action } from "./action";
 import { LibraryFooter } from "./library-footer";
@@ -119,10 +120,11 @@ export function RunsPanel({
   openRunDetails?: (sessionId: string) => void;
 }) {
   const c = usePalette();
+  const poll = usePollInterval(15_000);
   const list = useQuery({
     queryKey: ["workspace-runs", projectId ?? ""],
     queryFn: ({ signal }) => runs.listRuns({ orgId, projectId, limit: 50 }, { signal }),
-    refetchInterval: 15_000,
+    refetchInterval: poll,
   });
   return (
     <PanelBody>

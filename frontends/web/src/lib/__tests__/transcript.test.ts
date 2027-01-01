@@ -1,6 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { ContentBlockType, MessageRole } from "../../gen/reliant/v1/chat_pb";
+import {
+  ContentBlockType,
+  DisplayStyle,
+  MessageRole,
+} from "../../gen/reliant/v1/chat_pb";
 import { formatTranscript, messageText } from "../transcript";
 import type { Message } from "../../api/client";
 
@@ -59,6 +63,18 @@ describe("formatTranscript", () => {
     );
 
     expect(transcript.startsWith("# My Chat\n\n")).toBe(true);
+  });
+
+  it("omits messages saved as context for the model", () => {
+    // A finished sub-agent's report is delivered as a hidden USER row: copied,
+    // it read as something the person wrote.
+    const report = {
+      ...message(MessageRole.USER, [text("sub-agent report")]),
+      displayStyle: DisplayStyle.HIDDEN,
+    };
+    expect(
+      formatTranscript([message(MessageRole.USER, [text("Go")]), report]),
+    ).toBe("### You\n\nGo\n");
   });
 
   it("omits tool messages", () => {

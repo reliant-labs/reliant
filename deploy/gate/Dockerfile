@@ -61,11 +61,12 @@
 #   git 2.43          noble's (reliant's gitport needs >= 2.40 for
 #                     merge-tree --write-tree --merge-base)
 #   forge             FORGE_VERSION (below): a forge with `forge cache prog`
-#   node 24           reliant .nvmrc; engines in all three are >=22 <27
-#   pnpm 12.15.0      packageManager (all three repos)
+#   node 24           reliant .nvmrc; control-plane's console asks >=22.13.0 <27
+#   pnpm 12.15.0      packageManager (reliant, control-plane), forge
+#                     templates.PnpmVersion
 #   task 3.54.0       control-plane scripts/tool-versions.env TASK_VERSION
 #   buf 1.57.0        reliant and control-plane CI (bufbuild/buf-action version)
-#   golangci-lint     v2.14.0: control-plane GOLANGCI_LINT_VERSION, forge
+#   golangci-lint     v2.16.0: control-plane GOLANGCI_LINT_VERSION, forge
 #                     templates.GolangciLintVersion. Built from source with this
 #                     go, because a binary built with an older go cannot lint a
 #                     go1.27 module.
@@ -100,7 +101,7 @@
 
 FROM golang:1.27.5-bookworm AS gotools
 # golangci-lint built with the gate's go (see the version table above).
-RUN GOBIN=/out GOFLAGS=-trimpath go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0
+RUN GOBIN=/out GOFLAGS=-trimpath go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 
 FROM golang:1.27.5-bookworm AS forgebuild
 # FORGE_VERSION must be a forge with `forge cache prog` (forge#3076 and later).

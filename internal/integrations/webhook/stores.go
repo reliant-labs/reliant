@@ -81,6 +81,10 @@ func (s Stores) GetTrigger(ctx context.Context, id string) (*core.Trigger, error
 	return s.triggers.GetTrigger(ctx, id)
 }
 
+func (s Stores) TriggerMovedSince(ctx context.Context, userID, id string, since time.Time) (bool, error) {
+	return s.triggers.TriggerMovedSince(ctx, userID, id, since)
+}
+
 func (s Stores) GetTriggerWebhookCredentials(ctx context.Context, id string) (*core.TriggerWebhookCredentials, error) {
 	return s.triggers.GetTriggerWebhookCredentials(ctx, id)
 }

@@ -92,6 +92,12 @@ func endedUnattendedPause(err error) bool {
 	return errors.As(err, &appErr) && appErr.Type() == unattendedPauseGaveUpErrType
 }
 
+// outsidePauseStaysChangeID gates keeping a pause from outside when the run
+// then pauses itself (armSelfPause). It is asked only in that case, so a
+// history that never met it records no marker. A run that had met it before the
+// gate resumes itself as it did, for the rest of that run.
+const outsidePauseStaysChangeID = "outside-pause-stays"
+
 // pauseCoordinator owns the workflow's cooperative pause/resume machinery:
 // the signal.pause / signal.resume channels, the shared cancellable activity
 // context, and the epoch-based broadcast that wakes paused goroutines.
@@ -126,7 +132,8 @@ func endedUnattendedPause(err error) bool {
 // SELF-pause resumes itself on the selfPauseBackoff ladder instead of parking
 // forever. A USER pause never does — someone who paused a run has said what
 // they want, and "unattended" means nobody is watching, not that nobody may
-// instruct.
+// instruct. That holds in either order: a self-pause armed on top of a user
+// pause leaves it the user's (armSelfPause).
 type pauseCoordinator struct {
 	root       workflow.Context
 	workflowID string
@@ -402,12 +409,34 @@ func (pc *pauseCoordinator) PauseArmed() bool {
 	return pc.requested
 }
 
+// pausedFromOutside reports whether the armed pause was asked for with
+// signal.pause, so that only a resume may end it.
+func (pc *pauseCoordinator) pausedFromOutside() bool {
+	return pc.requested && !pc.selfPaused
+}
+
+// keepsOutsidePause is pausedFromOutside behind outsidePauseStaysChangeID.
+func (pc *pauseCoordinator) keepsOutsidePause() bool {
+	return pc.pausedFromOutside() &&
+		workflow.GetVersion(pc.root, outsidePauseStaysChangeID, workflow.DefaultVersion, 1) != workflow.DefaultVersion
+}
+
+// armSelfPause arms the workflow's own pause. One from outside that is already
+// armed stays what it is: marked as the run's own, the self-resume ladder or a
+// capacity wake would end it.
+func (pc *pauseCoordinator) armSelfPause() {
+	if pc.keepsOutsidePause() {
+		return
+	}
+	pc.requested = true
+	pc.selfPaused = true
+}
+
 // RequestPause triggers a self-pause from within the workflow, cancelling all
 // in-flight activities. Used by executors when a retryable error (like a rate
 // limit) exhausts retries.
 func (pc *pauseCoordinator) RequestPause() {
-	pc.requested = true
-	pc.selfPaused = true
+	pc.armSelfPause()
 	pc.cancelAll()
 }
 
@@ -415,8 +444,7 @@ func (pc *pauseCoordinator) RequestPause() {
 // Used by pause sites that either want running activities to finish naturally
 // (daemon-offline breaker) or rely on CheckPause to do the cancel.
 func (pc *pauseCoordinator) Arm() {
-	pc.requested = true
-	pc.selfPaused = true
+	pc.armSelfPause()
 }
 
 // noteSelfPauseCause records why the self-pause just armed was armed: err is

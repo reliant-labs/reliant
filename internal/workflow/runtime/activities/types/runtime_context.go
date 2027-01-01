@@ -250,6 +250,10 @@ type RuntimeContext struct {
 	WriteID        string    `json:"write_id,omitempty"`
 	WriteDispatch  int32     `json:"write_dispatch,omitempty"`
 	WriteStartedAt time.Time `json:"write_started_at,omitzero"`
+	// InParallelLoop is set on an action step anywhere in an iteration of a
+	// parallel loop. Nobody is asked there whether to send a write again: the
+	// pause would cut off the other iterations' writes.
+	InParallelLoop bool `json:"in_parallel_loop,omitempty"`
 
 	// InterruptedTurn is set on an execute_tools step dispatched to settle a
 	// batch a same-thread interrupt cancelled ("Interrupt & send now"). The

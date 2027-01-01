@@ -756,8 +756,10 @@ func (s *Service) renderFirings(ctx context.Context, t *core.Trigger, nextFireAt
 	// Older firings predate the terminal detail write. Diagnose the FIRST
 	// root workflow (the one launch created), never the chat's current root:
 	// replying later must not change what failed in this activation.
-	// A failed alert connection keeps its place: it is what is wrong now.
-	if proto.Health != nil && !triggers.AlertConnectionFailed(t, reg) && (proto.Health.Status == reliantv1.TriggerHealthStatus_TRIGGER_HEALTH_STATUS_FAILING || proto.Health.Status == reliantv1.TriggerHealthStatus_TRIGGER_HEALTH_STATUS_DEGRADED) {
+	// A DEGRADED health names a failed alert connection when there is one; a
+	// FAILING one names its runs (WithAlertConnection).
+	if proto.Health != nil && (proto.Health.Status == reliantv1.TriggerHealthStatus_TRIGGER_HEALTH_STATUS_FAILING ||
+		proto.Health.Status == reliantv1.TriggerHealthStatus_TRIGGER_HEALTH_STATUS_DEGRADED && !triggers.AlertConnectionFailed(t, reg)) {
 		for _, f := range firings {
 			failed := f.Event.RunStatus == core.TriggerRunFailed || f.Event.RunStatus == "" && f.Run != nil && f.Run.DisplayState == core.RunDisplayFailed
 			if f.Event.Outcome != core.TriggerEventLaunched || !failed {

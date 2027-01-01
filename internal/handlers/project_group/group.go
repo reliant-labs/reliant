@@ -39,34 +39,37 @@ func (s *Service) actingOrg(ctx context.Context, userID string, requested *strin
 	return def, nil
 }
 
-// visibleGroup reads a group the caller may see; any other is NOT_FOUND, so a
-// caller cannot probe which ids exist.
-func (s *Service) visibleGroup(ctx context.Context, userID, id string, read func(context.Context, string) (*core.ProjectGroup, error)) (*core.ProjectGroup, error) {
+// visibleGroup reads a group the caller may see, with its members resolved
+// for them (who sees an ORG group turns on whether they read one of them);
+// any other is NOT_FOUND, so a caller cannot probe which ids exist.
+func (s *Service) visibleGroup(ctx context.Context, userID, id string, read func(context.Context, string) (*core.ProjectGroup, error)) (*core.ProjectGroup, []projectgroups.Member, error) {
 	g, err := read(ctx, id)
 	if err != nil {
 		if errors.Is(err, store.ErrProjectGroupNotFound) {
-			return nil, svcerr.NotFound("project group")
+			return nil, nil, svcerr.NotFound("project group")
 		}
-		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to read the project group"))
+		return nil, nil, svcerr.WrapOr(err, svcerr.Internal("failed to read the project group"))
 	}
-	if !authz.CanSeeProjectGroup(ctx, userID, g) {
-		return nil, svcerr.NotFound("project group")
+	members, err := s.resolveOne(ctx, userID, g)
+	if err != nil {
+		return nil, nil, err
 	}
-	return g, nil
+	if !authz.CanSeeProjectGroup(ctx, userID, g, len(members) > 0) {
+		return nil, nil, svcerr.NotFound("project group")
+	}
+	return g, members, nil
 }
 
-// refusal is the answer to an edit authz refused, for a caller who may see
-// the group.
+// refusal is the answer to a rename, delete or sharing authz refused, for a
+// caller who may see the group.
 func refusal(ctx context.Context, err error) error {
 	switch {
 	case errors.Is(err, authz.ErrMembershipUnavailable):
 		return svcerr.WithCause(svcerr.Unavailable("could not verify organization membership; try again"), err)
 	case errors.Is(err, authz.ErrPersonRequired):
-		return auth.RequirePerson(ctx, "change a project group your organization shares")
-	case errors.Is(err, authz.ErrNotOrgAdmin):
-		return svcerr.PermissionDenied("only an admin or owner of the organization can change a group everyone in it sees")
+		return auth.RequirePerson(ctx, "change a folder your organization shares")
 	default:
-		return svcerr.PermissionDenied("only the group's creator can change it")
+		return svcerr.PermissionDenied("only the folder's creator, or an admin of the organization, can rename, share or delete it")
 	}
 }
 
@@ -76,11 +79,9 @@ func createRefusal(ctx context.Context, err error) error {
 	case errors.Is(err, authz.ErrMembershipUnavailable):
 		return svcerr.WithCause(svcerr.Unavailable("could not verify organization membership; try again"), err)
 	case errors.Is(err, authz.ErrPersonRequired):
-		return auth.RequirePerson(ctx, "create a project group your organization shares")
-	case errors.Is(err, authz.ErrNotOrgAdmin):
-		return svcerr.PermissionDenied("only an admin or owner of the organization can create a group everyone in it sees")
+		return auth.RequirePerson(ctx, "create a folder your organization shares")
 	default:
-		return svcerr.PermissionDenied("you cannot create a project group in this organization")
+		return svcerr.PermissionDenied("you cannot create a folder in this organization")
 	}
 }
 
@@ -99,7 +100,7 @@ func membershipFrom(m pb.ProjectGroupMembership) (core.ProjectGroupMembership, e
 	switch m {
 	case pb.ProjectGroupMembership_PROJECT_GROUP_MEMBERSHIP_EXPLICIT:
 		return core.ProjectGroupExplicit, nil
-	case pb.ProjectGroupMembership_PROJECT_GROUP_MEMBERSHIP_TAG_RULE:
+	case pb.ProjectGroupMembership_PROJECT_GROUP_MEMBERSHIP_TAG_RULE: //nolint:staticcheck // SA1019: deprecated, still accepted without folder_rules.
 		return core.ProjectGroupTagRule, nil
 	default:
 		return "", svcerr.InvalidArgument("membership must be EXPLICIT or TAG_RULE")
@@ -109,7 +110,7 @@ func membershipFrom(m pb.ProjectGroupMembership) (core.ProjectGroupMembership, e
 func groupName(name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || utf8.RuneCountInString(name) > core.MaxProjectGroupNameLength {
-		return "", svcerr.InvalidArgument("a group's name is 1 to 100 characters")
+		return "", svcerr.InvalidArgument("a folder's name is 1 to 100 characters")
 	}
 	return name, nil
 }
@@ -122,49 +123,78 @@ func tagRule(tags []string) ([]string, error) {
 	return rule, nil
 }
 
-// memberList checks an explicit group's requested members: each a project of
-// org the caller may read, listed once. One that is not is NOT_FOUND, the
-// same answer for a project that does not exist, so a caller cannot probe
-// ids. It returns the ids in order.
-func (s *Service) memberList(ctx context.Context, userID, org string, ids []string) ([]string, error) {
-	if len(ids) > core.MaxProjectGroupMembers {
-		return nil, svcerr.InvalidArgument("a group lists at most 200 projects")
+// errTagRule refuses making a tag-rule group with folder_rules.
+func errTagRule() error {
+	return svcerr.FailedPrecondition("tag rules are no longer used; list the projects in the folder")
+}
+
+// lockProjects locks, for ctx's transaction, the projects a group change
+// lists, shares or rewrites, before it locks any group.
+func (s *Service) lockProjects(ctx context.Context, ids []string) error {
+	if err := s.deps.Groups.LockListedProjects(ctx, ids); err != nil {
+		return svcerr.WrapOr(err, svcerr.Internal("failed to read the projects"))
 	}
-	out := make([]string, 0, len(ids))
-	seen := make(map[string]bool, len(ids))
-	for _, id := range ids {
-		id = strings.TrimSpace(id)
-		if id == "" || seen[id] {
-			continue
+	return nil
+}
+
+// uniqueIDs is ids trimmed, each once, in order.
+func uniqueIDs(ids ...[]string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, list := range ids {
+		for _, id := range list {
+			if id = strings.TrimSpace(id); id != "" && !seen[id] {
+				seen[id] = true
+				out = append(out, id)
+			}
 		}
-		seen[id] = true
-		out = append(out, id)
 	}
-	readable, err := s.deps.Members.Readable(ctx, userID, out)
+	return out
+}
+
+// boundedIDs refuses a member or share list over the limit, before an edit
+// locks the projects it names.
+func boundedIDs(listed, share []string) error {
+	if len(listed) > core.MaxProjectGroupMembers {
+		return svcerr.InvalidArgument("a folder lists at most 200 projects")
+	}
+	if len(share) > core.MaxProjectGroupMembers {
+		return svcerr.InvalidArgument("share at most 200 projects at once")
+	}
+	return nil
+}
+
+// memberList checks an explicit group's requested members (uniqueIDs): each a
+// project of org the caller may read. One that is not is NOT_FOUND, the same
+// answer for a project that does not exist, so a caller cannot probe ids. It
+// returns them by id.
+func (s *Service) memberList(ctx context.Context, userID, org string, ids []string) (map[string]projectgroups.Member, error) {
+	readable, err := s.deps.Members.Readable(ctx, userID, ids)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to read the projects"))
 	}
-	for _, id := range out {
+	for _, id := range ids {
 		m, ok := readable[id]
 		if !ok || orgOf(m.Project.OrgID) != org {
 			return nil, svcerr.NotFound("project " + id)
 		}
 	}
-	return out, nil
+	return readable, nil
 }
 
 // resolveOne resolves one group's members for the caller.
-func (s *Service) resolveOne(ctx context.Context, userID string, g *core.ProjectGroup) (projectgroups.Resolved, error) {
-	resolved, err := s.deps.Members.ResolveGroups(ctx, userID, []*core.ProjectGroup{g})
+func (s *Service) resolveOne(ctx context.Context, userID string, g *core.ProjectGroup) ([]projectgroups.Member, error) {
+	resolved, err := s.deps.Members.Resolve(ctx, userID, []*core.ProjectGroup{g})
 	if err != nil {
-		return projectgroups.Resolved{}, svcerr.WrapOr(err, svcerr.Internal("failed to resolve the project group"))
+		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to resolve the project group"))
 	}
 	return resolved[g.ID], nil
 }
 
 // groupProto is g as the caller sees it, with its members resolved for them.
-func groupProto(ctx context.Context, userID string, g *core.ProjectGroup, resolved projectgroups.Resolved) *pb.ProjectGroup {
-	members := resolved.Members
+// has_unreadable_members is never set: a group does not say what it lists
+// that the caller cannot read.
+func groupProto(ctx context.Context, userID string, g *core.ProjectGroup, members []projectgroups.Member) *pb.ProjectGroup {
 	out := &pb.ProjectGroup{
 		Id:               g.ID,
 		OrgId:            g.OrgID,
@@ -172,22 +202,21 @@ func groupProto(ctx context.Context, userID string, g *core.ProjectGroup, resolv
 		Name:             g.Name,
 		Visibility:       pb.ResourceVisibility_RESOURCE_VISIBILITY_PRIVATE,
 		Membership:       pb.ProjectGroupMembership_PROJECT_GROUP_MEMBERSHIP_EXPLICIT,
-		TagRule:          []string{},
+		TagRule:          []string{}, //nolint:staticcheck // SA1019: a stored rule is still answered.
 		MemberProjectIds: make([]string, 0, len(members)),
 		MemberCount:      int32(len(members)),
-		CanEdit:          authz.ProjectGroupEditDenial(ctx, userID, g) == nil,
+		CanEdit:          authz.ProjectGroupEditDenial(ctx, userID, g, len(members) > 0) == nil,
 		CreatedAt:        g.CreatedAt.UTC().Format(time.RFC3339),
 		UpdatedAt:        g.UpdatedAt.UTC().Format(time.RFC3339),
 
-		ShareAddedProjects:   sharesAdded(g),
-		HasUnreadableMembers: resolved.Unreadable,
+		ShareAddedProjects: sharesAdded(g),
 	}
 	if authz.ProjectGroupVisibility(g) == core.ProjectGroupOrg {
 		out.Visibility = pb.ResourceVisibility_RESOURCE_VISIBILITY_ORG
 	}
 	if g.Membership == core.ProjectGroupTagRule {
-		out.Membership = pb.ProjectGroupMembership_PROJECT_GROUP_MEMBERSHIP_TAG_RULE
-		out.TagRule = append(out.TagRule, g.TagRule...)
+		out.Membership = pb.ProjectGroupMembership_PROJECT_GROUP_MEMBERSHIP_TAG_RULE //nolint:staticcheck // SA1019: a stored rule is still answered.
+		out.TagRule = append(out.TagRule, g.TagRule...)                              //nolint:staticcheck // SA1019: a stored rule is still answered.
 	}
 	for _, m := range members {
 		out.MemberProjectIds = append(out.MemberProjectIds, m.Project.ID)

@@ -88,6 +88,9 @@ type Resolver interface {
 // signal still lands. *workflow.PauseService implements it.
 type Signaler interface {
 	SignalWithRecovery(ctx context.Context, workflowID, signalName string, signalData interface{}, inputUpdate map[string]interface{}) error
+	// RefuseWhileHeld refuses while the chat is held, asked before a decision
+	// is saved that could then not be delivered.
+	RefuseWhileHeld(ctx context.Context, chatID string) error
 }
 
 // Messenger sends a user's message to a chat's thread: SendMessage for the

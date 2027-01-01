@@ -7,6 +7,7 @@
  * lines of them is almost never what someone means by "copy the conversation".
  */
 
+import { messageKind } from "@reliantlabs/app-core/transcript-message";
 import { AgentMessageKind, ContentBlockType, MessageRole } from "../gen/reliant/v1/chat_pb";
 import type { Message } from "../api/client";
 
@@ -49,6 +50,10 @@ export function formatTranscript(
   const sections: string[] = [];
 
   for (const message of messages) {
+    // Context for the model (a schedule's note, a sub-agent's delivered
+    // report) is not part of the conversation the person sees.
+    if (messageKind(message) === "hidden") continue;
+
     const label = message.sender
       ? message.sender.kind === AgentMessageKind.RUN_MESSAGE
         ? `Message from run ${message.sender.title || "another run"}`

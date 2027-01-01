@@ -12,7 +12,7 @@ import { preloadGeistLatin } from "./vite-plugin-preload-fonts";
 import { securityTxt } from "./vite-plugin-security-txt";
 import { otelProxy } from "./vite-plugin-otel-proxy";
 import { fixtureEntryGuard } from "./vite-plugin-fixture-entry-guard";
-import { timeoutLoadFactor } from "./vitest-load";
+import { BASE_TEST_TIMEOUT_MS, timeoutLoadFactor } from "./vitest-load";
 
 // Get worktree name from the checkout root
 // When Vite runs, cwd is frontends/web, so the checkout is two levels up
@@ -44,7 +44,8 @@ function browserTraceExporter(): string {
 //  - timeouts: the 5s default is for an idle machine. At load average 6x the core
 //    count (25 tests hit "timed out in 5000ms" at load 97 on 16 cores) a timeout
 //    says the host is busy, not that the code regressed. Scales 1x..6x with the
-//    load per core, and at least 3x under a gate lane (vitest-load.ts).
+//    load per core, and at least 3x under a gate lane (vitest-load.ts). A test
+//    file that starts under more load than the run did gets more.
 //  - waits: Testing Library's findBy*/waitFor give up after a fixed 1s
 //    (asyncUtilTimeout), whatever the host is doing. That is the same idle-box
 //    assumption, one level down: on a loaded host, rendering a fixture-backed
@@ -85,7 +86,7 @@ const maxWorkers = intEnv("VITEST_MAX_WORKERS") ?? Math.max(2, Math.min(8, cores
 // measures it.
 const testLaneDir = process.env.FORGE_TEST_LANE_DIR;
 const loadFactor = timeoutLoadFactor(os.loadavg(), cores, Boolean(testLaneDir));
-const testTimeout = intEnv("VITEST_TIMEOUT_MS") ?? 5_000 * loadFactor;
+const testTimeout = intEnv("VITEST_TIMEOUT_MS") ?? BASE_TEST_TIMEOUT_MS * loadFactor;
 const asyncUtilTimeout = intEnv("VITEST_ASYNC_UTIL_TIMEOUT_MS") ?? Math.round(testTimeout / 2);
 
 // Vitest pools. Most files run in `vmThreads`: each file gets a fresh VM
@@ -496,8 +497,9 @@ const appConfig: ViteUserConfig = {
           ],
         }
       : {}),
-    // Read by src/test/setup.ts, which configures Testing Library with it.
-    env: { RELIANT_ASYNC_UTIL_TIMEOUT_MS: String(asyncUtilTimeout) },
+    // Read by src/test/setup.ts, which configures Testing Library with the
+    // first and raises a file's limits above the second when the load has.
+    env: { RELIANT_ASYNC_UTIL_TIMEOUT_MS: String(asyncUtilTimeout), RELIANT_TEST_TIMEOUT_MS: String(testTimeout) },
     setupFiles: "./src/test/setup.ts",
     // A vmThreads worker keeps every file's VM context reachable until it is
     // recycled: unbounded, the full suite peaked at 30 GiB on 8 workers and a
