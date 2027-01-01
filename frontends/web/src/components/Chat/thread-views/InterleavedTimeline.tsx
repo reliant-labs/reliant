@@ -18,7 +18,7 @@ import { isPersonMessage } from "@reliantlabs/app-core/transcript-message";
 import { WEB_TRANSCRIPT_POLICY } from "@reliantlabs/app-core/transcript-policy";
 import { ContentBlockType, MessageRole, DisplayStyle, StreamingState } from "../../../gen/reliant/v1/chat_pb";
 import { acknowledgeScrollToMessage } from "../../../lib/scrollToMessage";
-import { END_THRESHOLD_PX, useTimelineVirtualizer } from "./useTimelineVirtualizer";
+import { END_THRESHOLD_PX, useTimelineVirtualizer, distanceFromStart } from "./useTimelineVirtualizer";
 import { FLOATING_BAR_SURFACE, useFloatingChrome, useFloatingChromeInsets } from "../floatingChrome";
 import { useSurface } from "../../../lib/surfaceContext";
 import { transcriptDateLabels } from "./transcriptPresentation";
@@ -1121,6 +1121,8 @@ export const InterleavedTimeline = memo(function InterleavedTimeline({
   // maybeLoadOlder, is also run whenever its inputs change (loading flips off,
   // history appears, rows arrive) and on upward input at the very top.
   const LOAD_OLDER_WITHIN_PX = 400;
+  const virtualizerRef = useRef(virtualizer);
+  virtualizerRef.current = virtualizer;
   const loadOlderStateRef = useRef({ hasOlderMessages, isLoadingOlderMessages, onLoadOlderMessages });
   loadOlderStateRef.current = { hasOlderMessages, isLoadingOlderMessages, onLoadOlderMessages };
 
@@ -1129,7 +1131,8 @@ export const InterleavedTimeline = memo(function InterleavedTimeline({
     const older = loadOlderStateRef.current;
     if (!scroller || !older.onLoadOlderMessages) return;
     if (!older.hasOlderMessages || older.isLoadingOlderMessages) return;
-    if (scroller.scrollTop >= LOAD_OLDER_WITHIN_PX) return;
+    // Not scrollTop: a page just added may still be held back above it.
+    if (distanceFromStart(scroller, virtualizerRef.current) >= LOAD_OLDER_WITHIN_PX) return;
     older.onLoadOlderMessages();
   }, []);
 

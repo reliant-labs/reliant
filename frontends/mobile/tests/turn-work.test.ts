@@ -188,7 +188,7 @@ test("details require a unique loaded result in the call's source chat and threa
   const inheritedResult = { ...tool, chatId: "parent", thread: "parent" };
   expect(details(state([inheritedCall, inheritedResult]))).toMatchObject({ resultBlockId: "output", output: "sample complete" });
   expect(details(state([assistant], { streaming: { chat: tool } }))).toMatchObject({ resultBlockId: "output" });
-  expect(details(state([assistant, tool], { streaming: { chat: { ...tool, contentBlocks: [result("other")] } } }))).toMatchObject({ resultBlockId: "output" });
+  expect(details(state([assistant, tool], { streaming: { chat: { ...tool, contentBlocks: [result("other", "streamed output")] } } }))).toMatchObject({ resultBlockId: "other", output: "streamed output" });
 
   for (const invalid of [
     { ...tool, chatId: "foreign" },
@@ -218,6 +218,36 @@ test("details fail closed for call IDs duplicated in visible or filtered spawn m
     expect([...withDetails.keys()]).toEqual([...withoutDetails.keys()]);
     expect([...withDetails.values()].map((turn) => turn.tools[0].status)).toEqual([...withoutDetails.values()].map((turn) => turn.tools[0].status));
     expect([...withDetails.values()].every((turn) => turn.tools[0].detail === undefined)).toBe(true);
+  }
+});
+
+test("streaming calls cannot join live state or results owned by another thread", () => {
+  const saved = { ...msg("a", R.ASSISTANT, "chat", [call("x")]), chatId: "chat" };
+  const streaming = { ...saved, contentBlocks: [call("x"), call("y", { id: "visible-input" })] } as Message;
+  const foreign = { ...msg("b", R.ASSISTANT, "spawned", [call("y")]), chatId: "chat" };
+  const result = { ...msg("result", R.TOOL, "spawned", [
+    { type: B.TOOL_RESULT, toolCallId: "y", id: "foreign-output", content: "foreign body" },
+  ]), chatId: "chat" };
+  for (const filtered of [false, true]) {
+    const s = state([saved, foreign, result], {
+      streaming: { chat: streaming },
+      threads: filtered
+        ? [{ chat_id: "chat", thread: "spawned", origin: "spawn" } as ChatState["threads"][number]]
+        : [],
+      toolCalls: new Map([["y", { id: "y", sessionId: "", toolName: "shell", status: "failed", timestamp: "" }]]),
+      toolResults: { y: { block_id: "foreign-output", content: "foreign body", is_error: true } },
+    });
+    for (const includeDetails of [false, true]) {
+      const work = transcriptWork(s, includeDetails).byRow;
+      expect(work.has("work-b-0")).toBe(!filtered);
+      const visible = work.get("work-a-0")!;
+      expect(visible.tools.map(({ id }) => id)).toEqual(["x", "y"]);
+      expect(visible.tools[1]).toEqual({
+        id: "y", name: "shell", status: "unknown", state: "stopped",
+        ...(includeDetails ? { label: "Ran", liveLabel: "Running" } : {}),
+      });
+      expect(JSON.stringify(visible)).not.toMatch(/foreign/);
+    }
   }
 });
 

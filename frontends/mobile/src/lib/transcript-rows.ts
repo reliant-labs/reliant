@@ -1,13 +1,13 @@
 import { surfacedKind, type SurfacedKind } from "@reliantlabs/app-core/surfaced-tools";
 import { transcriptEntries } from "@reliantlabs/app-core/transcript-entries";
-import { mergeStreamingMessages, messageKind } from "@reliantlabs/app-core/transcript-message";
+import { messageKind } from "@reliantlabs/app-core/transcript-message";
 import { mobileTranscriptPolicy } from "@reliantlabs/app-core/transcript-policy";
 import { contentSegments } from "@reliantlabs/app-core/transcript-segments";
 import { buildTranscriptTimeline, createFoldKeys, type FoldKeys, type TimelineSegment } from "@reliantlabs/app-core/transcript-timeline";
-import { sortMessagesForDisplay, type ChatState } from "@reliantlabs/sdk/client";
+import type { ChatState } from "@reliantlabs/sdk/client";
 
 import { ContentBlockType, ToolCallStatus } from "../gen/reliant/v1/chat_pb";
-import { createWorkProjection, durableToolStatus, toolCallOwners, type TurnWork } from "./turn-work";
+import { createWorkProjection, durableToolStatus, heldMessages, toolCallOwners, type TurnWork } from "./turn-work";
 
 type Message = ChatState["messages"][number];
 type Block = Message["contentBlocks"][number];
@@ -64,12 +64,7 @@ export function transcriptRows(
   { ownerDetails = false, viewer = false, foldKeys = createFoldKeys() }: TranscriptOptions = {},
 ): TranscriptMessage[] {
   const policy = mobileTranscriptPolicy({ ownerDetails: ownerDetails && !viewer, viewer });
-  // The SDK keeps saved messages in display order; in-flight ones follow them.
-  const live = Object.values(state.streaming);
-  const messages = mergeStreamingMessages(
-    state.messages,
-    live.length > 1 ? sortMessagesForDisplay(live, state.chatId) : live,
-  );
+  const messages = heldMessages(state);
   const spawned = new Set(
     state.threads
       .filter((thread) => thread.chat_id === state.chatId && thread.origin === "spawn")

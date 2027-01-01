@@ -24,8 +24,9 @@ import (
 //     outcome_unknown, and the run goes on;
 //   - the step was started again (after a pause, an interrupt, or when its
 //     retries had run out): it fails, so that the run pauses and a person
-//     decides; with nobody present it answers outcome_unknown, since the step
-//     did nothing wrong;
+//     decides; with nobody present, and in a parallel loop, where a pause
+//     would cut off the other iterations' writes, it answers outcome_unknown,
+//     since the step did nothing wrong;
 //   - its own `timeout` ran out: it fails, as a step that runs out of time
 //     always has. The run pauses, and continuing it is a person's decision to
 //     send the request again; with nobody present the run ends.
@@ -66,7 +67,7 @@ func writeKey(inv serveraction.Invocation, rtx RuntimeContext) string {
 
 // writeCutOff is what the step ends with when runErr says that its write was
 // not sent because of an earlier attempt; cut is false for any other call.
-func writeCutOff(ctx context.Context, uses string, unattended bool, runErr error) (out *reliantv1.ActionOutput, failure error, cut bool) {
+func writeCutOff(ctx context.Context, uses string, rtx RuntimeContext, runErr error) (out *reliantv1.ActionOutput, failure error, cut bool) {
 	var unread *writeledger.UnreadError
 	if errors.As(runErr, &unread) {
 		if info := activity.GetInfo(ctx); info.Attempt < stepMaxAttempts(info) {
@@ -85,11 +86,11 @@ func writeCutOff(ctx context.Context, uses string, unattended bool, runErr error
 	switch {
 	case earlier.WentThrough:
 		return failedAction(uses, ErrorCodeOutcomeUnknown, wentThroughMessage), nil, true
-	case earlier.Restarted && unattended, !earlier.Restarted && !earlier.RanOutOfTime:
+	case earlier.Restarted && (rtx.Unattended || rtx.InParallelLoop), !earlier.Restarted && !earlier.RanOutOfTime:
 		return failedAction(uses, ErrorCodeOutcomeUnknown, known), nil, true
 	}
 	message, errType := known+activitytypes.WriteCutOffResume, activitytypes.WriteCutOffErrType
-	if unattended {
+	if rtx.Unattended {
 		message, errType = known, activitytypes.WriteCutOffUnattendedErrType
 	}
 	return nil, temporal.NewApplicationErrorWithOptions(message, errType,

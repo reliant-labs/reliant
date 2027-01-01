@@ -260,6 +260,22 @@ func TestMoveProjectOrgClearsPersonalFunding(t *testing.T) {
 	assert.Equal(t, 1, f.count(`SELECT count(*) FROM thread_funding WHERE thread_id = 'c-stay'`))
 }
 
+// A project's groups are its org's: the move takes it out of them.
+func TestMoveProjectOrgTakesTheProjectOutOfItsGroups(t *testing.T) {
+	f := newCredFixture(t)
+	f.mvProject("p-move")
+	f.mvProject("p-stay")
+	f.exec(`INSERT INTO project_groups (id, org_id, created_by, name) VALUES ('g-1', $1, $2, 'Shop')`, mvSrc, mvOwner)
+	f.exec(`INSERT INTO project_group_members (group_id, project_id, position) VALUES ('g-1', 'p-move', 0), ('g-1', 'p-stay', 1)`)
+
+	move := f.mvPrepared("p-move")
+	_, err := f.commit(context.Background(), core.ProjectOrgMoveCommit{MoveID: move.ID})
+	require.NoError(t, err)
+
+	assert.Equal(t, 0, f.count(`SELECT count(*) FROM project_group_members WHERE project_id = 'p-move'`))
+	assert.Equal(t, 1, f.count(`SELECT count(*) FROM project_group_members WHERE project_id = 'p-stay'`))
+}
+
 // thread_funding records who pays for a thread's calls: a write on the same
 // account is a no-op, a change replaces it, and the row outlives the account's
 // deletion (no foreign key to provider_accounts), going only with its thread.

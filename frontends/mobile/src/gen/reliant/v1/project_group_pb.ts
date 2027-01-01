@@ -18,10 +18,11 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file reliant/v1/project_group.proto.
  */
 export const file_reliant_v1_project_group: GenFile = /*@__PURE__*/
-  fileDesc("Ch5yZWxpYW50L3YxL3Byb2plY3RfZ3JvdXAucHJvdG8SCnJlbGlhbnQudjEijAMKDFByb2plY3RHcm91cBIKCgJpZBgBIAEoCRITCgZvcmdfaWQYAiABKAlIAIgBARIaChJjcmVhdGVkX2J5X3VzZXJfaWQYAyABKAkSDAoEbmFtZRgEIAEoCRIyCgp2aXNpYmlsaXR5GAUgASgOMh4ucmVsaWFudC52MS5SZXNvdXJjZVZpc2liaWxpdHkSNgoKbWVtYmVyc2hpcBgGIAEoDjIiLnJlbGlhbnQudjEuUHJvamVjdEdyb3VwTWVtYmVyc2hpcBIQCgh0YWdfcnVsZRgHIAMoCRIaChJtZW1iZXJfcHJvamVjdF9pZHMYCCADKAkSFAoMbWVtYmVyX2NvdW50GAkgASgFEhAKCGNhbl9lZGl0GAogASgIEhIKCmNyZWF0ZWRfYXQYCyABKAkSEgoKdXBkYXRlZF9hdBgMIAEoCRIcChRzaGFyZV9hZGRlZF9wcm9qZWN0cxgNIAEoCBIeChZoYXNfdW5yZWFkYWJsZV9tZW1iZXJzGA4gASgIQgkKB19vcmdfaWQiOgoYTGlzdFByb2plY3RHcm91cHNSZXF1ZXN0EhMKBm9yZ19pZBgBIAEoCUgAiAEBQgkKB19vcmdfaWQiRQoZTGlzdFByb2plY3RHcm91cHNSZXNwb25zZRIoCgZncm91cHMYASADKAsyGC5yZWxpYW50LnYxLlByb2plY3RHcm91cCIzChZHZXRQcm9qZWN0R3JvdXBSZXF1ZXN0EhkKCGdyb3VwX2lkGAEgASgJQge6SARyAhABImgKF0dldFByb2plY3RHcm91cFJlc3BvbnNlEicKBWdyb3VwGAEgASgLMhgucmVsaWFudC52MS5Qcm9qZWN0R3JvdXASJAoHbWVtYmVycxgCIAMoCzITLnJlbGlhbnQudjEuUHJvamVjdCI3ChNQcm9qZWN0R3JvdXBNZW1iZXJzEiAKC3Byb2plY3RfaWRzGAEgAygJQgu6SAiSAQUQyAEYASIvChNQcm9qZWN0R3JvdXBUYWdSdWxlEhgKBHRhZ3MYASADKAlCCrpIB5IBBBAUGAEi5QIKGUNyZWF0ZVByb2plY3RHcm91cFJlcXVlc3QSEwoGb3JnX2lkGAEgASgJSACIAQESFwoEbmFtZRgCIAEoCUIJukgGcgQQARhkEj4KCnZpc2liaWxpdHkYAyABKA4yHi5yZWxpYW50LnYxLlJlc291cmNlVmlzaWJpbGl0eUIKukgHggEEGAEYAhJCCgptZW1iZXJzaGlwGAQgASgOMiIucmVsaWFudC52MS5Qcm9qZWN0R3JvdXBNZW1iZXJzaGlwQgq6SAeCAQQYARgCEicKEm1lbWJlcl9wcm9qZWN0X2lkcxgFIAMoCUILukgIkgEFEMgBGAESHAoIdGFnX3J1bGUYBiADKAlCCrpIB5IBBBAUGAESJgoRc2hhcmVfcHJvamVjdF9pZHMYByADKAlCC7pICJIBBRDIARgBEhwKFHNoYXJlX2FkZGVkX3Byb2plY3RzGAggASgIQgkKB19vcmdfaWQiYQoaQ3JlYXRlUHJvamVjdEdyb3VwUmVzcG9uc2USJwoFZ3JvdXAYASABKAsyGC5yZWxpYW50LnYxLlByb2plY3RHcm91cBIaChJzaGFyZWRfcHJvamVjdF9pZHMYAiADKAkigQQKGVVwZGF0ZVByb2plY3RHcm91cFJlcXVlc3QSGQoIZ3JvdXBfaWQYASABKAlCB7pIBHICEAESHAoEbmFtZRgCIAEoCUIJukgGcgQQARhkSACIAQESQwoKdmlzaWJpbGl0eRgDIAEoDjIeLnJlbGlhbnQudjEuUmVzb3VyY2VWaXNpYmlsaXR5Qgq6SAeCAQQYARgCSAGIAQESRwoKbWVtYmVyc2hpcBgEIAEoDjIiLnJlbGlhbnQudjEuUHJvamVjdEdyb3VwTWVtYmVyc2hpcEIKukgHggEEGAEYAkgCiAEBEjAKB21lbWJlcnMYBSABKAsyHy5yZWxpYW50LnYxLlByb2plY3RHcm91cE1lbWJlcnMSMQoIdGFnX3J1bGUYBiABKAsyHy5yZWxpYW50LnYxLlByb2plY3RHcm91cFRhZ1J1bGUSJgoRc2hhcmVfcHJvamVjdF9pZHMYByADKAlCC7pICJIBBRDIARgBEiEKFHNoYXJlX2FkZGVkX3Byb2plY3RzGAggASgISAOIAQESLQoYa2VlcF9wcml2YXRlX3Byb2plY3RfaWRzGAkgAygJQgu6SAiSAQUQyAEYAUIHCgVfbmFtZUINCgtfdmlzaWJpbGl0eUINCgtfbWVtYmVyc2hpcEIXChVfc2hhcmVfYWRkZWRfcHJvamVjdHMiYQoaVXBkYXRlUHJvamVjdEdyb3VwUmVzcG9uc2USJwoFZ3JvdXAYASABKAsyGC5yZWxpYW50LnYxLlByb2plY3RHcm91cBIaChJzaGFyZWRfcHJvamVjdF9pZHMYAiADKAkiNgoZRGVsZXRlUHJvamVjdEdyb3VwUmVxdWVzdBIZCghncm91cF9pZBgBIAEoCUIHukgEcgIQASIcChpEZWxldGVQcm9qZWN0R3JvdXBSZXNwb25zZSqQAQoWUHJvamVjdEdyb3VwTWVtYmVyc2hpcBIoCiRQUk9KRUNUX0dST1VQX01FTUJFUlNISVBfVU5TUEVDSUZJRUQQABIlCiFQUk9KRUNUX0dST1VQX01FTUJFUlNISVBfRVhQTElDSVQQARIlCiFQUk9KRUNUX0dST1VQX01FTUJFUlNISVBfVEFHX1JVTEUQAjLtBgoTUHJvamVjdEdyb3VwU2VydmljZRKuAQoRTGlzdFByb2plY3RHcm91cHMSJC5yZWxpYW50LnYxLkxpc3RQcm9qZWN0R3JvdXBzUmVxdWVzdBolLnJlbGlhbnQudjEuTGlzdFByb2plY3RHcm91cHNSZXNwb25zZSJMkAIBorsYRTpDOkFyZWFkLW9ubHk6IGxpc3RzIGdyb3VwcyBhbmQgdGhlaXIgbWVtYmVycyBhcyB0aGUgY2FsbGVyIHNlZXMgdGhlbRKjAQoPR2V0UHJvamVjdEdyb3VwEiIucmVsaWFudC52MS5HZXRQcm9qZWN0R3JvdXBSZXF1ZXN0GiMucmVsaWFudC52MS5HZXRQcm9qZWN0R3JvdXBSZXNwb25zZSJHkAIBorsYQDo+OjxyZWFkLW9ubHk6IG9uZSBncm91cCBhbmQgaXRzIG1lbWJlcnMgYXMgdGhlIGNhbGxlciBzZWVzIHRoZW0SxwEKEkNyZWF0ZVByb2plY3RHcm91cBIlLnJlbGlhbnQudjEuQ3JlYXRlUHJvamVjdEdyb3VwUmVxdWVzdBomLnJlbGlhbnQudjEuQ3JlYXRlUHJvamVjdEdyb3VwUmVzcG9uc2UiYqK7GF46XAoGY3JlYXRlEjcKDXByb2plY3RfZ3JvdXASEXJlc3BvbnNlLmdyb3VwLmlkGhNyZXNwb25zZS5ncm91cC5uYW1lKhlyZXNwb25zZS5ncm91cC52aXNpYmlsaXR5EqMBChJVcGRhdGVQcm9qZWN0R3JvdXASJS5yZWxpYW50LnYxLlVwZGF0ZVByb2plY3RHcm91cFJlcXVlc3QaJi5yZWxpYW50LnYxLlVwZGF0ZVByb2plY3RHcm91cFJlc3BvbnNlIj6iuxg6OjgKBnVwZGF0ZRIuCg1wcm9qZWN0X2dyb3VwEghncm91cF9pZBoTcmVzcG9uc2UuZ3JvdXAubmFtZRKOAQoSRGVsZXRlUHJvamVjdEdyb3VwEiUucmVsaWFudC52MS5EZWxldGVQcm9qZWN0R3JvdXBSZXF1ZXN0GiYucmVsaWFudC52MS5EZWxldGVQcm9qZWN0R3JvdXBSZXNwb25zZSIporsYJTojCgZkZWxldGUSGQoNcHJvamVjdF9ncm91cBIIZ3JvdXBfaWRCOlo4Z2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vcmVsaWFudC92MTtyZWxpYW50djFiBnByb3RvMw", [file_buf_validate_validate, file_forge_v1_forge, file_reliant_v1_common, file_reliant_v1_project]);
+  fileDesc("Ch5yZWxpYW50L3YxL3Byb2plY3RfZ3JvdXAucHJvdG8SCnJlbGlhbnQudjEilAMKDFByb2plY3RHcm91cBIKCgJpZBgBIAEoCRITCgZvcmdfaWQYAiABKAlIAIgBARIaChJjcmVhdGVkX2J5X3VzZXJfaWQYAyABKAkSDAoEbmFtZRgEIAEoCRIyCgp2aXNpYmlsaXR5GAUgASgOMh4ucmVsaWFudC52MS5SZXNvdXJjZVZpc2liaWxpdHkSNgoKbWVtYmVyc2hpcBgGIAEoDjIiLnJlbGlhbnQudjEuUHJvamVjdEdyb3VwTWVtYmVyc2hpcBIUCgh0YWdfcnVsZRgHIAMoCUICGAESGgoSbWVtYmVyX3Byb2plY3RfaWRzGAggAygJEhQKDG1lbWJlcl9jb3VudBgJIAEoBRIQCghjYW5fZWRpdBgKIAEoCBISCgpjcmVhdGVkX2F0GAsgASgJEhIKCnVwZGF0ZWRfYXQYDCABKAkSHAoUc2hhcmVfYWRkZWRfcHJvamVjdHMYDSABKAgSIgoWaGFzX3VucmVhZGFibGVfbWVtYmVycxgOIAEoCEICGAFCCQoHX29yZ19pZCI6ChhMaXN0UHJvamVjdEdyb3Vwc1JlcXVlc3QSEwoGb3JnX2lkGAEgASgJSACIAQFCCQoHX29yZ19pZCJFChlMaXN0UHJvamVjdEdyb3Vwc1Jlc3BvbnNlEigKBmdyb3VwcxgBIAMoCzIYLnJlbGlhbnQudjEuUHJvamVjdEdyb3VwIjMKFkdldFByb2plY3RHcm91cFJlcXVlc3QSGQoIZ3JvdXBfaWQYASABKAlCB7pIBHICEAEiaAoXR2V0UHJvamVjdEdyb3VwUmVzcG9uc2USJwoFZ3JvdXAYASABKAsyGC5yZWxpYW50LnYxLlByb2plY3RHcm91cBIkCgdtZW1iZXJzGAIgAygLMhMucmVsaWFudC52MS5Qcm9qZWN0IjcKE1Byb2plY3RHcm91cE1lbWJlcnMSIAoLcHJvamVjdF9pZHMYASADKAlCC7pICJIBBRDIARgBIi8KE1Byb2plY3RHcm91cFRhZ1J1bGUSGAoEdGFncxgBIAMoCUIKukgHkgEEEBQYASL9AgoZQ3JlYXRlUHJvamVjdEdyb3VwUmVxdWVzdBITCgZvcmdfaWQYASABKAlIAIgBARIXCgRuYW1lGAIgASgJQgm6SAZyBBABGGQSPgoKdmlzaWJpbGl0eRgDIAEoDjIeLnJlbGlhbnQudjEuUmVzb3VyY2VWaXNpYmlsaXR5Qgq6SAeCAQQYARgCEkIKCm1lbWJlcnNoaXAYBCABKA4yIi5yZWxpYW50LnYxLlByb2plY3RHcm91cE1lbWJlcnNoaXBCCrpIB4IBBBgBGAISJwoSbWVtYmVyX3Byb2plY3RfaWRzGAUgAygJQgu6SAiSAQUQyAEYARIeCgh0YWdfcnVsZRgGIAMoCUIMGAG6SAeSAQQQFBgBEiYKEXNoYXJlX3Byb2plY3RfaWRzGAcgAygJQgu6SAiSAQUQyAEYARIcChRzaGFyZV9hZGRlZF9wcm9qZWN0cxgIIAEoCBIUCgxmb2xkZXJfcnVsZXMYCSABKAhCCQoHX29yZ19pZCJhChpDcmVhdGVQcm9qZWN0R3JvdXBSZXNwb25zZRInCgVncm91cBgBIAEoCzIYLnJlbGlhbnQudjEuUHJvamVjdEdyb3VwEhoKEnNoYXJlZF9wcm9qZWN0X2lkcxgCIAMoCSKbBAoZVXBkYXRlUHJvamVjdEdyb3VwUmVxdWVzdBIZCghncm91cF9pZBgBIAEoCUIHukgEcgIQARIcCgRuYW1lGAIgASgJQgm6SAZyBBABGGRIAIgBARJDCgp2aXNpYmlsaXR5GAMgASgOMh4ucmVsaWFudC52MS5SZXNvdXJjZVZpc2liaWxpdHlCCrpIB4IBBBgBGAJIAYgBARJHCgptZW1iZXJzaGlwGAQgASgOMiIucmVsaWFudC52MS5Qcm9qZWN0R3JvdXBNZW1iZXJzaGlwQgq6SAeCAQQYARgCSAKIAQESMAoHbWVtYmVycxgFIAEoCzIfLnJlbGlhbnQudjEuUHJvamVjdEdyb3VwTWVtYmVycxI1Cgh0YWdfcnVsZRgGIAEoCzIfLnJlbGlhbnQudjEuUHJvamVjdEdyb3VwVGFnUnVsZUICGAESJgoRc2hhcmVfcHJvamVjdF9pZHMYByADKAlCC7pICJIBBRDIARgBEiEKFHNoYXJlX2FkZGVkX3Byb2plY3RzGAggASgISAOIAQESLQoYa2VlcF9wcml2YXRlX3Byb2plY3RfaWRzGAkgAygJQgu6SAiSAQUQyAEYARIUCgxmb2xkZXJfcnVsZXMYCiABKAhCBwoFX25hbWVCDQoLX3Zpc2liaWxpdHlCDQoLX21lbWJlcnNoaXBCFwoVX3NoYXJlX2FkZGVkX3Byb2plY3RzImEKGlVwZGF0ZVByb2plY3RHcm91cFJlc3BvbnNlEicKBWdyb3VwGAEgASgLMhgucmVsaWFudC52MS5Qcm9qZWN0R3JvdXASGgoSc2hhcmVkX3Byb2plY3RfaWRzGAIgAygJIjYKGURlbGV0ZVByb2plY3RHcm91cFJlcXVlc3QSGQoIZ3JvdXBfaWQYASABKAlCB7pIBHICEAEiHAoaRGVsZXRlUHJvamVjdEdyb3VwUmVzcG9uc2UqlAEKFlByb2plY3RHcm91cE1lbWJlcnNoaXASKAokUFJPSkVDVF9HUk9VUF9NRU1CRVJTSElQX1VOU1BFQ0lGSUVEEAASJQohUFJPSkVDVF9HUk9VUF9NRU1CRVJTSElQX0VYUExJQ0lUEAESKQohUFJPSkVDVF9HUk9VUF9NRU1CRVJTSElQX1RBR19SVUxFEAIaAggBMu0GChNQcm9qZWN0R3JvdXBTZXJ2aWNlEq4BChFMaXN0UHJvamVjdEdyb3VwcxIkLnJlbGlhbnQudjEuTGlzdFByb2plY3RHcm91cHNSZXF1ZXN0GiUucmVsaWFudC52MS5MaXN0UHJvamVjdEdyb3Vwc1Jlc3BvbnNlIkyQAgGiuxhFOkM6QXJlYWQtb25seTogbGlzdHMgZ3JvdXBzIGFuZCB0aGVpciBtZW1iZXJzIGFzIHRoZSBjYWxsZXIgc2VlcyB0aGVtEqMBCg9HZXRQcm9qZWN0R3JvdXASIi5yZWxpYW50LnYxLkdldFByb2plY3RHcm91cFJlcXVlc3QaIy5yZWxpYW50LnYxLkdldFByb2plY3RHcm91cFJlc3BvbnNlIkeQAgGiuxhAOj46PHJlYWQtb25seTogb25lIGdyb3VwIGFuZCBpdHMgbWVtYmVycyBhcyB0aGUgY2FsbGVyIHNlZXMgdGhlbRLHAQoSQ3JlYXRlUHJvamVjdEdyb3VwEiUucmVsaWFudC52MS5DcmVhdGVQcm9qZWN0R3JvdXBSZXF1ZXN0GiYucmVsaWFudC52MS5DcmVhdGVQcm9qZWN0R3JvdXBSZXNwb25zZSJiorsYXjpcCgZjcmVhdGUSNwoNcHJvamVjdF9ncm91cBIRcmVzcG9uc2UuZ3JvdXAuaWQaE3Jlc3BvbnNlLmdyb3VwLm5hbWUqGXJlc3BvbnNlLmdyb3VwLnZpc2liaWxpdHkSowEKElVwZGF0ZVByb2plY3RHcm91cBIlLnJlbGlhbnQudjEuVXBkYXRlUHJvamVjdEdyb3VwUmVxdWVzdBomLnJlbGlhbnQudjEuVXBkYXRlUHJvamVjdEdyb3VwUmVzcG9uc2UiPqK7GDo6OAoGdXBkYXRlEi4KDXByb2plY3RfZ3JvdXASCGdyb3VwX2lkGhNyZXNwb25zZS5ncm91cC5uYW1lEo4BChJEZWxldGVQcm9qZWN0R3JvdXASJS5yZWxpYW50LnYxLkRlbGV0ZVByb2plY3RHcm91cFJlcXVlc3QaJi5yZWxpYW50LnYxLkRlbGV0ZVByb2plY3RHcm91cFJlc3BvbnNlIimiuxglOiMKBmRlbGV0ZRIZCg1wcm9qZWN0X2dyb3VwEghncm91cF9pZEI6WjhnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9yZWxpYW50L3YxO3JlbGlhbnR2MWIGcHJvdG8z", [file_buf_validate_validate, file_forge_v1_forge, file_reliant_v1_common, file_reliant_v1_project]);
 
 /**
- * ProjectGroup is a named group of projects, resolved for the caller.
+ * ProjectGroup is a named group of projects (a folder), resolved for the
+ * caller.
  *
  * @generated from message reliant.v1.ProjectGroup
  */
@@ -52,7 +53,8 @@ export type ProjectGroup = Message<"reliant.v1.ProjectGroup"> & {
   name: string;
 
   /**
-   * PRIVATE (its creator's) or ORG (every live member of the org sees it).
+   * PRIVATE (its creator's alone) or ORG (also seen by the live members of
+   * the org who can read a project in it).
    *
    * @generated from field: reliant.v1.ResourceVisibility visibility = 5;
    */
@@ -64,10 +66,11 @@ export type ProjectGroup = Message<"reliant.v1.ProjectGroup"> & {
   membership: ProjectGroupMembership;
 
   /**
-   * The rule of a TAG_RULE group: a project is a member when it carries any
-   * of these `key:value` tags. Empty for an EXPLICIT group.
+   * Deprecated. The rule of a TAG_RULE group: a project is a member when it
+   * carries any of these `key:value` tags. Empty for an EXPLICIT group.
    *
-   * @generated from field: repeated string tag_rule = 7;
+   * @generated from field: repeated string tag_rule = 7 [deprecated = true];
+   * @deprecated
    */
   tagRule: string[];
 
@@ -87,8 +90,10 @@ export type ProjectGroup = Message<"reliant.v1.ProjectGroup"> & {
   memberCount: number;
 
   /**
-   * True when the caller may change or delete the group: its creator for a
-   * PRIVATE group, an owner or admin of its org for an ORG group.
+   * True when the caller may rename or delete the group, or change who sees
+   * it: its creator, or, for an ORG group, an owner or admin of its org.
+   * False does not stop them adding or taking out projects they own, in a
+   * request with folder_rules.
    *
    * @generated from field: bool can_edit = 10;
    */
@@ -108,23 +113,22 @@ export type ProjectGroup = Message<"reliant.v1.ProjectGroup"> & {
 
   /**
    * "Share projects added to this group later": while set, an EXPLICIT ORG
-   * group shares with the organization each project an editor adds to it
-   * that the editor owns, as it is added (the share SetProjectVisibility
-   * makes, recorded the same way). It never shares a project the editor
-   * does not own, and clearing it makes nothing private. False for a group
-   * that never set it.
+   * group shares with the organization each project someone who may rename
+   * it adds to it and owns, as it is added (the share SetProjectVisibility
+   * makes, recorded the same way), unless the request sets folder_rules. It
+   * never shares a project they do not own, and clearing it makes nothing
+   * private. False for a group that never set it.
    *
    * @generated from field: bool share_added_projects = 13;
    */
   shareAddedProjects: boolean;
 
   /**
-   * True when an EXPLICIT group lists projects of its organization the
-   * caller may not read (private projects of other people): a teammate's
-   * empty org group, or an editor's members only their owners can share.
-   * Never says which projects, or how many.
+   * Deprecated: always false. A group no longer says that it lists projects
+   * the caller cannot read.
    *
-   * @generated from field: bool has_unreadable_members = 14;
+   * @generated from field: bool has_unreadable_members = 14 [deprecated = true];
+   * @deprecated
    */
   hasUnreadableMembers: boolean;
 };
@@ -279,7 +283,7 @@ export type CreateProjectGroupRequest = Message<"reliant.v1.CreateProjectGroupRe
   visibility: ResourceVisibility;
 
   /**
-   * EXPLICIT or TAG_RULE.
+   * EXPLICIT. TAG_RULE (deprecated) is FAILED_PRECONDITION with folder_rules.
    *
    * @generated from field: reliant.v1.ProjectGroupMembership membership = 4;
    */
@@ -293,10 +297,11 @@ export type CreateProjectGroupRequest = Message<"reliant.v1.CreateProjectGroupRe
   memberProjectIds: string[];
 
   /**
-   * The rule of a TAG_RULE group (at least one tag). Must be empty for
-   * EXPLICIT. Each tag is `key:value` (see Project.tags).
+   * Deprecated. The rule of a TAG_RULE group (at least one tag). Must be
+   * empty for EXPLICIT. Each tag is `key:value` (see Project.tags).
    *
-   * @generated from field: repeated string tag_rule = 6;
+   * @generated from field: repeated string tag_rule = 6 [deprecated = true];
+   * @deprecated
    */
   tagRule: string[];
 
@@ -317,6 +322,15 @@ export type CreateProjectGroupRequest = Message<"reliant.v1.CreateProjectGroupRe
    * @generated from field: bool share_added_projects = 8;
    */
   shareAddedProjects: boolean;
+
+  /**
+   * Follow a folder's rules (see the service): the caller must own every
+   * listed project, each leaves every other group in the same transaction,
+   * and TAG_RULE is FAILED_PRECONDITION.
+   *
+   * @generated from field: bool folder_rules = 9;
+   */
+  folderRules: boolean;
 };
 
 /**
@@ -371,8 +385,8 @@ export type UpdateProjectGroupRequest = Message<"reliant.v1.UpdateProjectGroupRe
   visibility?: ResourceVisibility | undefined;
 
   /**
-   * Set: switches how members are chosen. Switching to TAG_RULE needs a
-   * tag_rule (set here or already stored); switching to EXPLICIT keeps the
+   * Set: switches how members are chosen. Switching to TAG_RULE (deprecated)
+   * is FAILED_PRECONDITION with folder_rules; switching to EXPLICIT keeps the
    * stored member list, if any, unless members is set too.
    *
    * @generated from field: optional reliant.v1.ProjectGroupMembership membership = 4;
@@ -387,9 +401,10 @@ export type UpdateProjectGroupRequest = Message<"reliant.v1.UpdateProjectGroupRe
   members?: ProjectGroupMembers | undefined;
 
   /**
-   * Set: replaces a TAG_RULE group's rule.
+   * Deprecated. Set: replaces a TAG_RULE group's rule.
    *
-   * @generated from field: reliant.v1.ProjectGroupTagRule tag_rule = 6;
+   * @generated from field: reliant.v1.ProjectGroupTagRule tag_rule = 6 [deprecated = true];
+   * @deprecated
    */
   tagRule?: ProjectGroupTagRule | undefined;
 
@@ -422,6 +437,17 @@ export type UpdateProjectGroupRequest = Message<"reliant.v1.UpdateProjectGroupRe
    * @generated from field: repeated string keep_private_project_ids = 9;
    */
   keepPrivateProjectIds: string[];
+
+  /**
+   * Follow a folder's rules (see the service): each project members adds
+   * must be the caller's and leaves every other group in the same
+   * transaction, someone who may not rename the group may add or take out
+   * their own, share_added_projects shares nothing, and switching to
+   * TAG_RULE is FAILED_PRECONDITION.
+   *
+   * @generated from field: bool folder_rules = 10;
+   */
+  folderRules: boolean;
 };
 
 /**
@@ -507,10 +533,12 @@ export enum ProjectGroupMembership {
   EXPLICIT = 1,
 
   /**
-   * Every project carrying at least one of the rule's tags, by name. Kept up
-   * to date as tags change.
+   * Deprecated. Every project carrying at least one of the rule's tags, by
+   * name, kept up to date as tags change. No group becomes one in a request
+   * with folder_rules.
    *
-   * @generated from enum value: PROJECT_GROUP_MEMBERSHIP_TAG_RULE = 2;
+   * @generated from enum value: PROJECT_GROUP_MEMBERSHIP_TAG_RULE = 2 [deprecated = true];
+   * @deprecated
    */
   TAG_RULE = 2,
 }
@@ -522,24 +550,41 @@ export const ProjectGroupMembershipSchema: GenEnum<ProjectGroupMembership> = /*@
   enumDesc(file_reliant_v1_project_group, 0);
 
 /**
- * ProjectGroupService keeps named groups of projects: the scopes the shell's
- * switcher offers between "all projects" and one project, and what a chat can
- * be started on (StartChatRequest.project_group_id).
+ * ProjectGroupService keeps named groups of projects, which the app calls
+ * folders: the scopes the shell's switcher offers between "all projects" and
+ * one project, and what a chat can be started on
+ * (StartChatRequest.project_group_id).
  *
- * A group belongs to an organization. It is PRIVATE (its creator's alone) or
- * ORG (every live member of the organization sees it). Its members are either
- * listed (EXPLICIT, in an order) or every project carrying one of the tags of
- * its rule (TAG_RULE, "team:mobile or kind:expo"; Project.tags).
+ * A group belongs to an organization. Its members are listed (EXPLICIT, in an
+ * order). A TAG_RULE group (deprecated) instead holds every project carrying
+ * one of the tags of its rule (Project.tags).
  *
- * A group never widens access. Its members are resolved on the server for the
+ * A group grants nothing. Its members are resolved on the server for the
  * caller, at each read: only the projects the caller may read are members,
  * their own and those shared with the organization (SharingService), so two
  * members of one org can see different members of one group, and a project
  * the caller cannot read is never named, not even by id.
  *
- * Who may change a group: its creator, for a PRIVATE group; an owner or admin
- * of its organization, acting as a person, for an ORG group. Anyone else who
- * can see it gets PERMISSION_DENIED; anyone who cannot see it gets NOT_FOUND.
+ * Who sees a group: a PRIVATE one, its creator alone. An ORG one, its
+ * creator, and every live member of the organization who can read at least
+ * one project in it. Anyone else gets NOT_FOUND.
+ *
+ * Who may change one, among those who see it: its creator, or an owner or
+ * admin of the organization, who may rename or delete it, change who sees it
+ * and change its members. A refusal is PERMISSION_DENIED. Making an ORG
+ * group, and every change to one, is a person's act: an agent's CLI login is
+ * refused.
+ *
+ * FOLDER RULES. A create or update that sets folder_rules (the folder screens
+ * set it on every request) follows a folder's rules instead:
+ *   - only a project's owner adds it, and it leaves every other group in the
+ *     same transaction;
+ *   - anyone who sees the group may add the projects they own, and take them
+ *     out, whether or not they may rename it;
+ *   - share_added_projects shares nothing;
+ *   - no group becomes a TAG_RULE one.
+ * Without folder_rules, any project of the organization the caller can read
+ * may be listed and may be in several groups.
  *
  * The (buf.validate) rules state the contract; the user API chain does not
  * run them (serverkit.NoValidate), so the service checks each one and answers
@@ -550,9 +595,9 @@ export const ProjectGroupMembershipSchema: GenEnum<ProjectGroupMembership> = /*@
 export const ProjectGroupService: GenService<{
   /**
    * ListProjectGroups lists the groups the caller sees in an organization:
-   * their own PRIVATE groups and the organization's ORG groups, by name.
+   * their own, and the ORG groups holding a project they can read, by name.
    * Each carries its members resolved for the caller.
-   * forge:custom — the caller's private groups plus the org's, each resolved for the caller
+   * forge:custom — the caller's groups plus the org's they can read into, each resolved for the caller
    *
    * @generated from rpc reliant.v1.ProjectGroupService.ListProjectGroups
    */
@@ -575,13 +620,14 @@ export const ProjectGroupService: GenService<{
     output: typeof GetProjectGroupResponseSchema;
   },
   /**
-   * CreateProjectGroup creates a group in an organization. An ORG group may
-   * be created only by an owner or admin of the organization (acting as a
-   * person); a PRIVATE one by any live member. Every listed member must be a
-   * project of the organization the caller may read (NOT_FOUND otherwise).
-   * An ORG group can share the caller's own members with the organization
-   * as it is created (share_project_ids).
-   * forge:custom — validates the members against what the caller may read and decides who may create an org group
+   * CreateProjectGroup creates a group in an organization, ORG or PRIVATE,
+   * for any live member of it. Every listed member must be a project of the
+   * organization the caller may read (NOT_FOUND otherwise). With
+   * folder_rules the caller must also own each one (PERMISSION_DENIED
+   * otherwise), and TAG_RULE is FAILED_PRECONDITION. An ORG group can share
+   * the caller's own members with the organization as it is created
+   * (share_project_ids).
+   * forge:custom — validates the members against what the caller may read (and, with folder_rules, owns)
    *
    * @generated from rpc reliant.v1.ProjectGroupService.CreateProjectGroup
    */
@@ -594,14 +640,20 @@ export const ProjectGroupService: GenService<{
    * UpdateProjectGroup changes a group. Unset fields are left alone; a set
    * members or tag_rule replaces the whole list. A listed member the caller
    * cannot read is NOT_FOUND. Members someone else added that the caller
-   * cannot read are kept, after the caller's list, so an editor never drops
-   * what they cannot see. Making an ORG group PRIVATE is its creator's alone
-   * (it becomes theirs); making a PRIVATE group ORG needs an owner or admin.
+   * cannot read are kept, so an editor never drops what they cannot see.
+   *
+   * Whoever may rename the group may send any field; an owner or admin making
+   * another person's ORG group PRIVATE takes it as their own. With
+   * folder_rules, anyone else who sees the group may send only members, and
+   * only to add or take out projects they own: the rest of the list stays as
+   * stored.
+   *
    * An ORG group's change can share the caller's own member projects with
-   * the organization in the same transaction (share_project_ids), and while
-   * the group's share_added_projects is set each member the caller adds that
-   * they own is shared too; only a project's owner ever shares it.
-   * forge:custom — replaces lists while keeping members the editor cannot see; decides who may edit
+   * the organization in the same transaction (share_project_ids). While the
+   * group's share_added_projects is set, each project the caller adds that
+   * they own is shared too, unless the request sets folder_rules. Only a
+   * project's owner ever shares it.
+   * forge:custom — replaces lists while keeping members the editor cannot see; decides who may change what
    *
    * @generated from rpc reliant.v1.ProjectGroupService.UpdateProjectGroup
    */
@@ -614,7 +666,7 @@ export const ProjectGroupService: GenService<{
    * DeleteProjectGroup deletes a group. Chats started on it keep their
    * projects (they were snapshotted at the start) and their
    * Chat.project_group_id, which then names no group.
-   * forge:custom — decides who may delete (creator, or an org admin for an org group)
+   * forge:custom — decides who may delete (creator, or an org admin who sees an org group)
    *
    * @generated from rpc reliant.v1.ProjectGroupService.DeleteProjectGroup
    */

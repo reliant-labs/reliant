@@ -1,4 +1,5 @@
-import type { ChatState } from "@reliantlabs/sdk/client";
+import { sortMessagesForDisplay, type ChatState } from "@reliantlabs/sdk/client";
+import { mergeStreamingMessages } from "@reliantlabs/app-core/transcript-message";
 import { toolStepState, turnWorkTimes, type ToolStepState } from "@reliantlabs/app-core/turn-work";
 import type { TurnWork as FoldedRun } from "@reliantlabs/app-core/transcript-timeline";
 
@@ -50,10 +51,14 @@ export function durableToolStatus(block: Pick<Block, "toolCallStatus">): string 
   return block.toolCallStatus === undefined ? undefined : durableStatus[block.toolCallStatus];
 }
 
-/** Every message the chat holds, saved first, for joins that must see duplicates. */
-export function heldMessages(state: Pick<ChatState, "messages" | "streaming">): Message[] {
-  const saved = new Set(state.messages.map(({ id }) => id));
-  return [...state.messages, ...Object.values(state.streaming).filter(({ id }) => !saved.has(id))];
+/** Every held message before filtering, with the visible streaming copy winning. */
+export function heldMessages(state: Pick<ChatState, "chatId" | "messages" | "streaming">): Message[] {
+  // The SDK keeps saved messages in display order; in-flight ones follow them.
+  const live = Object.values(state.streaming);
+  return mergeStreamingMessages(
+    state.messages,
+    live.length > 1 ? sortMessagesForDisplay(live, state.chatId) : live,
+  );
 }
 
 /** Calls by id. An id held by more than one call is never joined to keyed state. */
