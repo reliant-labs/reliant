@@ -27,6 +27,7 @@ import (
 	"go.temporal.io/sdk/temporal"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/credentials/provideraccounts"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -302,8 +303,12 @@ func runOutageTurn(t *testing.T, repo *db.TestDB, turn outageTurn) outageResult 
 
 	callLLM := handlers.NewCallLLMActivity(handlers.CallLLMDeps{
 		Store: catalogpintest.Repo(t, repo), Mailbox: store.NewAgentMessageExtStore(repo.ORM()),
-		Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}),
-		Spawns:  store.NewToolCallExtStore(repo.ORM()), ConfigProvider: emptyConfig{},
+		Threads: threads.New(threads.Deps{
+			Repo: rowreads.WithRepo(repo), Chats: chataccess.NewFromORM(repo.ORM()),
+			Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()),
+			Signaler: nil, ToolCanceler: nil,
+		}),
+		Spawns: store.NewToolCallExtStore(repo.ORM()), ConfigProvider: emptyConfig{},
 	}).WithAccountRouting(accountRouting(accounts, db.TestOrgAccounts(t, repo), rowreads.WithRepo(repo), repo, nil))
 	chatStore := &v2.MockActivityStore{
 		CreateStepExecutionFunc:    func(context.Context, *db.StepExecution) error { return nil },
