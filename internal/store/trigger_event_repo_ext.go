@@ -37,11 +37,14 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -59,12 +62,92 @@ import (
 // scheduled tick forever.
 const defaultTriggerEventLimit = 50
 
+// TriggerEventDetailRemoved is the outcome_detail of an event whose run's
+// error was deleted with the run's chat (singleChatPurgeSteps).
+const TriggerEventDetailRemoved = "the details were removed with the deleted chat"
+
+// deletedChatEventSQL is true of a firing, aliased e, whose run's chat has
+// been deleted: a launched firing names its chat until the chat row goes
+// (chat_id is ON DELETE SET NULL). What a replay is offered
+// (listTriggerEventsSQL) and what one may name (TriggerEventChatDeleted) both
+// read it.
+const deletedChatEventSQL = `(e.outcome = 'launched' AND e.chat_id IS NULL)`
+
+// TriggerEventChatDeleted reports whether userID's event eventID is one whose
+// run's chat has been deleted. An event that is not theirs, or that does not
+// exist, is not.
+func TriggerEventChatDeleted(ctx context.Context, db orm.Context, userID, eventID string) (bool, error) {
+	var deleted bool
+	if err := db.Bun().NewRaw(`SELECT EXISTS (SELECT 1 FROM trigger_events e WHERE e.id = ?0 AND e.user_id = ?1 AND `+deletedChatEventSQL+`)`,
+		eventID, userID).Scan(ctx, &deleted); err != nil {
+		return false, fmt.Errorf("failed to check the chat of a trigger event: %w", err)
+	}
+	return deleted, nil
+}
+
+// automationEventKinds are the kinds only an automation records: none can be
+// recorded again once its trigger is gone.
+var automationEventKinds = []core.TriggerEventKind{
+	core.TriggerEventKindSchedule, core.TriggerEventKindWebhook, core.TriggerEventKindIntegration,
+	core.TriggerEventKindWorkflowEvent, core.TriggerEventKindRecordDue,
+}
+
+// eventKindsSQL is kinds as an SQL list.
+func eventKindsSQL(kinds []core.TriggerEventKind) string {
+	quoted := make([]string, len(kinds))
+	for i, kind := range kinds {
+		quoted[i] = "'" + string(kind) + "'"
+	}
+	return "(" + strings.Join(quoted, ", ") + ")"
+}
+
+// digestKeyPrefix starts a key held as a digest (digestEventKey). No
+// key a caller gives starts with it: start_run's start with "key:" or a chat
+// id, a webhook's and an integration's with their trigger's id, and both ids
+// are UUIDs.
+const digestKeyPrefix = "sha256:"
+
+// digestedKeyKinds are the kinds whose events' keys may be held as a digest:
+// those whose key a caller or a source writes (start_run's caller, a webhook's
+// sender, an integration's source).
+//
+// Lookups and inserts find a key in either form. Nothing here writes a digest:
+// every server has to read them before one may write them.
+var digestedKeyKinds = []core.TriggerEventKind{
+	core.TriggerEventKindAgentStartRun, core.TriggerEventKindWebhook, core.TriggerEventKindIntegration,
+}
+
+// digestEventKey is the digest form of key.
+func digestEventKey(key string) string {
+	sum := sha256.Sum256([]byte(key))
+	return digestKeyPrefix + hex.EncodeToString(sum[:])
+}
+
+// TriggerEventKeys is every form an event of kind may hold key in: key itself
+// and, for digestedKeyKinds, its digest.
+func TriggerEventKeys(kind core.TriggerEventKind, key string) []string {
+	if slices.Contains(digestedKeyKinds, kind) {
+		return []string{key, digestEventKey(key)}
+	}
+	return []string{key}
+}
+
 // InsertTriggerEventIfAbsent records a firing, reporting created=false when a
 // row for its (kind, dedupe_key) already existed. DO NOTHING rather than DO
 // UPDATE: the first row for a key is the authoritative record of intent, and
 // a retry must not overwrite its outcome. "A chat starts exactly once" and "a
 // retried scheduled fire launches once" are the same database constraint, and
 // the affected-row count is how a caller learns which side of it it landed on.
+//
+// An event may hold the key as a digest (digestedKeyKinds), which the
+// constraint does not compare with ev's. So a row that went in is checked
+// against the digest and taken back when it is there. The check comes after
+// the insert, as its own statement: two rows cannot both hold the key itself,
+// so an insert that a rewrite of the key was in the way of succeeds only once
+// the rewrite has committed. Under READ COMMITTED the check then sees the
+// digest it left. A caller's SERIALIZABLE snapshot may still show the event
+// under the key itself; locking that outdated version fails with 40001, and
+// the caller's transaction runs again.
 func InsertTriggerEventIfAbsent(ctx context.Context, db orm.Context, ev *core.TriggerEvent) (bool, error) {
 	if ev == nil {
 		return false, fmt.Errorf("trigger event cannot be nil")
@@ -79,6 +162,36 @@ func InsertTriggerEventIfAbsent(ctx context.Context, db orm.Context, ev *core.Tr
 	if err != nil {
 		return false, err
 	}
+	if !slices.Contains(digestedKeyKinds, ev.Kind) {
+		return insertTriggerEventRow(ctx, db, row)
+	}
+	created := false
+	err = db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		var err error
+		if created, err = insertTriggerEventRow(ctx, db, row); err != nil || !created {
+			return err
+		}
+		var recorded []string
+		if err := db.Bun().NewRaw(`SELECT id FROM trigger_events WHERE kind = ? AND dedupe_key IN (?) AND id <> ? FOR KEY SHARE`,
+			ev.Kind, orm.ArgList(TriggerEventKeys(ev.Kind, ev.DedupeKey)), row.ID).Scan(ctx, &recorded); err != nil {
+			return fmt.Errorf("failed to check for the digest of a trigger event's key: %w", err)
+		}
+		if len(recorded) == 0 {
+			return nil
+		}
+		created = false
+		if _, err := db.Bun().NewRaw(`DELETE FROM trigger_events WHERE id = ?`, row.ID).Exec(ctx); err != nil {
+			return fmt.Errorf("failed to take back a repeated trigger event: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return false, err
+	}
+	return created, nil
+}
+
+func insertTriggerEventRow(ctx context.Context, db orm.Context, row *TriggerEvent) (bool, error) {
 	res, err := db.Bun().NewInsert().Model(row).
 		On("CONFLICT (kind, dedupe_key) DO NOTHING").
 		Exec(ctx)
@@ -148,7 +261,7 @@ func admitTriggerEvent(tx context.Context, db orm.Context, ev *core.TriggerEvent
 		var first TriggerEvent
 		err := db.Bun().NewSelect().Model(&first).
 			Where("kind = ?", row.Kind).
-			Where("(delivery_key = ? OR dedupe_key = ?)", adm.DeliveryKey, adm.DeliveryKey).Limit(1).Scan(tx)
+			Where("(delivery_key IN (?0) OR dedupe_key IN (?0))", orm.ArgList(TriggerEventKeys(row.Kind, adm.DeliveryKey))).Limit(1).Scan(tx)
 		switch {
 		case err == nil:
 			stored, err := triggerEventToCore(&first)
@@ -215,14 +328,15 @@ func countAdmittedTriggerEvents(ctx context.Context, db orm.Context, triggerID s
 }
 
 // GetTriggerEventByDedupe returns the firing recorded for (kind, dedupeKey),
-// or core.ErrTriggerEventNotFound.
+// or core.ErrTriggerEventNotFound. One that holds the key's digest is found
+// too (digestedKeyKinds).
 func GetTriggerEventByDedupe(ctx context.Context, db orm.Context, kind core.TriggerEventKind, dedupeKey string) (*core.TriggerEvent, error) {
 	if dedupeKey == "" {
 		return nil, fmt.Errorf("trigger event dedupe key cannot be empty")
 	}
 	return firstTriggerEvent(ctx, db, "get trigger event by dedupe key",
 		orm.WhereEq(TriggerEventFieldKind, kind),
-		orm.WhereEq(TriggerEventFieldDedupeKey, dedupeKey))
+		orm.WhereIn(TriggerEventFieldDedupeKey, TriggerEventKeys(kind, dedupeKey)))
 }
 
 // GetTriggerEventByChatID returns the chat's launch event — the earliest
@@ -361,10 +475,12 @@ WHERE id = (
 
 // SetLaunchEventRunFailureDetail records the launch run's diagnostic on its
 // own launch event, so a later human turn cannot change the failure health.
+// The event is asked for its chat again once its row is held: a chat deleted
+// meanwhile has taken its details with it.
 func SetLaunchEventRunFailureDetail(ctx context.Context, db orm.Context, chatID, detail string) error {
 	_, err := db.Bun().NewRaw(`UPDATE trigger_events SET outcome_detail = ?0::text
 WHERE id = (SELECT id FROM trigger_events WHERE chat_id = ?1::text ORDER BY created_at ASC, id ASC LIMIT 1)
-AND outcome = 'launched'`, detail, chatID).Exec(ctx)
+AND chat_id = ?1::text AND outcome = 'launched'`, detail, chatID).Exec(ctx)
 	return err
 }
 
@@ -691,6 +807,7 @@ WHERE e.trigger_id = ?0::text
 	AND (cardinality(?2::text[]) = 0 OR e.outcome = ANY(?2::text[]))
 	AND (?3::timestamptz IS NULL
 	     OR (e.occurred_at, e.id) < (?3::timestamptz, ?4::text))
+	AND NOT (?6::boolean AND ` + deletedChatEventSQL + `)
 ORDER BY e.occurred_at DESC, e.id DESC
 LIMIT ?5`
 
@@ -720,7 +837,7 @@ func ListTriggerEventsPage(ctx context.Context, db orm.Context, f core.TriggerEv
 	}
 	var rows []triggerFiringRow
 	err := db.Bun().NewRaw(listTriggerEventsSQL,
-		f.TriggerID, f.UserID, pgdialect.Array(outcomes), cursorAt, cursorID, orm.Arg(limit+1)).Scan(ctx, &rows)
+		f.TriggerID, f.UserID, pgdialect.Array(outcomes), cursorAt, cursorID, orm.Arg(limit+1), f.Replayable).Scan(ctx, &rows)
 	if err != nil {
 		return nil, false, fmt.Errorf("failed to list trigger events: %w", err)
 	}
@@ -757,8 +874,10 @@ LIMIT ?5`
 // ListTriggerEventsByDelivery returns the integration firings a trigger
 // recorded for any of a set of source events, each with the run it launched:
 // those whose dedupe key is one of dedupeKeys, and those since since whose
-// payload's delivery_id is one of deliveryIDs. A match preview joins them to
-// the events it judged, to show what the trigger actually did with each.
+// payload's delivery_id is one of deliveryIDs. dedupeKeys holds each key in
+// every form (TriggerEventKeys): an event may hold only the digest. A match
+// preview joins them to the events it judged, to show what the trigger
+// actually did with each.
 func ListTriggerEventsByDelivery(ctx context.Context, db orm.Context, userID, triggerID string, dedupeKeys, deliveryIDs []string, since time.Time) ([]*core.TriggerEventWithRun, error) {
 	if triggerID == "" {
 		return nil, fmt.Errorf("trigger ID cannot be empty")

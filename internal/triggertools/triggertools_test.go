@@ -206,6 +206,34 @@ func TestListTriggersScopedToAWorkflowShowsBrokenHealth(t *testing.T) {
 	require.Len(t, listed, 2)
 }
 
+// An agent that lists a trigger's firings still finds the one whose chat was
+// deleted, by its fire id, and is told its details were removed.
+func TestListTriggerEventsShowsTheFiringOfADeletedChat(t *testing.T) {
+	e := setup(t, "https://api.example.com")
+	ctx := context.Background()
+	id := e.activate(t, "nightly")
+	now := time.Now().UTC()
+	require.NoError(t, rowreads.Of(e.repo).CreateChat(ctx, &db.Chat{ID: "run", UserID: e.userID, ProjectID: e.projectID, Title: "run", CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	chatID := "run"
+	created, err := rowreads.Of(e.repo).CreateTriggerEvent(ctx, &core.TriggerEvent{ID: "event-1", TriggerID: &id, UserID: e.userID, Kind: core.TriggerEventKindSchedule,
+		DedupeKey: "fire-1", OccurredAt: now, CreatedAt: now, Outcome: core.TriggerEventLaunched, OutcomeDetail: "Node a failed", ChatID: &chatID,
+		Payload: map[string]any{"n": 1}, Definition: &core.TriggerEventDefinition{Workflow: "triage", Path: "triage.yaml"}})
+	require.NoError(t, err)
+	require.True(t, created)
+	tool := tools.NewListTriggerEventsTool(tools.WithChats(e.repo), triggertools.New(e.svc))
+	before := e.call(t, tool, tools.ListTriggerEventsParams{TriggerID: id})
+	require.False(t, before.IsError, before.Content)
+	require.Contains(t, before.Content, "triage.yaml")
+	require.NoError(t, store.RemoveChat(ctx, e.repo.ORM(), chatID))
+
+	after := e.call(t, tool, tools.ListTriggerEventsParams{TriggerID: id})
+	require.False(t, after.IsError, after.Content)
+	assert.Contains(t, after.Content, "- event-1 at "+now.Format(time.RFC3339)+": LAUNCHED; fire_workflow_id fire-1 — "+store.TriggerEventDetailRemoved)
+	for _, gone := range []string{"Node a failed", "triage.yaml", "chat_id"} {
+		assert.NotContains(t, after.Content, gone)
+	}
+}
+
 // Activation management is explicit, orchestrator-tier and approval-backed.
 func TestTriggerToolMutationClassification(t *testing.T) {
 	var triggerTools []string
