@@ -1,25 +1,15 @@
 import { expect, it } from "@jest/globals";
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
+import { ListChatsRequestSchema, ListChatsResponseSchema } from "../src/gen/reliant/v1/chat_pb";
 import {
-  ListChatsRequestSchema as nativeChats,
-  ListChatsResponseSchema as nativeChatsResponse,
-} from "../src/gen/reliant/v1/chat_pb";
-import {
-  ListWorktreesRequestSchema as nativeWorktrees,
-  ListWorktreesResponseSchema as nativeWorktreesResponse,
+  ListWorktreesRequestSchema,
+  ListWorktreesResponseSchema,
 } from "../src/gen/reliant/v1/worktree_pb";
-import {
-  ListChatsRequestSchema as webChats,
-  ListChatsResponseSchema as webChatsResponse,
-} from "../../web/src/gen/reliant/v1/chat_pb";
-import {
-  ListWorktreesRequestSchema as webWorktrees,
-  ListWorktreesResponseSchema as webWorktreesResponse,
-} from "../../web/src/gen/reliant/v1/worktree_pb";
+import fixtures from "../../web/src/test/descriptor-wire-parity/fixtures.json";
 
-// These are the fields used to scope and page the mobile workspace and new-chat
-// screens. This is not a claim about all fields or all RPCs in either schema.
-it("exchanges the selected chat and worktree list fields in both directions", () => {
+// The web test independently encodes and decodes these same bytes with its own
+// descriptors and runtime. This covers selected list fields, not the entire API.
+it("reads and writes the shared chat and worktree list wire fixtures", () => {
   const chatRequest = { projectId: "project-1", orgId: "org-1", limit: 40 };
   const worktreeRequest = { projectId: "project-1", limit: 20, pageToken: "page-2" };
   const chatResponse = {
@@ -33,41 +23,35 @@ it("exchanges the selected chat and worktree list fields in both directions", ()
     total: 1,
     nextPageToken: "next-worktree",
   };
+  const bytes = (hex: string) =>
+    Uint8Array.from(hex.match(/.{2}/g) ?? [], (pair) => parseInt(pair, 16));
+  const hex = (value: Uint8Array) =>
+    Array.from(value, (byte) => byte.toString(16).padStart(2, "0")).join("");
 
-  expect(
-    fromBinary(webChats, toBinary(nativeChats, create(nativeChats, chatRequest))),
-  ).toMatchObject(chatRequest);
-  expect(fromBinary(nativeChats, toBinary(webChats, create(webChats, chatRequest)))).toMatchObject(
+  expect(fromBinary(ListChatsRequestSchema, bytes(fixtures.chatRequest))).toMatchObject(
     chatRequest,
   );
+  expect(hex(toBinary(ListChatsRequestSchema, create(ListChatsRequestSchema, chatRequest)))).toBe(
+    fixtures.chatRequest,
+  );
+  expect(fromBinary(ListWorktreesRequestSchema, bytes(fixtures.worktreeRequest))).toMatchObject(
+    worktreeRequest,
+  );
   expect(
-    fromBinary(webWorktrees, toBinary(nativeWorktrees, create(nativeWorktrees, worktreeRequest))),
-  ).toMatchObject(worktreeRequest);
+    hex(toBinary(ListWorktreesRequestSchema, create(ListWorktreesRequestSchema, worktreeRequest))),
+  ).toBe(fixtures.worktreeRequest);
+  expect(fromBinary(ListChatsResponseSchema, bytes(fixtures.chatResponse))).toMatchObject(
+    chatResponse,
+  );
   expect(
-    fromBinary(nativeWorktrees, toBinary(webWorktrees, create(webWorktrees, worktreeRequest))),
-  ).toMatchObject(worktreeRequest);
+    hex(toBinary(ListChatsResponseSchema, create(ListChatsResponseSchema, chatResponse))),
+  ).toBe(fixtures.chatResponse);
+  expect(fromBinary(ListWorktreesResponseSchema, bytes(fixtures.worktreeResponse))).toMatchObject(
+    worktreeResponse,
+  );
   expect(
-    fromBinary(
-      webChatsResponse,
-      toBinary(nativeChatsResponse, create(nativeChatsResponse, chatResponse)),
+    hex(
+      toBinary(ListWorktreesResponseSchema, create(ListWorktreesResponseSchema, worktreeResponse)),
     ),
-  ).toMatchObject(chatResponse);
-  expect(
-    fromBinary(
-      nativeChatsResponse,
-      toBinary(webChatsResponse, create(webChatsResponse, chatResponse)),
-    ),
-  ).toMatchObject(chatResponse);
-  expect(
-    fromBinary(
-      webWorktreesResponse,
-      toBinary(nativeWorktreesResponse, create(nativeWorktreesResponse, worktreeResponse)),
-    ),
-  ).toMatchObject(worktreeResponse);
-  expect(
-    fromBinary(
-      nativeWorktreesResponse,
-      toBinary(webWorktreesResponse, create(webWorktreesResponse, worktreeResponse)),
-    ),
-  ).toMatchObject(worktreeResponse);
+  ).toBe(fixtures.worktreeResponse);
 });
