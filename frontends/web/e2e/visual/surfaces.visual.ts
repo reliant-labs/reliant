@@ -582,7 +582,8 @@ const SURFACES: Surface[] = [
     // The scope switcher (Layout/scope/ScopeSwitcher.tsx), open from the
     // nav's `Org / Scope` chip with three projects of eight in view (the URL's
     // choice of several; ⇧↵ adds one). No groups in the shop's org, so no
-    // project is folded. Desktop only, like the selector: the phone surface's
+    // project is folded. The catalog's app with no code here is not listed:
+    // one row counts it. Desktop only, like the selector: the phone surface's
     // chat list has its own project list.
     name: 'scope-switcher',
     path: `/?projects=${FILTER_PROJECT_IDS.join(',')}`,

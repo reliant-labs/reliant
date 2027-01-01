@@ -1,14 +1,13 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * THE SWITCHER DOES NOT CALL AN APP A PROJECT, AND SHARES A GROUP (owner,
+ * THE SWITCHER LISTS PROJECTS, NEVER APPS, AND SHARES A GROUP (owner,
  * 2026-12-31: a colleague's switcher listed the org's hosted apps under
  * Projects, which read as private and deleted projects being shown to them):
  *
- *   - apps no project contains have their own section below Projects, saying
- *     project sharing doesn't limit who sees them; those with nothing deployed
- *     are folded, never the pinned one or the one in view, and a search finds
- *     them;
+ *   - apps no project contains are never rows of it, browsing or searching,
+ *     pinned or in view. One row counts those the Projects page lists and
+ *     leads to them there, searched for what is typed;
  *   - a group the viewer may edit has a Share button on its row, which opens
  *     the group's share step and sends the editor's request;
  *   - a project shared with the org says so.
@@ -16,11 +15,13 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render as rtlRender, screen } from "@testing-library/react";
+import { defaultParseSearch } from "@tanstack/react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 
 import { ResourceVisibility } from "@/gen/reliant/v1/common_pb";
 import type { ScopeGroup } from "@/lib/projectGroups";
+import { projectsSearchSchema } from "@/routeSchemas";
 import type { AppOnlyCatalogRow, ProjectCatalog, ProjectCatalogRow } from "@/services/projects/catalog";
 import type { Project } from "@/store/projectStore";
 
@@ -30,11 +31,12 @@ const state = vi.hoisted(() => ({
   own: [] as Project[],
   catalog: undefined as ProjectCatalog | undefined,
   pinned: new Set<string>(),
+  hidden: new Set<string>(),
   update: vi.fn(),
   navigate: vi.fn(),
 }));
 vi.mock("@/services/controlPlane/config", () => ({ hasControlPlane: true }));
-vi.mock("../../shellScopeNav", () => ({ navigateWithShellScope: state.navigate, navigateWithLens: vi.fn() }));
+vi.mock("../../shellScopeNav", () => ({ navigateWithShellScope: state.navigate, navigateKeepingShellScope: state.navigate, navigateWithLens: vi.fn() }));
 vi.mock("../../../Projects/ProjectSelector", () => ({ useSelectorCatalog: () => ({ catalog: state.catalog, loading: false }) }));
 vi.mock("@/hooks/project-queries", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/project-queries")>()),
@@ -53,7 +55,7 @@ vi.mock("@/hooks/project-group-service-hooks_gen", () => ({
 }));
 vi.mock("@/hooks/sidebar-project-queries", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/sidebar-project-queries")>()),
-  useSidebarProjectPrefs: () => ({ prefs: { filter: [], pinned: state.pinned, hidden: new Set(), showUngrouped: false, defaultScope: "" }, writable: true, loadFailed: false }),
+  useSidebarProjectPrefs: () => ({ prefs: { filter: [], pinned: state.pinned, hidden: state.hidden, showUngrouped: false, defaultScope: "" }, writable: true, loadFailed: false }),
 }));
 
 const { ScopeSwitcherPanel } = await import("../ScopeSwitcher");
@@ -122,7 +124,8 @@ function sections(): Record<string, string[]> {
   let heading = "";
   for (const el of screen.getByRole("listbox").children) {
     if (el.getAttribute("role") === "option") (out[heading] ??= []).push(el.getAttribute("data-testid")!);
-    else if (el.tagName === "DIV" && el.getAttribute("role") === "presentation") heading = el.querySelector("span")!.textContent!;
+    // A rule has no label: what follows it is under no heading.
+    else if (el.tagName === "DIV" && el.getAttribute("role") === "presentation") heading = el.querySelector("span")?.textContent ?? "";
   }
   return out;
 }
@@ -135,6 +138,7 @@ beforeEach(() => {
   state.groups = [];
   state.admin = false;
   state.pinned = new Set();
+  state.hidden = new Set();
   state.update.mockReset();
   state.navigate.mockReset();
   useShellLastPick.setState({ key: null });
@@ -144,67 +148,94 @@ afterEach(() => {
   closeGroupEditor();
 });
 
+const appRows = () => screen.queryAllByTestId(/^project-selector-row-app:/);
+const appsRow = () => screen.queryByTestId("scope-apps");
+const type = (value: string) => fireEvent.change(search(), { target: { value } });
+const press = (key: string) => fireEvent.keyDown(search(), { key });
+/** Where the last pick went, as the route reads it. */
+function opened() {
+  const [href] = state.navigate.mock.lastCall as [string];
+  const [path, query] = href.split("?");
+  return { path, search: projectsSearchSchema.parse(defaultParseSearch(query)) };
+}
+
 describe("apps no project contains", () => {
   beforeEach(memberWorld);
 
-  it("are never listed or counted as projects, and say project sharing doesn't limit them", () => {
-    panel();
-    expect(sections().Projects).toEqual([row("design"), row("notes")]);
-    expect(sections().Apps).toEqual([row("app:umami"), "scope-apps-fold"]);
-    expect(screen.getByTestId("shell-switcher-all-projects")).toHaveTextContent("2");
-    expect(screen.getByTestId("scope-apps-note")).toHaveTextContent("Hosted in Acme. Project sharing doesn’t limit who sees them.");
-  });
-
-  it("are folded when nothing is deployed, until shown", () => {
-    panel();
-    const fold = screen.getByTestId("scope-apps-fold");
-    expect(fold).toHaveTextContent("Show 2 with nothing deployed");
-    fireEvent.click(fold);
-    expect(sections().Apps).toEqual([row("app:umami"), "scope-apps-fold", row("app:sandbox-llm"), row("app:sandbox-ops")]);
-    expect(screen.getByTestId("scope-apps-fold")).toHaveTextContent("Hide 2 with nothing deployed");
-  });
-
-  it("are found by search though folded, under Apps and not Projects", () => {
-    panel();
-    fireEvent.change(search(), { target: { value: "sandbox" } });
-    expect(sections().Projects).toBeUndefined();
-    expect(sections().Apps).toEqual([row("app:sandbox-ops"), row("app:sandbox-llm")]);
-    expect(screen.queryByTestId("scope-apps-fold")).toBeNull();
-  });
-
-  it("are not folded away when pinned", () => {
-    state.pinned = new Set(["app:sandbox-ops"]);
-    panel();
-    expect(sections().Apps).toEqual([row("app:sandbox-ops"), row("app:umami"), "scope-apps-fold"]);
-  });
-
   it.each([
-    { by: "the page", pathname: "/forge/p/sandbox-ops", lastPick: null },
-    { by: "the last pick", pathname: "/settings", lastPick: "app:sandbox-ops" },
-  ])("are not folded away when in view (named by $by), and are checked", ({ pathname, lastPick }) => {
+    { when: "browsing", pathname: "/", query: "", lastPick: null, pinned: [] },
+    { when: "searching for one", pathname: "/", query: "sandbox", lastPick: null, pinned: [] },
+    { when: "one is pinned", pathname: "/", query: "", lastPick: null, pinned: ["app:sandbox-ops"] },
+    { when: "the page is one's console", pathname: "/forge/p/sandbox-ops", query: "", lastPick: null, pinned: [] },
+    { when: "one was the last pick", pathname: "/settings", query: "", lastPick: "app:sandbox-ops", pinned: [] },
+  ])("are never rows of the switcher, and nothing is checked for one: $when", ({ pathname, query, lastPick, pinned }) => {
+    state.pinned = new Set(pinned);
     useShellLastPick.setState({ key: lastPick });
     panel(pathname);
-    expect(sections().Apps).toEqual([row("app:sandbox-ops"), row("app:umami"), "scope-apps-fold"]);
-    expect(screen.getByTestId(row("app:sandbox-ops"))).toHaveAttribute("aria-selected", "true");
-    expect(activeRow()).toBe(row("app:sandbox-ops"));
+    type(query);
+    expect(appRows()).toEqual([]);
+    expect(appsRow()).toBeInTheDocument();
+    expect(screen.getAllByRole("option").filter((option) => option.getAttribute("aria-selected") === "true")).toEqual([]);
   });
 
-  it("follow the projects in keyboard order, the fold opening with Enter", () => {
+  it("are one row after the projects, and no part of All projects' count", () => {
     panel();
-    const visited = [activeRow()];
-    const down = () => {
-      fireEvent.keyDown(search(), { key: "ArrowDown" });
-      visited.push(activeRow());
-    };
-    for (let i = 0; i < 5; i++) down();
-    expect(visited).toEqual(["shell-switcher-all-projects", row("design"), row("notes"), row("app:umami"), "scope-apps-fold", "scope-tag-team:web"]);
+    expect(sections().Projects).toEqual([row("design"), row("notes")]);
+    expect(appsRow()).toHaveTextContent("3 apps without a project");
+    expect(screen.getByTestId("shell-switcher-all-projects")).toHaveTextContent("2");
+    expect(screen.queryByText("Apps")).toBeNull();
+  });
 
-    fireEvent.keyDown(search(), { key: "ArrowUp" });
-    fireEvent.keyDown(search(), { key: "Enter" });
-    down();
-    expect(activeRow()).toBe(row("app:sandbox-llm"));
-    fireEvent.keyDown(search(), { key: "Enter" });
-    expect(state.navigate).toHaveBeenLastCalledWith(undefined, { to: "/forge/p/sandbox-llm" });
+  it("are counted without the hidden ones, and the row is reached with ↓ and opened with ↵", () => {
+    state.hidden = new Set(["app:sandbox-llm"]);
+    panel();
+    expect(appsRow()).toHaveTextContent("2 apps without a project");
+    const visited = [activeRow()];
+    for (let i = 0; i < 4; i++) {
+      press("ArrowDown");
+      visited.push(activeRow());
+    }
+    expect(visited).toEqual(["shell-switcher-all-projects", row("design"), row("notes"), "scope-apps", "scope-tag-team:web"]);
+    press("ArrowUp");
+    press("Enter");
+    expect(state.navigate).toHaveBeenCalledOnce();
+    expect(opened()).toEqual({ path: "/projects", search: { browse: 1, section: "apps" } });
+  });
+
+  it("are counted by what a search matches, and the row takes the search along", () => {
+    panel();
+    type("sandbox");
+    expect(sections().Projects).toBeUndefined();
+    expect(appsRow()).toHaveTextContent("2 apps without a project");
+    expect(activeRow()).toBe("scope-apps");
+    press("Enter");
+    expect(opened()).toEqual({ path: "/projects", search: { browse: 1, section: "apps", q: "sandbox" } });
+  });
+
+  it("opens from a click too, and says one app as one", () => {
+    panel();
+    type("umami");
+    expect(appsRow()).toHaveTextContent("1 app without a project");
+    fireEvent.click(appsRow()!);
+    expect(opened().search.q).toBe("umami");
+  });
+
+  it("have no row when a search matches none, or all are hidden", () => {
+    panel();
+    type("notes");
+    expect(appsRow()).toBeNull();
+    cleanup();
+    state.hidden = new Set(APPS.map((a) => a.key));
+    panel();
+    expect(appsRow()).toBeNull();
+    type("sandbox");
+    expect(screen.getByTestId("scope-switcher-empty")).toHaveTextContent("Nothing matches “sandbox”.");
+  });
+
+  it("don't count the tour's sample app, which the Projects page doesn't list", () => {
+    state.catalog = { ...state.catalog!, rows: [...state.catalog!.rows, app("sample_shop", ["prod"])] };
+    panel();
+    expect(appsRow()).toHaveTextContent("3 apps without a project");
   });
 
   it("says which projects are shared with the org", () => {
