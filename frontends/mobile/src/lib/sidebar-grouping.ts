@@ -1,10 +1,16 @@
 import { compareChats, sortChats } from "@reliantlabs/app-core";
 import { groupWorkspaceChats } from "@reliantlabs/app-core/chat-grouping";
+import {
+  activityNeedsAttention,
+  isWorkspaceClosed,
+  mainWorkspaceOf,
+  workspaceOfChat,
+} from "@reliantlabs/app-core/chat-visibility";
 import type { Chat } from "../gen/reliant/v1/chat_pb";
-import { WorktreeStatus, type WorktreeSummary } from "../gen/reliant/v1/worktree_pb";
+import type { WorktreeSummary } from "../gen/reliant/v1/worktree_pb";
 
-const sortOrder = "newest_first";
-const needsAttention = () => false;
+const sortOrder = "needs_attention_first";
+const needsAttention = (chat: Chat) => activityNeedsAttention(chat.activity, chat.unread);
 
 /** Group only the chats already in the native list; never hide a chat on missing data. */
 export function sidebarGroups(chats: readonly Chat[], mainWorktrees?: readonly WorktreeSummary[]) {
@@ -21,13 +27,13 @@ export function sidebarGroups(chats: readonly Chat[], mainWorktrees?: readonly W
     byProject.set(id, projectChats);
   }
   const projects = [...byProject].map(([id, projectChats]) => {
-    const main = mainWorktrees?.find((workspace) => workspace.projectId === id);
+    const main = mainWorkspaceOf(id, mainWorktrees);
     const workspaces = groupWorkspaceChats(
       id,
       projectChats,
-      (chat) => chat.worktree ?? (!chat.worktreeId ? main : undefined),
+      (chat) => workspaceOfChat(chat, mainWorktrees),
       main,
-      main?.status === WorktreeStatus.COMPLETED || main?.status === WorktreeStatus.ABANDONED,
+      isWorkspaceClosed(main),
       sortOrder,
       needsAttention,
     );

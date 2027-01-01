@@ -2,9 +2,9 @@
 // it is ordered under each sort, grouped by project and workspace, and narrowed
 // by the machine filter. A chat's title is its id.
 //
-// Native offers no sort choice: its Recent list draws `newest_first` with
-// nothing marked as needing attention, and its search screen keeps the server's
-// order. The other sorts are still run from here on both sides.
+// Native offers no sort choice: its Recent list draws `needs_attention_first`,
+// and its search screen keeps the server's order. The other sorts are still run
+// from here on both sides.
 
 /** Minutes after the fixture's start. */
 const at = (minute: number) =>
@@ -146,12 +146,18 @@ export const fixtureMachineFilters: Array<{
   name: string;
   filter: string[];
   projects: FixtureSection[];
+  /** The same selection under `needs_attention_first`, where that differs. */
+  attentionFirst?: FixtureSection[];
 }> = [
   {
     name: "a branch workspace's machine and a pinned chat's",
     filter: ["box"],
     projects: [
       ["app", [["app-feature", ["feature-new", "feature-old"]]]],
+      ["lib", [["lib-main", ["lib-blocked"]]]],
+    ],
+    attentionFirst: [
+      ["app", [["app-feature", ["feature-old", "feature-new"]]]],
       ["lib", [["lib-main", ["lib-blocked"]]]],
     ],
   },
