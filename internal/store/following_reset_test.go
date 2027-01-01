@@ -245,10 +245,17 @@ func TestMovingAProjectsOrgMakesChatsThatAttachItPrivate(t *testing.T) {
 	f.exec(`UPDATE projects SET visibility = 'org', shared_at = NOW() WHERE id IN ('p-move', 'p-stay')`)
 	f.exec(`UPDATE chats SET visibility = 'project' WHERE id = 'c-attached'`)
 
+	// The preview counts what the move clears: the project's share and the
+	// attached chat's.
+	effects, err := store.ProjectOrgMoveEffects(context.Background(), f.env.ORM, "p-move", mvDst)
+	require.NoError(t, err)
+	assert.Equal(t, 2, effects.SharesToClear)
+
 	move := f.mvPrepared("p-move")
-	_, err := f.commit(context.Background(), core.ProjectOrgMoveCommit{MoveID: move.ID})
+	res, err := f.commit(context.Background(), core.ProjectOrgMoveCommit{MoveID: move.ID})
 	require.NoError(t, err)
 
+	assert.Equal(t, 2, res.Move.Counts.SharesCleared)
 	assert.Equal(t, 1, f.count(`SELECT count(*) FROM chats WHERE id = 'c-attached' AND visibility IS NULL`))
 	assert.Equal(t, 1, f.count(`SELECT count(*) FROM share_events WHERE resource_id = 'c-attached' AND action = 'moved'`))
 }

@@ -760,7 +760,9 @@ SELECT
     (SELECT count(*) FROM workflows w WHERE w.chat_id IN (SELECT c.id FROM chats c WHERE c.project_id = ?0)) AS runs,
     (SELECT count(*) FROM chats c WHERE c.project_id = ?0 AND c.visibility IS NOT NULL)
         + (SELECT count(*) FROM projects p WHERE p.id = ?0 AND p.visibility IS NOT NULL)
-        + (SELECT count(*) FROM chat_members m JOIN chats c ON c.id = m.chat_id WHERE c.project_id = ?0) AS shares,
+        + (SELECT count(*) FROM chat_members m JOIN chats c ON c.id = m.chat_id WHERE c.project_id = ?0)
+        + (SELECT count(*) FROM chat_projects cp JOIN chats c ON c.id = cp.chat_id
+           WHERE cp.project_id = ?0 AND c.project_id <> ?0 AND c.visibility = 'project') AS shares,
     (SELECT COALESCE(p.forge_project_name, '') FROM projects p WHERE p.id = ?0) AS forge_project_name`
 
 // projectOrgMoveMachinesSQL is every machine the project is attached to or
