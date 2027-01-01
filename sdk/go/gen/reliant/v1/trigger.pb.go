@@ -1364,7 +1364,9 @@ type WorkflowEventSource struct {
 	Workflows []string `protobuf:"bytes,1,rep,name=workflows,proto3" json:"workflows,omitempty"`
 	// Outcomes to fire on: "finished", "failed", or "blocked" (waiting on an
 	// approval or a question). Empty matches all three.
-	Outcomes      []string `protobuf:"bytes,2,rep,name=outcomes,proto3" json:"outcomes,omitempty"`
+	Outcomes []string `protobuf:"bytes,2,rep,name=outcomes,proto3" json:"outcomes,omitempty"`
+	// Also run for runs of your end users. Off by default.
+	EndUserRuns   bool `protobuf:"varint,3,opt,name=end_user_runs,json=endUserRuns,proto3" json:"end_user_runs,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1411,6 +1413,13 @@ func (x *WorkflowEventSource) GetOutcomes() []string {
 		return x.Outcomes
 	}
 	return nil
+}
+
+func (x *WorkflowEventSource) GetEndUserRuns() bool {
+	if x != nil {
+		return x.EndUserRuns
+	}
+	return false
 }
 
 // WorkflowTrigger is a trigger declared by a workflow definition (the
@@ -6774,10 +6783,11 @@ const file_reliant_v1_trigger_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"'\n" +
 	"\x0fRecordDueSource\x12\x14\n" +
-	"\x05table\x18\x01 \x01(\tR\x05table\"O\n" +
+	"\x05table\x18\x01 \x01(\tR\x05table\"s\n" +
 	"\x13WorkflowEventSource\x12\x1c\n" +
 	"\tworkflows\x18\x01 \x03(\tR\tworkflows\x12\x1a\n" +
-	"\boutcomes\x18\x02 \x03(\tR\boutcomes\"\x93\a\n" +
+	"\boutcomes\x18\x02 \x03(\tR\boutcomes\x12\"\n" +
+	"\rend_user_runs\x18\x03 \x01(\bR\vendUserRuns\"\x93\a\n" +
 	"\x0fWorkflowTrigger\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12\x16\n" +
