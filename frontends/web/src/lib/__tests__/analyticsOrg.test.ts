@@ -72,10 +72,10 @@ async function loadPage(config: Record<string, string> = CONFIG) {
     trackEvent,
     globals,
     orgs,
-    settings(analyticsEnabled: boolean) {
+    settings(analyticsEnabled: boolean, crashReportingEnabled = true) {
       queryClient.setQueryData(
         privacySettingsKey(),
-        create(GetPrivacySettingsResponseSchema, { crashReportingEnabled: true, analyticsEnabled }),
+        create(GetPrivacySettingsResponseSchema, { crashReportingEnabled, analyticsEnabled }),
       );
     },
     signIn(id: string, analyticsEnabled = true) {
@@ -208,6 +208,33 @@ describe("the org a product event names", () => {
     page.settings(false);
 
     expect(page.record()).toEqual([]);
+  });
+
+  it("goes with no event at all once crash reporting is switched off", async () => {
+    const page = await running();
+    page.telemetry.setReloadForTests(() => {});
+    page.orgs.setEffectiveOrg("org_1");
+
+    page.settings(true, false);
+
+    expect(page.record()).toEqual([]);
+  });
+
+  it.each([
+    ["analytics", false, true],
+    ["crash reporting", true, false],
+  ])("is on no held event once %s is found to be off", async (_switch, analytics, crash) => {
+    const page = await loadPage();
+    page.telemetry.setReloadForTests(() => {});
+    page.orgs.bindActiveOrgUser("u_a");
+    page.telemetry.setTelemetryUserId({ id: "u_a" });
+    page.orgs.setEffectiveOrg("org_1");
+    page.trackEvent("held");
+    page.settings(analytics, crash);
+
+    await page.telemetry.initTelemetry();
+
+    expect(page.sent()).toEqual([]);
   });
 
   it.each([
