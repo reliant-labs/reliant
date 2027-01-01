@@ -130,7 +130,14 @@ Two kinds of request are not recorded: image and video generation (the generatio
 
 **Why we keep it:** to show you your own usage (tokens, models, error rates) and to run the service: spotting a runaway loop, diagnosing a provider outage, and planning capacity.
 
-**Who can see it:** only you, and only your own. Organization admins can't see usage on your own API keys or logins. Usage on Reliant AI is also part of your billing records.
+**Who can see it:** only you see the records themselves, and only your own. Organization admins can't see usage on your own API keys or logins. Usage on Reliant AI is also part of your billing records.
+
+A release page in your organization shows two things worked out from them. When one of your organization chats made a GitHub pull request in the release:
+
+- members of the organization whose own GitHub account can access the repository see that it was made with Reliant, with which workflow and which models
+- those of them who can also read the organization's billing see what the organization paid for it. What ran on your own API keys or logins is never shown or counted
+
+They don't see which chat or whose it was, and they can't open it. Chats outside the organization are never shown to anyone else.
 
 **What an organization keeps of calls it pays for:** for a call made on an organization's API key, a team seat it pays for, or its Reliant AI credits, a daily total per day, account, member, provider, model and purpose (token counts, calls and errors, and time taken), so its admins can see what their accounts are used for. It never includes calls on your own accounts. Deleting your account deletes your rows.
 
