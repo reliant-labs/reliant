@@ -1,0 +1,14 @@
+name: check_passes
+description: Check mode passes without any release approval.
+inputs:
+  platform: ios
+  mode: check
+  commit: "0123456789abcdef0123456789abcdef01234567"
+  build_number: "17"
+events:
+  - node: run_release
+    output: {exit_code: 0, stdout: "Checks passed"}
+expect:
+  outcome: completed
+  reached: [validate_inputs, run_release, finished]
+  not_reached: [approve, failed]
