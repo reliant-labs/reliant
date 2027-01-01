@@ -1,0 +1,6 @@
+--- FAIL: TestAWriteWhoseRetriesRanOutIsSentUnlessItMayBeOut
+--- FAIL: TestAWriteWhoseRetriesRanOutIsSentUnlessItMayBeOut/nothing_went_out
+--- FAIL: TestAWriteWhoseRetriesRanOutIsSentUnlessItMayBeOut/the_service_refused_it
+--- FAIL: TestAWriteWhoseRetriesRanOutIsSentUnlessItMayBeOut/it_may_be_out
+FAIL github.com/reliant-labs/reliant/internal/db
+FAIL github.com/reliant-labs/reliant/internal/workflow/runtime/activities
