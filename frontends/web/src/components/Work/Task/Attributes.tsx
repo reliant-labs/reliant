@@ -7,7 +7,7 @@
  * reported, never overwritten.
  */
 
-import { Hourglass, Lock, Plus, UserRound } from "lucide-react";
+import { Hourglass, Plus, UserRound } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { SafeMarkdown } from "@/components/Chat/SafeMarkdown";
@@ -118,7 +118,7 @@ export function TaskAttributes({ orgId, task, links, who }: { orgId: string; tas
           </TagPicker>
         </Row>
         <Row label="Projects">
-          <ProjectsPicker projects={projects} value={visibleProjects.map((p) => p.projectId)} onChange={(ids) => update({ projectIds: { ids } })} disabled={busy}>
+          <ProjectsPicker projects={projects} value={visibleProjects.map((p) => p.projectId)} hidden={privateProjects} onChange={(ids) => update({ projectIds: { ids } })} disabled={busy}>
             {visibleProjects.map((p) => {
               const name = projects.find((project) => project.id === p.projectId)?.name ?? "A project";
               return (
@@ -129,12 +129,6 @@ export function TaskAttributes({ orgId, task, links, who }: { orgId: string; tas
               );
             })}
           </ProjectsPicker>
-          {privateProjects > 0 && (
-            <p className="mt-1 flex items-center gap-1.5 text-muted-foreground">
-              <Lock className="size-3.5" aria-hidden="true" />
-              {privateProjects === 1 ? "Private project" : `${privateProjects} private projects`}
-            </p>
-          )}
         </Row>
         <WriteError message={error} onDismiss={clearError} />
       </dl>
@@ -142,7 +136,7 @@ export function TaskAttributes({ orgId, task, links, who }: { orgId: string; tas
       <dl className={GROUP}>
         {groups.map((group) => (
           <Row key={group.heading} label={group.heading}>
-            <LinkList links={group.links} />
+            <LinkList links={group.links} who={who} />
           </Row>
         ))}
         {task.source !== WorkSource.RELIANT && task.source !== WorkSource.UNSPECIFIED && (

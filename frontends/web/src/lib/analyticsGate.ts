@@ -9,15 +9,11 @@
  * same page. Events the runtime holds while the SDK loads are judged by the
  * tier it starts under.
  *
- * Crash reports are a separate switch and keep the user id, which the runtime
- * withholds while opted out, so once the SDK runs it is stamped here then
- * (never under GPC or DNT, as the runtime does).
- *
- * Before the SDK runs nothing is stamped here. The runtime is told the user,
- * queues it, and reads GPC / DNT again as it replays it, ahead of the errors it
- * held. So those carry the id only if the gate is open as the SDK starts (shut,
- * the user is replayed as nobody), and an event recorded before anyone was
- * named carries none.
+ * Crash reports are a separate switch and keep the user id while analytics is
+ * off. The runtime does that for the crash-report user it is told, separately
+ * from analytics' user, and it withholds both under GPC / DNT, reading them
+ * again before it records an error. So this module stamps no id of its own: it
+ * names both to the runtime, which holds them until the SDK runs.
  */
 
 import {
@@ -28,7 +24,7 @@ import {
   revokeAnalyticsConsent,
   setTelemetryUser,
 } from "@reliantlabs/forge-web-runtime";
-import { setTelemetryAttributes } from "@reliantlabs/forge-web-runtime/telemetry";
+import { setCrashReportUser } from "@reliantlabs/forge-web-runtime/telemetry";
 
 import {
   privacyConsent,
@@ -40,8 +36,6 @@ import {
 /** Whether the runtime is opted in; null until first applied. */
 let open: boolean | null = null;
 let userId: string | null = null;
-/** The user id this module last stamped for crash reports. */
-let stamped = "";
 /** Whether an account has been signed out or replaced on this page. */
 let accountChanged = false;
 /** Whether the switch has been off: what the runtime holds may be from then. */
@@ -50,8 +44,6 @@ let refused = false;
 let sdkAsked = false;
 /** The SDK is loading, holding what was recorded so far. */
 let starting = false;
-/** The SDK has started: the runtime may be told the user. */
-let sdkRunning = false;
 /** Keeps the gate shut until the SDK has started, so what it held is dropped. */
 let holding = false;
 let unwatch: (() => void) | null = null;
@@ -66,23 +58,10 @@ export function accountChangedOnThisPage(): boolean {
   return accountChanged;
 }
 
-// The runtime's Global Privacy Control / Do Not Track rule, which it does not export.
-function browserAsksNotToTrack(): boolean {
-  const nav = navigator as Navigator & { globalPrivacyControl?: boolean; msDoNotTrack?: string };
-  const legacy = (window as Window & { doNotTrack?: string }).doNotTrack;
-  return (
-    nav.globalPrivacyControl === true ||
-    [nav.doNotTrack, nav.msDoNotTrack, legacy].some((value) => value === "1" || value === "yes")
-  );
-}
-
-// The user id for crash reports, which the runtime withholds while opted out.
-function stampCrashReportUser(): void {
-  if (!sdkRunning) return;
-  const next = userId && !browserAsksNotToTrack() ? userId : "";
-  if (!next && !stamped) return;
-  stamped = next;
-  setTelemetryAttributes({ userId: next });
+// Who crash reports name while analytics is off: nobody once crash reporting
+// is off too.
+function nameCrashReportUser(): void {
+  setCrashReportUser(privacyConsent().crashReportingEnabled ? userId : null);
 }
 
 /** The signed-in user's id, or null after sign-out. */
@@ -90,12 +69,10 @@ export function nameTelemetryUser(id: string | null): void {
   if (userId !== null && id !== userId) accountChanged = true;
   userId = id;
   watchAnalyticsConsent();
+  // First, so the calls below never stamp the previous account's.
+  nameCrashReportUser();
   applyAnalyticsConsent();
-  // Until the SDK runs, the runtime only queues it, so it is told of every
-  // change and never replays an account that has gone. Running and closed,
-  // telling it would blank the id on crash reports.
-  if (!sdkRunning || open) setTelemetryUser(id);
-  else stampCrashReportUser();
+  setTelemetryUser(id);
 }
 
 /** Make the runtime match the setting now. */
@@ -120,7 +97,6 @@ export function applyAnalyticsConsent(): void {
     } catch {
       // Blocked storage kept nothing.
     }
-    stampCrashReportUser();
     return;
   }
 
@@ -148,7 +124,12 @@ export function syncAnalyticsGate(): void {
 /** Follow the setting from here on: each load, change and sign-out. Idempotent. */
 export function watchAnalyticsConsent(): void {
   if (unwatch) return;
-  const stopLoads = subscribePrivacyConsent(() => applyAnalyticsConsent());
+  // Subscribed before telemetry.ts's withdrawal listener, so a crash-reporting
+  // switch off clears the crash user before disableTelemetry() ignores it.
+  const stopLoads = subscribePrivacyConsent(() => {
+    nameCrashReportUser();
+    applyAnalyticsConsent();
+  });
   const stopClears = subscribePrivacyConsentCleared(() => {
     accountChanged = true;
     holding = starting;
@@ -161,24 +142,21 @@ export function watchAnalyticsConsent(): void {
 }
 
 /**
- * Call as the SDK starts, and the returned function once it has, saying
- * whether it is running. What the runtime holds may be from before an account
- * change, or from while the switch was off, so the gate then stays shut
- * meanwhile, which drops it.
+ * Call as the SDK starts, and the returned function once it has. What the
+ * runtime holds may be from before an account change, or from while the switch
+ * was off, so the gate then stays shut meanwhile, which drops it.
  */
-export function startAnalyticsGate(): (running: boolean) => void {
+export function startAnalyticsGate(): () => void {
   sdkAsked = true;
   starting = true;
   holding = accountChanged || refused;
   applyAnalyticsConsent();
-  return (running) => {
+  return () => {
     starting = false;
     holding = false;
-    sdkRunning = running;
     applyAnalyticsConsent();
-    // Both read GPC / DNT again, which may have changed while it loaded.
-    if (!open) stampCrashReportUser();
-    else if (sdkRunning) setTelemetryUser(userId);
+    // Reads GPC / DNT again for every span, not only the next error.
+    setTelemetryUser(userId);
   };
 }
 
@@ -188,11 +166,9 @@ export function resetAnalyticsGateForTests(): void {
   unwatch = null;
   open = null;
   userId = null;
-  stamped = "";
   accountChanged = false;
   refused = false;
   sdkAsked = false;
   starting = false;
-  sdkRunning = false;
   holding = false;
 }

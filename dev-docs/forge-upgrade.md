@@ -144,6 +144,7 @@ beyond `go.mod`/`go.sum`/`forge.yaml` and regenerated output. Rows before
 
 | Date | From → to (forge) | PR | reliant-side migrations | forge friction |
 |---|---|---|---|---|
+| 2027-01-01 | `v1.67.0` → `v1.67.1-0.20261231233648-9b5913579778` (forge main @ `9b5913579778`, the newest main commit whose full CI is green) | this PR | opened by rc-train with work left for a person: upgrade exit 9, 6 needs_human item(s), pin-forge.sh exit 0, AGENTS.md unchanged, go mod tidy ok (see the PR body) | none recorded (automated bump) |
 | 2027-01-01 | `v1.66.0` → `v1.66.1-0.20261231214145-0977bd05bfc3` (forge main @ `0977bd05bfc3`, the newest main commit whose full CI is green) | this PR | opened by rc-train with work left for a person: upgrade exit 9, 17 needs_human item(s), pin-forge.sh exit 0, AGENTS.md unchanged, go mod tidy ok (see the PR body) | none recorded (automated bump) |
 | 2026-12-31 | `v1.65.0` → `v1.66.0` (forge main @ `9e82bde6f543`, the newest main commit whose full CI is green) | this PR | opened by rc-train with work left for a person: upgrade exit 1, 0 needs_human item(s), pin-forge.sh exit 1, AGENTS.md unchanged, go mod tidy ok (see the PR body) | none recorded (automated bump) |
 | 2026-12-31 | `v1.64.0` → `v1.65.0` (forge main @ `76aead4e5ccd`, the newest main commit whose full CI is green) | this PR | opened by rc-train with work left for a person: upgrade exit 9, 9 needs_human item(s), pin-forge.sh exit 0, AGENTS.md unchanged, go mod tidy ok (see the PR body) | none recorded (automated bump) |

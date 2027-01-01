@@ -372,7 +372,7 @@ it("sends the selected model with attachments and hides options for viewers", as
   mockMeta = mockChat;
 });
 
-it("puts Pause in the composer and exposes Queue only once the draft has content", async () => {
+it("keeps Queue disabled beside Pause until the draft has content", async () => {
   mockAttachmentIds = [];
   mockMeta = { ...mockChat, activity: ChatActivity.RUNNING, workflowState: 0 } as Chat;
   let tree!: ReturnType<typeof create>;
@@ -382,11 +382,16 @@ it("puts Pause in the composer and exposes Queue only once the draft has content
   const button = (label: string) =>
     tree.root.findAllByType(NativeIconButton).find((node) => node.props.label === label);
   expect(tree.root.findByType(ChatRunningIndicator).props.label).toBe("Thinking");
-  expect(button("Pause agent")).toBeDefined();
-  expect(button("Send message")).toBeUndefined();
-  expect(button("Queue message for the agent’s next turn")).toBeUndefined();
+  const composer = tree.root.findByType(ComposerOptions);
+  expect(composer.findAllByType(NativeIconButton).map((node) => node.props.label)).toEqual([
+    "Pause agent",
+    "Queue message for the agent’s next turn",
+  ]);
+  expect(button("Queue message for the agent’s next turn")!.props.disabled).toBe(true);
+  await act(async () => tree.root.findByType(TextInput).props.onChangeText("  \n "));
+  expect(button("Queue message for the agent’s next turn")!.props.disabled).toBe(true);
   await act(async () => tree.root.findByType(TextInput).props.onChangeText("Next thought"));
-  expect(button("Queue message for the agent’s next turn")).toBeDefined();
+  expect(button("Queue message for the agent’s next turn")!.props.disabled).toBe(false);
   expect(button("Pause agent")).toBeDefined();
   await act(async () => button("Pause agent")!.props.onPress());
   expect(mockPause).toHaveBeenCalledWith({ chatId: "chat" });
