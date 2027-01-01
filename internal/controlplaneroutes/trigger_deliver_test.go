@@ -53,7 +53,7 @@ func TestTriggerDeliver(t *testing.T) {
 				return v
 			}
 			mux := http.NewServeMux()
-			mux.Handle(TriggerDeliverPath, NewTriggerDeliverHandler(deliverer, sources, or(tc.secret, secret)))
+			mux.Handle(TriggerDeliverPath, NewTriggerDeliverHandler(deliverer, sources, oneKey(t, or(tc.secret, secret))))
 			req := httptest.NewRequest(or(tc.method, http.MethodPost), "/internal/triggers/deliver/"+or(tc.source, "contact"), strings.NewReader(tc.body))
 			if auth := or(tc.auth, "Bearer "+sign(t, secret)); auth != "" {
 				req.Header.Set("Authorization", auth)

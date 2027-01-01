@@ -120,7 +120,7 @@ func TestLinkAppToProject(t *testing.T) {
 				req.Header.Set("Authorization", auth)
 			}
 			w := httptest.NewRecorder()
-			NewLinkAppToProjectHandler(store, members, sec).ServeHTTP(w, req)
+			NewLinkAppToProjectHandler(store, members, oneKey(t, sec)).ServeHTTP(w, req)
 			require.Equal(t, tt.want, w.Code, w.Body.String())
 			if tt.wantBody != "" {
 				assert.JSONEq(t, tt.wantBody, w.Body.String())
@@ -140,6 +140,6 @@ func TestLinkAppToProjectNilMembershipFailsClosed(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, LinkAppToProjectPath, strings.NewReader(linkBody))
 	req.Header.Set("Authorization", "Bearer "+sign(t, "s"))
 	w := httptest.NewRecorder()
-	NewLinkAppToProjectHandler(&fakeLinkStore{}, nil, "s").ServeHTTP(w, req)
+	NewLinkAppToProjectHandler(&fakeLinkStore{}, nil, oneKey(t, "s")).ServeHTTP(w, req)
 	assert.Equal(t, http.StatusUnauthorized, w.Code)
 }

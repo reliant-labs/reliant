@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"strings"
+
+	"github.com/reliant-labs/reliant/internal/auth"
 )
 
 // TriggerDeliverPath is where control-plane delivers one of its own event
@@ -54,7 +56,7 @@ func ParseTriggerSources(pairs []string) (map[string]string, error) {
 // same enabled check (409), filter and history. The Idempotency-Key is
 // required, since the sender retries: it is the event's id, and a repeat
 // records nothing new.
-func NewTriggerDeliverHandler(deliverer TriggerDeliverer, sources map[string]string, secret string) http.Handler {
+func NewTriggerDeliverHandler(deliverer TriggerDeliverer, sources map[string]string, keys *auth.InternalServiceKeys) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != http.MethodPost {
@@ -62,7 +64,7 @@ func NewTriggerDeliverHandler(deliverer TriggerDeliverer, sources map[string]str
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		if secret == "" || deliverer == nil || !validHostedRedeemBearer(r.Header.Get("Authorization"), secret) {
+		if deliverer == nil || !keys.ValidBearer(r.Context(), r.Header.Get("Authorization")) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
