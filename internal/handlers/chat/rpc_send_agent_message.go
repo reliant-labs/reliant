@@ -80,14 +80,10 @@ func (s *Service) SendAgentMessage(
 	runUser := chat.UserID
 	member := sender != runUser
 	if member {
-		// Text is all a member's message to one thread carries, to a chat
-		// on the org's accounts, under ids of their own, and within their
-		// queue, which is counted where it is queued, below
-		// (chat-collaboration.md §5.3, §6.3, §6.4, §7).
+		// Text is all a member's message to one thread carries, under ids
+		// of their own, and within their queue, which is counted where it
+		// is queued, below (chat-collaboration.md §6.3, §6.4, §7).
 		if err := refuseMemberAttachments(req.Msg.Attachments); err != nil {
-			return nil, err
-		}
-		if err := s.refusePersonallyFunded(ctx, chat); err != nil {
 			return nil, err
 		}
 		clientID = memberMessageID(sender, clientID)
@@ -512,6 +508,32 @@ func (s *Service) startRunForQueuedRow(ctx context.Context, chat *db.Chat, threa
 	if s.runs != nil {
 		release := s.runs.LockRunControl(ctx, chat.ID)
 		defer release()
+
+		// Another send may have started a run, then a pause or cancellation
+		// may have stopped it. Read both identity and durable status under
+		// the lock: an accepted doorbell alone does not promise a next turn.
+		current, err := s.chatViews().GetChat(ctx, chat.ID)
+		if err != nil {
+			return refuse(err)
+		}
+		root, err := s.deps.Workflows.LoadWorkflow(ctx, current.MainThreadID())
+		if err != nil {
+			return refuse(err)
+		}
+		if root == nil {
+			return refuse(fmt.Errorf("chat has no workflow status"))
+		}
+		paused := root.Status == db.Paused()
+		if paused {
+			if refused, err := s.resumePausedRunForMessageLocked(ctx, current.UserID, current, threadID, messageID); refused != nil || err != nil {
+				return refused, err
+			}
+		}
+		if (paused || !sameRunID(chat, current)) && root.Status.StopReason != core.StopReasonCancelled &&
+			!s.wakeLiveRun(ctx, current, threadID, threadwake.ReasonMailbox) {
+			return connect.NewResponse(&reliantv1.SendAgentMessageResponse{Success: true, Message: queuedReceipt}), nil
+		}
+		chat = current
 	}
 
 	if chat.WorkflowName == nil || *chat.WorkflowName == "" {
@@ -560,6 +582,11 @@ func (s *Service) startRunForQueuedRow(ctx context.Context, chat *db.Chat, threa
 		Success: true,
 		Message: "The agent finished just as this was queued, so a new turn has started to read it.",
 	}), nil
+}
+
+// sameRunID reports whether two reads of a chat name the same run.
+func sameRunID(a, b *db.Chat) bool {
+	return a.RunID == b.RunID || (a.RunID != nil && b.RunID != nil && *a.RunID == *b.RunID)
 }
 
 // newRunOptions is how every run SendMessage starts for an existing chat is

@@ -318,6 +318,8 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge fix build-images-vuln-scan`](#reliant-forge-fix-build-images-vuln-scan) | Move the scaffolded build-images.yml from the anchore SBOM action and Trivy to forge vuln scan |
 | [`reliant forge fix ci-forge-release-binary`](#reliant-forge-fix-ci-forge-release-binary) | Make the scaffolded workflows install forge's signed release binary through scripts/forge.sh instead of compiling it with go install |
 | [`reliant forge fix ci-oidc-permissions`](#reliant-forge-fix-ci-oidc-permissions) | Grant id-token: write to each GitHub Actions job that runs forge test report, so it uploads with OIDC and no secret |
+| [`reliant forge fix clickstack-bootstrap-timeout`](#reliant-forge-fix-clickstack-bootstrap-timeout) | Give the local ClickStack collector a minute to bootstrap on loaded machines |
+| [`reliant forge fix clickstack-supervisor-check`](#reliant-forge-fix-clickstack-supervisor-check) | Stop the local ClickStack from starting a second collector supervisor beside the running one |
 | [`reliant forge fix cmd-server-config`](#reliant-forge-fix-cmd-server-config) | Add the exported cmd.ServerConfig to the command tree's owned serve.go, so a test can boot the server root in-process (forge#2903) |
 | [`reliant forge fix composition-graph`](#reliant-forge-fix-composition-graph) | Move a project off Infra / NewComponents / ServeSpec onto the composition graph |
 | [`reliant forge fix config-proto-package`](#reliant-forge-fix-config-proto-package) | Move the config protos to proto/<project>/config/v1, package <project>.config.v1 (no shared config.v1 since v1.0.0) |
@@ -387,6 +389,8 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge lint fix build-images-vuln-scan`](#reliant-forge-lint-fix-build-images-vuln-scan) | Move the scaffolded build-images.yml from the anchore SBOM action and Trivy to forge vuln scan |
 | [`reliant forge lint fix ci-forge-release-binary`](#reliant-forge-lint-fix-ci-forge-release-binary) | Make the scaffolded workflows install forge's signed release binary through scripts/forge.sh instead of compiling it with go install |
 | [`reliant forge lint fix ci-oidc-permissions`](#reliant-forge-lint-fix-ci-oidc-permissions) | Grant id-token: write to each GitHub Actions job that runs forge test report, so it uploads with OIDC and no secret |
+| [`reliant forge lint fix clickstack-bootstrap-timeout`](#reliant-forge-lint-fix-clickstack-bootstrap-timeout) | Give the local ClickStack collector a minute to bootstrap on loaded machines |
+| [`reliant forge lint fix clickstack-supervisor-check`](#reliant-forge-lint-fix-clickstack-supervisor-check) | Stop the local ClickStack from starting a second collector supervisor beside the running one |
 | [`reliant forge lint fix cmd-server-config`](#reliant-forge-lint-fix-cmd-server-config) | Add the exported cmd.ServerConfig to the command tree's owned serve.go, so a test can boot the server root in-process (forge#2903) |
 | [`reliant forge lint fix composition-graph`](#reliant-forge-lint-fix-composition-graph) | Move a project off Infra / NewComponents / ServeSpec onto the composition graph |
 | [`reliant forge lint fix config-proto-package`](#reliant-forge-lint-fix-config-proto-package) | Move the config protos to proto/<project>/config/v1, package <project>.config.v1 (no shared config.v1 since v1.0.0) |
@@ -505,6 +509,9 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge obs issue unresolve`](#reliant-forge-obs-issue-unresolve) | Reopen a resolved or ignored issue |
 | [`reliant forge obs issues`](#reliant-forge-obs-issues) | Grouped errors: what is failing, how often, since which release |
 | [`reliant forge obs logs`](#reliant-forge-obs-logs) | Search and tail logs |
+| [`reliant forge obs maintenance`](#reliant-forge-obs-maintenance) | Declare and list planned maintenance, so its errors open no issues |
+| [`reliant forge obs maintenance declare`](#reliant-forge-obs-maintenance-declare) | Declare planned maintenance on an env |
+| [`reliant forge obs maintenance list`](#reliant-forge-obs-maintenance-list) | List the planned maintenance that covers an env |
 | [`reliant forge obs metrics`](#reliant-forge-obs-metrics) | List and query metrics; print the declared schema |
 | [`reliant forge obs metrics declared`](#reliant-forge-obs-metrics-declared) | Print the metrics a service declares: name, type, unit, attributes, stability |
 | [`reliant forge obs metrics describe`](#reliant-forge-obs-metrics-describe) | One metric: its kind, export interval, attributes and the breakdowns worth trying |
@@ -519,6 +526,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge obs receivers delete`](#reliant-forge-obs-receivers-delete) | Delete an alert receiver |
 | [`reliant forge obs receivers list`](#reliant-forge-obs-receivers-list) | List the org's alert receivers |
 | [`reliant forge obs receivers test`](#reliant-forge-obs-receivers-test) | Send a test alert to a receiver |
+| [`reliant forge obs removed-rpcs`](#reliant-forge-obs-removed-rpcs) | May this change remove its rpcs? An exit status: 0 nothing calls them in the env, 1 still called, 2 cannot tell |
 | [`reliant forge obs session`](#reliant-forge-obs-session) | What one user did: a text timeline of navigations, clicks, failed requests and errors |
 | [`reliant forge obs sessions`](#reliant-forge-obs-sessions) | Real-user browser sessions: who hit errors, and which have a replay |
 | [`reliant forge obs skew`](#reliant-forge-obs-skew) | Version skew: which releases browsers still run, and how much traffic is on the live one |
@@ -3174,9 +3182,11 @@ the project's single declared control plane is used; with several, --env is
 required. A run can span envs, so the env only chooses where to ask.
 
 Exit codes (the hosted primitives' shared table):
-  0  every stage passed (skipped stages count as passed)
+  0  every stage passed (skipped stages count as passed; a check that was
+     not determined is named beside the verdict, see --strict)
   1  a stage failed or errored, or the request cannot be served (a run too
-     large to read as one timeline)
+     large to read as one timeline); with --strict also a run that passed
+     with a check that was not determined
   2  the control plane could not be read — unreachable, auth refused, or it
      does not serve run timelines
   5  a stage is still running: retry this command, the run has not finished
@@ -3185,8 +3195,15 @@ A run id nothing has written under is an EMPTY timeline and exits 5, never 0:
 an id nobody used is not a pass. The control plane answers another
 organisation's run id the same way, so this cannot be used to probe them.
 
+NOT DETERMINED: a release that already ran in an env can be let back in over a
+check that found no answer, a vulnerability scan that never ran for example.
+That check is skipped, so the run still passes. The verdict line names it, and
+--json lists it under "undetermined", which is empty when there is none.
+--strict makes such a run exit 1; "verdict" stays "passed".
+
 Examples:
   forge ci run "github:acme/app/12345/1"
+  forge ci run "$RUN_ID" --strict
   forge ci run "$RUN_ID" --env prod --json | jq -r '.stages[] | select(.status != "passed")'
 
 ```
@@ -3200,6 +3217,7 @@ reliant forge ci run <run-id> [flags]
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
 | `--env` | `string` | - | Env whose declared control plane to ask (default: the project's only one) |
 | `--json` | `bool` | - | Emit the timeline as JSON (same exit codes as text mode) |
+| `--strict` | `bool` | - | Exit 1 when a run that passed holds a check that was not determined |
 | `--token` | `string` | - | Credential to use, ahead of the env var and the credentials file |
 
 ---
@@ -6389,7 +6407,8 @@ says so: the grant is not checked there and the audit record is local.
 An env with data_access.component = forge.QueryComponent {} runs its cluster
 and external databases' queries in that component, which holds their
 credentials: forge reads no Secret and opens no port-forward. With a
-control_plane the control plane asks it. Without one, forge mints a ten-minute
+control_plane, forge asks the control plane, which does not call the component
+yet. Without one, forge mints a ten-minute
 token for your member ServiceAccount and reaches it through the Kubernetes API
 server; --member picks the member when you are more than one.
 
@@ -8756,6 +8775,13 @@ Before asking for confirmation it shows what will be deleted: the env's id,
 project, control plane, deployments and bound custom domains. The control
 plane refuses to delete an env while a custom domain is bound to it.
 
+A control plane may ask for more before it deletes a PROTECTED env: an org owner
+or admin, signed in as themselves, with a one-time code it emails them. forge
+asks for that code here. With no terminal (or CI=1) it says where the code went
+and exits 9; re-run with the code on stdin, never in the command itself:
+
+  forge env delete prod --yes --code-stdin < /secure/code
+
 Only hosted environments: for a local stack use `forge env down`, which never
 deletes anything on a control plane and which this command never uses.
 
@@ -8768,6 +8794,7 @@ reliant forge env delete <environment> | --id <environment-id> [flags]
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--code-stdin` | `bool` | - | Read the emailed one-time code for a protected environment from stdin (requires --yes) |
 | `--endpoint` | `string` | - | Control plane holding an env that is no longer declared under deploy/kcl/: one this project is bound to (.forge/hosted-projects.json) or Reliant cloud; https, or http to localhost only (default: the one this project is bound to) |
 | `--id` | `string` | - | Delete the hosted environment with this control-plane id (an env no longer declared under deploy/kcl/); a name given beside it must match |
 | `--keep-data` | `bool` | - | Keep the environment's managed databases (retained, still billed as storage) instead of destroying them |
@@ -8957,7 +8984,10 @@ Exit codes (release deploys):
   1  failed: invalid input, unreadable ledger, release not found, DEGRADED,
      or health_gate_regressed — the release regressed in an env this one's
      delivery_policy.health_gate follows
-  2  undetermined — we could not look (the control plane was unreachable)
+  2  undetermined — we could not look (the control plane was unreachable),
+     or an app is STOPPED: the release went out to the others, and the
+     stopped one starts on it. Nothing failed and nothing is to be re-run
+     (--json: .stopped names each app and why)
   3  promotion_conflict / source_moved — the env (or --from's source) moved
      since the plan was read. Stop and look; retrying would overwrite it
   4  rollout_in_flight / environment_pinned — declined, nothing lost. Wait
@@ -11560,7 +11590,13 @@ which is how a secret is rotated (there is no separate rotate command).
 
 The VALUE is read from stdin, never from argv — an argv value would land
 in shell history and in the process table. Pipe it, or run it at a terminal:
-it prompts, reads with no echo, and ends the value at Ctrl-D:
+it prompts and reads with no echo. Enter submits; bracketed pastes keep their
+line breaks. For a terminal without bracketed paste support, use --multiline:
+Enter then adds a newline and Ctrl-D (or Ctrl-Z) submits. This mode is automatic
+on Windows or when the prompt is redirected. Use --multiline for any unmarked
+multi-line paste — read boundaries cannot distinguish it from typing:
+
+  forge secret set --env dev TLS_KEY --multiline
 
   printf '%s' "$TOKEN" | forge secret set --env dev STRIPE_SECRET_KEY
   forge secret set --env dev TLS_KEY --from-file ./key.pem
@@ -11580,6 +11616,7 @@ reliant forge env secret set --env <environment> <KEY> [flags]
 | `--env` | `string` | - | Environment whose secret store to act on (required; deploy/kcl/<env>/) |
 | `--from-file` | `string` | - | Read the value from a file instead of stdin |
 | `--kube-context` | `string` | - | Kube context to use (default: the env's declared cluster) |
+| `--multiline` | `bool` | - | Read terminal input until Ctrl-D or Ctrl-Z, keeping unmarked pasted newlines |
 | `--store` | `string` | - | Store kind to act on when two stores declare a name (hosted, openbao, gcpsm) |
 
 ---
@@ -12006,7 +12043,8 @@ EXIT CODES — a pipeline branches on these directly:
   2  we could not DETERMINE — a cluster or control plane was unreachable, a
      credential was refused, the thing is unobservable (a hosted static site
      that serves no release marker included), or this checkout's promotion
-     ledger is stale
+     ledger is stale; with --wait, also a STOPPED app: every other app runs
+     the release, and the stopped one starts on it (--json: .stopped)
   6  --wait only: SUPERSEDED — a newer promotion replaced the one waited on
   7  QUEUED — the bound release is accepted and recorded, and the control plane
      holds it on a person (billing). The output names what it waits on and the
@@ -12823,6 +12861,8 @@ reliant forge fix [flags]
 | [`build-images-vuln-scan`](#reliant-forge-fix-build-images-vuln-scan) | Move the scaffolded build-images.yml from the anchore SBOM action and Trivy to forge vuln scan |
 | [`ci-forge-release-binary`](#reliant-forge-fix-ci-forge-release-binary) | Make the scaffolded workflows install forge's signed release binary through scripts/forge.sh instead of compiling it with go install |
 | [`ci-oidc-permissions`](#reliant-forge-fix-ci-oidc-permissions) | Grant id-token: write to each GitHub Actions job that runs forge test report, so it uploads with OIDC and no secret |
+| [`clickstack-bootstrap-timeout`](#reliant-forge-fix-clickstack-bootstrap-timeout) | Give the local ClickStack collector a minute to bootstrap on loaded machines |
+| [`clickstack-supervisor-check`](#reliant-forge-fix-clickstack-supervisor-check) | Stop the local ClickStack from starting a second collector supervisor beside the running one |
 | [`cmd-server-config`](#reliant-forge-fix-cmd-server-config) | Add the exported cmd.ServerConfig to the command tree's owned serve.go, so a test can boot the server root in-process (forge#2903) |
 | [`composition-graph`](#reliant-forge-fix-composition-graph) | Move a project off Infra / NewComponents / ServeSpec onto the composition graph |
 | [`config-proto-package`](#reliant-forge-fix-config-proto-package) | Move the config protos to proto/<project>/config/v1, package <project>.config.v1 (no shared config.v1 since v1.0.0) |
@@ -13037,6 +13077,51 @@ reliant forge fix ci-oidc-permissions [flags]
 
 ---
 
+#### reliant forge fix clickstack-bootstrap-timeout
+
+Give the local ClickStack collector a minute to bootstrap on loaded machines
+
+Add the supervisor bootstrap timeout setup to an edited docker-compose.yml's
+ClickStack wrapper, before it starts the image. Unrecognized wrappers are listed
+with the setup to add by hand; other Compose customizations are preserved.
+
+```
+reliant forge fix clickstack-bootstrap-timeout [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
+#### reliant forge fix clickstack-supervisor-check
+
+Stop the local ClickStack from starting a second collector supervisor beside the running one
+
+Correct the check an edited docker-compose.yml's ClickStack wrapper makes
+before it starts the collector supervisor again: "pgrep -x opampsupervisor" never
+finds the running one. An edited check is listed with the line to change by hand;
+other Compose customizations are preserved.
+
+```
+reliant forge fix clickstack-supervisor-check [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
 #### reliant forge fix cmd-server-config
 
 Add the exported cmd.ServerConfig to the command tree's owned serve.go, so a test can boot the server root in-process (forge#2903)
@@ -13052,7 +13137,9 @@ boots the server root the way '<bin> server' does (testkit.NewMigratedPostgresUR
 and the testing/patterns skill). serve.go is yours from birth, so a project
 scaffolded earlier has no ServerConfig. This adds it above serverkitConfig,
 calling it the way the template does. A serve.go with no serverkitConfig (one
-rewritten past the template's shape) is listed, not rewritten.
+rewritten past the template's shape) is listed, not rewritten. So is one whose
+serverkitConfig reads the configs its command loaded (rootConfigs): which of
+them a test hands over is the project's to say.
 
 ```
 reliant forge fix cmd-server-config [flags]
@@ -13085,11 +13172,16 @@ exactly as before. This codemod converts the composition forge scaffolded:
     translated: infra.Log → g.Log, infra.DB → g.DB().DB, c.Tasks → g.Tasks());
   - lifecycle.go, server.go and the per-component subcommands are retired,
     and root.go / main.go stop naming them;
-  - the e2e harness runs `server`, the one root a project has until it
-    declares more.
+  - the constructor methods of roots adopted one at a time move from
+    graph_compose.go into compose.go, and their `adopt` option goes;
+  - the e2e harness runs `server`.
 
-The default root, `server`, reaches every service, worker and operator,
-which is what `<bin> server` ran. Anything the codemod cannot map without
+Each root runs what its command handed Serve, read from the code. When
+`<bin> server` ran every service, worker and operator, it stays the default root
+forge generates. When it ran fewer, or the project declares roots of its own,
+the codemod writes `server` out in internal/app/roots.go with exactly those
+workers, and a root for each per-component command whose component no `server`
+ran. A project with no `server` command gets none. Anything the codemod cannot map without
 deciding for you — an Infra field of your own, a ServeSpec knob, a command
 that calls Serve, code that names Infra or Components — is listed with its
 file:line and the edit that clears it, and then NOTHING is written. Clear
@@ -13806,6 +13898,7 @@ reliant forge fix narrow-deps <package-dir> [flags]
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be narrowed; change nothing |
 
 ---
 
@@ -15769,7 +15862,7 @@ reliant forge lint [paths...] [flags]
 | `--gate-json` | `string` | - | Also write this run's result to `FILE` as a gate document, for `forge gate record` or `forge env deploy --gate`. A FILE, not a stdout mode: the findings and the exit code are unchanged. |
 | `--generated-drift` | `bool` | - | Fail when a forge-generated ("Code generated by forge. DO NOT EDIT.") file was edited after forge wrote it |
 | `--go-markers` | `bool` | - | Flag //forge: comments in .go files that forge does not read — an unknown marker name, or a known marker in a spelling its parser ignores (“//forge:exclude-contract — why” instead of “: why”); each is an error naming file:line and the expected form |
-| `--graph` | `bool` | - | Check the composition graph (internal/app) as a whole: every component and provider is reached by some root, and every listener serves only services of its chain's audience. FAILS the build on an error (graph mode only) |
+| `--graph` | `bool` | - | Check the composition graph (internal/app) as a whole: every component and provider is reached by some root, and every listener serves only services of its chain's audience. FAILS the build on an error. A project on the legacy Infra / NewComponents composition is judged on its adopted roots (//forge:root ... adopt) only |
 | `--guarded-fields` | `bool` | - | Flag a scaffolded edit page whose update_mask still names a column declared 'forge:guards' — saving the form writes it raw and bypasses the rpc that owns it, and pages are scaffold-once so 'forge generate' cannot repair them (warnings only) |
 | `--help-dev` | `bool` | - | List maintainer/debug flags hidden from --help |
 | `--idempotency` | `bool` | - | Flag an rpc whose idempotency_level contradicts its name: a read (Get, List, Search, Find, Check, Has, Is, Count, Exists, Watch, Query, Describe, BatchGet) that does not declare option idempotency_level = NO_SIDE_EFFECTS, which read-only fixture and demo transports require, and a write (Create, Update, Delete, Set, Add, Remove, Upsert, Insert, Patch, Replace, Cancel, Send, Grant, Revoke, Archive, Restore, Purge, Move, Rename) or a forge:mutation rpc that declares it, which makes it a cacheable GET. A unary read whose response carries a secret or a per-call value (a token, password, credential, nonce, challenge, one-time code, oauth_state, api_key, a presigned, upload, download, export, checkout, authorize, reset, invite or claim URL, or a debug_redact field; not a page_token or cursor) must not declare it either: a GET can be cached and replayed to the next caller. A read that really writes, or mints a value on each call, says so with a // forge:mutation: <why> comment above it. Runs in every forge lint (warns first; gates from the release after the one that ships it) |
@@ -15825,6 +15918,8 @@ reliant forge lint fix [flags]
 | [`build-images-vuln-scan`](#reliant-forge-lint-fix-build-images-vuln-scan) | Move the scaffolded build-images.yml from the anchore SBOM action and Trivy to forge vuln scan |
 | [`ci-forge-release-binary`](#reliant-forge-lint-fix-ci-forge-release-binary) | Make the scaffolded workflows install forge's signed release binary through scripts/forge.sh instead of compiling it with go install |
 | [`ci-oidc-permissions`](#reliant-forge-lint-fix-ci-oidc-permissions) | Grant id-token: write to each GitHub Actions job that runs forge test report, so it uploads with OIDC and no secret |
+| [`clickstack-bootstrap-timeout`](#reliant-forge-lint-fix-clickstack-bootstrap-timeout) | Give the local ClickStack collector a minute to bootstrap on loaded machines |
+| [`clickstack-supervisor-check`](#reliant-forge-lint-fix-clickstack-supervisor-check) | Stop the local ClickStack from starting a second collector supervisor beside the running one |
 | [`cmd-server-config`](#reliant-forge-lint-fix-cmd-server-config) | Add the exported cmd.ServerConfig to the command tree's owned serve.go, so a test can boot the server root in-process (forge#2903) |
 | [`composition-graph`](#reliant-forge-lint-fix-composition-graph) | Move a project off Infra / NewComponents / ServeSpec onto the composition graph |
 | [`config-proto-package`](#reliant-forge-lint-fix-config-proto-package) | Move the config protos to proto/<project>/config/v1, package <project>.config.v1 (no shared config.v1 since v1.0.0) |
@@ -16039,6 +16134,51 @@ reliant forge lint fix ci-oidc-permissions [flags]
 
 ---
 
+#### reliant forge lint fix clickstack-bootstrap-timeout
+
+Give the local ClickStack collector a minute to bootstrap on loaded machines
+
+Add the supervisor bootstrap timeout setup to an edited docker-compose.yml's
+ClickStack wrapper, before it starts the image. Unrecognized wrappers are listed
+with the setup to add by hand; other Compose customizations are preserved.
+
+```
+reliant forge lint fix clickstack-bootstrap-timeout [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
+#### reliant forge lint fix clickstack-supervisor-check
+
+Stop the local ClickStack from starting a second collector supervisor beside the running one
+
+Correct the check an edited docker-compose.yml's ClickStack wrapper makes
+before it starts the collector supervisor again: "pgrep -x opampsupervisor" never
+finds the running one. An edited check is listed with the line to change by hand;
+other Compose customizations are preserved.
+
+```
+reliant forge lint fix clickstack-supervisor-check [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
 #### reliant forge lint fix cmd-server-config
 
 Add the exported cmd.ServerConfig to the command tree's owned serve.go, so a test can boot the server root in-process (forge#2903)
@@ -16054,7 +16194,9 @@ boots the server root the way '<bin> server' does (testkit.NewMigratedPostgresUR
 and the testing/patterns skill). serve.go is yours from birth, so a project
 scaffolded earlier has no ServerConfig. This adds it above serverkitConfig,
 calling it the way the template does. A serve.go with no serverkitConfig (one
-rewritten past the template's shape) is listed, not rewritten.
+rewritten past the template's shape) is listed, not rewritten. So is one whose
+serverkitConfig reads the configs its command loaded (rootConfigs): which of
+them a test hands over is the project's to say.
 
 ```
 reliant forge lint fix cmd-server-config [flags]
@@ -16087,11 +16229,16 @@ exactly as before. This codemod converts the composition forge scaffolded:
     translated: infra.Log → g.Log, infra.DB → g.DB().DB, c.Tasks → g.Tasks());
   - lifecycle.go, server.go and the per-component subcommands are retired,
     and root.go / main.go stop naming them;
-  - the e2e harness runs `server`, the one root a project has until it
-    declares more.
+  - the constructor methods of roots adopted one at a time move from
+    graph_compose.go into compose.go, and their `adopt` option goes;
+  - the e2e harness runs `server`.
 
-The default root, `server`, reaches every service, worker and operator,
-which is what `<bin> server` ran. Anything the codemod cannot map without
+Each root runs what its command handed Serve, read from the code. When
+`<bin> server` ran every service, worker and operator, it stays the default root
+forge generates. When it ran fewer, or the project declares roots of its own,
+the codemod writes `server` out in internal/app/roots.go with exactly those
+workers, and a root for each per-component command whose component no `server`
+ran. A project with no `server` command gets none. Anything the codemod cannot map without
 deciding for you — an Infra field of your own, a ServeSpec knob, a command
 that calls Serve, code that names Infra or Components — is listed with its
 file:line and the edit that clears it, and then NOTHING is written. Clear
@@ -16808,6 +16955,7 @@ reliant forge lint fix narrow-deps <package-dir> [flags]
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be narrowed; change nothing |
 
 ---
 
@@ -18467,7 +18615,8 @@ removes the stale per-worktree driver entries an older forge left in any
 worktree's config.worktree (they shadow the shared command there),
 and fails if the checkout still cannot merge forge's files. Run it once per
 clone, and again after a pin bump if check says so. check reports the same
-without changing anything.
+without changing the clone. Both end with one small merge through the driver,
+which installs the pinned forge if this machine has none, as a real merge does.
 
 Writing commands (generate, project upgrade, scaffold, ...) do not wire a
 clone that has no forge driver: they say, once per checkout and forge
@@ -19081,6 +19230,7 @@ Every verb reads, except these, which change state:
   obs tokens create|rotate|revoke             an env's telemetry ingest tokens
   obs receivers create|delete|test            where the org's alerts are sent
   obs issue resolve|ignore|unresolve|assign|comment   an issue's triage state
+  obs maintenance declare                     declares planned maintenance, whose errors open no issues
   obs dashboards add-panel                    writes a dashboard file in this checkout
   obs checkin                                 sends a heartbeat's check-in on the env's telemetry
   obs statuspage incident open|update|resolve drafts status page incidents (a person publishes)
@@ -19089,7 +19239,8 @@ Every verb reads, except these, which change state:
 What a control-plane credential needs (a person's `forge login` is elevated as
 needed; a CI or agent token must carry the scope):
   reads                    obs:read
-  issue triage             obs:triage (obs:read does not imply it)
+  issue triage, and        obs:triage (obs:read does not imply it)
+  maintenance declare
   status page drafts       status:write (a published maintenance window is a
                            person's to change, in the console)
   init, tokens, receivers  a person who is a member of the org holding the
@@ -19122,11 +19273,13 @@ reliant forge obs [flags]
 | [`issue`](#reliant-forge-obs-issue) | Everything needed to fix one issue; resolve, ignore and unresolve triage it |
 | [`issues`](#reliant-forge-obs-issues) | Grouped errors: what is failing, how often, since which release |
 | [`logs`](#reliant-forge-obs-logs) | Search and tail logs |
+| [`maintenance`](#reliant-forge-obs-maintenance) | Declare and list planned maintenance, so its errors open no issues |
 | [`metrics`](#reliant-forge-obs-metrics) | List and query metrics; print the declared schema |
 | [`ops`](#reliant-forge-obs-ops) | Every op the project runs — rpcs, endpoints, component methods — by traffic, latency and errors |
 | [`profile`](#reliant-forge-obs-profile) | Export an aggregated continuous profile as pprof, speedscope or collapsed stacks |
 | [`query`](#reliant-forge-obs-query) | Anything else: raw SQL or a dashboard panel, with the scope bound |
 | [`receivers`](#reliant-forge-obs-receivers) | Route the org's alerts to Slack, a webhook, email or PagerDuty |
+| [`removed-rpcs`](#reliant-forge-obs-removed-rpcs) | May this change remove its rpcs? An exit status: 0 nothing calls them in the env, 1 still called, 2 cannot tell |
 | [`session`](#reliant-forge-obs-session) | What one user did: a text timeline of navigations, clicks, failed requests and errors |
 | [`sessions`](#reliant-forge-obs-sessions) | Real-user browser sessions: who hit errors, and which have a replay |
 | [`skew`](#reliant-forge-obs-skew) | Version skew: which releases browsers still run, and how much traffic is on the live one |
@@ -19348,7 +19501,9 @@ The --json document (fields are stable under the schema name):
   warnings      source files the op index could not read or parse (their
                 ops are missing)
   statements    the compiled query, with --explain
-  suggested     next commands: the busiest changed rpc's traces, the ops view
+  suggested     next commands: whether a removed rpc is still called
+                (removed-rpcs, a verdict), the busiest changed rpc's traces,
+                the ops view
 
 JSON schema forge.obs.blast_radius/v1. --fields takes dotted paths of:
   base
@@ -21055,8 +21210,12 @@ The hint reads the verdict: roll_out (a treatment is better), stop (every
 treatment is worse), no_difference, keep_running (below the minimum sample, or
 windows still closing), wait (no one assigned yet), investigate (the
 sample-ratio check failed: assignment or its recording is broken, so no lift
-can be trusted) and relaunch (no success metric, no control to compare, or
-the run ended short of its minimum sample).
+can be trusted) and relaunch (no success metric, no control to compare, goal
+events that carry no unit id, or the run ended short of its minimum sample).
+An experiment whose goal events all lack the id of its unit (user, account or
+visitor) is inconclusive with reason outcome_missing_unit: it cannot be
+measured. outcome_events and outcome_events_without_unit count the goal events
+behind that; some without an id are normal.
 This is a fixed-horizon test: decide once, at the planned sample size, not at
 the first significant look.
 
@@ -21116,6 +21275,8 @@ JSON schema forge.obs.experiments/v1. --fields takes dotted paths of:
   experiments.metric.prop_value
   experiments.metric.window_hours
   experiments.mode
+  experiments.outcome_events
+  experiments.outcome_events_without_unit
   experiments.pending
   experiments.readout_end
   experiments.readout_end_reason
@@ -23101,6 +23262,152 @@ reliant forge obs logs [env] [query] [flags]
 
 ---
 
+#### reliant forge obs maintenance
+
+Declare and list planned maintenance, so its errors open no issues
+
+Declare and list planned maintenance: a database restart, a migration, a
+failover drill. Server errors whose events all fall inside a declared window
+are attributed to it: a new issue seen only inside it is ignored until the
+window ends, and a resolved issue is not reopened. An error that goes on after
+the window regresses as usual.
+
+It silences no alert and publishes nothing. To tell the public about planned
+downtime, draft it for the env's status page with
+cli forge obs statuspage maintenance.
+
+declare needs obs:triage and list obs:read (a person's `forge login` is elevated
+as needed; a CI or agent token must carry the scope). A cloud env only: its
+control plane groups the issues.
+
+Exit codes: 1 the request is wrong; 2 forge could not look (no credential, an
+unreachable control plane, or one that does not serve maintenance windows yet).
+
+```
+reliant forge obs maintenance [flags]
+```
+
+**Subcommands:**
+
+| Command | Description |
+|---------|-------------|
+| [`declare`](#reliant-forge-obs-maintenance-declare) | Declare planned maintenance on an env |
+| [`list`](#reliant-forge-obs-maintenance-list) | List the planned maintenance that covers an env |
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+
+---
+
+#### reliant forge obs maintenance declare
+
+Declare planned maintenance on an env
+
+Declare planned maintenance on an env, before it starts or while it runs.
+
+--from and --to are RFC 3339 times or now. A window is at most 24 hours long
+and ends in the future. It cannot be changed or withdrawn once declared, so
+check its times; declaring it again adds a second window, which changes
+nothing. --all-envs covers every environment of the env's organization, those
+of its other projects included.
+
+  cli forge obs maintenance declare prod --from 2026-12-20T02:00:00Z --to 2026-12-20T03:00:00Z \
+      --reason "Postgres minor version upgrade"
+
+JSON schema forge.obs.maintenance/v1. --fields takes dotted paths of:
+  action
+  query_mode
+  scope
+  scope.backend
+  scope.env
+  scope.env_id
+  scope.from
+  scope.to
+  suggested
+  windows
+  windows.all_envs
+  windows.created_at
+  windows.created_by
+  windows.ends_at
+  windows.env_id
+  windows.id
+  windows.reason
+  windows.starts_at
+  windows.status
+Always kept: schema, ok, exit_code, error, truncated, omitted, next_page_token.
+
+
+```
+reliant forge obs maintenance declare <env> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--all-envs` | `bool` | - | cover every environment of the organization, not this one alone |
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--fields` | `string` | - | with --json: keep only these comma-separated dotted fields (the head is always kept) |
+| `--from` | `string` | - | when it starts: RFC 3339, or now (required) |
+| `--json` | `bool` | - | print one JSON document on stdout |
+| `--reason` | `string` | - | what is planned, for whoever triages the issues (required) |
+| `--to` | `string` | - | when it ends: RFC 3339, at most 24 hours after --from (required) |
+
+---
+
+#### reliant forge obs maintenance list
+
+List the planned maintenance that covers an env
+
+List the planned maintenance that covers an env, earliest first: its own
+windows and those declared for every environment of its organization. Without
+--since, the ones that have not ended; --since 7d adds those that ended in the
+last seven days.
+
+  cli forge obs maintenance list prod
+  cli forge obs maintenance list prod --since 7d --json
+
+JSON schema forge.obs.maintenance/v1. --fields takes dotted paths of:
+  action
+  query_mode
+  scope
+  scope.backend
+  scope.env
+  scope.env_id
+  scope.from
+  scope.to
+  suggested
+  windows
+  windows.all_envs
+  windows.created_at
+  windows.created_by
+  windows.ends_at
+  windows.env_id
+  windows.id
+  windows.reason
+  windows.starts_at
+  windows.status
+Always kept: schema, ok, exit_code, error, truncated, omitted, next_page_token.
+
+
+```
+reliant forge obs maintenance list <env> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--fields` | `string` | - | with --json: keep only these comma-separated dotted fields (the head is always kept) |
+| `--json` | `bool` | - | print one JSON document on stdout |
+| `--since` | `duration` | - | also list windows that ended this long ago or less: 24h, 7d (default: only those that have not ended) |
+
+---
+
 #### reliant forge obs metrics
 
 List and query metrics; print the declared schema
@@ -23989,6 +24296,158 @@ reliant forge obs receivers test <receiver-id> [flags]
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+
+---
+
+#### reliant forge obs removed-rpcs
+
+May this change remove its rpcs? An exit status: 0 nothing calls them in the env, 1 still called, 2 cannot tell
+
+Refuse a change that removes an rpc <env> still receives calls for.
+
+It compares the rpcs the change starts from with the ones it ends with, and
+asks the env's telemetry whether anything called the missing ones over --since
+(default 14d, so a weekly caller is seen twice; at most 30d):
+
+  rpc_removed      the rpc is gone from its proto
+  rpc_renamed      gone, and one new rpc looks like it under another name
+                   (renamed_to). The old name's callers break all the same
+  service_removed  its whole service is gone
+  handler_removed  still declared, but the handler method that implemented it
+                   is gone, so a call answers Unimplemented
+
+  cli forge obs removed-rpcs prod                    # this branch and the working tree
+  cli forge obs removed-rpcs prod --base origin/main --head HEAD --json
+  cli forge obs removed-rpcs prod --override-removed-rpcs "ACME moved to v2; its last cron is off"
+
+Exit status (as obs slo check):
+  0  pass: the change removes no rpc, or nothing called the removed ones and
+     the env's metrics cover the window. Also an overridden verdict
+  1  fail: a removed rpc is still called (or the request is wrong: a bad flag,
+     a rev that names no commit)
+  2  cannot tell: no telemetry, a query failed, or the metrics of a workload
+     that could serve the rpc do not cover the window (reason_code). It is
+     never reported as a pass
+
+Calls are the rpc.server.calls metric every forge server records, which is not
+sampled, so one call in the window is enough to fail. "No calls" passes only
+when every workload that could serve the rpc exported metrics through the whole
+window, give or take 1% of it (at least two hours). That is every long-running
+workload the env declares, except one whose build cannot hold the handler (a web
+frontend, another repository or Go module) and a Go binary that does not import
+it when another one does. An image forge does not build counts, whatever its
+name: it may be this project's, pushed by another pipeline. Metrics means one of
+rpc.server.calls and go.goroutine.count. A workload that sent neither, or
+that started inside the window, makes the answer "cannot tell"; --since names a
+shorter window, which the output states.
+
+An object declared as raw YAML (forge.Manifests) counts when one of its
+containers runs an image the env builds, unless it only runs sleep (an image
+pre-pull). The others, and Helm charts, are not considered, and the output
+names them (not_considered). An env the control plane runs and first
+deployed inside the window is judged from that deploy (first_deploy), since
+nothing could call it earlier.
+
+Who calls: callers are the services whose own client spans name the rpc, and
+client_releases the releases browser tabs sent with the call (the release
+handshake, services/release-handshake). Both come from the last 7 days of
+spans, which are sampled, so their counts are estimates and an empty list does
+not mean nobody.
+
+Removing an rpc safely: mark it `option deprecated = true;`, move its callers,
+watch its calls reach zero here (deprecated lists every deprecated rpc with its
+calls), then remove it.
+
+Not checked: removed or renumbered fields, messages and enum values (buf breaking), HTTP routes that are not rpcs, and protos outside proto/.
+A handler is a *Service method in internal/handlers/<svc>; one that moved
+elsewhere reads as removed.
+
+--override-removed-rpcs "<reason>" admits a fail or a cannot_tell with exit 0. The
+verdict reads "overridden", and the document carries the reason, who gave it,
+and what was overridden.
+
+--base defaults to origin/main (main when there is none). The change starts at
+the merge base of --base and the head, so rpcs the base branch gained since are
+not read as removed.
+
+JSON schema forge.obs.removed_rpcs/v1. --fields takes dotted paths of:
+  base
+  base_ref
+  coverage
+  coverage.covers_window
+  coverage.first_seen
+  coverage.hours
+  coverage.last_seen
+  coverage.service
+  coverage.window_hours
+  deprecated
+  deprecated.calls
+  deprecated.last_call
+  deprecated.name
+  deprecated.proto_file
+  deprecated.proto_line
+  deprecated.verdict
+  first_deploy
+  head
+  head_ref
+  not_considered
+  override
+  override.by
+  override.reason
+  reason_code
+  removed
+  removed.callers
+  removed.callers.calls
+  removed.callers.release
+  removed.callers.service
+  removed.calls
+  removed.calls_source
+  removed.change
+  removed.client_releases
+  removed.client_releases.calls
+  removed.client_releases.release
+  removed.file
+  removed.last_call
+  removed.line
+  removed.name
+  removed.proto_file
+  removed.proto_line
+  removed.reason
+  removed.reason_code
+  removed.renamed_to
+  removed.services
+  removed.services.calls
+  removed.services.last_call
+  removed.services.service
+  removed.verdict
+  scope
+  scope.backend
+  scope.env
+  scope.env_id
+  scope.from
+  scope.to
+  suggested
+  verdict
+  warnings
+Always kept: schema, ok, exit_code, error, truncated, omitted, next_page_token.
+
+
+```
+reliant forge obs removed-rpcs <env> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--backend` | `string` | - | local | cloud (default: from the env's declaration) |
+| `--base` | `string` | - | what the change is compared with, at its merge base with the head (default: origin/main, else main) |
+| `--fields` | `string` | - | with --json: keep only these comma-separated dotted fields (the head is always kept) |
+| `--head` | `string` | - | the commit the change ends at (default: the working tree) |
+| `--json` | `bool` | - | print one JSON document on stdout (see the schema below; progress goes to stderr) |
+| `--override-removed-rpcs` | `string` | - | Pass even though a removed rpc is still called, or the calls cannot be read. Give the reason; it is recorded in the output with who overrode it |
+| `--since` | `duration` | `336h0m0s` | how far back to look for calls; at most 30d |
 
 ---
 
@@ -25772,6 +26231,13 @@ warned is shown under its span with its error and cause. A span whose children
 cover little of its time gets an "uninstrumented" line: the time went to code
 that emitted no span, which is where to look next.
 
+A component call that failed with a server fault or ran slow, and a failed RPC
+in the browser, also shows the arguments forge recorded for it ("arguments
+(error): …"; forensics{} in --json, on errors[] and the tree). They are
+redacted: numbers, bools, enums and IDs as values, any other string as
+[len=N], a list as [count=N]. An ID whose value looks like an email, an IP
+address or a credential is [len=N] too.
+
 The tree is capped for an agent's context: depth 8, 100 rendered spans, runs of
 identical siblings collapsed ("×37 SELECT jobs … p50 2ms p95 9ms"); failing
 spans, their ancestors and the critical path (the child that ends last at each
@@ -25805,6 +26271,12 @@ JSON schema forge.obs.trace/v1. --fields takes dotted paths of:
   duration_ms
   errors
   errors.exception
+  errors.file
+  errors.forensics
+  errors.forensics.arguments.*
+  errors.forensics.reason
+  errors.forensics.truncated
+  errors.function
   errors.message
   errors.name
   errors.service
@@ -25915,6 +26387,10 @@ JSON schema forge.obs.trace/v1. --fields takes dotted paths of:
   tree.critical
   tree.duration_ms
   tree.error
+  tree.forensics
+  tree.forensics.arguments.*
+  tree.forensics.reason
+  tree.forensics.truncated
   tree.gap_from_ms
   tree.gap_to_ms
   tree.hidden
@@ -31626,7 +32102,13 @@ which is how a secret is rotated (there is no separate rotate command).
 
 The VALUE is read from stdin, never from argv — an argv value would land
 in shell history and in the process table. Pipe it, or run it at a terminal:
-it prompts, reads with no echo, and ends the value at Ctrl-D:
+it prompts and reads with no echo. Enter submits; bracketed pastes keep their
+line breaks. For a terminal without bracketed paste support, use --multiline:
+Enter then adds a newline and Ctrl-D (or Ctrl-Z) submits. This mode is automatic
+on Windows or when the prompt is redirected. Use --multiline for any unmarked
+multi-line paste — read boundaries cannot distinguish it from typing:
+
+  forge secret set --env dev TLS_KEY --multiline
 
   printf '%s' "$TOKEN" | forge secret set --env dev STRIPE_SECRET_KEY
   forge secret set --env dev TLS_KEY --from-file ./key.pem
@@ -31646,6 +32128,7 @@ reliant forge secret set --env <environment> <KEY> [flags]
 | `--env` | `string` | - | Environment whose secret store to act on (required; deploy/kcl/<env>/) |
 | `--from-file` | `string` | - | Read the value from a file instead of stdin |
 | `--kube-context` | `string` | - | Kube context to use (default: the env's declared cluster) |
+| `--multiline` | `bool` | - | Read terminal input until Ctrl-D or Ctrl-Z, keeping unmarked pasted newlines |
 | `--store` | `string` | - | Store kind to act on when two stores declare a name (hosted, openbao, gcpsm) |
 
 ---

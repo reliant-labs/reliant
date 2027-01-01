@@ -27,6 +27,7 @@ import { systemHandlers } from "./system";
 import { workflowHandlers } from "./workflows";
 import { worktreeHandlers } from "./worktrees";
 import { mcpHandlers } from "./mcp";
+import { workAccessHandlers } from "./workAccess";
 
 export function reliantScenarioHandlers(): MockHandlers {
   return {
@@ -42,6 +43,7 @@ export function reliantScenarioHandlers(): MockHandlers {
     ...workflowHandlers(),
     ...inboxHandlers(),
     ...lazyGtmHandlers(),
+    ...workAccessHandlers(),
     ...providerAccountHandlers(),
     ...systemHandlers(),
   };

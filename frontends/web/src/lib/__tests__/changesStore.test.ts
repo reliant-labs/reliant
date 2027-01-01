@@ -1,18 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const env = vi.hoisted(() => ({ electron: false }));
-vi.mock("@/lib/constants", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/constants")>()),
-  isElectron: () => env.electron,
-}));
+import { changePreviewHash, loadChanges } from "@reliantlabs/forge-web-runtime";
 
 import type { AuthIdentity } from "@/lib/auth/identity";
-import { CHANGES_LOAD_TIMEOUT_MS, changesStore, setChangesStoreForTests, startChanges, timedFetch, userChangeContext } from "@/lib/changesStore";
+import { CHANGES_LOAD_TIMEOUT_MS, changeContext, changesStore, setChangesStoreForTests, startChanges, timedFetch } from "@/lib/changesStore";
 
 const snapshot = { schema: "forge.changes/v1", revision: 9, changes: {} };
 
 beforeEach(() => {
-  env.electron = false;
   setChangesStoreForTests(null);
 });
 
@@ -75,18 +70,9 @@ describe("startChanges — the page's one snapshot load", () => {
     await rejected;
   });
 
-  it("never fetches in the desktop app, which has no snapshot origin", async () => {
-    env.electron = true;
-    const fetch = vi.fn();
-    vi.stubGlobal("fetch", fetch);
-
-    expect(await startChanges()).toBeNull();
-    expect(fetch).not.toHaveBeenCalled();
-    expect(changesStore()).toBeNull();
-  });
 });
 
-describe("userChangeContext — unit `user`", () => {
+describe("changeContext — units `user` and `account`", () => {
   const person: AuthIdentity = {
     id: "u_1",
     email: "u@example.com",
@@ -99,13 +85,42 @@ describe("userChangeContext — unit `user`", () => {
     provider: "supabase",
   };
 
-  it("is the signed-in person's id", () => {
-    expect(userChangeContext(person)).toEqual({ targetingKey: "u_1" });
+  it("is the signed-in person's id, and the org they act in when there is one", () => {
+    expect(changeContext(person, "org_a")).toEqual({ targetingKey: "u_1", attributes: { account: "org_a" } });
+    expect(changeContext(person, null)).toEqual({ targetingKey: "u_1" });
   });
 
-  it("is no unit for no one, a guest or an API-key session", () => {
-    expect(userChangeContext(null)).toEqual({});
-    expect(userChangeContext({ ...person, isAnonymous: true })).toEqual({});
-    expect(userChangeContext({ ...person, isApiKey: true })).toEqual({});
+  it("is no unit for no one, a guest or an API-key session, even in an org", () => {
+    expect(changeContext(null, "org_a")).toEqual({});
+    expect(changeContext({ ...person, isAnonymous: true }, "org_a")).toEqual({});
+    expect(changeContext({ ...person, isApiKey: true }, "org_a")).toEqual({});
+  });
+
+  it("leaves every user-unit answer as it was without the org", async () => {
+    const delivery = (extra: Record<string, unknown>) => ({
+      variants: { current: false, next: true },
+      default_variant: "current",
+      delivery: { unit: "user", run: "r_1", salt: "r_1", ...extra },
+    });
+    const split = [
+      { variant: "current", weight_bp: 5000 },
+      { variant: "next", weight_bp: 5000 },
+    ];
+    const changes = {
+      experiment: delivery({ mode: "experiment", percent_bp: 6000, split }),
+      rollout: delivery({ mode: "rollout", percent_bp: 3000, rollout_variant: "next" }),
+      preview: delivery({ mode: "preview", preview: [{ unit_hash: changePreviewHash("preview", "u_7"), variant: "next" }] }),
+      everyone: delivery({ mode: "everyone", variant: "next" }),
+      off: delivery({ mode: "off" }),
+    };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ...snapshot, changes }))));
+    const store = await loadChanges();
+
+    for (const key of Object.keys(changes)) {
+      for (let i = 0; i < 200; i++) {
+        const before = store.evaluate(key, { targetingKey: `u_${i}` });
+        expect(store.evaluate(key, changeContext({ ...person, id: `u_${i}` }, "org_a"))).toEqual(before);
+      }
+    }
   });
 });

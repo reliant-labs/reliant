@@ -1044,7 +1044,7 @@ func newDaemonStartCmd() *cobra.Command {
 		useToken   bool
 		daemonName string
 		attachDir  string
-		labelFlag  = &labelsFlag{name: "label"}
+		labelFlag  = &usercmd.LabelsFlag{Name: "label"}
 	)
 
 	cmd := &cobra.Command{

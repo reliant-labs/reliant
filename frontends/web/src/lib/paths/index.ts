@@ -152,8 +152,8 @@ export function phonePath(ctx?: PathContext): string {
   return withOrg("/phone", ctx);
 }
 
-/** A GTM page (components/Gtm): In review, Needs response, Strategies (with the strategy library), Campaigns, Calendar, Events, Channels, Positioning & facts, Signals, Settings. */
-export type GtmPage = "review" | "inbox" | "strategy" | "campaigns" | "calendar" | "events" | "channels" | "positioning" | "signals" | "settings";
+/** A GTM page (components/Gtm): In review, Needs response, Strategies (with the strategy library), Campaigns, Workflows, Calendar, Events, Channels, Positioning & facts, Voice, Signals, Settings. */
+export type GtmPage = "review" | "inbox" | "strategy" | "campaigns" | "workflows" | "calendar" | "events" | "channels" | "positioning" | "voice" | "signals" | "settings";
 
 /** The GTM area (`/gtm` is its Overview); `page` one of its pages. Gated per org (components/Gtm/shared/access.ts). */
 export function gtmPath(page?: GtmPage, ctx?: PathContext): string {
@@ -173,6 +173,40 @@ export function gtmCampaignPath(campaignId: Segment, tab?: "overview" | "prospec
 /** The strategy library (Strategy › Library), open on one entry when `entryKey` is given (`?entry=`). */
 export function gtmLibraryPath(entryKey?: string, ctx?: PathContext): string {
   return withSearch(gtmPath("strategy", ctx), { view: "library", entry: entryKey || undefined });
+}
+
+// ── Tasks and goals (components/Work) ──────────────────────────────────────
+// Gated per org (components/Work/shared/access.ts). Task numbers count per
+// org, so these are org-scoped: an org switch leaves a task for the list.
+
+/** Tasks: the Now page. */
+export function tasksPath(ctx?: PathContext): string {
+  return withOrg("/tasks", ctx);
+}
+
+/** Tasks: the lanes side by side. */
+export function tasksBoardPath(ctx?: PathContext): string {
+  return withOrg("/tasks/board", ctx);
+}
+
+/** Tasks: one list by lane, with the open task beside it. */
+export function tasksListPath(ctx?: PathContext): string {
+  return withOrg("/tasks/list", ctx);
+}
+
+/** One task, by its number (`T-214` is `/tasks/214`) or its id. */
+export function taskPath(ref: Segment, ctx?: PathContext): string {
+  return withOrg(`/tasks/${seg(ref)}`, ctx);
+}
+
+/** The goals, as a tree. */
+export function goalsPath(ctx?: PathContext): string {
+  return withOrg("/tasks/goals", ctx);
+}
+
+/** One goal's page. */
+export function goalPath(goalId: Segment, ctx?: PathContext): string {
+  return withOrg(`/tasks/goals/${seg(goalId)}`, ctx);
 }
 
 // ── Apps (forge) ────────────────────────────────────────────────────────────

@@ -19,7 +19,9 @@ import (
 // fresh ones, so their flags and state belong to the tree they are added to.
 func Commands() []*cobra.Command {
 	// These reach a Reliant server, so each group carries CLIConfig.
-	connected := []*cobra.Command{newIntegrationsCmd(), newProjectCmd(), newProvidersCmd(), newWorktreeCmd()}
+	connected := []*cobra.Command{
+		newChatCmd(), newIntegrationsCmd(), newMachineCmd(), newModelsCmd(), newPreviewCmd(), newProjectCmd(), newProvidersCmd(), newWorktreeCmd(),
+	}
 	cliconn.BindCLIConfig(connected...)
 	return append(connected, newPreviewURLCmd())
 }

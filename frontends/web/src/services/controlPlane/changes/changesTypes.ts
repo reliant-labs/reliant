@@ -79,6 +79,12 @@ export interface ChangeDeclaration {
    * control plane older than the field.
    */
   previewUrl: string;
+  /**
+   * changes.yaml `public: false`: no browser snapshot carries the change.
+   * Unset otherwise, including from an older control plane, which publishes
+   * every change.
+   */
+  isPrivate?: boolean;
 }
 
 /** One randomization epoch: its id is the salt. Launching or changing a running experiment starts a new one. */

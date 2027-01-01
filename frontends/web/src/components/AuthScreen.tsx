@@ -101,8 +101,9 @@ function SupabaseAuthScreen() {
     trackEvent('auth_screen_viewed', { view: phase })
   }, [phase])
 
+  // On to the `redirect` when it is a page of this app, else home.
   const goToApp = () => {
-    if (redirectParam) {
+    if (isSafeReturnTo(redirectParam)) {
       window.location.href = redirectParam
       return
     }
@@ -112,8 +113,7 @@ function SupabaseAuthScreen() {
   // Where the magic link in the SAME email should come back to. The link
   // returns through /auth/callback, which honors `returnTo` — so a user who
   // was sent to /auth mid-flow lands back in that flow whether they typed the
-  // code or clicked the link. Only same-origin relative paths survive
-  // isSafeReturnTo; an absolute `redirect` is handled by goToApp instead.
+  // code or clicked the link.
   const linkState = isSafeReturnTo(redirectParam) ? { returnTo: redirectParam } : undefined
   const claiming = isClaimReturnTo(redirectParam)
 
@@ -229,7 +229,7 @@ function SupabaseAuthScreen() {
   if (phase === 'code') {
     return (
       <AuthLayout>
-        <div className="p-8 space-y-6">
+        <div className="px-5 py-6 space-y-6 sm:p-8">
           <AuthHeader title="Check your email" />
 
           <EmailCodeForm
@@ -264,7 +264,7 @@ function SupabaseAuthScreen() {
 
   return (
     <AuthLayout>
-      <div className="p-8 space-y-6">
+      <div className="px-5 py-6 space-y-6 sm:p-8">
         <AuthHeader
           title="Sign in"
           description={
@@ -383,6 +383,12 @@ function SupabaseAuthScreen() {
               provider="google"
               onClick={() => handleOAuthSignIn('google')}
               loading={pendingProvider === 'google'}
+              disabled={loading}
+            />
+            <OAuthButton
+              provider="apple"
+              onClick={() => handleOAuthSignIn('apple')}
+              loading={pendingProvider === 'apple'}
               disabled={loading}
             />
           </div>

@@ -8,7 +8,8 @@
  *
  * Branches on the reason code and the Connect code (lib/errorReasons), never
  * on the server's words; the words are shown, since the server writes them
- * for this person (a personally funded chat names its owner).
+ * for this person (an older server's personally-funded refusal names the
+ * chat's owner).
  */
 
 import { Code, ConnectError } from "@connectrpc/connect";
