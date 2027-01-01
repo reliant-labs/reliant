@@ -211,8 +211,7 @@ func (i *AuthInterceptor) authenticateCredential(ctx context.Context, procedure,
 			// The client reads only the fixed text; the store's or JWKS's
 			// own error (driver messages, URLs) stays server-side as the
 			// cause, which the "rpc failed" record logs.
-			return nil, nil, svcerr.ToConnect(svcerr.WithCause(
-				svcerr.Unavailable("token verification unavailable"), err))
+			return nil, nil, svcerr.ToConnect(authorityError("token verification unavailable", err))
 		}
 		logging.DebugContext(ctx, "[gRPC Auth] Invalid token",
 			"error", err,
