@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/projectcheckout"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/toolexec/toolexectest"
 )
@@ -200,6 +201,10 @@ func (madeForApps) AppsOnlyDeletedProjectsHold(context.Context, string, []string
 
 func (madeForApps) OrgAppProject(context.Context, string, string) (string, error) {
 	return "", nil
+}
+
+func (madeForApps) SetAppProject(context.Context, store.SetAppProjectInput) error {
+	return nil
 }
 
 func (m madeForApps) ListProjectsCreatedForApps(_ context.Context, ids []string) ([]string, error) {
