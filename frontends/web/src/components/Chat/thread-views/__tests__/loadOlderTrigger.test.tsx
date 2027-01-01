@@ -32,7 +32,9 @@ vi.mock("../../ChatMessage", () => ({
 
 // jsdom has no layout, so the real virtualizer renders nothing. Paging does
 // not depend on which rows it picks.
-const { virtualizerOptions } = vi.hoisted(() => ({
+const { virtualizerOptions, held } = vi.hoisted(() => ({
+  /** The correction the virtualizer holds back, in px. */
+  held: { px: 0 },
   virtualizerOptions: {
     current: null as { count: number; getItemKey: (index: number) => string } | null,
   },
@@ -42,6 +44,7 @@ vi.mock("@tanstack/react-virtual", () => ({
   useVirtualizer: (options: { count: number; getItemKey: (index: number) => string }) => {
     virtualizerOptions.current = options;
     return {
+    _holdOffset: held.px,
     getVirtualItems: () =>
       Array.from({ length: options.count }, (_, index) => ({
         index,
@@ -117,6 +120,7 @@ function scroller(container: HTMLElement): HTMLElement {
 
 beforeEach(() => {
   // The scroller sits at scrollTop 0 (jsdom's default) throughout.
+  held.px = 0;
 });
 afterEach(cleanup);
 
@@ -215,6 +219,19 @@ describe("scroll-back paging trigger", () => {
     onLoad.mockClear();
     await act(async () => {
       fireEvent.wheel(scroller(view.container), { deltaY: 40 });
+    });
+    expect(onLoad).not.toHaveBeenCalled();
+  });
+
+  // In WebKit with a wheel in motion, an older page is added above without
+  // scrollTop moving until the wheel rests: 0 is not the top then.
+  it("does not ask again while the virtualizer still holds the last page back", async () => {
+    held.px = 4000;
+    const onLoad = vi.fn();
+    const view = render(timeline({ messages: range(100, 110), hasOlder: true, loading: false, onLoad }));
+    await frame();
+    await act(async () => {
+      fireEvent.wheel(scroller(view.container), { deltaY: -40 });
     });
     expect(onLoad).not.toHaveBeenCalled();
   });
