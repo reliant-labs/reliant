@@ -91,6 +91,7 @@ that shape.
 | `2026-11-25-requires-cli-login-llm-gateway` | `requires_cli_login.json` and `run_llm_gateway.json` at `0d3f7684e`, the last commit with `requires.cli_login` and a run node's `llm_gateway` (shipped in v1.29.0, then removed): a cli_login-only run schedules `PreflightRequirements`, and a recorded definition carrying either key re-parses on replay | `cliLoginRemovedChangeID` and `dropRemovedDefinitionKeys` (`runtime/removed_definition_keys.go`) |
 | `2026-12-25-reliant-credit-pause-ignores-wake` | A turn refused for spent Reliant credit and recorded before a capacity wake retried it: the root self-paused after five attempts, and a sub-agent stopped, each ignoring the wake | `reliantCreditWakeChangeID` (`runtime/capacity_wake.go`), asked at the failure |
 | `2026-12-30-continue-option-left-out` | `continue_option_left_out.json`: "Continue" picked from a question that lists it, left out of `selected`, and the run branched on that | `continueOptionChangeID` (`runtime/question_async_flow.go`), asked only for an answer it changes |
+| `2027-01-01-pause-restarts-router-and-parallel` | Three runs paused with an activity out: a router inside a sub-workflow (the resume ran the sub-workflow from its first step), and a parallel loop with `fail_fast` (ran every iteration again) and with `continue` (counted the cut-off iteration as failed) | `resumeInPlaceChangeID` (`runtime/resume_in_place.go`), asked only once a pause cut something off there |
 
 Retire a set only together with its gate, once no run older than the gate's
 deploy can still be open.

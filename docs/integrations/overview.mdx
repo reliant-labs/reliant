@@ -95,7 +95,7 @@ This applies to writes that sending twice would make twice, or that could notify
 | Growth | `agent_run.create` |
 | `http/request`, `attio/request` | `POST` and `PATCH`, unless an `http/request` has an `Idempotency-Key` header |
 
-Every other action is retried as before, because sending it twice leaves the same result: reads, adding or removing a label, updating an issue, a pull request or a comment with new values, [creating a Linear issue](/integrations/linear) and merging a pull request. `http/request` and `attio/request` go by their `method`, so a `POST` that only runs a query counts as a write and is not made again. A `run` step that calls a service with a command of its own is not covered. Three cases can still send a write twice when a paused run is resumed: an action with `hosted_use`, which Reliant otherwise never retries; a parallel loop with `on_failure: fail_fast`, which starts all its iterations again, the finished ones too; and a sub-workflow that was paused while a router in it was choosing, which starts again from its beginning.
+Every other action is retried as before, because sending it twice leaves the same result: reads, adding or removing a label, updating an issue, a pull request or a comment with new values, [creating a Linear issue](/integrations/linear) and merging a pull request. `http/request` and `attio/request` go by their `method`, so a `POST` that only runs a query counts as a write and is not made again. A `run` step that calls a service with a command of its own is not covered.
 
 To let a person decide, ask before repeating:
 

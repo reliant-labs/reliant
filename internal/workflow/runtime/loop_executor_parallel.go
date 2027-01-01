@@ -716,11 +716,20 @@ func (e *InlineLoopExecutor) executeParallelIteration(
 				stepEvent := iterExecutor.HandleCompletion(running)
 				runningSteps = removeRunningStep(runningSteps, running)
 
-				if stepEvent.Error != nil {
-					var canceledErr *temporal.CanceledError
-					if canceledErr != nil && false {
-						// placeholder
-						_ = canceledErr
+				// A pause cut the step off: only the step is dispatched again,
+				// as in the sequential loop, and the other iterations keep what
+				// they have done.
+				if stepEvent.Error != nil && !stepEvent.RetryExhausted {
+					resumed, end := resumedInPlace(gCtx, e.pauseCtrl, stepEvent.Error)
+					if end != nil {
+						result.Error = end
+						return result
+					}
+					if resumed {
+						e.syncInputs(iterInputs, ownedKeys)
+						iterExecutor.noteCancelled(running)
+						runningSteps = append(runningSteps, iterExecutor.startAgain(running, stepEvent.Error))
+						continue
 					}
 				}
 
