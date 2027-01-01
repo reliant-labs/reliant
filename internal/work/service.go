@@ -123,11 +123,11 @@ func (s *service) advisoryLock(ctx context.Context, key string, shared bool) err
 }
 
 func (s *service) lockBoard(ctx context.Context, orgID string) error {
-	return s.advisoryLock(ctx, "work-board:"+orgID, false)
+	return s.advisoryLock(ctx, store.WorkBoardLockPrefix+orgID, false)
 }
 
 func (s *service) shareBoard(ctx context.Context, orgID string) error {
-	return s.advisoryLock(ctx, "work-board:"+orgID, true)
+	return s.advisoryLock(ctx, store.WorkBoardLockPrefix+orgID, true)
 }
 
 func (s *service) lockWaits(ctx context.Context, orgID string) error {

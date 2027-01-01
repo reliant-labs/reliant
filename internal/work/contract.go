@@ -314,7 +314,19 @@ const (
 
 const (
 	// DefaultLease is how long a run's claim holds without being renewed.
-	DefaultLease = 15 * time.Minute
+	//
+	// It outlasts an unattended run's whole self-resume ladder
+	// (workflow/runtime selfPauseBackoff: 33 minutes of waits). The run's
+	// row is active only while each retried step runs, which the claim sweep
+	// can miss every time, so the claim must hold from before the first
+	// rung until the run recovers or ends failed, and with
+	// PausedReleaseMargin to spare. Releasing it sooner would leave the
+	// failure uncounted. A test in workflow/runtime holds the two together.
+	DefaultLease = 45 * time.Minute
+	// PausedReleaseMargin is how long before its lease ends the sweep
+	// releases a paused run's claim: several passes, so that missed ones do
+	// not leave it to lapse, which would count as a failed attempt.
+	PausedReleaseMargin = 5 * time.Minute
 	// MaxFailedAttempts failed or lapsed claims in a row on one (task, role)
 	// set the task waiting on a person.
 	MaxFailedAttempts = 3
@@ -833,7 +845,8 @@ type RunState int
 const (
 	// RunRunning renews the claim.
 	RunRunning RunState = iota + 1
-	// RunPaused leaves it to its lease.
+	// RunPaused releases it when its lease is nearly over
+	// (PausedReleaseMargin). Being paused is not a failed attempt.
 	RunPaused
 	// RunEnded releases it: the run completed or was cancelled.
 	RunEnded
@@ -848,6 +861,9 @@ type RunClaim struct {
 	TaskID string
 	RunID  string
 	Fence  int64
+	// LeaseUntil is the lease as listed. A claim its holder has renewed
+	// since is not ended on a state read before that.
+	LeaseUntil time.Time
 }
 
 // AddCommentInput comments on a task or a goal (exactly one).

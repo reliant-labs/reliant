@@ -74,3 +74,8 @@ package store
 // bind or scan.
 type WorkTaskExtra struct {
 }
+
+// WorkBoardLockPrefix, followed by an org id, names the advisory lock on the
+// org's task board (internal/work). Whoever locks more than one of an org's
+// tasks takes it first.
+const WorkBoardLockPrefix = "work-board:"
