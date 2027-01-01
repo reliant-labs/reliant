@@ -83,6 +83,8 @@ var appProjectColumns = []appProjectColumn{
 		why: "Only a person's calls write one. No index leads with the project; the table is small."},
 	{table: "project_group_members", column: "project_id", keeps: AppProjectKeptHasContent,
 		why: "Somebody put the project into a group."},
+	{table: "work_task_projects", column: "project_id", keeps: AppProjectKeptHasContent,
+		why: "A person or an agent linked a task to the project. A deploy makes no task."},
 	{table: "worktrees", column: "project_id", keeps: AppProjectKeptHasContent, where: "NOT x.is_main",
 		why: "The main worktree is made with the project; any other is a branch workspace. Archived ones count."},
 	{table: "worktree_recoveries", column: "project_id", keeps: AppProjectKeptHasContent,

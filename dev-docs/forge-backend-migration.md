@@ -147,16 +147,16 @@ what is left. The declines are recorded with `forge project disown --absent`.
 | `gen/` as its own module, joined by a `replace` and `go.work` | `gen/` is part of the root module | **Keep.** `go install …/cmd/reliant@<version>` refuses a module whose go.mod has a `replace`. The one reliant has, for `sdk/go`, already needs `scripts/sdk-release-pin.sh` at every release. control-plane also imports `gen/reliant/...`. |
 | `internal/app/auth.go`, `internal/middleware/middleware.go` | `internal/auth`, the `NewUserAuth` provider, `internal/middleware/claims.go` | **Keep** (`auth.go` declined). Authentication is a product seam: JWTs, API keys and `rlat_` tokens, per audience. |
 | `cmd/<bin>/cmd/metrics.go`, `internal/metrics` | metrics declared in `internal/observability` and the packages that own them | **Keep** (declined). They add a `reliant metrics` command to a CLI surface pinned by tests. |
-| `cmd/<bin>/cmd/commands.go` and `usercmd` | every command in `cmd/reliant/cmd` | **Adopt later, in slices.** 57 non-test files there do not import `internal/app`, but their tests link the whole server graph because the package does. Move one command family at a time; command names, flags and exit codes stay. `commands.go` is declined until the first slice. |
+| `cmd/<bin>/cmd/commands.go` and `usercmd` | `preview-url`, `providers`, `integrations`, `project`, `worktree`, `chat`, `machine`, `preview` and `models` in `cmd/reliant/usercmd`, every other command in `cmd/reliant/cmd` | **Adopting, in slices, where it makes the tests lighter**, below. Command names, flags and exit codes stay. |
 | Listeners, chain and auth in `internal/app/providers.go`; interceptors in `internal/middleware` | `internal/grpc`: 3,176 non-test lines in 21 files, and its `interceptors` package | **Adopt in four moves**, below: two before connect v2, two with or after it. |
 | Generated config in `internal/config` | generated `internal/config`; the hand-written product config is `internal/projectconfig` | **Adopted.** `pkg/config` re-exports `Roots` and `RootNamed`, which three of control-plane's tests call. |
 | `deploy/kcl/{staging,prod}`, `base/env.k`, ingress, k3d files | `dev`, `desktop`, `preview`, `release` | **Keep.** control-plane deploys reliant's workloads. |
 | `docker-compose.yml`, OTel collector files, `secrets/dev.yaml` | host Postgres, NATS and Temporal from forge | **Keep** (compose and collector files declined). The dev stack runs no containers. |
-| `.gitattributes` | none (declined) | **Owner decision.** Its merge driver would cover about 1,300 generated files. Its `* text=auto eol=lf` line would also normalize three test fixtures that hold CRLF on purpose (`miami.ics`, two OpenRouter wire captures), so they need `-text` first. The merge lines can be adopted without that one. |
+| `.gitattributes` | forge's merge rules only | **Adopted, merge rules only (owner, 2026-12-31).** `/AGENTS.md` (hand-written Project Notes) and three hand-written files that match by name are left out. No `* text=auto eol=lf`: it would normalize three test fixtures that hold CRLF on purpose (`miami.ics`, two OpenRouter wire captures). |
 | `.githooks/commit-msg`, `.githooks/pre-push`, `.pre-commit-config.yaml` | `.githooks/pre-commit` with its own guards | **Keep.** PRs are squash-merged and the preflight checks each pushed head, so both hooks would repeat work or check text that is not kept. |
 | GitHub workflows `deploy`, `e2e`, `proto-breaking` | merge and release gates, `scripts/check-compat.sh`, control-plane's `rc-train` | **Keep** (declined). CI is moving off GitHub Actions. |
 | `.github/workflows/pgo-refresh.yml` | control-plane's `pgo-refresh` workflow opens the PR that refreshes `cmd/reliant/default.pgo` (last #5388) | **Keep** (declined). |
-| `.github/dependabot.yml`, `CODEOWNERS` | none | **Open.** No decision was found. |
+| `.github/dependabot.yml`, `CODEOWNERS` | a hand-written `.github/dependabot.yml`, no `CODEOWNERS` | **Dependabot adopted (owner, 2026-12-31)**: monthly, minor and patch grouped, majors and hand-moved pins left out (the file says which). **`CODEOWNERS` open.** No decision was found. |
 | `tools/tools.go` | `tool` directives in go.mod | **Keep.** Go's own replacement for the file. |
 | `benchmarks/` | Go benchmarks beside the code they measure, run by `task bench` | **Keep.** |
 | `pkg/app/CONVENTIONS.md` | no `pkg/app` | **Keep.** It explains a package reliant does not have; `internal/app/doc.go` is the equivalent place. |
@@ -171,10 +171,8 @@ move with it and are not rewritten twice:
 1. **Done:** the 12 handlers control-plane calls with the internal-service
    secret are `internal/controlplaneroutes`. They are plain `net/http` and
    import no connect package.
-2. **Before v2:** `activity_principal.go` and `membership.go` to
-   `internal/middleware`. Neither imports connect, and nothing but
-   `internal/grpc` imports `internal/middleware` outside tests, so there is no
-   import cycle.
+2. **Done:** `activity_principal.go` and `membership.go` are in
+   `internal/middleware`. Neither imports connect.
 3. **With v2:** `client_version.go`, `forge_api_disabled.go` and the
    `internal/grpc/interceptors` package to `internal/middleware`, and
    `user_chain.go` and `daemon_listener.go` beside their providers in
@@ -183,9 +181,36 @@ move with it and are not rewritten twice:
    `stream_compression.go`) to `internal/app`, or a package named for them if
    `internal/app` grows too large.
 
-The other open rows do not depend on v2. The config package move changes import
-lines in many of the same handler files but no signature, so it goes before v2;
-`usercmd` can go at any time.
+`usercmd` exists so that a command's tests build without the server. On
+2026-12-31 `go list -deps -test` counted 2,923 packages in the test binary of
+`cmd/reliant/cmd` and 627 in that of `cmd/reliant/usercmd` with `preview-url`
+alone (measured). What each family does to that number decides whether it moves:
+
+- **Move:** `providers`, `integrations`, `project`, `worktree`, `chat`, `machine`,
+  `preview` and `models` (done), and `mcp`. With all of them `usercmd` would link
+  about 870 packages (estimated from the imports of their non-test files).
+- **Decide after those:** `trigger`, `workflow` and `wait`, which would raise it
+  to about 1,490 (estimated the same way).
+- **Keep in `cmd`:** `secret`, `auth` and `daemon`. Each imports
+  `internal/toolexec/daemonruntime`, which links 2,585 packages by itself
+  (measured), so moving one would undo nearly all of the gain. `db` imports
+  `internal/app`.
+- **Keep while they use the helpers of a kept family:** `github` and `forge`
+  use `auth`'s, and `pipeline` uses `github`'s.
+- **Keep in `cmd`:** `version`. forge scaffolds it there, and `root.go` prints the
+  same text for `reliant --version`.
+- **Last, if at all:** `storage` and `update`, which read config loaders and
+  `verbose` from `root.go`.
+
+What a command needs to reach a server (which server and login, the HTTP and SDK
+clients, the refusal of an old CLI) is in `cmd/reliant/cliconn`, which commands in
+`cmd` and `usercmd` share. Their tests share `cliconn/cliconntest`, which keeps them
+off the machine's real login.
+
+`TestUserCommandsDoNotLinkTheServerGraph` fails when `usercmd` or `cliconn`
+reaches `internal/app`, `cmd/reliant/cmd` or `daemonruntime`.
+
+The `usercmd` moves do not depend on v2 and can go at any time.
 
 ## Decisions needed before broader implementation
 

@@ -5,6 +5,8 @@ description: >-
   measurements stay as they were.
 inputs: {"event": "issue.new", "event_project": "shop", "env": "prod", "issue_id": "0b0c6d7e-1f2a-4b3c-8d9e-0f1a2b3c4d5e", "release": "v1.4.0", "console_url": "https://app.example.test/errors?issue=0b0c6d7e-1f2a-4b3c-8d9e-0f1a2b3c4d5e", "details": {"title": "no user jane.doe@example.com"}}
 events:
+  - node: repo_info
+    output: {"is_error": false, "data": {"private": true, "visibility": "private"}}
   - {"node": "gather", "black_box": true, "output": {"status": "read", "dir": "/w/ws", "brief": "Reliant Cloud telemetry", "unread": [], "release": "v1.4.0", "previous_release": "v1.3.9", "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736", "issue_status": "unresolved", "suspect_commits": []}}
   - {"node": "repo", "output": {"exit_code": 0, "stdout": "acme/shop"}}
   - {"node": "agent", "black_box": true, "output": {"completed": true, "response": {"severity": "high", "summary": "lookup fails: no user jane.doe@example.com", "root_cause": "`jane.doe@example.com` (+1 415 555 0123) is looked up by id, see src/users.go:42. Commit `da39a3ee5e6b4b0d3255bfef95601890afd80709`.", "evidence": "Trace 4bf92f3577b34da6a3ce929d0e0e4736 at 2026-10-14T20:00:00Z: `no user jane.doe@example.com`, p95 1204 ms, session token=Zq7xW2pLr9TtK4vB8nYd3HsJ6mQcF5gA1uEe, client 203.0.113.7, v1.4.0.", "proposed_fix": "Reject jane.doe@example.com before the query.", "confidence": "high", "fixable": true, "suspect_commit": {"sha": "da39a3ee5e6b4b0d3255bfef95601890afd80709", "subject": "feat: call +1 415 555 0123", "why": "it passes jane.doe@example.com"}, "evidence_links": ["https://github.com/acme/shop/pull/7", "https://app.example.test/u?email=jane.doe@example.com"]}}}

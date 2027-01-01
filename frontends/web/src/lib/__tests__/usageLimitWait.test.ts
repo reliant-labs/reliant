@@ -84,8 +84,9 @@ describe("a collaborator's turn held for the org's accounts", () => {
   });
 
   it("tells a member why, and any other wait without guessing", () => {
-    expect(memberWaitLine(collab)).toBe("Waiting for the organization's AI accounts. Messages from collaborators never use a personal account.");
-    expect(memberWaitLine(undefined)).toBe("The agent is waiting and will carry on by itself.");
-    expect(memberWaitLine(UsageLimitWaitReason.UNSPECIFIED)).toBe("The agent is waiting and will carry on by itself.");
+    expect(memberWaitLine(collab)).toBe("Waiting for the organization's AI accounts.");
+    const waiting = "The agent is waiting for an AI account and will carry on when one is available. The chat's owner may need to act.";
+    expect(memberWaitLine(undefined)).toBe(waiting);
+    expect(memberWaitLine(UsageLimitWaitReason.UNSPECIFIED)).toBe(waiting);
   });
 });

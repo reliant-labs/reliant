@@ -66,6 +66,13 @@ var appProjectContentRows = map[string]string{
 		VALUES ('f-1', $2, $1, 'npm:test', now())`,
 	"project_group_members.project_id": `WITH g AS (INSERT INTO project_groups (id, created_by, name) VALUES ('g-1', $2, 'Shop') RETURNING id)
 		INSERT INTO project_group_members (group_id, project_id, position) SELECT id, $1, 0 FROM g`,
+	"work_task_projects.project_id": `WITH l AS (
+		INSERT INTO work_lanes (id, org_id, name, category, position) VALUES ('wl-1', 'org-a', 'Ready', 'ready', 0) RETURNING id
+	), t AS (
+		INSERT INTO work_tasks (id, org_id, number, title, lane_id, created_by_kind, created_by_user_id)
+		SELECT 'wt-1', 'org-a', 1, 'Ship shop', id, 'person', $2 FROM l RETURNING id
+	)
+		INSERT INTO work_task_projects (org_id, task_id, project_id) SELECT 'org-a', id, $1 FROM t`,
 	"worktrees.project_id": `INSERT INTO worktrees (id, name, path, branch, base_branch, project_id, created_at, updated_at, last_active, deleted_at)
 		VALUES ('w-1', 'fix', '/w/fix-' || $2, 'fix', 'main', $1, now(), now(), now(), now())`,
 	"worktree_recoveries.project_id": `INSERT INTO worktree_recoveries (id, owner_user_id, source_worktree_id, project_id, daemon_id, capture_id, fence, activity_generation, observation_id, manifest_digest, idempotency_key)

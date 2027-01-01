@@ -3,10 +3,10 @@ import { PlugZap, X } from "lucide-react";
 import { create } from "zustand";
 
 import { hasAnyConfiguredProvider, useProviderStatuses } from "@/hooks/settings-queries";
+import { useChange } from "@/hooks/useChange";
 import { trackEvent } from "@/lib/analytics";
-import { useAuthIdentity } from "@/lib/auth/use-auth";
 import { pendingProviderCopy } from "@/lib/changes_gen";
-import { changesStore, startChanges, userChangeContext } from "@/lib/changesStore";
+import { isElectron } from "@/lib/constants";
 import { REDIRECT_OAUTH_DISPLAY_NAMES } from "@/lib/oauth-providers";
 import { clearPendingProvider, readPendingProvider } from "@/lib/pendingProvider";
 import { useGlobalDataStore } from "@/store/globalDataStore";
@@ -101,35 +101,22 @@ export function ConnectAiPrompt({ hidden = false }: { hidden?: boolean }) {
  * It disappears by itself once any provider is configured, however that
  * happened (the sign-in here, a key pasted in Settings), and can be dismissed.
  *
- * Its copy is the Forge Change `pending-provider-copy` (changes.yaml, unit
- * `user`): `current` is the banner below as it always was; `outcome-first`
- * leads with what connecting gets the person and offers the API key as a
- * second button. The change is decided once, when the banner first shows (the
- * evaluation is the person's enrollment, so it must not happen for someone
- * who never sees it), and kept for the banner's life. Until the change is
- * launched in the console, everyone gets `current`.
+ * Its copy is the Forge Change `pending-provider-copy` (changes.yaml):
+ * `current` is the banner below as it always was; `outcome-first` leads with
+ * what connecting gets the person and offers the API key as a second button.
+ * The change is decided when the banner first shows (the evaluation is the
+ * person's enrollment, so it must not happen for someone who never sees it)
+ * and kept while it shows (hooks/useChange.ts). Until the change is launched
+ * in the console, everyone gets `current`.
  */
 export function PendingProviderBanner() {
   const [provider, setProvider] = useState<keyof typeof REDIRECT_OAUTH_DISPLAY_NAMES | null>(null);
   const statuses = useProviderStatuses();
   const openModal = useModalStore((s) => s.openModal);
-  const identity = useAuthIdentity();
-  const outcomeFirst = useRef<boolean | null>(null);
-  const [changesReady, setChangesReady] = useState(() => changesStore() !== null);
 
   useEffect(() => {
     useBannerHosts.setState((s) => ({ mounted: s.mounted + 1 }));
     return () => useBannerHosts.setState((s) => ({ mounted: s.mounted - 1 }));
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    void startChanges().then(() => {
-      if (!cancelled) setChangesReady(true);
-    });
-    return () => {
-      cancelled = true;
-    };
   }, []);
 
   useEffect(() => {
@@ -143,6 +130,12 @@ export function PendingProviderBanner() {
   }, []);
 
   const configured = hasAnyConfiguredProvider(statuses.data?.providers ?? []);
+  // Desktop is left out of `pending-provider-copy`: it is running as an
+  // experiment that began while the desktop app loaded no settings, and adding
+  // desktop users would change who is in it mid-run. They get `current` and are
+  // never enrolled. Remove this exclusion once that run has ended.
+  const excluded = isElectron();
+  const outcomeFirst = useChange(pendingProviderCopy, false, !excluded && !!provider && !configured);
 
   useEffect(() => {
     if (provider && configured) {
@@ -166,15 +159,10 @@ export function PendingProviderBanner() {
     setProvider(null);
   }, [provider]);
 
-  if (!provider || configured || !changesReady) return null;
+  if (!provider || configured || (outcomeFirst === undefined && !excluded)) return null;
   const name = REDIRECT_OAUTH_DISPLAY_NAMES[provider];
-  if (outcomeFirst.current === null) {
-    const store = changesStore();
-    // The bounded load has settled; desktop has no store or enrollment.
-    outcomeFirst.current = store ? pendingProviderCopy(store, userChangeContext(identity)) : false;
-  }
 
-  if (outcomeFirst.current) {
+  if (outcomeFirst) {
     return <OutcomeFirstBanner name={name} onConnect={connect} onDismiss={dismiss} />;
   }
 

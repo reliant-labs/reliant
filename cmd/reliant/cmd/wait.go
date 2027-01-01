@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 )
@@ -48,12 +49,12 @@ func refuseWaitCancelFromAgentShell(cmd *cobra.Command, args []string) error {
 }
 
 // waitClient dials the WaitService as the CLI login.
-var waitClient = func(cmd *cobra.Command) (reliantv1connect.WaitServiceClient, *connection, error) {
-	conn, err := resolveConnection(cmd)
+var waitClient = func(cmd *cobra.Command) (reliantv1connect.WaitServiceClient, *cliconn.Connection, error) {
+	conn, err := cliconn.ResolveConnection(cmd)
 	if err != nil {
 		return nil, nil, err
 	}
-	return reliantv1connect.NewWaitServiceClient(conn.httpClient(), conn.ServerURL), conn, nil
+	return reliantv1connect.NewWaitServiceClient(conn.HTTPClient(), conn.ServerURL), conn, nil
 }
 
 // newWaitCmd builds the `reliant wait` command tree.
@@ -108,7 +109,7 @@ lists resolved, delivered and cancelled ones.`,
 			for {
 				resp, err := client.ListWaits(cmd.Context(), connect.NewRequest(req))
 				if err != nil {
-					return conn.annotate(fmt.Errorf("listing waits: %w", err))
+					return conn.Annotate(fmt.Errorf("listing waits: %w", err))
 				}
 				list = append(list, resp.Msg.GetWaits()...)
 				if resp.Msg.GetNextPageToken() == "" {
@@ -141,7 +142,7 @@ func newWaitShowCmd() *cobra.Command {
 			}
 			resp, err := client.GetWait(cmd.Context(), connect.NewRequest(&reliantv1.GetWaitRequest{WaitId: strings.TrimSpace(args[0])}))
 			if err != nil {
-				return conn.annotate(fmt.Errorf("reading wait: %w", err))
+				return conn.Annotate(fmt.Errorf("reading wait: %w", err))
 			}
 			if asJSON {
 				return writeWaitJSON(cmd.OutOrStdout(), resp.Msg)
@@ -178,7 +179,7 @@ its cancel_wait tool.`,
 				Reason: strings.TrimSpace(reason),
 			}))
 			if err != nil {
-				return conn.annotate(fmt.Errorf("cancelling wait: %w", err))
+				return conn.Annotate(fmt.Errorf("cancelling wait: %w", err))
 			}
 			if asJSON {
 				return writeWaitJSON(cmd.OutOrStdout(), resp.Msg)

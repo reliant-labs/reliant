@@ -463,11 +463,10 @@ func (s *Service) SendMessage(
 	member := sender != runUser
 	fromRun := sentByRun(ctx)
 	if member {
-		// A member's reply carries text only, and only to a chat on the
-		// org's accounts; everything else is refused before anything is
-		// written (chat-collaboration.md §5.2, §5.3, §6.4). Their client ids
-		// are their own (§6.3).
-		if err := s.memberSendChecks(ctx, req.Msg, chat, sender, systemMessages); err != nil {
+		// A member's reply carries text only; everything else is refused
+		// before anything is written (chat-collaboration.md §5.2, §6.4).
+		// Their client ids are their own (§6.3).
+		if err := memberSendChecks(req.Msg, systemMessages); err != nil {
 			return nil, err
 		}
 		// A send named for an undelivered message of theirs replaces it, once

@@ -8,6 +8,7 @@
     "./agent-message-subject": "./src/agent-message-subject.ts",
     "./chat-grouping": "./src/sidebar-workspaces.ts",
     "./chat-snapshot": "./src/chat-snapshot.ts",
+    "./daemon-retry": "./src/daemon-retry.ts",
     "./legacy-activity": "./src/legacy-activity.ts",
     "./machine-filter": "./src/machine-filter.ts",
     "./tool-action": "./src/tool-action.ts",

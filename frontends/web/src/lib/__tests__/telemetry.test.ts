@@ -31,6 +31,8 @@ const runtime = vi.hoisted(() => ({
   disableTelemetry: vi.fn(),
   setTelemetryUser: vi.fn(),
   grantAnalyticsConsent: vi.fn(),
+  revokeAnalyticsConsent: vi.fn(),
+  optOutOfAnalytics: vi.fn(),
   reportException: vi.fn(() => true),
   setTelemetryAttributes: vi.fn(),
 }));
@@ -39,6 +41,10 @@ vi.mock("@reliantlabs/forge-web-runtime", () => ({
   disableTelemetry: runtime.disableTelemetry,
   setTelemetryUser: runtime.setTelemetryUser,
   grantAnalyticsConsent: runtime.grantAnalyticsConsent,
+  revokeAnalyticsConsent: runtime.revokeAnalyticsConsent,
+  optOutOfAnalytics: runtime.optOutOfAnalytics,
+  analyticsOptedOut: () => false,
+  ANALYTICS_OPT_OUT_STORAGE_KEY: "forge.analytics_opt_out",
   reportException: runtime.reportException,
 }));
 vi.mock("@reliantlabs/forge-web-runtime/telemetry", () => ({
@@ -48,6 +54,8 @@ vi.mock("@reliantlabs/forge-web-runtime/telemetry", () => ({
 }));
 vi.mock("../../hooks/privacy-queries", () => ({
   privacyConsent: () => privacy.state,
+  privacyConsentKnown: () => true,
+  subscribePrivacyConsentCleared: () => () => {},
   privacyWritesSettled: () => privacy.write.settled,
   subscribePrivacyConsent: privacy.subscribe,
 }));
@@ -432,14 +440,29 @@ describe("consent withdrawn mid-session", () => {
 });
 
 describe("user and error reporting", () => {
-  it("sets the user by id only", () => {
+  it("sets the user by id only", async () => {
+    await initTelemetry();
     setTelemetryUserId({ id: "u-1" });
     expect(runtime.setTelemetryUser).toHaveBeenCalledWith("u-1");
   });
 
-  it("clears the user on sign-out", () => {
+  it("clears the user on sign-out", async () => {
+    await initTelemetry();
+    setTelemetryUserId({ id: "u-1" });
     setTelemetryUserId(null);
-    expect(runtime.setTelemetryUser).toHaveBeenCalledWith(null);
+    expect(runtime.setTelemetryUser).toHaveBeenLastCalledWith(null);
+  });
+
+  // The runtime queues a user it is told before it runs, and reads GPC / DNT
+  // again as it replays it. An id stamped as an attribute would not be read again.
+  it("tells the runtime the user before it runs, and stamps no id of its own", async () => {
+    setTelemetryUserId({ id: "u-1" });
+    expect(runtime.setTelemetryUser).toHaveBeenLastCalledWith("u-1");
+    expect(runtime.setTelemetryAttributes).not.toHaveBeenCalledWith({ userId: "u-1" });
+
+    await initTelemetry();
+
+    expect(runtime.setTelemetryUser).toHaveBeenLastCalledWith("u-1");
   });
 
   it("leaves the user alone when no endpoint is configured", () => {

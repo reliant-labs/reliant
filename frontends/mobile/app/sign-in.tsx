@@ -1,5 +1,4 @@
 import { useRef, useState, type ComponentRef, type ReactNode } from "react";
-import * as AppleAuthentication from "expo-apple-authentication";
 import * as WebBrowser from "expo-web-browser";
 import {
   ActivityIndicator,
@@ -13,7 +12,6 @@ import {
   Text,
   TextInput,
   View,
-  useColorScheme,
   useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -27,6 +25,11 @@ import { usePalette } from "../src/lib/theme";
 
 const HERO = "#101A30";
 const HERO_COPY = "#BAC8E0";
+// Provider buttons are white with black type in both appearances: Apple allows
+// its button only in black or white, and one fill keeps the three a set.
+const PROVIDER_FILL = "#FFFFFF";
+const PROVIDER_INK = "#000000";
+const PROVIDER_BORDER = "#C9CAD2";
 
 function messageFor(err: unknown): string | null {
   if (err instanceof HandoffError) return err.code === "cancelled" ? null : err.message;
@@ -142,12 +145,20 @@ function SignInButton({
   onPress: () => void;
   disabled?: boolean;
   loading?: boolean;
-  tone?: "primary" | "outline" | "text";
+  tone?: "primary" | "provider" | "outline" | "text";
   icon?: ReactNode;
   showArrow?: boolean;
 }) {
   const c = usePalette();
-  const fg = tone === "primary" ? c.onAction : tone === "text" ? c.action : c.ink;
+  const { fontScale } = useWindowDimensions();
+  const provider = tone === "provider";
+  const fg = provider
+    ? PROVIDER_INK
+    : tone === "primary"
+      ? c.onAction
+      : tone === "text"
+        ? c.action
+        : c.ink;
   return (
     <Pressable
       accessibilityRole="button"
@@ -158,25 +169,38 @@ function SignInButton({
       style={({ pressed }) => [
         styles.button,
         {
-          backgroundColor:
-            tone === "primary" ? c.action : tone === "outline" ? c.rail : "transparent",
-          borderColor: tone === "outline" ? c.border : "transparent",
+          backgroundColor: provider
+            ? PROVIDER_FILL
+            : tone === "primary"
+              ? c.action
+              : tone === "outline"
+                ? c.rail
+                : "transparent",
+          borderColor: provider ? PROVIDER_BORDER : tone === "outline" ? c.border : "transparent",
         },
         { opacity: disabled && !loading ? 0.53 : pressed ? 0.76 : 1 },
       ]}
     >
-      {loading ? (
-        <ActivityIndicator color={fg} />
-      ) : icon ? (
-        <View
-          accessible={false}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          {icon}
-        </View>
-      ) : null}
-      <Text style={[styles.buttonText, { color: fg }]}>{label}</Text>
+      {/* One width for every provider, growing with the text size, so the logos line up. */}
+      <View
+        style={[
+          styles.buttonContent,
+          provider && { width: 29 + 153 * fontScale, maxWidth: "100%" },
+        ]}
+      >
+        {loading ? (
+          <ActivityIndicator color={fg} style={provider && styles.providerIcon} />
+        ) : icon ? (
+          <View
+            accessible={false}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            {icon}
+          </View>
+        ) : null}
+        <Text style={[styles.buttonText, { color: fg }]}>{label}</Text>
+      </View>
       {showArrow && !loading && !icon && tone === "primary" ? (
         <NativeIcon name="arrow.right" color={fg} size={17} />
       ) : null}
@@ -186,7 +210,6 @@ function SignInButton({
 
 export default function SignIn() {
   const { signIn, readiness, refresh, logout } = useAuth();
-  const dark = useColorScheme() === "dark";
   const c = usePalette();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -369,31 +392,34 @@ export default function SignIn() {
           <View style={[styles.divider, { backgroundColor: c.border }]} />
           <View style={styles.providers}>
             {Platform.OS === "ios" ? (
-              // Apple's button has no disabled state of its own.
-              <View
-                pointerEvents={submitting ? "none" : "auto"}
-                style={{ opacity: submitting ? 0.53 : 1 }}
-              >
-                <AppleAuthentication.AppleAuthenticationButton
-                  buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
-                  buttonStyle={
-                    dark
-                      ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
-                      : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
-                  }
-                  cornerRadius={11}
-                  style={styles.apple}
-                  onPress={() => void authenticate({ kind: "apple" })}
-                />
-              </View>
+              // Not Apple's own button: it sets its own type size and logo
+              // position. Apple allows a custom one with its logo and title.
+              <SignInButton
+                label="Sign in with Apple"
+                tone="provider"
+                icon={
+                  // Apple's artwork carries its own padding and must be as tall
+                  // as the button, so it overhangs the slot the marks share.
+                  <View style={styles.providerIcon}>
+                    <Image
+                      source={require("../assets/icons/apple-mark.png")}
+                      style={styles.appleMark}
+                      resizeMode="contain"
+                    />
+                  </View>
+                }
+                disabled={submitting}
+                loading={busy === "apple"}
+                onPress={() => authenticate({ kind: "apple" })}
+              />
             ) : null}
             <SignInButton
               label="Sign in with Google"
-              tone="outline"
+              tone="provider"
               icon={
                 <Image
                   source={require("../assets/icons/google-mark.png")}
-                  style={{ width: 18, height: 18 }}
+                  style={{ width: 20, height: 20 }}
                   resizeMode="contain"
                 />
               }
@@ -403,11 +429,11 @@ export default function SignIn() {
             />
             <SignInButton
               label="Sign in with GitHub"
-              tone="outline"
+              tone="provider"
               icon={
                 <Image
                   source={require("../assets/icons/github-mark.png")}
-                  style={{ width: 18, height: 18, tintColor: c.ink }}
+                  style={{ width: 20, height: 20, tintColor: PROVIDER_INK }}
                   resizeMode="contain"
                 />
               }
@@ -510,10 +536,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 9,
   },
+  buttonContent: { flexShrink: 1, flexDirection: "row", alignItems: "center", gap: 9 },
+  providerIcon: { width: 20, height: 20, alignItems: "center", justifyContent: "center" },
+  appleMark: { width: 34.5, height: 49 },
   buttonText: { flexShrink: 1, textAlign: "center", fontWeight: "600", fontSize: 16 },
   divider: { height: StyleSheet.hairlineWidth, marginVertical: 18 },
   providers: { gap: 9 },
-  apple: { width: "100%", height: 49 },
   notice: {
     flexDirection: "row",
     gap: 8,
