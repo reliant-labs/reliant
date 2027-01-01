@@ -10,6 +10,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/retry"
 
+	"github.com/reliant-labs/reliant/internal/dbconn"
 	"github.com/reliant-labs/reliant/internal/llm"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -124,6 +125,12 @@ func (r Retryer) Decide(attempt int, f Failure) (llm.RetryWait, bool, error) {
 		return llm.RetryWait{}, false, r.usageLimit(f, after, hasAfter)
 	}
 	if attempt > r.maxAttempts() {
+		return llm.RetryWait{}, false, err
+	}
+	if f.Status == 0 && dbconn.Unavailable(err) {
+		// Our own database did not answer while the driver looked for a newer
+		// token (llm.UndecidedUnauthorized): the token at hand was refused, and
+		// the activity waits for the database.
 		return llm.RetryWait{}, false, err
 	}
 	if f.Status == 0 {

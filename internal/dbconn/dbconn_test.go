@@ -69,6 +69,12 @@ func TestUnavailable(t *testing.T) {
 		{"http2 conn closed", errors.New("stream llm response: http2: client conn closed"), false},
 		// pgconn's own closed connection, still typed.
 		{"pgconn conn closed", fmt.Errorf("query: %w", pgconn.ErrConnClosed), true},
+		// A deadline says nothing by itself; the caller that set it for the database marks it.
+		{"deadline", fmt.Errorf("get thread: %w", context.DeadlineExceeded), false},
+		{"marked deadline", fmt.Errorf("get account: %w: %w", ErrNoAnswer, context.DeadlineExceeded), true},
+		{"marked, and Postgres says it was cancelled", fmt.Errorf("%w: %w", ErrNoAnswer, &pgconn.PgError{Code: "57014", Message: "canceling statement due to user request"}), true},
+		{"marked deadline, text only", fmt.Errorf("get account: %s", ErrNoAnswer), true},
+		{"marked, but the caller cancelled", fmt.Errorf("get account: %w: %w", ErrNoAnswer, context.Canceled), false},
 		// The caller stopped waiting.
 		{"caller cancelled", fmt.Errorf("get thread: %w", context.Canceled), false},
 		{"nil", nil, false},

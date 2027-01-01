@@ -1385,7 +1385,7 @@ func (e *InlineWorkflowExecutor) executeSubWorkflow() (map[string]interface{}, e
 						Err:          stepEvent.Error,
 					}
 					if summary := extractLLMErrorSummary(errStr); summary != "" {
-						exhaustion.Summary = summary + ". Workflow paused — send a message to retry."
+						exhaustion.Summary = pausedSummary(summary)
 					}
 					_ = workflow.ExecuteActivity(errorCtx, "WorkflowError", exhaustion.payload()).Get(e.ctx, &errorResult)
 

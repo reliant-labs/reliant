@@ -14,6 +14,7 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/dbconn"
 	"github.com/reliant-labs/reliant/internal/llm"
 	"github.com/reliant-labs/reliant/internal/llm/drivers/antigravity"
 	"github.com/reliant-labs/reliant/internal/llm/drivers/claude"
@@ -131,14 +132,15 @@ const (
 	// The maximum bounds how long a store that is back can still hold the replaced token.
 	accountSaveFirstDelay = 250 * time.Millisecond
 	accountSaveMaxDelay   = 15 * time.Second
-	// accountStoreTimeout bounds each step that waits for the account store. The refresh runs on
-	// a detached context, so a store that hangs would otherwise hold the account's lock for ever.
-	accountStoreTimeout = 5 * time.Second
 	// accountSaveGiveUpAfter is when the saver stops retrying one rotation. It is meant to
 	// outlast any outage that gets repaired, while a save that can never work does not run for
 	// the life of the process. The rotation is kept, and the next refresh tries it again.
 	accountSaveGiveUpAfter = 24 * time.Hour
 )
+
+// accountStoreTimeout bounds each step that waits for the account store. The refresh runs on a
+// detached context, so a store that hangs would otherwise hold the account's lock for ever.
+var accountStoreTimeout = 5 * time.Second
 
 // providerRefreshers is a REGISTRY with no default on purpose: a driver id with no entry gets no
 // refresher, which fails visibly and immediately instead of silently calling another provider's
@@ -249,7 +251,8 @@ func CoordinatedAccountRefresh(ctx context.Context, store AccountTokenStore, use
 }
 
 // loadAccount returns the persisted account. A removed account is (nil, nil): an error means the
-// store could not be read, so nothing is known about the account.
+// store could not be read, so nothing is known about the account. dbconn.Unavailable tells whether
+// that was the database not answering.
 func loadAccount(ctx context.Context, store AccountTokenStore, userID, accountID string) (*core.AccountWithSecrets, error) {
 	ctx, cancel := context.WithTimeout(ctx, accountStoreTimeout)
 	defer cancel()
@@ -258,6 +261,11 @@ func loadAccount(ctx context.Context, store AccountTokenStore, userID, accountID
 		return nil, nil
 	}
 	if err != nil {
+		if ctx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
+			// Only the database can use up the time: the vault opens the secrets in this process,
+			// with a key it reads from the same database.
+			err = fmt.Errorf("%w: %w", dbconn.ErrNoAnswer, err)
+		}
 		logging.WarnContext(ctx, "Failed to read persisted account tokens", "user_id", userID, "account_id", accountID, "error", err)
 		return nil, err
 	}

@@ -31,6 +31,11 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
+// ErrNoAnswer marks a database call that ended at a time limit its caller set
+// for the database alone. Unavailable cannot tell such a deadline from any
+// other, so the caller that knows wraps its error in this one.
+var ErrNoAnswer = errors.New("the database did not answer in time")
+
 // Unavailable reports whether err means the database could not be reached or
 // dropped the connection, as opposed to answering with an error about the
 // statement or the data.
@@ -45,11 +50,14 @@ import (
 // the same, and calling that a database outage would send whoever reads the
 // error the wrong way. A deadline that expired while CONNECTING is matched
 // (pgconn reports it as a ConnectError); a deadline on the caller's own
-// context mid-statement is not.
+// context mid-statement is not, unless the caller marked it (ErrNoAnswer).
 func Unavailable(err error) bool {
 	// The caller stopped waiting; the database did nothing wrong.
 	if err == nil || errors.Is(err, context.Canceled) {
 		return false
+	}
+	if errors.Is(err, ErrNoAnswer) {
+		return true
 	}
 
 	var pgErr *pgconn.PgError
@@ -129,6 +137,8 @@ var unavailableTexts = []string{
 	"failed to connect to `",
 	"driver: bad connection",
 	"sql: connection is already closed",
+	// ErrNoAnswer.
+	"the database did not answer in time",
 	// Not pgconn's bare "conn closed": an HTTP client, a websocket or a
 	// provider SDK says the same, and holding those for a database that is
 	// fine would stall a conversation for minutes. Unavailable recognises
