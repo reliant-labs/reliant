@@ -1,7 +1,7 @@
 -- forge:backward-compatible — adds a nullable column with no default; the previous release never names it and its inserts leave it NULL
 
 -- Migration: attachments_made_in_chat_id
--- Created: 2026-12-31T10:05:00Z
+-- Created: 2027-01-01T09:30:00Z
 --
 -- The chat whose run made a file (chatattach.Stamp). A chat started from an
 -- end user's run takes a file by id only when it made the file or its history
