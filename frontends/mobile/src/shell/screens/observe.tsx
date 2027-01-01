@@ -231,7 +231,7 @@ function Alerts({
     (a, b) => Number(b.state === "firing") - Number(a.state === "firing"),
   );
   return (
-    <Section title={ALERTS} detail="All environments" scope={org.name || org.id}>
+    <Section title={ALERTS} detail={`All environments · ${org.name || org.id}`}>
       <State read={read} subject={ALERTS.toLowerCase()} />
       {read.data && !rows.length && !read.error ? (
         <Row title="No firing or pending alerts" />
@@ -272,7 +272,7 @@ function Issues({ org, read }: { org: Organization; read: ScopedRead<IssuePage> 
     ? `${WEB}${formatDestination({ kind: "issues", orgSegment: org.id })}`
     : undefined;
   return (
-    <Section title={ISSUES} detail="All environments · last hour" scope={org.name || org.id}>
+    <Section title={ISSUES} detail={`All environments · Last hour · ${org.name || org.id}`}>
       <State read={read} subject={ISSUES.toLowerCase()} />
       {read.data && !read.data.issues.length && !read.data.hasMore && !read.error ? (
         <Row title="No open issues seen in the last hour" />
@@ -316,7 +316,7 @@ function Promotions({
   const [all, setAll] = useState(false);
   const rows = read.data?.promotions ?? [];
   return (
-    <Section title={PROMOTIONS} detail="Last 30 days" scope={org.name || org.id}>
+    <Section title={PROMOTIONS} detail={`Last 30 days · ${org.name || org.id}`}>
       <State read={read} subject={navigation.releases.records ?? ""} />
       {read.data && !rows.length && !read.error ? <Row title="Nothing was promoted" /> : null}
       {rows.slice(0, all ? rows.length : PREVIEW).map((promotion) => {
