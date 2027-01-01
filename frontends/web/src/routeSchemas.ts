@@ -264,6 +264,8 @@ export const projectsSearchSchema = appsSearchSchema.extend({
   q: textParam,
   /** With several projects in the shell, the page is their Home; `browse` lists every project instead. */
   browse: z.coerce.number().optional().catch(undefined),
+  /** A link to a folded section: `apps` opens "Apps without a project" and scrolls to it. */
+  section: z.enum(["apps"]).optional().catch(undefined),
 });
 
 // Search params for `/upgrade`. `returnTo` is the URL the user should be sent
