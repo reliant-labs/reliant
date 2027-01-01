@@ -17,13 +17,19 @@
  * whatever the config says: telemetry does not start at all. Phones record
  * replays too, unless DEMO_REPLAY_ON_PHONES turns them off.
  *
+ * In the EEA, the UK and Switzerland, and wherever the country is unknown, the
+ * demo counts anonymously instead (`anonymous`): no replay, no visitor id and
+ * nothing stored in the browser, whatever the config says. The country comes
+ * from the hosting platform's own `/_forge/geo`, as on reliantlabs.io, and
+ * telemetry waits for it (resolveDemoRegion).
+ *
  * Dependency-free beyond the generated config, like telemetryEndpoint.ts:
  * telemetry.ts and the demo banner both read it.
  */
 
 import { loadConfig } from "./config_gen";
 
-export type DemoTelemetry = "replay" | "analytics" | "off";
+export type DemoTelemetry = "replay" | "analytics" | "anonymous" | "off";
 
 type PrivacySignals = {
   doNotTrack?: string | null;
@@ -41,8 +47,77 @@ export function browserOptedOut(
   return dnt === "1" || dnt === "yes";
 }
 
+/**
+ * Where nothing is kept on a visitor's device, and no visit recorded, without
+ * asking first; the demo doesn't ask. The same list as reliantlabs.io's
+ * (landing-page src/lib/consent.ts OPT_IN_COUNTRIES): keep the two equal.
+ */
+const ASK_FIRST_COUNTRIES = new Set([
+  // EU
+  "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU",
+  "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES",
+  "SE",
+  // EU outermost regions and Åland, which a geo lookup may report separately
+  "AX", "GF", "GP", "MQ", "RE", "YT", "MF",
+  // Rest of the EEA
+  "IS", "LI", "NO",
+  // United Kingdom, Crown dependencies, Gibraltar
+  "GB", "GG", "JE", "IM", "GI",
+  // Switzerland
+  "CH",
+]);
+
+/** Whether visitors from country are counted anonymously only. An unknown country is. Pure. */
+export function anonymousOnly(country: string | null): boolean {
+  if (!country || !/^[A-Z]{2}$/.test(country) || country === "XX" || country === "T1") return true;
+  return ASK_FIRST_COUNTRIES.has(country);
+}
+
+/** How long telemetry waits for the country before it counts as unknown. */
+const REGION_LOOKUP_TIMEOUT_MS = 1500;
+
+let country: string | null = null;
+let lookup: Promise<void> | null = null;
+const regionListeners = new Set<() => void>();
+
+async function lookUpCountry(): Promise<string | null> {
+  try {
+    const response = await fetch("/_forge/geo", {
+      cache: "no-store",
+      credentials: "omit",
+      signal: AbortSignal.timeout(REGION_LOOKUP_TIMEOUT_MS),
+    });
+    if (!response.ok) return null;
+    const found = ((await response.json()) as { country?: unknown } | null)?.country;
+    return typeof found === "string" ? found.toUpperCase() : null;
+  } catch {
+    // No answer, or a host without the endpoint served the SPA's HTML.
+    return null;
+  }
+}
+
+/** Look the visitor's country up, once per page load. Until it resolves, demoTelemetry() is at most `anonymous`. */
+export function resolveDemoRegion(): Promise<void> {
+  return (lookup ??= lookUpCountry().then((found) => {
+    country = found;
+    regionListeners.forEach((listener) => listener());
+  }));
+}
+
+/** Hear when the country is known, which can change demoTelemetry(). Returns the unsubscribe. */
+export function subscribeDemoRegion(listener: () => void): () => void {
+  regionListeners.add(listener);
+  return () => regionListeners.delete(listener);
+}
+
+/** Test seam: forget the country. */
+export function resetDemoRegionForTests(): void {
+  country = null;
+  lookup = null;
+}
+
 /** DEMO_TELEMETRY as configured, ignoring the browser. */
-export function configuredDemoTelemetry(): DemoTelemetry {
+export function configuredDemoTelemetry(): Exclude<DemoTelemetry, "anonymous"> {
   let value = "";
   try {
     value = loadConfig().DEMO_TELEMETRY;
@@ -83,7 +158,8 @@ function isPhoneAtLoad(): boolean {
 
 /**
  * What the demo records for THIS browser: the config, unless it opted out;
- * analytics in place of replay on a phone when replayOnPhones is off.
+ * `anonymous` where the demo would have to ask first; analytics in place of
+ * replay on a phone when replayOnPhones is off.
  */
 export function demoTelemetry(
   optedOut: boolean = browserOptedOut(),
@@ -92,6 +168,7 @@ export function demoTelemetry(
 ): DemoTelemetry {
   if (optedOut) return "off";
   const level = configuredDemoTelemetry();
+  if (level !== "off" && anonymousOnly(country)) return "anonymous";
   return level === "replay" && phone && !replayOnPhones ? "analytics" : level;
 }
 
@@ -99,6 +176,6 @@ export function demoTelemetry(
 export function demoTelemetryNotice(level: DemoTelemetry, optedOut: boolean): string | null {
   if (optedOut) return "Your browser asked not to be tracked, so this demo records nothing.";
   if (level === "replay") return "This demo records usage and session replays to improve the product.";
-  if (level === "analytics") return "This demo counts page views and tour steps to improve the product.";
+  if (level === "analytics" || level === "anonymous") return "This demo counts page views and tour steps to improve the product.";
   return null;
 }

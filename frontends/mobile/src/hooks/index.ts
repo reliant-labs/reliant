@@ -27,6 +27,7 @@ export * as attachmentService from "./attachment-service-hooks_gen";
 export * as automationTakeoverService from "./automation-takeover-service-hooks_gen";
 export * as backgroundService from "./background-service-hooks_gen";
 export * as catalogService from "./catalog-service-hooks_gen";
+export * as changeAttributionService from "./change-attribution-service-hooks_gen";
 export * as chatService from "./chat-service-hooks_gen";
 export * as chatTraceService from "./chat-trace-service-hooks_gen";
 export * as connectionService from "./connection-service-hooks_gen";

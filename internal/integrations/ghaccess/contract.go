@@ -28,6 +28,9 @@
 // The provider-neutral half of a refresh is internal/integrations/accessrefresh;
 // this package is its GitHub Source.
 //
+// ReadAccess asks GitHub the same questions for a page's reader and stores
+// nothing (internal/handlers/change_attribution).
+//
 // Built by internal/app's NewGitHubAccess provider (providers_api.go): New
 // takes positional collaborators, not Deps, and the provider builds it only
 // when RELIANT_GITHUB_WEBHOOK_SECRET is set, over the TokenSource

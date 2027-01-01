@@ -231,6 +231,8 @@ To rotate a secret, call `engine.webhookEndpoints.rotateSecret(endpoint.id)`. Fo
 
 A run you start with `endUser` works with your account and your connections. What it can do, your user can ask it to do, so it has a shorter list of tools than your own runs.
 
+It also has no machine. Leave `compute` unset or set `noMachine`: a `daemonId` is refused, and so is a workflow with a node that needs a machine, such as a shell command or a file edit.
+
 - **Open.** Plans, questions, sub-agents (without `worktree` or `project`), reference lookups, `fetch`, `websearch`, image and video generation, and the run's own attachments work as in any run.
 - **By exact name only.** Integration actions, MCP tools, `notify`, `get_run` and `list_runs` are available when your workflow writes the tool's exact name. A tag, `*` or `load_tool` alone does not add them. `get_run` and `list_runs` show that user's runs only. Sub-agents, and a workflow a router chose, do not get these.
 - **Not available.** Agent tools that work on a machine, memory, saved workflows and automations, secrets and connection requests, and some writes, such as ad platform changes, moving mail to trash, free-form document edits and replacing a Drive file's content.

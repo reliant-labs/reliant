@@ -185,7 +185,7 @@ function SignInButton({
       <View
         style={[
           styles.buttonContent,
-          provider && { width: 27 + 153 * fontScale, maxWidth: "100%" },
+          provider && { width: 29 + 153 * fontScale, maxWidth: "100%" },
         ]}
       >
         {loading ? (
@@ -398,9 +398,14 @@ export default function SignIn() {
                 label="Sign in with Apple"
                 tone="provider"
                 icon={
-                  // The symbol has built-in padding: 21pt draws as tall as the 18pt marks.
+                  // Apple's artwork carries its own padding and must be as tall
+                  // as the button, so it overhangs the slot the marks share.
                   <View style={styles.providerIcon}>
-                    <NativeIcon name="apple.logo" color={PROVIDER_INK} size={21} />
+                    <Image
+                      source={require("../assets/icons/apple-mark.png")}
+                      style={styles.appleMark}
+                      resizeMode="contain"
+                    />
                   </View>
                 }
                 disabled={submitting}
@@ -414,7 +419,7 @@ export default function SignIn() {
               icon={
                 <Image
                   source={require("../assets/icons/google-mark.png")}
-                  style={{ width: 18, height: 18 }}
+                  style={{ width: 20, height: 20 }}
                   resizeMode="contain"
                 />
               }
@@ -428,7 +433,7 @@ export default function SignIn() {
               icon={
                 <Image
                   source={require("../assets/icons/github-mark.png")}
-                  style={{ width: 18, height: 18, tintColor: PROVIDER_INK }}
+                  style={{ width: 20, height: 20, tintColor: PROVIDER_INK }}
                   resizeMode="contain"
                 />
               }
@@ -532,7 +537,8 @@ const styles = StyleSheet.create({
     gap: 9,
   },
   buttonContent: { flexShrink: 1, flexDirection: "row", alignItems: "center", gap: 9 },
-  providerIcon: { width: 18, height: 18, alignItems: "center", justifyContent: "center" },
+  providerIcon: { width: 20, height: 20, alignItems: "center", justifyContent: "center" },
+  appleMark: { width: 34.5, height: 49 },
   buttonText: { flexShrink: 1, textAlign: "center", fontWeight: "600", fontSize: 16 },
   divider: { height: StyleSheet.hairlineWidth, marginVertical: 18 },
   providers: { gap: 9 },
