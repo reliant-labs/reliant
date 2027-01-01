@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -64,17 +65,26 @@ var errAccountStoreUnavailable = errors.New("account store temporarily unavailab
 // unsavedRotation is a rotation the store has not recorded. The provider has already replaced
 // the refresh token the store holds, so this is the only live credential left.
 type unsavedRotation struct {
-	replaced string // the refresh token the store held
-	// presented is the one the exchange used up. It differs from replaced when the exchange ran
-	// ahead of the store, which an earlier save that lands late can then leave holding it.
-	presented string
-	next      core.AccountTokens      // what the save writes over either
-	account   core.AccountWithSecrets // the account as the store should hold it
+	// superseded is every refresh token used up since the last confirmed save, oldest first. The
+	// store holds one of them: the first, or a later one when a save given up on landed after all.
+	superseded []string
+	next       core.AccountTokens      // what the save writes over any of them
+	account    core.AccountWithSecrets // the account as the store should hold it
 }
 
 // isBehind says the store's refresh token is one this rotation supersedes.
 func (r *unsavedRotation) isBehind(stored string) bool {
-	return stored == r.replaced || stored == r.presented
+	return slices.Contains(r.superseded, stored)
+}
+
+// over is the account to use when the store holds stored: this rotation's while the store is
+// behind it. r may be nil. Load r before reading stored: a save landing between the two then
+// shows in the read.
+func (r *unsavedRotation) over(stored *core.AccountWithSecrets) *core.AccountWithSecrets {
+	if r != nil && r.isBehind(stored.Secrets.Refresh) {
+		return &r.account
+	}
+	return stored
 }
 
 // accountState is what this process keeps per account, and loses when it stops.
@@ -84,7 +94,7 @@ type accountState struct {
 	// exchange's own save would then be refused. It is a semaphore rather than a sync.Mutex so
 	// that testing/synctest sees a waiter as blocked.
 	lock *semaphore.Weighted
-	// unsaved changes only under lock; the reloader reads it without.
+	// unsaved changes only under lock; the reloader and the poller read it without.
 	unsaved atomic.Pointer[unsavedRotation]
 	// saving says a saver is running. It changes only under lock, except after a panic.
 	saving atomic.Bool
@@ -92,9 +102,22 @@ type accountState struct {
 
 var accountStates sync.Map // key: accountKey, value: *accountState
 
+func newAccountState() *accountState {
+	return &accountState{lock: semaphore.NewWeighted(1)}
+}
+
 func accountStateOf(key string) *accountState {
-	v, _ := accountStates.LoadOrStore(key, &accountState{lock: semaphore.NewWeighted(1)})
+	v, _ := accountStates.LoadOrStore(key, newAccountState())
 	return v.(*accountState)
+}
+
+// unsavedRotationOf is the account's unsaved rotation, or nil.
+func unsavedRotationOf(key string) *unsavedRotation {
+	v, ok := accountStates.Load(key)
+	if !ok {
+		return nil
+	}
+	return v.(*accountState).unsaved.Load()
 }
 
 // hold takes the account's lock and returns its release.
@@ -108,9 +131,9 @@ const (
 	// The maximum bounds how long a store that is back can still hold the replaced token.
 	accountSaveFirstDelay = 250 * time.Millisecond
 	accountSaveMaxDelay   = 15 * time.Second
-	// accountSaveAttemptTimeout bounds each step of an attempt (the save, and what follows a
-	// late one), so a refresh waiting for the saver waits a few of these at most.
-	accountSaveAttemptTimeout = 5 * time.Second
+	// accountStoreTimeout bounds each step that waits for the account store. The refresh runs on
+	// a detached context, so a store that hangs would otherwise hold the account's lock for ever.
+	accountStoreTimeout = 5 * time.Second
 	// accountSaveGiveUpAfter is when the saver stops retrying one rotation. It is meant to
 	// outlast any outage that gets repaired, while a save that can never work does not run for
 	// the life of the process. The rotation is kept, and the next refresh tries it again.
@@ -228,6 +251,8 @@ func CoordinatedAccountRefresh(ctx context.Context, store AccountTokenStore, use
 // loadAccount returns the persisted account. A removed account is (nil, nil): an error means the
 // store could not be read, so nothing is known about the account.
 func loadAccount(ctx context.Context, store AccountTokenStore, userID, accountID string) (*core.AccountWithSecrets, error) {
+	ctx, cancel := context.WithTimeout(ctx, accountStoreTimeout)
+	defer cancel()
 	a, err := store.GetProviderAccountWithSecrets(ctx, userID, accountID)
 	if errors.Is(err, core.ErrProviderAccountNotFound) {
 		return nil, nil
@@ -250,49 +275,38 @@ func newerLive(a *core.AccountWithSecrets, held llm.OAuthTokens) (llm.OAuthToken
 	return oauthTokensOf(a), true
 }
 
-// swapTokens is one attempt to save next, bounded in time, over replaced or, when the store has
-// since moved to it, over presented (see unsavedRotation). Both are used up.
-func swapTokens(ctx context.Context, store AccountTokenStore, userID, accountID, replaced, presented string, next core.AccountTokens) (bool, error) {
-	ctx, cancel := context.WithTimeout(ctx, accountSaveAttemptTimeout)
+// swapTokens is one attempt to save next over whichever of superseded the store holds. They are
+// tried oldest first, the direction in which a save landing meanwhile moves the store.
+func swapTokens(ctx context.Context, store AccountTokenStore, userID, accountID string, superseded []string, next core.AccountTokens) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, accountStoreTimeout)
 	defer cancel()
-	swapped, err := store.CompareAndSwapAccountTokens(ctx, userID, accountID, replaced, next)
-	if err == nil && !swapped && presented != replaced {
-		swapped, err = store.CompareAndSwapAccountTokens(ctx, userID, accountID, presented, next)
+	for _, expected := range superseded {
+		if swapped, err := store.CompareAndSwapAccountTokens(ctx, userID, accountID, expected, next); err != nil || swapped {
+			return swapped, err
+		}
 	}
-	return swapped, err
+	return false, nil
 }
 
 // saveUnsaved tries once to save the account's unsaved rotation. The caller holds a.lock and has
 // seen that there is one. An error leaves it for another attempt; otherwise it is dropped: it is
 // saved, or the store holds another sign-in, or the account is gone.
+//
+// It saves the tokens only. A placeholder identity is left to the next refresh that saves at
+// once: an upsert this late could overwrite a newer sign-in or bring back a removed account.
 func (a *accountState) saveUnsaved(ctx context.Context, store AccountTokenStore, userID, accountID string) error {
 	r := a.unsaved.Load()
-	swapped, err := swapTokens(ctx, store, userID, accountID, r.replaced, r.presented, r.next)
+	swapped, err := swapTokens(ctx, store, userID, accountID, r.superseded, r.next)
 	if err != nil {
 		return err
 	}
-	saved := swapped
-	if !swapped {
-		// A save whose answer was lost is refused when repeated: the store then holds our token.
-		readCtx, cancel := context.WithTimeout(ctx, accountSaveAttemptTimeout)
-		defer cancel()
-		stored, err := loadAccount(readCtx, store, userID, accountID)
-		if err != nil {
-			return err
-		}
-		saved = stored != nil && stored.Secrets.Refresh == r.next.Refresh
-	}
 	a.unsaved.Store(nil)
-	if !saved {
-		logging.WarnContext(ctx, "Account token rotation from an earlier refresh not persisted (stored refresh token changed or account removed)",
+	if !swapped {
+		logging.WarnContext(ctx, "Dropped an unsaved account token rotation: an earlier attempt saved it, or the store holds another sign-in, or the account was removed",
 			"user_id", userID, "account_id", accountID)
 		return nil
 	}
 	logging.InfoContext(ctx, "Account OAuth tokens from an earlier refresh persisted", "user_id", userID, "account_id", accountID)
-	clearReauthMark(ctx, store, userID, accountID)
-	ctx, cancel := context.WithTimeout(ctx, accountSaveAttemptTimeout)
-	defer cancel()
-	rewriteIdentity(ctx, store, &r.account, r.next, oauthTokensOf(&r.account))
 	return nil
 }
 
@@ -345,25 +359,6 @@ func (a *accountState) runSaver(ctx context.Context, store AccountTokenStore, us
 	}
 }
 
-// clearReauthMark lifts a needs-sign-in mark from an account whose store was behind until now.
-// Only the refresh coordinator marks a sign-in that has a refresh token, on a rejected one, so a
-// mark set meanwhile answered the token the store should no longer have held. One attempt.
-func clearReauthMark(ctx context.Context, store AccountTokenStore, userID, accountID string) {
-	ctx, cancel := context.WithTimeout(ctx, accountSaveAttemptTimeout)
-	defer cancel()
-	stored, err := loadAccount(ctx, store, userID, accountID)
-	if err != nil || stored == nil || stored.NeedsReauthAt == nil {
-		return
-	}
-	none := ""
-	if _, err := store.PatchProviderAccount(ctx, userID, accountID, core.AccountPatch{NeedsReauth: &none}); err != nil {
-		logging.WarnContext(ctx, "Failed to clear an account's needs-sign-in mark", "user_id", userID, "account_id", accountID, "error", err)
-		return
-	}
-	logging.InfoContext(ctx, "Cleared the needs-sign-in mark set while the account's tokens were unsaved",
-		"user_id", userID, "account_id", accountID)
-}
-
 func refreshAndPersistAccount(ctx context.Context, a *accountState, store AccountTokenStore, userID, accountID string, held llm.OAuthTokens, refresh ProviderRefresh) (llm.OAuthTokens, error) {
 	provider := "account"
 	// A rotation still unsaved from an earlier refresh is tried once more before anything else.
@@ -385,9 +380,6 @@ func refreshAndPersistAccount(ctx context.Context, a *accountState, store Accoun
 	}
 	pending = a.unsaved.Load()
 	if pending != nil && (stored == nil || !pending.isBehind(stored.Secrets.Refresh)) {
-		if stored != nil && stored.Secrets.Refresh == pending.next.Refresh { // an earlier save had landed
-			clearReauthMark(ctx, store, userID, accountID)
-		}
 		a.unsaved.Store(nil)
 		pending = nil
 	}
@@ -417,11 +409,11 @@ func refreshAndPersistAccount(ctx context.Context, a *accountState, store Accoun
 	}
 
 	consumed := held.RefreshToken
-	// expected is what the store holds and the save replaces. It is the token presented, unless
-	// this process is ahead of the store.
-	expected := consumed
+	// superseded is what the save replaces: the token presented and, while this process is ahead
+	// of the store, every one before it.
+	superseded := []string{consumed}
 	if pending != nil {
-		expected = stored.Secrets.Refresh
+		superseded = append(slices.Clone(pending.superseded), consumed)
 	}
 	var (
 		next    core.AccountTokens
@@ -436,7 +428,7 @@ func refreshAndPersistAccount(ctx context.Context, a *accountState, store Accoun
 		// The refresh token may have been consumed elsewhere in the window since our re-read
 		// (the store now holds a newer rotation from another process). Adopt that lineage
 		// rather than surface a terminal error for a session that is actually fine.
-		adopted, retryWith, readErr := adoptNewerLineage(ctx, store, userID, accountID, held, consumed, expected)
+		adopted, retryWith, readErr := adoptNewerLineage(ctx, store, userID, accountID, held, superseded)
 		if adopted != nil {
 			a.unsaved.Store(nil)
 			logging.WarnContext(ctx, "Account token refresh failed but another writer rotated the tokens; adopting them",
@@ -445,8 +437,8 @@ func refreshAndPersistAccount(ctx context.Context, a *accountState, store Accoun
 		}
 		if retryWith != "" && !retried {
 			a.unsaved.Store(nil)
-			retried = true
-			consumed, expected = retryWith, retryWith
+			pending, retried = nil, true
+			consumed, superseded = retryWith, []string{retryWith}
 			continue
 		}
 		if readErr != nil && errors.Is(rerr, llm.ErrRefreshRejected) {
@@ -458,14 +450,14 @@ func refreshAndPersistAccount(ctx context.Context, a *accountState, store Accoun
 		}
 		if errors.Is(rerr, llm.ErrRefreshRejected) && retryWith == "" {
 			a.unsaved.Store(nil)
-			markNeedsReauth(ctx, store, userID, accountID, rerr)
+			markNeedsReauth(ctx, store, userID, accountID, superseded, rerr)
 		}
 		return llm.OAuthTokens{}, fmt.Errorf("%s token refresh failed: %w", provider, rerr)
 	}
 
 	// A provider that does not rotate answers without a refresh token: the one presented stays
 	// good, and is written when the store does not have it yet.
-	if next.Refresh == "" && consumed != expected {
+	if next.Refresh == "" && pending != nil {
 		next.Refresh = consumed
 	}
 	newState := llm.OAuthTokens{AccessToken: next.Secret, RefreshToken: next.Refresh, ExpiresAt: next.ExpiresAt}
@@ -473,12 +465,12 @@ func refreshAndPersistAccount(ctx context.Context, a *accountState, store Accoun
 		newState.RefreshToken = consumed
 	}
 	// Once rotated, the stored refresh token is dead and losing this one ends the sign-in.
-	rotated := newState.RefreshToken != expected
+	rotated := pending != nil || newState.RefreshToken != consumed
 
 	// Persist with compare-and-swap: only overwrite the row if the stored refresh token is still
-	// the one we replaced. If a concurrent rotation won, its lineage is live and must not be
+	// one we replaced. If a concurrent rotation won, its lineage is live and must not be
 	// clobbered.
-	swapped, casErr := swapTokens(ctx, store, userID, accountID, expected, consumed, next)
+	swapped, casErr := swapTokens(ctx, store, userID, accountID, superseded, next)
 	switch {
 	case casErr != nil:
 		// Still return the fresh tokens: a persistence failure must not fail the request that
@@ -486,7 +478,7 @@ func refreshAndPersistAccount(ctx context.Context, a *accountState, store Accoun
 		if rotated && stored != nil {
 			account := *stored
 			account.Secrets.Secret, account.Secrets.Refresh, account.ExpiresAt = next.Secret, next.Refresh, next.ExpiresAt
-			a.unsaved.Store(&unsavedRotation{replaced: expected, presented: consumed, next: next, account: account})
+			a.unsaved.Store(&unsavedRotation{superseded: superseded, next: next, account: account})
 			a.saveLater(ctx, store, userID, accountID)
 		}
 		logging.WarnContext(ctx, "Failed to persist refreshed account tokens; continuing with in-memory tokens",
@@ -506,9 +498,6 @@ func refreshAndPersistAccount(ctx context.Context, a *accountState, store Accoun
 	default:
 		a.unsaved.Store(nil)
 		logging.InfoContext(ctx, "Account OAuth tokens refreshed and persisted", "user_id", userID, "account_id", accountID, "expires_at", next.ExpiresAt)
-		if expected != consumed { // the store held a replaced token until this save
-			clearReauthMark(ctx, store, userID, accountID)
-		}
 		rewriteIdentity(ctx, store, stored, next, newState)
 	}
 	return newState, nil
@@ -516,14 +505,15 @@ func refreshAndPersistAccount(ctx context.Context, a *accountState, store Accoun
 
 // adoptNewerLineage looks for a rotation someone else persisted. It returns the live tokens to
 // adopt, or the refresh token to retry with when the lineage moved but its access token is not
-// usable yet. An error means the store could not be read, so neither is known.
-func adoptNewerLineage(ctx context.Context, store AccountTokenStore, userID, accountID string, held llm.OAuthTokens, consumed, expected string) (*llm.OAuthTokens, string, error) {
+// usable yet. An error means the store could not be read, so neither is known. superseded ends
+// with the refresh token just presented; the ones before it are older than what this process has.
+func adoptNewerLineage(ctx context.Context, store AccountTokenStore, userID, accountID string, held llm.OAuthTokens, superseded []string) (*llm.OAuthTokens, string, error) {
+	older, consumed := superseded[:len(superseded)-1], superseded[len(superseded)-1]
 	stored, err := loadAccount(ctx, store, userID, accountID)
 	if err != nil {
 		return nil, "", err
 	}
-	// While this process is ahead of the store, an unchanged store holds the older credential.
-	if stored != nil && consumed != expected && stored.Secrets.Refresh == expected {
+	if stored != nil && slices.Contains(older, stored.Secrets.Refresh) {
 		return nil, "", nil
 	}
 	if live, ok := newerLive(stored, held); ok {
@@ -535,16 +525,33 @@ func adoptNewerLineage(ctx context.Context, store AccountTokenStore, userID, acc
 	return nil, "", nil
 }
 
-func markNeedsReauth(ctx context.Context, store AccountTokenStore, userID, accountID string, cause error) {
-	reason := "the provider rejected the saved sign-in: " + cause.Error()
-	if _, err := store.PatchProviderAccount(ctx, userID, accountID, core.AccountPatch{NeedsReauth: &reason}); err != nil {
+// markNeedsReauth marks the account after the provider rejected the last of superseded. Another
+// process can save a newer token between our check of the store and the mark, so the store is read
+// once more, and a mark that no longer fits what it holds is lifted.
+func markNeedsReauth(ctx context.Context, store AccountTokenStore, userID, accountID string, superseded []string, cause error) {
+	if err := patchNeedsReauth(ctx, store, userID, accountID, "the provider rejected the saved sign-in: "+cause.Error()); err != nil {
 		if !errors.Is(err, core.ErrProviderAccountNotFound) {
 			logging.WarnContext(ctx, "Failed to mark an account as needing sign-in", "user_id", userID, "account_id", accountID, "error", err)
 		}
 		return
 	}
+	stored, err := loadAccount(ctx, store, userID, accountID)
+	if err == nil && stored != nil && stored.Secrets.Refresh != "" && !slices.Contains(superseded, stored.Secrets.Refresh) {
+		if err := patchNeedsReauth(ctx, store, userID, accountID, ""); err != nil {
+			logging.WarnContext(ctx, "Failed to lift an account's needs-sign-in mark", "user_id", userID, "account_id", accountID, "error", err)
+		}
+		return
+	}
 	logging.WarnContext(ctx, "Account refresh token rejected and no newer lineage exists; account needs sign-in",
 		"user_id", userID, "account_id", accountID)
+}
+
+// patchNeedsReauth sets the account's needs-sign-in mark, or lifts it when reason is empty.
+func patchNeedsReauth(ctx context.Context, store AccountTokenStore, userID, accountID, reason string) error {
+	ctx, cancel := context.WithTimeout(ctx, accountStoreTimeout)
+	defer cancel()
+	_, err := store.PatchProviderAccount(ctx, userID, accountID, core.AccountPatch{NeedsReauth: &reason})
+	return err
 }
 
 // rewriteIdentity replaces a placeholder identity with the one the refresh response
@@ -559,6 +566,8 @@ func rewriteIdentity(ctx context.Context, store AccountTokenStore, before *core.
 		}
 		return b
 	}
+	ctx, cancel := context.WithTimeout(ctx, accountStoreTimeout)
+	defer cancel()
 	_, _, err := store.UpsertProviderAccount(ctx, core.AccountUpsert{
 		UserID: before.UserID, Provider: before.Provider, AuthKind: before.AuthKind,
 		IdentityKey:       next.IdentityKey,
@@ -607,20 +616,12 @@ func buildAccountRefresher(ctx context.Context, driverID models.DriverID, userID
 		if err != nil {
 			return nil, err
 		}
-		// Memory before the store: a save landing between the two then shows in the read.
-		unsaved := accountStateOf(accountKey(userID, accountID)).unsaved.Load()
-		stored, err := repo.GetProviderAccountWithSecrets(context.WithoutCancel(ctx), userID, accountID)
-		if err != nil {
-			if errors.Is(err, core.ErrProviderAccountNotFound) {
-				return nil, nil
-			}
+		unsaved := unsavedRotationOf(accountKey(userID, accountID))
+		stored, err := loadAccount(context.WithoutCancel(ctx), repo, userID, accountID)
+		if err != nil || stored == nil {
 			return nil, err
 		}
-		// A store behind this process holds a replaced credential: hand back the newer one.
-		if unsaved != nil && unsaved.isBehind(stored.Secrets.Refresh) {
-			stored = &unsaved.account
-		}
-		tokens := oauthTokensOf(stored)
+		tokens := oauthTokensOf(unsaved.over(stored))
 		return &tokens, nil
 	}
 	return refresher, reloader
@@ -638,10 +639,12 @@ type RefreshingTokens struct {
 
 // AccessToken implements accountlimits.TokenSource.
 func (s RefreshingTokens) AccessToken(ctx context.Context, userID, accountID string) (string, error) {
+	unsaved := unsavedRotationOf(accountKey(userID, accountID))
 	acct, err := s.Store.GetProviderAccountWithSecrets(ctx, userID, accountID)
 	if err != nil {
 		return "", err
 	}
+	acct = unsaved.over(acct)
 	refresh, ok := providerRefreshers[models.DriverID(acct.Provider)]
 	if ok && s.Exchange != nil {
 		refresh = s.Exchange(acct.Provider)
