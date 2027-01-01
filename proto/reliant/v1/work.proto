@@ -586,6 +586,23 @@ enum WorkClaimState {
   WORK_CLAIM_STATE_LAPSED = 5;
 }
 
+// What the run holding a claim is doing.
+enum WorkClaimRunState {
+  // Unknown: a person's claim, a claim that has ended, a run whose chat the
+  // caller may not read, or a run whose record does not say. Show the claim
+  // as one with no run state.
+  WORK_CLAIM_RUN_STATE_UNSPECIFIED = 0;
+  // The run is going, or queued to.
+  WORK_CLAIM_RUN_STATE_WORKING = 1;
+  // The run is going and some thread of its chat waits for a person's answer
+  // or approval. It is not necessarily the thread working on the task, and
+  // other threads may still be working.
+  WORK_CLAIM_RUN_STATE_CHAT_WAITING_FOR_INPUT = 2;
+  // The run is not going: it was paused, or it has ended and the claim is not
+  // yet released.
+  WORK_CLAIM_RUN_STATE_STOPPED = 3;
+}
+
 enum WorkClaimOutcome {
   WORK_CLAIM_OUTCOME_UNSPECIFIED = 0;
   WORK_CLAIM_OUTCOME_DONE = 1;
@@ -731,6 +748,8 @@ message WorkClaim {
   // When the work started.
   google.protobuf.Timestamp created_at = 15;
   google.protobuf.Timestamp ended_at = 16;
+  // What an active run claim's run is doing, as of this read.
+  WorkClaimRunState run_state = 17;
 }
 
 message WorkGoal {
