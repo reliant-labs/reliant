@@ -39,6 +39,7 @@ import { NativeIconButton } from "../src/components/native-icon";
 import { NewChat, type NewChatHandle } from "../src/components/new-chat";
 import { ReadOnlyLanding } from "../src/components/read-only-landing";
 import { RunDetailPanel } from "../src/components/run-detail-panel";
+import { useStartOverview } from "../src/components/start-overview";
 import { TranscriptJumpControls } from "../src/components/transcript-jump-controls";
 import { ProjectPicker, RunsPanel, WorkspaceSettings } from "../src/components/workspace-panels";
 import { WorkspaceSidebar } from "../src/components/workspace-sidebar";
@@ -816,6 +817,17 @@ function Agents({
         />
       </View>
     );
+  const startOverview = useStartOverview({
+    inbox,
+    recent,
+    chats: listedChats,
+    projectNames,
+    sidebarVisible: split && splitSidebar,
+    openChat: showChat,
+    openInboxItem: (id, focus) => openChat(id, { focus }),
+    openInbox: () => showScreen("inbox"),
+    openChats: openSidebar,
+  });
   // Share the Conversation query so details follow refreshed access and run metadata.
   const selectedId = selected?.id;
   const chatDetails = useQuery({
@@ -1175,6 +1187,7 @@ function Agents({
                   initialProjectId={projectId}
                   orgId={orgId}
                   canCreateWorkspace={!PERSON_MODE || (!!verifiedOrgId && verifiedOrgId === orgId)}
+                  overview={startOverview}
                 />
               )}
             </View>

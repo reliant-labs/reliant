@@ -10,6 +10,7 @@ import {
   Text,
   View,
 } from "react-native";
+import type { InboxItem } from "../gen/reliant/v1/inbox_pb";
 import { inbox } from "../lib/chats";
 import { describeInboxItem, type ReviewFocus } from "../lib/inbox-item";
 import { usePalette } from "../lib/theme";
@@ -86,49 +87,58 @@ export function ChatInbox({
             </View>
           )
         }
-        renderItem={({ item }) => {
-          const row = describeInboxItem(item);
-          return (
-            <Pressable
-              onPress={() => openChat(item.chatId, row.focus)}
-              accessibilityRole="button"
-              accessibilityLabel={[row.action, row.title, row.detail].filter(Boolean).join(", ")}
-              style={({ pressed }) => [
-                styles.row,
-                { backgroundColor: pressed ? colors.selected : colors.background },
-              ]}
-            >
-              <View
-                style={[
-                  styles.kindIcon,
-                  { backgroundColor: row.focus ? colors.attentionSurface : colors.surface },
-                ]}
-              >
-                <NativeIcon
-                  name={row.icon}
-                  size={17}
-                  color={row.focus ? colors.attention : colors.quiet}
-                />
-              </View>
-              <View style={styles.rowBody}>
-                <Text style={[styles.kind, { color: row.focus ? colors.attention : colors.quiet }]}>
-                  {row.action}
-                </Text>
-                <Text numberOfLines={2} style={[styles.title, { color: colors.ink }]}>
-                  {row.title}
-                </Text>
-                {row.detail ? (
-                  <Text numberOfLines={1} style={[styles.detail, { color: colors.quiet }]}>
-                    {row.detail}
-                  </Text>
-                ) : null}
-              </View>
-              <NativeIcon name="chevron.right" size={12} color={colors.quiet} />
-            </Pressable>
-          );
-        }}
+        renderItem={({ item }) => <InboxRow item={item} openChat={openChat} />}
       />
     </View>
+  );
+}
+
+export function InboxRow({
+  item,
+  openChat,
+}: {
+  item: InboxItem;
+  openChat: (id: string, focus?: ReviewFocus) => void;
+}) {
+  const colors = usePalette();
+  const row = describeInboxItem(item);
+  return (
+    <Pressable
+      onPress={() => openChat(item.chatId, row.focus)}
+      accessibilityRole="button"
+      accessibilityLabel={[row.action, row.title, row.detail].filter(Boolean).join(", ")}
+      style={({ pressed }) => [
+        styles.row,
+        { backgroundColor: pressed ? colors.selected : colors.background },
+      ]}
+    >
+      <View
+        style={[
+          styles.kindIcon,
+          { backgroundColor: row.focus ? colors.attentionSurface : colors.surface },
+        ]}
+      >
+        <NativeIcon
+          name={row.icon}
+          size={17}
+          color={row.focus ? colors.attention : colors.quiet}
+        />
+      </View>
+      <View style={styles.rowBody}>
+        <Text style={[styles.kind, { color: row.focus ? colors.attention : colors.quiet }]}>
+          {row.action}
+        </Text>
+        <Text numberOfLines={2} style={[styles.title, { color: colors.ink }]}>
+          {row.title}
+        </Text>
+        {row.detail ? (
+          <Text numberOfLines={1} style={[styles.detail, { color: colors.quiet }]}>
+            {row.detail}
+          </Text>
+        ) : null}
+      </View>
+      <NativeIcon name="chevron.right" size={12} color={colors.quiet} />
+    </Pressable>
   );
 }
 

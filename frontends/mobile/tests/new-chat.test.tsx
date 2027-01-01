@@ -3,7 +3,7 @@ import { create as createMessage, fromJson, toJson } from "@bufbuild/protobuf";
 import { ValueSchema, type Value } from "@bufbuild/protobuf/wkt";
 import { InputSchema } from "../src/gen/reliant/v1/workflow_v2_pb";
 import { createRef } from "react";
-import { Alert, Image, Modal, TextInput } from "react-native";
+import { Alert, Image, Modal, StyleSheet, Text, TextInput } from "react-native";
 import { act, create } from "react-test-renderer";
 import { NewChat, type NewChatHandle } from "../src/components/new-chat";
 import { MessageRole } from "../src/gen/reliant/v1/chat_pb";
@@ -1487,4 +1487,42 @@ it("keeps the draft and initial project when context is opened and the prop chan
     tree.root.findByProps({ accessibilityLabel: "Start chat" }).props.accessibilityState.disabled,
   ).toBe(false);
   act(() => tree.unmount());
+});
+
+it("puts the rows above the destination and the message box, keeping the draft", async () => {
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<NewChat initialProjectId="p" onStart={() => {}} />);
+  });
+  const draft = () => tree.root.findByType(TextInput);
+  const destination = () =>
+    tree.root
+      .findAllByProps({ accessibilityRole: "button" })
+      .find((node) => String(node.props.accessibilityLabel).startsWith("Change chat context"))!
+      .parent!;
+  /** The style of the view holding the destination: centred on an empty screen. */
+  const holder = () => {
+    let node = destination();
+    while (typeof node.type !== "string") node = node.parent!;
+    return StyleSheet.flatten(node.props.style);
+  };
+  expect(holder()).toMatchObject({ flex: 1, justifyContent: "center" });
+  await act(async () => draft().props.onChangeText("Half a thought"));
+  const input = draft().instance;
+
+  // The rows arrive after the person has started typing.
+  await act(async () =>
+    tree.update(
+      <NewChat initialProjectId="p" onStart={() => {}} overview={<Text>waiting rows</Text>} />,
+    ),
+  );
+  const shown = JSON.stringify(tree.toJSON());
+  expect(shown.indexOf("waiting rows")).toBeGreaterThan(-1);
+  expect(shown.indexOf("waiting rows")).toBeLessThan(shown.indexOf("Change chat context"));
+  expect(shown.indexOf("Change chat context")).toBeLessThan(shown.indexOf("First message"));
+  // No longer centred: the destination sits on the message box it names.
+  expect(holder().flex).toBeUndefined();
+  expect(draft().instance).toBe(input);
+  expect(draft().props.value).toBe("Half a thought");
+  await act(async () => tree.unmount());
 });

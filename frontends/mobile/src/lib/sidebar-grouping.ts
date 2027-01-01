@@ -12,6 +12,10 @@ import type { WorktreeSummary } from "../gen/reliant/v1/worktree_pb";
 const sortOrder = "needs_attention_first";
 const needsAttention = (chat: Chat) => activityNeedsAttention(chat.activity, chat.unread);
 
+/** One flat list in the sidebar's order. */
+export const orderedChats = (chats: readonly Chat[]) =>
+  sortChats([...chats], sortOrder, needsAttention);
+
 /** Group only the chats already in the native list; never hide a chat on missing data. */
 export function sidebarGroups(chats: readonly Chat[], mainWorktrees?: readonly WorktreeSummary[]) {
   const generalChats: Chat[] = [];
