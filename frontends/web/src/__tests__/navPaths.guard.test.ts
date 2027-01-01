@@ -50,7 +50,7 @@ const BUILDERS = new Set([
 const ALLOWED_ROUTE: Record<string, { why: string; texts: readonly string[] }> = {
   "lib/workflowsArea.ts": {
     why: "Matchers: the area's paths as a pathname is tested against them (which tab, is this a workflow page). Its destinations, the retired paths' included, go through lib/paths.",
-    texts: ["/workflows", "/workflows/library", "/workflows/runs", "/workflow", "/workflows/automations"],
+    texts: ["/workflows", "/workflows/library", "/workflow", "/workflows/automations"],
   },
   "lib/canonicalHost.ts": {
     why: "Matchers: the sign-in and OAuth return paths the CANONICAL_APP_HOST redirect leaves alone, compared against the pathname; nothing here is navigated to.",
