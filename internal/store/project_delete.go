@@ -468,6 +468,19 @@ func purgeProjectContents(ctx context.Context, db orm.Context, id string, sizes 
 // projectThinSteps to select under.
 const projectChatIDs = `SELECT id FROM chats WHERE project_id = ?0`
 
+// projectFirings is the WHERE clause for the trigger_events a project's delete
+// removes on their own, ?0 being its id: the firings of the project's triggers
+// that name no chat. One that names a chat goes with that chat, in its batch
+// (projectChatPurgeSteps), so a chat that is still there keeps its launch
+// event, also after a delete that failed partway; a chat now in another project
+// keeps it for good, and the project row's delete leaves it with no trigger.
+//
+// The purge and the final recheck (deleteProjectRow) both use it: they must
+// agree, or a delete never finishes. IS TRUE keeps chat_id out of the index
+// choice: idx_trigger_events_chat would read every event that names no chat.
+const projectFirings = `trigger_id IN (SELECT id FROM triggers WHERE project_id = ?0)
+	AND (chat_id IS NULL) IS TRUE`
+
 // messageThinSteps removes a slice of messages, ?0 being their ids, with what
 // hangs off them. As in chatPurgeSteps, what restricts goes first: the fork
 // pointers at these messages, from any chat (a chat of another project
@@ -558,11 +571,11 @@ var projectThinSteps = []struct{ name, sql string }{
 		DELETE FROM video_generation_jobs WHERE tool_call_id IN (
 			SELECT tool_call_id FROM video_generation_jobs WHERE chat_id IN (` + projectChatIDs + `) LIMIT ?1)`},
 	// Firings with no chat still belong to the project's triggers. Delete
-	// them before the project cascade removes the trigger and nulls the FK.
+	// them before the project cascade removes the trigger and nulls the FK,
+	// and before the chats: a waiting one can still start a chat.
 	{"project trigger_events", `
 		DELETE FROM trigger_events WHERE id IN (
-			SELECT id FROM trigger_events WHERE trigger_id IN (
-				SELECT id FROM triggers WHERE project_id = ?0) LIMIT ?1)`},
+			SELECT id FROM trigger_events WHERE ` + projectFirings + ` LIMIT ?1)`},
 	// One row per line a background process printed: a dev server left
 	// running prints hundreds of thousands. Include manual/package commands
 	// that name the project but have no chat, before deleting their processes.
@@ -657,8 +670,7 @@ func deleteProjectRow(ctx context.Context, db orm.Context, id, userID string, ho
 		if err := db.Bun().NewRaw(`SELECT EXISTS (SELECT 1 FROM chats WHERE project_id = ?0)
 			OR EXISTS (SELECT 1 FROM worktrees WHERE project_id = ?0)
 			OR EXISTS (SELECT 1 FROM background_processes WHERE project_id = ?0)
-			OR EXISTS (SELECT 1 FROM trigger_events WHERE trigger_id IN (
-				SELECT id FROM triggers WHERE project_id = ?0))`, id).Scan(ctx, &arrived); err != nil {
+			OR EXISTS (SELECT 1 FROM trigger_events WHERE `+projectFirings+`)`, id).Scan(ctx, &arrived); err != nil {
 			return fmt.Errorf("recheck the project's contents: %w", err)
 		}
 		if arrived {
