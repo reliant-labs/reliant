@@ -44,6 +44,10 @@ const mockSend = jest.fn(async (_text: string, _options: unknown) => ({ queued: 
 const mockClear = jest.fn();
 const mockLoadOlder = jest.fn(async () => {});
 const mockPause = jest.fn(async (_args: { chatId: string }) => ({ success: true }));
+const mockDismissUnread = jest.fn();
+jest.mock("../src/lib/use-dismiss-unread", () => ({
+  useDismissUnread: (chatId: string, showing: boolean) => mockDismissUnread(chatId, showing),
+}));
 let mockAttachmentIds = ["attachment"];
 const mockState = {
   chatId: "chat",
@@ -985,4 +989,46 @@ it("expands Activity inline before the reply without losing the draft or session
   await act(async () => row().props.onPress());
   expect(row().props.selected).toBe(false);
   act(() => tree.unmount());
+});
+
+it("counts a chat as showing only when it is uncovered, loaded and the owner's", async () => {
+  const unread = { ...mockChat, unread: true } as Chat;
+  mockMeta = unread;
+  let tree!: ReturnType<typeof create>;
+  const showing = () => mockDismissUnread.mock.lastCall;
+  const render = async (element: React.ReactElement) => {
+    await act(async () => {
+      if (tree) tree.update(element);
+      else tree = create(element);
+    });
+  };
+  try {
+    await render(<Conversation chat={mockChat} />);
+    expect(showing()).toEqual(["chat", true]);
+    // Covered by the sidebar, search or another screen.
+    await render(<Conversation chat={mockChat} active={false} />);
+    expect(showing()).toEqual(["chat", false]);
+    await render(<Conversation chat={mockChat} readOnly />);
+    expect(showing()).toEqual(["chat", false]);
+    mockMeta = { ...unread, viewerAccess: true } as Chat;
+    await render(<Conversation chat={mockChat} />);
+    expect(showing()).toEqual(["chat", false]);
+    mockMeta = unread;
+    mockPlaceholder = true;
+    await render(<Conversation chat={mockChat} />);
+    expect(showing()).toEqual(["chat", false]);
+    mockPlaceholder = false;
+    (mockState as { syncPending?: boolean }).syncPending = true;
+    await render(<Conversation chat={mockChat} />);
+    expect(showing()).toEqual(["chat", false]);
+    (mockState as { syncPending?: boolean }).syncPending = false;
+    mockMeta = mockChat;
+    await render(<Conversation chat={mockChat} />);
+    expect(showing()).toEqual(["chat", false]);
+  } finally {
+    if (tree) await act(async () => tree.unmount());
+    mockMeta = mockChat;
+    mockPlaceholder = false;
+    delete (mockState as { syncPending?: boolean }).syncPending;
+  }
 });
