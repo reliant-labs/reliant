@@ -2,7 +2,7 @@ import { beforeEach, expect, it, jest } from "@jest/globals";
 import { Stack } from "expo-router";
 import { act, create } from "react-test-renderer";
 import HomeScreen from "../src/workspace-screen";
-import { KeyboardAvoidingView, StyleSheet, TextInput } from "react-native";
+import { KeyboardAvoidingView, Platform, StyleSheet, TextInput } from "react-native";
 import { ChatSearch } from "../src/components/chat-search";
 import { ChatInbox } from "../src/components/inbox";
 import { NewChat, type NewChatHandle } from "../src/components/new-chat";
@@ -726,4 +726,17 @@ it("toggles the wide sidebar without losing a draft, including after folding dow
   expect(draft().props.value).toBe("A draft in full-screen chat");
   expect(mockOpen.mock.calls).toEqual([["chat-1"]]);
   act(() => tree.unmount());
+});
+
+// Android draws edge to edge, so the window keeps its height under the keyboard
+// and the composer has to move itself.
+it("keeps the composer above the keyboard on Android", async () => {
+  const os = jest.replaceProperty(Platform, "OS", "android");
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<HomeScreen />);
+  });
+  expect(tree.root.findByType(KeyboardAvoidingView).props.behavior).toBe("padding");
+  act(() => tree.unmount());
+  os.restore();
 });
