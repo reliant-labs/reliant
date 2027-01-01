@@ -7,6 +7,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/chathold"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/workflow/threadwake"
@@ -52,6 +53,6 @@ func (s *Service) settleHold(ctx context.Context, chat *db.Chat, sender string) 
 // credential, nor an answer sent on to the chat, possibly long after it was
 // given.
 func continuesAsOwner(ctx context.Context, chat *db.Chat, sender string) bool {
-	return sender == chat.UserID && !askedByRun(ctx) && !threadwake.ContinuesRun(ctx) &&
+	return authz.IsChatOwner(sender, chat) && !askedByRun(ctx) && !threadwake.ContinuesRun(ctx) &&
 		auth.RequireNotMachineBound(ctx, "continue this chat") == nil
 }
