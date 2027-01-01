@@ -7,7 +7,6 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/orm"
-	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -84,12 +83,6 @@ const (
 	heldByPOther = "p-other person false "
 )
 
-func requireCode(t *testing.T, code connect.Code, err error) {
-	t.Helper()
-	require.Error(t, err)
-	require.Equal(t, code, svcerr.Code(err), "%v", err)
-}
-
 func TestSetAppProject_MovesAnAppBetweenYourOwnProjects(t *testing.T) {
 	f := appMoveFixture(t)
 	require.NoError(t, f.give(signedIn(t, plainMember{}), "shop", "p-other", "p-app"))
@@ -122,7 +115,7 @@ func TestSetAppProject_RefusesAnAppInSomeoneElsesProject(t *testing.T) {
 			}
 			// An org admin too, and whatever they say it is in.
 			for _, expected := range []string{"p-theirs", "", "p-app"} {
-				requireCode(t, tc.code, f.give(signedIn(t, moveOrgs{}), "shop", "p-other", expected))
+				requireCode(t, f.give(signedIn(t, moveOrgs{}), "shop", "p-other", expected), tc.code)
 			}
 			assert.Equal(t, "p-theirs name false app-1", f.holder("shop"))
 		})
@@ -133,8 +126,8 @@ func TestSetAppProject_RefusesATargetThatIsNotYours(t *testing.T) {
 	f := appMoveFixture(t)
 	f.theirs("p-theirs")
 	f.exec(`UPDATE projects SET visibility = 'org' WHERE id = 'p-theirs'`)
-	requireCode(t, connect.CodeNotFound, f.give(signedIn(t, moveOrgs{}), "shop", "p-theirs", "p-app"))
-	requireCode(t, connect.CodeNotFound, f.give(signedIn(t, moveOrgs{}), "shop", "no-such-project", "p-app"))
+	requireCode(t, f.give(signedIn(t, moveOrgs{}), "shop", "p-theirs", "p-app"), connect.CodeNotFound)
+	requireCode(t, f.give(signedIn(t, moveOrgs{}), "shop", "no-such-project", "p-app"), connect.CodeNotFound)
 	assert.Equal(t, heldByPApp, f.holder("shop"))
 }
 
@@ -142,7 +135,7 @@ func TestSetAppProject_RefusesATargetThatIsNotYours(t *testing.T) {
 func TestSetAppProject_AnAppNoProjectHoldsNeedsAnOrgAdmin(t *testing.T) {
 	f := appMoveFixture(t)
 	f.apps = []string{"shop", "loose"}
-	requireCode(t, connect.CodePermissionDenied, f.give(signedIn(t, plainMember{}), "loose", "p-other", ""))
+	requireCode(t, f.give(signedIn(t, plainMember{}), "loose", "p-other", ""), connect.CodePermissionDenied)
 	assert.Empty(t, f.holder("loose"))
 	require.NoError(t, f.give(signedIn(t, moveOrgs{}), "loose", "p-other", ""))
 	assert.Equal(t, heldByPOther, f.holder("loose"))
@@ -153,7 +146,7 @@ func TestSetAppProject_AStaleExpectedProjectIsAborted(t *testing.T) {
 	f.project("p-third", "acme")
 	for _, expected := range []string{"", "p-third"} {
 		err := f.give(signedIn(t, moveOrgs{}), "shop", "p-other", expected)
-		requireCode(t, connect.CodeAborted, err)
+		requireCode(t, err, connect.CodeAborted)
 	}
 	assert.Equal(t, heldByPApp, f.holder("shop"))
 }
@@ -164,13 +157,13 @@ func TestSetAppProject_RefusesAnotherOrgOrADeletedProject(t *testing.T) {
 	f.project("p-deleted", "acme")
 	f.exec(`UPDATE projects SET delete_after = NOW() + interval '7 days' WHERE id = 'p-deleted'`)
 	ctx := signedIn(t, moveOrgs{})
-	requireCode(t, connect.CodeFailedPrecondition, f.give(ctx, "shop", "p-globex", "p-app"))
-	requireCode(t, connect.CodeNotFound, f.give(ctx, "shop", "p-deleted", "p-app"))
+	requireCode(t, f.give(ctx, "shop", "p-globex", "p-app"), connect.CodeFailedPrecondition)
+	requireCode(t, f.give(ctx, "shop", "p-deleted", "p-app"), connect.CodeNotFound)
 	assert.Equal(t, heldByPApp, f.holder("shop"))
 
 	// Nor out of a project of yours that is deleted: restore it first.
 	f.exec(`UPDATE projects SET delete_after = NOW() + interval '7 days' WHERE id = 'p-app'`)
-	requireCode(t, connect.CodeFailedPrecondition, f.give(ctx, "shop", "p-other", "p-app"))
+	requireCode(t, f.give(ctx, "shop", "p-other", "p-app"), connect.CodeFailedPrecondition)
 	assert.Equal(t, heldByPApp, f.holder("shop"))
 }
 
@@ -182,7 +175,7 @@ func TestSetAppProject_RefusesEverythingButAPersonSignedIn(t *testing.T) {
 		t.Run(c.String(), func(t *testing.T) {
 			f := appMoveFixture(t)
 			err := f.give(auth.WithCredential(authz.WithMembership(project.AuthedContext(t), moveOrgs{}), c), "shop", "p-other", "p-app")
-			requireCode(t, connect.CodePermissionDenied, err)
+			requireCode(t, err, connect.CodePermissionDenied)
 			assert.Equal(t, auth.ReasonPersonRequired, reasonOf(err))
 			assert.Equal(t, heldByPApp, f.holder("shop"))
 			assert.Zero(t, f.lists)
@@ -194,10 +187,10 @@ func TestSetAppProject_RefusesEverythingButAPersonSignedIn(t *testing.T) {
 // cannot be read.
 func TestSetAppProject_NeedsTheAppToExist(t *testing.T) {
 	f := appMoveFixture(t)
-	requireCode(t, connect.CodeNotFound, f.give(signedIn(t, moveOrgs{}), "nothing", "p-other", ""))
+	requireCode(t, f.give(signedIn(t, moveOrgs{}), "nothing", "p-other", ""), connect.CodeNotFound)
 	assert.Empty(t, f.holder("nothing"))
 	f.listErr = context.DeadlineExceeded
-	requireCode(t, connect.CodeUnavailable, f.give(signedIn(t, moveOrgs{}), "shop", "p-other", "p-app"))
+	requireCode(t, f.give(signedIn(t, moveOrgs{}), "shop", "p-other", "p-app"), connect.CodeUnavailable)
 	assert.Equal(t, heldByPApp, f.holder("shop"))
 }
 
