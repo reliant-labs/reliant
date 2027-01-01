@@ -16,6 +16,12 @@ import (
 	"github.com/reliant-labs/reliant/internal/viewertest"
 )
 
+// newViewerService is the MessageService the viewer tests ask.
+func newViewerService(t *testing.T, repo *db.TestDB) *Service {
+	t.Helper()
+	return NewTestMessage(t, WithMessageDeps(Deps{Repo: rowreads.WithRepo(repo), Chats: store.NewChatExtStore(repo.ORM()), Senders: &MockSenders{}}))
+}
+
 // The viewer matrix for MessageService (control-plane docs/design/org-sharing.md
 // §4): every rpc that takes a chat or a project answers a viewer of a shared
 // one per viewertest.Matrix.
@@ -23,7 +29,7 @@ func TestMessageServiceViewerMatrix(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	f := viewertest.New(t, repo)
-	svc := NewTestMessage(t, WithMessageDeps(Deps{Repo: rowreads.WithRepo(repo), Chats: store.NewChatExtStore(repo.ORM()), Senders: &MockSenders{}}))
+	svc := newViewerService(t, repo)
 	viewertest.RunService(t, f, svc, "reliant.v1.MessageService", nil)
 }
 
@@ -33,7 +39,7 @@ func TestMessageServiceViewerMatrixForAFollowingChat(t *testing.T) {
 	t.Cleanup(cleanup)
 	f := viewertest.New(t, repo)
 	f.FollowProject(t)
-	svc := NewTestMessage(t, WithMessageDeps(Deps{Repo: rowreads.WithRepo(repo), Chats: store.NewChatExtStore(repo.ORM()), Senders: &MockSenders{}}))
+	svc := newViewerService(t, repo)
 	viewertest.RunService(t, f, svc, "reliant.v1.MessageService", nil)
 }
 
@@ -42,7 +48,7 @@ func TestGetMessageElidesResultsForAViewer(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	f := viewertest.New(t, repo)
-	svc := NewTestMessage(t, WithMessageDeps(Deps{Repo: rowreads.WithRepo(repo), Chats: store.NewChatExtStore(repo.ORM()), Senders: &MockSenders{}}))
+	svc := newViewerService(t, repo)
 	get := func(ctx context.Context) *reliantv1.ContentBlock {
 		resp, err := svc.GetMessage(ctx, connect.NewRequest(&reliantv1.GetMessageRequest{MessageId: f.Transcript.ToolMessageID}))
 		if err != nil {
@@ -71,7 +77,7 @@ func TestGetMessageDecidesViewerAccessOnce(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	f := viewertest.New(t, repo)
-	svc := NewTestMessage(t, WithMessageDeps(Deps{Repo: rowreads.WithRepo(repo), Chats: store.NewChatExtStore(repo.ORM()), Senders: &MockSenders{}}))
+	svc := newViewerService(t, repo)
 	for _, after := range []error{nil, errors.New("control plane down")} {
 		m := &viewertest.FirstAnswerOnly{First: f.Membership, After: after}
 		resp, err := svc.GetMessage(f.ContextWith(f.ViewerID, m), connect.NewRequest(&reliantv1.GetMessageRequest{MessageId: f.Transcript.ToolMessageID}))
@@ -97,7 +103,7 @@ func TestGetMessageRefusesAViewerAHiddenMessage(t *testing.T) {
 	t.Cleanup(cleanup)
 	f := viewertest.New(t, repo)
 	hidden := f.Hidden
-	svc := NewTestMessage(t, WithMessageDeps(Deps{Repo: rowreads.WithRepo(repo), Chats: store.NewChatExtStore(repo.ORM()), Senders: &MockSenders{}}))
+	svc := newViewerService(t, repo)
 	req := connect.NewRequest(&reliantv1.GetMessageRequest{MessageId: hidden.MessageID})
 
 	_, err := svc.GetMessage(f.Viewer, req)
