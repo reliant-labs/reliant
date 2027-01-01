@@ -255,7 +255,9 @@ func plan(ctx context.Context, root, baseFlag string, forceFull bool, whatIf []s
 	if gerr != nil {
 		return failSafe(base, head, "cannot load the Go package graph ("+firstLine(gerr.Error())+")"), nil
 	}
-	g.Web = BuildWebGraph(append(append([]string{}, tracked...), untracked...), diskReader(root))
+	repo := append(append([]string{}, tracked...), untracked...)
+	g.Web = BuildWebGraph(repo, diskReader(root))
+	g.Mobile = BuildMobileGraph(repo, diskReader(root))
 	g.ElectronText = electronTexts(root)
 	g.ForgePin = planForgePin(ctx, root, base, changes, len(whatIf) > 0, g, goModDownload)
 	g.GoModGen = planGoModGen(ctx, root, base, changes, len(whatIf) > 0, g, goProbe(root))
@@ -290,13 +292,13 @@ func readPlan(ctx context.Context, root, base, file string) (*Plan, error) {
 	if err := json.Unmarshal(b, &fields); err != nil {
 		return nil, err
 	}
-	for _, key := range []string{"schema", "input_digest", "base", "head", "files", "go", "web", "electron", "forge_generate", "docs_generate", "migration_order", "web_build"} {
+	for _, key := range []string{"schema", "input_digest", "base", "head", "files", "go", "web", "mobile", "electron", "forge_generate", "docs_generate", "migration_order", "web_build"} {
 		value, ok := fields[key]
 		if !ok || (key != "files" && bytes.Equal(value, []byte("null"))) {
 			return nil, fmt.Errorf("%s: missing plan field %s", file, key)
 		}
 	}
-	for _, key := range []string{"go", "web", "electron", "forge_generate", "docs_generate", "migration_order", "web_build"} {
+	for _, key := range []string{"go", "web", "mobile", "electron", "forge_generate", "docs_generate", "migration_order", "web_build"} {
 		var laneFields map[string]json.RawMessage
 		if err := json.Unmarshal(fields[key], &laneFields); err != nil {
 			return nil, err
@@ -359,7 +361,7 @@ func hookCommands(root string, names []string) (map[string][]string, error) {
 
 func failSafe(base, head, why string) *Plan {
 	lf := LaneFull{Full: true, Reasons: []string{why}}
-	return &Plan{Base: base, Head: head, Go: GoPlan{LaneFull: lf}, Web: WebPlan{LaneFull: lf}, Electron: ElectronPlan{LaneFull: lf}, ForgeGen: ForgeGenPlan{LaneFull: lf}, DocGen: DocGenPlan{LaneFull: lf}, MigOrder: MigOrderPlan{LaneFull: lf}, WebBuild: WebBuildPlan{LaneFull: lf}}
+	return &Plan{Base: base, Head: head, Go: GoPlan{LaneFull: lf}, Web: WebPlan{LaneFull: lf}, Mobile: MobilePlan{LaneFull: lf, Selected: true}, Electron: ElectronPlan{LaneFull: lf}, ForgeGen: ForgeGenPlan{LaneFull: lf}, DocGen: DocGenPlan{LaneFull: lf}, MigOrder: MigOrderPlan{LaneFull: lf}, WebBuild: WebBuildPlan{LaneFull: lf}}
 }
 
 func firstLine(s string) string {
@@ -572,6 +574,7 @@ func printTable(w io.Writer, pl *Plan, enabled map[lane]bool) error {
 	}{
 		{laneGo, pl.Go.LaneFull, goLine(pl.Go), pl.Go.Packages, pl.Go.Why},
 		{laneWeb, pl.Web.LaneFull, webLine(pl.Web), pl.Web.Tests, pl.Web.Why},
+		{laneMobile, pl.Mobile.LaneFull, fmt.Sprintf("type-check and %d jest file(s)", len(pl.Mobile.Tests)), pl.Mobile.Tests, pl.Mobile.Why},
 		{laneElectron, pl.Electron.LaneFull, "electron tests", nil, nil},
 		{laneForgeGen, pl.ForgeGen.LaneFull, "forge generate", nil, nil},
 		{laneDocGen, pl.DocGen.LaneFull, "docs generators", nil, nil},
@@ -592,7 +595,9 @@ func printTable(w io.Writer, pl *Plan, enabled map[lane]bool) error {
 				}
 				p.f("  - %s\n", r)
 			}
-		case len(lp.list) == 0 && (lp.l == laneElectron || lp.l == laneForgeGen || lp.l == laneDocGen || lp.l == laneMigOrder || lp.l == laneWebBuild):
+		case len(lp.list) == 0 && lp.l == laneMobile && pl.Mobile.Selected:
+			p.f("\n[%s] type-check only: no jest file reaches a changed file\n", lp.l)
+		case len(lp.list) == 0 && (lp.l == laneMobile || lp.l == laneElectron || lp.l == laneForgeGen || lp.l == laneDocGen || lp.l == laneMigOrder || lp.l == laneWebBuild):
 			p.f("\n[%s] skip: nothing it reads changed\n", lp.l)
 		case len(lp.list) == 0:
 			p.f("\n[%s] skip: no test reaches a changed file\n", lp.l)
@@ -812,6 +817,9 @@ func (r *runner) steps(pl *Plan, enabled map[lane]bool) []step {
 	if enabled[laneGo] {
 		out = append(out, r.goSteps(pl)...)
 	}
+	if enabled[laneMobile] {
+		out = append(out, r.mobileSteps(pl)...)
+	}
 	if enabled[laneElectron] && pl.Electron.Full {
 		out = append(out, step{name: "electron", dir: filepath.Join(r.root, "electron"), argv: []string{"pnpm", "--silent", "test"}, exclusive: true})
 	}
@@ -1024,6 +1032,29 @@ func (r *runner) siblingRunEnv(tag string) []string {
 		return nil
 	}
 	return []string{"FORGE_TEST_RUN=" + r.testRun + "-" + tag}
+}
+
+// mobileTestTimeout replaces Jest's 5s per test, which a loaded host overruns
+// (new-chat.test.tsx timed out at load 280 and passes in 1s alone). It is the
+// web lane's ceiling (frontends/web/vitest-load.ts): only a hang waits longer.
+const mobileTestTimeout = "--testTimeout=30000"
+
+// mobileSteps are the native app's type-check and its selected Jest files.
+func (r *runner) mobileSteps(pl *Plan) []step {
+	mp := pl.Mobile
+	if !mp.Selected {
+		return nil
+	}
+	dir := filepath.Join(r.root, "frontends", "mobile")
+	out := []step{{name: "mobile type-check", dir: dir, argv: []string{"pnpm", "exec", "tsc", "--noEmit"}}}
+	jest := []string{"pnpm", "exec", "jest", "--ci", "--no-watchman", mobileTestTimeout}
+	switch {
+	case mp.Full:
+		out = append(out, step{name: "mobile (full)", dir: dir, argv: r.heavy(jest)})
+	case len(mp.Tests) > 0:
+		out = append(out, step{name: "mobile", dir: dir, argv: append(append(jest, "--runTestsByPath"), mp.Tests...)})
+	}
+	return out
 }
 
 func (r *runner) webSteps(pl *Plan) []step {
