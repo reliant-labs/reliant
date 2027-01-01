@@ -71,7 +71,7 @@ export function StepUpPanel({ gate, env }: StepUpPanelProps) {
 
   return (
     <div className="space-y-5" data-testid="step-up" data-phase={state.phase}>
-      <Lead state={state} env={env} hasPendingWrite={gate.hasPendingWrite} now={now} purpose={gate.purpose} />
+      <Lead state={state} env={env} hasPendingWrite={gate.hasPendingWrite} now={now} purpose={gate.purpose} deletes={gate.deletesEnvironment} />
 
       {(state.phase === "entering" || state.phase === "verifying") && (
         <form
@@ -143,14 +143,19 @@ function Lead({
   hasPendingWrite,
   now,
   purpose,
+  deletes,
 }: {
   state: StepUpState;
   env: string;
   hasPendingWrite: boolean;
   now: number;
   purpose?: StepUpPurpose;
+  deletes: boolean;
 }) {
   const code = codeOf(state);
+  if (deletes && (state.phase === "failed" || state.phase === "intro" || (state.phase === "sending" && !code))) {
+    return <EnvironmentDeletionLead state={state} env={env} />;
+  }
   if (purpose === StepUpPurpose.DATABASE_RESTORE && (state.phase === "failed" || state.phase === "intro" || (state.phase === "sending" && !code))) {
     return <DatabaseRestoreLead state={state} env={env} hasPendingWrite={hasPendingWrite} />;
   }
@@ -176,7 +181,11 @@ function Lead({
     return (
       <p className="flex items-center gap-2 text-sm text-ink" data-testid="step-up-retrying">
         <Loader2 className="h-4 w-4 animate-spin text-ink-muted" aria-hidden="true" />
-        {purpose === StepUpPurpose.DATABASE_RESTORE ? "Confirmed. Sending it…" : "Confirmed. Saving your change…"}
+        {deletes
+          ? "Confirmed. Deleting the environment…"
+          : purpose === StepUpPurpose.DATABASE_RESTORE
+            ? "Confirmed. Sending it…"
+            : "Confirmed. Saving your change…"}
       </p>
     );
   }
@@ -215,7 +224,16 @@ function Lead({
             </>
           )}
       {hasPendingWrite && state.phase !== "expired" && state.phase !== "exhausted" && (
-        <> Your change is saved as soon as the code is confirmed.</>
+        <>
+          {" "}
+          {deletes ? (
+            <>
+              <span className="font-mono text-ink">{env}</span> is deleted as soon as the code is confirmed.
+            </>
+          ) : (
+            "Your change is saved as soon as the code is confirmed."
+          )}
+        </>
       )}
     </Inset>
   );
@@ -248,6 +266,36 @@ function DatabaseRestoreLead({ state, env, hasPendingWrite }: { state: StepUpSta
       Restoring or discarding a database needs a one-time code, sent to the email on your account. Once you confirm, you can
       restore and discard databases in <span className="font-mono text-ink">{env}</span> for 15 minutes.
       {hasPendingWrite && " Nothing has been done yet — it will be once you confirm."}
+    </Inset>
+  );
+}
+
+/** The lead for deleting a protected environment: its code allows one delete, and nothing else. */
+function EnvironmentDeletionLead({ state, env }: { state: StepUpState; env: string }) {
+  if (state.phase === "failed") {
+    return (
+      <Inset icon={Lock} testId="step-up-failed">
+        {state.reason === "forbidden" ? (
+          <>
+            <span className="font-mono text-ink">{env}</span> is protected, so only an organization owner or admin can delete it. Nothing
+            was deleted.
+          </>
+        ) : (
+          <>
+            <span className="font-mono text-ink">{env}</span> is protected, and this deployment cannot send confirmation codes, so it cannot
+            be deleted here. Nothing was deleted.
+          </>
+        )}
+      </Inset>
+    );
+  }
+  return (
+    <Inset icon={Lock} testId="step-up-intro">
+      <span className="text-ink">
+        <span className="font-mono">{env}</span> is protected.
+      </span>{" "}
+      Deleting it needs a one-time code, sent to the email on your account. Nothing has been deleted yet: it is deleted as soon as you
+      confirm the code.
     </Inset>
   );
 }

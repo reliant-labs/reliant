@@ -1155,11 +1155,8 @@ service DeployService {
   // (promotion_id, name, run_id), so a CI retry of the same step returns the
   // existing row rather than duplicating it.
   //
-  // A check's evidence is authorized at deploy:write (a person: org member),
-  // below promote's authority, so a test job's token needs none of it. A
-  // deploy's own gates ("apply", "cluster-rollout", "external_upload/<name>")
-  // are read as fact, so they take what promoting to the promotion's
-  // environment takes: deploy:write on that environment. See DeployGate.
+  // Recording one takes what promoting to the promotion's environment takes:
+  // deploy:write on that environment. See DeployGate.
   rpc RecordGate(RecordDeployGateRequest) returns (RecordDeployGateResponse) {
     option (forge.v1.method) = {
       auth_required: true
@@ -1489,6 +1486,7 @@ service DeployService {
   // anything creates one. Empty excludes no environment from the org-wide
   // static count, and a refusal carries no hold link (there is no environment
   // to link it to).
+  // forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: may record the founder's default free-hosting designation
   rpc CheckDeployCapacity(CheckDeployCapacityRequest) returns (CheckDeployCapacityResponse) {
     option (forge.v1.method) = {
       auth_required: true
@@ -2995,6 +2993,10 @@ message PromoteReleaseRequest {
 
 message PromoteReleaseResponse {
   DeployPromotion promotion = 1;
+  // One per target whose access gate admits by a password that nobody can use
+  // yet, because the platform holds no hash of its secret. The promotion went
+  // through and the gate's other modes work. Print each message as it is.
+  repeated ProtectionPasswordNotSet protection_passwords_not_set = 5;
   // Non-empty when the promotion was ACCEPTED and RECORDED but is QUEUED on a
   // human action (billing) — it is applied automatically once that clears,
   // and nothing needs to be re-run. Also set on an idempotent re-promote of a
@@ -3004,6 +3006,17 @@ message PromoteReleaseResponse {
   // the release carries that no active floor required, and the order floor
   // raise_floor_reason asked for.
   repeated controlplane.v1.DeployRollbackFloor floors_raised = 3;
+}
+
+// ProtectionPasswordNotSet is a protected target nobody can open by password
+// until its secret is written again (DeployProtectionTarget.password_set).
+message ProtectionPasswordNotSet {
+  // target is the hosted frontend's or workload's name.
+  string target = 1;
+  // password_secret names the environment secret. A name, never a value.
+  string password_secret = 2;
+  // message says what to do, with the command.
+  string message = 3;
 }
 
 message SetRollbackFloorRequest {
@@ -3109,9 +3122,9 @@ message DeployProtectionTarget {
   bool password_requires_paid_plan = 7;
   // password_set is true when modes has password and the platform holds a
   // hash of the secret password_secret names. The hash is taken when the
-  // secret is written while the gate is declared, so a secret set before
-  // the first deploy that declares the gate must be set again: until then
-  // the gate admits nobody by password.
+  // secret is written while a gate names it: the one in force, the one last
+  // declared, or one an earlier promotion put in force. A secret set before
+  // that must be set again: until then the gate admits nobody by password.
   bool password_set = 8;
 }
 

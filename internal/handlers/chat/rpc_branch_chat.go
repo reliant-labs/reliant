@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
@@ -76,6 +77,11 @@ func (s *Service) BranchChat(
 	}
 	if sourceChat.GeneralChat {
 		return nil, svcerr.FailedPrecondition("general chats cannot be branched; continue in a project instead")
+	}
+
+	// A chat for an end user has no machine, and neither does a branch of it.
+	if sourceChat.EndUserID != nil && (requestedWorktree || req.Msg.WorkspaceContext != nil) {
+		return nil, svcerr.Wrap(core.ErrEndUserChatNoMachine)
 	}
 
 	// Get messages for context (for tool call adjustment and snapshot building)
@@ -255,7 +261,7 @@ func (s *Service) BranchChat(
 	// no-machine chat does (the chat list groups by worktree), and pins no
 	// daemon. A branch of a chat that already has no machine stays without one
 	// unless it names a worktree, which is a machine's checkout.
-	noMachine := req.Msg.GetNoMachine() || (fromChat.NoMachine && !requestedWorktree)
+	noMachine := req.Msg.GetNoMachine() || sourceChat.EndUserID != nil || (fromChat.NoMachine && !requestedWorktree)
 	if noMachine {
 		mainWorktreeID, err := s.launcher().ResolveChatWorktreeID(ctx, sourceChat.ProjectID, nil)
 		if err != nil {
@@ -337,10 +343,13 @@ func (s *Service) BranchChat(
 		// transaction below. Without them the branch's first message ran on
 		// the preset's default tier, whatever the user had picked.
 		SelectedPresets: copyPresets(fromChat.SelectedPresets),
-		CreatedAt:       time.Now().UTC(),
-		UpdatedAt:       time.Now().UTC(),
-		LastActive:      time.Now().UTC(),
-		LastMessageAt:   sourceChat.LastMessageAt, // Inherit from source chat
+		// The branch's own first run is the person's, so launch_kind will not
+		// say where the inherited history came from: this does.
+		HistoryUnattended: sourceChat.CarriesUnattendedHistory() || fromChat.CarriesUnattendedHistory(),
+		CreatedAt:         time.Now().UTC(),
+		UpdatedAt:         time.Now().UTC(),
+		LastActive:        time.Now().UTC(),
+		LastMessageAt:     sourceChat.LastMessageAt, // Inherit from source chat
 	}
 
 	// Determine workflow name - inherit from source chat or use user's default

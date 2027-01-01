@@ -79,8 +79,10 @@ type WorkspaceEnsureRequest struct {
 	Retire string `json:"retire,omitempty"`
 
 	// FallbackPath is where to run when Path is gone and cannot be recreated:
-	// the project's main checkout. When it is empty or missing too, the daemon
-	// falls back to its user's home directory.
+	// the project's main checkout. When it is empty or missing too, calls run
+	// nowhere: the answer is WorkspaceFallback with no Path. (A daemon that
+	// predates that answers with its user's home directory, or its temporary
+	// one; the caller must not run there.)
 	FallbackPath string `json:"fallback_path,omitempty"`
 
 	// Audience names who is asking — the thread a tool batch runs for. A
@@ -96,7 +98,8 @@ const (
 	// WorkspaceRepaired: Path was missing and has been recreated from its branch.
 	WorkspaceRepaired = "repaired"
 	// WorkspaceFallback: Path is missing and could not be recreated; the
-	// response's Path is somewhere else that exists.
+	// response's Path is the request's FallbackPath, or "" when that is
+	// missing too and calls can run nowhere.
 	WorkspaceFallback = "fallback"
 	// WorkspaceIncomplete: Path exists, but some of its checkouts are missing
 	// and could not be recreated. Calls still run in Path.
@@ -110,7 +113,7 @@ const (
 type WorkspaceEnsureResponse struct {
 	Status string `json:"status"`
 	// Path is the directory to run in: the requested one unless Status is
-	// WorkspaceFallback.
+	// WorkspaceFallback, where it can be "": there is none.
 	Path string `json:"path"`
 	// Detail says why a repair was not possible, when it was not.
 	Detail string `json:"detail,omitempty"`

@@ -74,6 +74,12 @@ export const FINISH_DECLINED_COPY = {
   body: "Reliant declined to finish it, and your site was not changed. Try again, or ask your agent for a new claim link.",
 } as const;
 
+/** CompleteClaim said no because an organization the claim changes is suspended. Trying again can't help yet. */
+export const FINISH_SUSPENDED_COPY = {
+  title: "We can't complete this claim right now",
+  body: "An organization this claim would change is suspended. Your site was not changed. You can finish the claim once the suspension has ended.",
+} as const;
+
 /** CompleteClaim keeps asking for an upgrade the page already sent the person to make. */
 export const UPGRADE_STILL_REQUIRED_MESSAGE =
   "We couldn't confirm your email yet. Check that you've verified it, then try again.";

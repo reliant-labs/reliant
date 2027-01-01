@@ -147,6 +147,7 @@ type InlineLoopExecutor struct {
 	budget        *budgetMeter
 	budgetReached string
 	budgetMessage string
+	budgetUsedUp  *budgetMeter
 }
 
 // detachedSpawnBaseline is a snapshot of a thread's monotonic "something for
@@ -1155,6 +1156,7 @@ func (e *InlineLoopExecutor) execute() (*reliantv1.LoopOutput, error) {
 				reenteredOnHint = true
 				continue
 			}
+			e.updateBudgetMessage()
 			e.logger.Debug("[InlineLoop] While condition no longer satisfied or budget used up, exiting",
 				"loopID", e.loopID,
 				"iteration", e.iteration-1,
@@ -1447,9 +1449,15 @@ func (e *InlineLoopExecutor) buildIterationInputs() (map[string]interface{}, err
 // a version is fixed once per run, so a chat paused today would never pass the
 // gate and could not recover on its next message.
 func (e *InlineLoopExecutor) syncIterationInputs(iterInputs map[string]interface{}) {
+	e.syncInputs(iterInputs, e.iterationOwnedKeys)
+}
+
+// syncInputs is syncIterationInputs for an iteration whose loop's args set
+// ownedKeys: a parallel one holds its own.
+func (e *InlineLoopExecutor) syncInputs(iterInputs map[string]interface{}, ownedKeys map[string]bool) {
 	inherit := e.inputPolicy() == core.InputPolicyInlineInheritParentInputs
 	for key, parentValue := range e.workflowInputs {
-		if key == "loop" || key == "iter" || key == InputKeyWrittenInputs || e.iterationOwnedKeys[key] {
+		if key == "loop" || key == "iter" || key == InputKeyWrittenInputs || ownedKeys[key] {
 			continue
 		}
 		current, exists := iterInputs[key]
@@ -2102,10 +2110,7 @@ func (e *InlineLoopExecutor) executeIteration(askUserHandoff *toolBatchHandoff, 
 						// a tool batch an interrupt cancelled is settled
 						// instead of run again (interrupt_settle.go).
 						iterExecutor.noteCancelled(running)
-						newRunning := iterExecutor.Start(&core.TriggeredNode{
-							Node:  running.Node,
-							Event: running.Event,
-						})
+						newRunning := iterExecutor.startAgain(running, stepEvent.Error)
 						runningSteps = append(runningSteps, newRunning)
 						continue
 					}
@@ -2128,10 +2133,7 @@ func (e *InlineLoopExecutor) executeIteration(askUserHandoff *toolBatchHandoff, 
 						"error", stepEvent.Error,
 					)
 					_ = workflow.Sleep(e.ctx, 0)
-					newRunning := iterExecutor.Start(&core.TriggeredNode{
-						Node:  running.Node,
-						Event: running.Event,
-					})
+					newRunning := iterExecutor.startAgain(running, stepEvent.Error)
 					runningSteps = append(runningSteps, newRunning)
 					continue
 				}
@@ -2163,10 +2165,7 @@ func (e *InlineLoopExecutor) executeIteration(askUserHandoff *toolBatchHandoff, 
 								reports:     e.childTracker.detachedReportCount(thread),
 							}
 						}
-						newRunning := iterExecutor.Start(&core.TriggeredNode{
-							Node:  running.Node,
-							Event: running.Event,
-						})
+						newRunning := iterExecutor.startAgain(running, stepEvent.Error)
 						runningSteps = append(runningSteps, newRunning)
 						continue
 					}
@@ -2205,10 +2204,7 @@ func (e *InlineLoopExecutor) executeIteration(askUserHandoff *toolBatchHandoff, 
 									reports:     e.childTracker.detachedReportCount(thread),
 								}
 							}
-							newRunning := iterExecutor.Start(&core.TriggeredNode{
-								Node:  running.Node,
-								Event: running.Event,
-							})
+							newRunning := iterExecutor.startAgain(running, stepEvent.Error)
 							runningSteps = append(runningSteps, newRunning)
 							continue
 						}
@@ -2284,11 +2280,7 @@ func (e *InlineLoopExecutor) executeIteration(askUserHandoff *toolBatchHandoff, 
 					// Retry the step with whatever the user changed while it
 					// was paused (see the cancelled branch above).
 					e.syncIterationInputs(iterInputs)
-					triggeredNode := &core.TriggeredNode{
-						Node:  running.Node,
-						Event: running.Event,
-					}
-					newRunning := iterExecutor.Start(triggeredNode)
+					newRunning := iterExecutor.startAgain(running, stepEvent.Error)
 					runningSteps = append(runningSteps, newRunning)
 					continue
 				}

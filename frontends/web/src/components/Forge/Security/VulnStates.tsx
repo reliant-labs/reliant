@@ -24,7 +24,7 @@ import type { ArtifactSbom, EnvVulnSummary, VulnDatabase } from "@/services/cont
 import { GettingStarted } from "../GettingStarted";
 import { formatAgo, formatWhen } from "../Observability/format";
 import { StateFrame } from "../Observability/ObsStates";
-import { VULN_DOCS_URL } from "./vulnModel";
+import { SITE_SCRIPTS_NOTE, VULN_DOCS_URL, type SiteScripts } from "./vulnModel";
 
 const code = (text: string) => <code className="font-mono text-ink">{text}</code>;
 
@@ -145,17 +145,42 @@ export function VulnNotScannedYet({ envs, children }: { envs: readonly EnvVulnSu
   );
 }
 
-/** Scanned, all of it, against a current database, and nothing found. The only "clean" sentence on these pages. */
-export function VulnNoneKnown({ database, envs, subject }: { database: VulnDatabase | null; envs: readonly EnvVulnSummary[]; subject?: string }) {
+/** Why nothing found is not called clean when a release's SBOMs could not be read. */
+export const SBOMS_UNREAD = "What the SBOMs were made from could not be read, so scripts copied into a site may not have been checked. This is not a clean bill.";
+
+/**
+ * Scanned, all of it, against a current database, and nothing found. The only
+ * "clean" sentence on these pages; `scripts` says what the SBOMs leave out,
+ * and one that could not be read is not called clean.
+ */
+export function VulnNoneKnown({
+  database,
+  envs,
+  subject,
+  scripts,
+}: {
+  database: VulnDatabase | null;
+  envs: readonly EnvVulnSummary[];
+  subject?: string;
+  scripts: SiteScripts;
+}) {
   const now = Date.now();
   const deployed = envs.filter((env) => env.releaseId);
   const what = subject ?? (deployed.map((env) => `${env.environmentName}'s ${env.releaseVersion}`).join(" and ") || "the releases in scope");
+  if (scripts === "unread") {
+    return (
+      <StateFrame testId="vuln-none-in-scanned" icon={null} title="Nothing found in what was scanned">
+        <p>{SBOMS_UNREAD}</p>
+      </StateFrame>
+    );
+  }
   return (
     <StateFrame testId="vuln-none-known" icon={<ShieldCheck className="h-4 w-4" />} title="No known vulnerabilities">
       <p>
         Every artifact of {what} has an SBOM, and its newest scan found
         nothing{database?.builtAtMs ? `, against a vulnerability database built ${formatAgo(database.builtAtMs, now)}` : ""}.
       </p>
+      {scripts === "unchecked" && <p data-testid="vuln-site-scripts">{SITE_SCRIPTS_NOTE}</p>}
       <p>Known means published: the daily rescan picks up advisories as they appear.</p>
     </StateFrame>
   );

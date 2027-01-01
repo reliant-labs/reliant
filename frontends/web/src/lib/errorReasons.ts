@@ -109,6 +109,8 @@ export const ERROR_REASONS = [
   "secret_request_still_pending",
   /** ScheduleAppDeletion with a batch_id the batch step-up does not cover: not listed, already used, or expired (control-plane deploy, BeginAppsStepUp). FailedPrecondition. */
   "app_batch_step_up_required",
+  /** DeleteEnvironment of a protected environment without a live, unused code for it (control-plane deploy, BeginEnvironmentDeletionStepUp). FailedPrecondition. */
+  "environment_deletion_step_up_required",
   // ── control-plane: daemon lifecycle and entitlement (internal/svcdaemon) ──
   /** Resume of a machine that is not suspended — it is already up or coming up. */
   "daemon_not_suspended",
@@ -150,11 +152,15 @@ export const ERROR_REASONS = [
   "observability_not_configured",
   /** The caller is not a member of the organization asked about. */
   "not_org_member",
+  /** The organization is suspended: nothing in it can be changed until that ends, and retrying does not help. PermissionDenied. */
+  "org_suspended",
   // ── reliant: moving a project to another org (handlers/project rpc_move_project_to_org.go) ──
   /** Running work in the project refuses the move; the preview names it. FailedPrecondition. */
   "project_busy",
   /** The project left the organization the dialog saw it in. FailedPrecondition. */
   "org_changed",
+  /** The project owns a hosted app, which can't move with it; the preview names it. FailedPrecondition. */
+  "owns_hosted_app",
   // ── reliant: an org's AI usage (handlers/org_usage; org-provider-accounts §5) ──
   /** A member of the org without the org grant the read needs (billing:read). PermissionDenied. */
   "missing_scope",

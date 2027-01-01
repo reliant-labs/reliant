@@ -83,13 +83,15 @@ func (e *InlineLoopExecutor) ExecuteParallel() (*reliantv1.LoopOutput, error) {
 
 	// Launch all iterations in parallel using workflow.Go() + channel
 	resultCh := workflow.NewChannel(e.ctx)
+	iterationsCtx, loop := withParallelLoop(e.ctx)
+	defer func() { loop.over = true }()
 
 	for i, item := range items {
 		idx := i
 		iterItem := item
 		iterKey := iterationKeys[idx]
 
-		workflow.Go(e.ctx, func(gCtx workflow.Context) {
+		workflow.Go(iterationsCtx, func(gCtx workflow.Context) {
 			// A panic in one iteration is that iteration's failure, judged
 			// by the loop's on_failure like any other — not the whole
 			// workflow task's. Temporal's own panics pass through
@@ -716,11 +718,20 @@ func (e *InlineLoopExecutor) executeParallelIteration(
 				stepEvent := iterExecutor.HandleCompletion(running)
 				runningSteps = removeRunningStep(runningSteps, running)
 
-				if stepEvent.Error != nil {
-					var canceledErr *temporal.CanceledError
-					if canceledErr != nil && false {
-						// placeholder
-						_ = canceledErr
+				// A pause cut the step off: only the step is dispatched again,
+				// as in the sequential loop, and the other iterations keep what
+				// they have done.
+				if stepEvent.Error != nil && !stepEvent.RetryExhausted {
+					resumed, end := resumedInPlace(gCtx, e.pauseCtrl, stepEvent.Error)
+					if end != nil {
+						result.Error = end
+						return result
+					}
+					if resumed {
+						e.syncInputs(iterInputs, ownedKeys)
+						iterExecutor.noteCancelled(running)
+						runningSteps = append(runningSteps, iterExecutor.startAgain(running, stepEvent.Error))
+						continue
 					}
 				}
 
@@ -730,10 +741,7 @@ func (e *InlineLoopExecutor) executeParallelIteration(
 							result.Error = waited.Err
 							return result
 						}
-						runningSteps = append(runningSteps, iterExecutor.Start(&core.TriggeredNode{
-							Node:  running.Node,
-							Event: running.Event,
-						}))
+						runningSteps = append(runningSteps, iterExecutor.startAgain(running, stepEvent.Error))
 						continue
 					}
 					recordFailedNode(gCtx, joinNodePath(e.nodePath(), running.StepID), index+1)

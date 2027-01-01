@@ -18,7 +18,7 @@ import {
 import { ChatInterface } from "./components/Chat/ChatInterface";
 import { TabbedViewerPanel } from "./components/Layout/TabbedViewerPanel";
 import { useViewerStore } from "./store/viewerStore";
-import { chooseProject, mostRecentProject, useProjectStore } from "./store/projectStore";
+import { chooseProject, useProjectStore } from "./store/projectStore";
 import { ProjectFilterRouteSync, useRouteProjectId } from "./components/Layout/ProjectFilterRouteSync";
 import { fetchProjects, getCachedProjects, useProjects } from "./hooks/project-queries";
 import { useFileDeletionStore } from "./store/fileDeletionStore";
@@ -81,6 +81,7 @@ import {
   type Pane,
 } from "./lib/keyboard/focus";
 import { useWorkspaceRestore, useAutoSaveWorkspaceState } from "./hooks/useWorkspaceRestore";
+import { useProjectFallback } from "./hooks/useProjectFallback";
 import { focusChatInput } from "./hooks/useFocusManager";
 import { useTourStore } from "./store/tourStore";
 import { useModalStore } from "./store/modalStore";
@@ -1312,15 +1313,13 @@ function App() {
   );
   const routeNotice = chatRoute.data?.kind === "missing" || chatRoute.data?.kind === "error" ? chatRoute.data.kind : null;
 
-  // With projects but none in context (the last one was removed in another
-  // window, a restore that found nothing), open the most recent one: the
-  // window never stops on a project picker. Electron windows resolve their
-  // own context (useWindowContext), which falls back the same way.
-  useEffect(() => {
-    if (isElectron || !isBackendReady || isWorkspaceRestoring || currentProject) return;
-    const next = mostRecentProject(projects);
-    if (next) void useProjectStore.getState().selectProject(next);
-  }, [isElectron, isBackendReady, isWorkspaceRestoring, currentProject, projects]);
+  // Electron windows resolve their own context (useWindowContext), which falls
+  // back the same way.
+  useProjectFallback({
+    ready: !isElectron && isBackendReady && !isWorkspaceRestoring,
+    currentProject,
+    projects,
+  });
 
   // Listen for Electron menu events from tray and app menus
   useEffect(() => {

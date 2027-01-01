@@ -84,6 +84,8 @@ const APP_KEYS = ["project", "forgeProject"];
 export function legacyOrgForward(pathname: string, search: Record<string, unknown> = {}): string | null {
   const path = pathname.replace(/\/+$/, "") || "/";
   if (FORWARDED.has(path)) return path;
+  // Tasks and goals: task numbers count per org, so a link names the org it is read in.
+  if (path === "/tasks" || path.startsWith("/tasks/")) return path;
   // A built-in workflow's page: org-neutral. A saved workflow's is not (see above).
   const ref = /^\/workflows\/library\/([^/]+)$/.exec(path)?.[1];
   if (ref !== undefined && isBuiltinRef(ref)) return path;

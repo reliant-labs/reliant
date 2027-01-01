@@ -38,6 +38,7 @@ import {
   GtmStrategyStatus,
 } from "@/gen/reliant/v1/gtm_pb";
 import { GtmWorkflowPurpose } from "@/gen/reliant/v1/gtm_workflows_pb";
+import { TriggerService } from "@/gen/reliant/v1/trigger_pb";
 import { GtmCampaignStepKind, GtmCampaignStepStatus, GtmCampaignTemplateSource } from "@/gen/reliant/v1/gtm_steps_pb";
 import { GtmProspectOutcome, GtmProspectStatus, GtmWorkSubjectKind } from "@/gen/reliant/v1/gtm_prospects_pb";
 
@@ -975,6 +976,18 @@ describe("the writes", () => {
     // ads (gtm_ads.proto) add six, the nav's counts (gtm_attention.proto) one,
     // and every GTM workflow ListGtmWorkflows.
     expect(GtmService.methods.length).toBe(137);
+  });
+
+  it("serves the schedule of each of the shop user's GTM workflows, as the list shows it", async () => {
+    const transport = createFixtureTransport({ pack: shopAppPack({ now: NOW }), now: demoNow, readOnly: true, readOnlyMessage: SHOP_READ_ONLY_MESSAGE });
+    const { workflows } = await createClient(GtmService, transport).listGtmWorkflows(org);
+    const schedules = workflows.flatMap((w) => w.triggers.filter((t) => t.triggerId).map((t) => ({ slug: w.workflowSlug, t })));
+    expect(schedules.length).toBeGreaterThan(0);
+    for (const { slug, t } of schedules) {
+      const { trigger } = await createClient(TriggerService, transport).getTrigger({ id: t.triggerId });
+      expect(trigger).toMatchObject({ workflow: slug, enabled: t.enabled, source: { case: "schedule", value: { cron: t.schedule!.cron, timezone: t.schedule!.timezone } } });
+      expect(trigger!.workflowTrigger).toBeTruthy();
+    }
   });
 
   it("serves a signal inbox: best score first, a paste stored once, and a person's decisions", async () => {

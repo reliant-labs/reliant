@@ -60,6 +60,9 @@ func (s *Service) RunNow(
 		if err != nil {
 			return nil, svcerr.InvalidArgument(err.Error())
 		}
+		if err := triggers.CheckReplayedEvent(ctx, s.triggerReads(), userID, replay); err != nil {
+			return nil, svcerr.Wrap(err)
+		}
 		if replay.Kind == "" {
 			// A failure to read the workflow is classified (an Internal, or the
 			// request's deadline); anything else is a verdict about the

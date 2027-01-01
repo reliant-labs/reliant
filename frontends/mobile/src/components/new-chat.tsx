@@ -2,7 +2,15 @@ import { fromJson } from "@bufbuild/protobuf";
 import { ValueSchema } from "@bufbuild/protobuf/wkt";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { randomUUID } from "expo-crypto";
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
 import { Alert, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { MessageRole, type Chat } from "../gen/reliant/v1/chat_pb";
@@ -12,6 +20,11 @@ import { SettingsService } from "../gen/reliant/v1/settings_pb";
 import { connectClient } from "../lib/connect";
 import { catalog, chats, projects, workflows, worktrees } from "../lib/chats";
 import { modeInput } from "../lib/composer-options";
+import {
+  nativeWorkflowSettings,
+  validWorkflowScalar,
+  type WorkflowScalarValue,
+} from "../lib/workflow-settings";
 import { modelChoice, modelLabelForId } from "../lib/model-choice";
 import { usePalette } from "../lib/theme";
 import { useAttachments } from "../lib/use-attachments";
@@ -19,7 +32,22 @@ import { Action } from "./action";
 import { AttachmentControls, useAttachmentPicker } from "./attachment-controls";
 import { ChatSheet } from "./chat-sheet";
 import { CreateWorkspace } from "./create-workspace";
+import { ComposerWorkflowSettings } from "./composer-workflow-settings";
 import { NativeIcon, NativeIconButton } from "./native-icon";
+
+// Keep in sync with workflow.RuntimeInjectedInputs; underscore-prefixed keys are reserved.
+const protectedInputs = new Set([
+  "project_path",
+  "worktree_path",
+  "worktree_branch",
+  "chat_id",
+  "workflow_id",
+  "unique_activity_id",
+  "spawned_by",
+  "session_daemon_id",
+  "machine_pool",
+  "unattended",
+]);
 
 const settings = connectClient(SettingsService);
 
@@ -56,6 +84,12 @@ export function NewChat({
   const [workspaceLabel, setWorkspaceLabel] = useState("");
   const [workflow, setWorkflow] = useState("");
   const [showContext, setShowContext] = useState(false);
+  const [showWorkflowSettings, setShowWorkflowSettings] = useState(false);
+  const [scalarDraft, setScalarDraft] = useState<{
+    scope: string;
+    values: Record<string, WorkflowScalarValue>;
+  }>({ scope: "", values: {} });
+  const scalarDraftRef = useRef(scalarDraft);
   const [creatingWorkspace, setCreatingWorkspace] = useState(false);
   const [pendingWorkspace, setPendingWorkspace] = useState<{
     id: string;
@@ -275,6 +309,88 @@ export function NewChat({
       ),
   });
   const mode = definition.data?.parseError ? null : modeInput(definition.data?.workflow?.inputs);
+  const scalarInputs = Object.fromEntries(
+    Object.entries(definition.data?.workflow?.inputs ?? {}).filter(
+      ([name, input]) =>
+        !name.includes(".") &&
+        !name.startsWith("_") &&
+        !protectedInputs.has(name) &&
+        name !== "model" &&
+        name !== "mode" &&
+        name !== mode?.name &&
+        input.type !== "group",
+    ),
+  );
+  const eligibleScalars =
+    !!project && !list.isError && (!orgId || !project.orgId || project.orgId === orgId);
+  const scalarGroups =
+    definition.isError || definition.data?.parseError || !eligibleScalars
+      ? []
+      : nativeWorkflowSettings(scalarInputs, []);
+  const scalarScope = JSON.stringify([
+    composerOrgId,
+    projectId,
+    worktreeId,
+    effectiveWorkflow,
+    !!project && !list.isError && (!orgId || !project.orgId || project.orgId === orgId),
+    !!definition.data?.workflow && !definition.isError && !definition.data?.parseError,
+  ]);
+  const scalarSchema = JSON.stringify(scalarGroups);
+  const scalarScopeToken = useRef<object | null>(null);
+  const currentScalarGroups = useRef(scalarGroups);
+  useLayoutEffect(() => {
+    currentScalarGroups.current = scalarGroups;
+    scalarScopeToken.current = {};
+    // External schema changes retire the page and its callbacks; reopening renders fresh controls.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setShowWorkflowSettings(false);
+    const values = Object.fromEntries(
+      Object.entries(scalarDraftRef.current.values).filter(([name, value]) =>
+        scalarGroups.some((group) =>
+          group.params.some(([key, field]) => key === name && validWorkflowScalar(field, value)),
+        ),
+      ),
+    );
+    if (Object.keys(values).length !== Object.keys(scalarDraftRef.current.values).length) {
+      scalarDraftRef.current = { ...scalarDraftRef.current, values };
+      setScalarDraft(scalarDraftRef.current);
+    }
+    // Only changes to the eligible schema should retire edits.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scalarSchema]);
+  useLayoutEffect(() => {
+    const token = {};
+    scalarScopeToken.current = token;
+    // A committed external scope change retires the page and its draft.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setShowWorkflowSettings(false);
+    scalarDraftRef.current = { scope: scalarScope, values: {} };
+    setScalarDraft(scalarDraftRef.current);
+    return () => {
+      scalarScopeToken.current = null;
+    };
+  }, [scalarScope]);
+  const scalarToken = scalarScopeToken.current;
+  function changeScalar(name: string, value: WorkflowScalarValue | undefined) {
+    if (
+      !scalarToken ||
+      scalarToken !== scalarScopeToken.current ||
+      !currentScalarGroups.current.some((group) =>
+        group.params.some(
+          ([key, field]) =>
+            key === name && (value === undefined || validWorkflowScalar(field, value)),
+        ),
+      )
+    )
+      return;
+    const values =
+      scalarDraftRef.current.scope === scalarScope ? { ...scalarDraftRef.current.values } : {};
+    if (value === undefined) delete values[name];
+    else values[name] = value;
+    const next = { scope: scalarScope, values };
+    scalarDraftRef.current = next;
+    setScalarDraft(next);
+  }
   const selectedMode =
     mode &&
     modeChoice?.workflow === effectiveWorkflow &&
@@ -318,7 +434,20 @@ export function NewChat({
     if (disabled || inFlight.current || (!general && !project)) return;
     const attachments = uploads.attachmentIds;
     const content = text.trim();
+    const scalarValues =
+      scalarDraftRef.current.scope === scalarScope ? scalarDraftRef.current.values : {};
+    const validScalars = Object.fromEntries(
+      scalarGroups.flatMap(({ params }) =>
+        params.flatMap(([name, field]) => {
+          const value = scalarValues[name];
+          return value !== undefined && validWorkflowScalar(field, value)
+            ? [[name, fromJson(ValueSchema, value)]]
+            : [];
+        }),
+      ),
+    );
     const params = {
+      ...validScalars,
       ...(selectedModel ? { model: fromJson(ValueSchema, selectedModel.selector) } : {}),
       ...(mode && selectedMode ? { [mode.name]: fromJson(ValueSchema, selectedMode) } : {}),
     };
@@ -328,7 +457,7 @@ export function NewChat({
           orgId: composerOrgId,
           worktreeId: worktreeId || undefined,
           noMachine: project.noCheckout,
-          workflow: selectedMode ? effectiveWorkflow : workflow,
+          workflow: selectedMode || Object.keys(validScalars).length ? effectiveWorkflow : workflow,
           workflowParams: Object.keys(params).length ? params : undefined,
         }
       : { generalChat: true, orgId };
@@ -498,23 +627,37 @@ export function NewChat({
         visible={showContext}
         onClose={() => {
           setShowContext(false);
+          setShowWorkflowSettings(false);
           setCreatingWorkspace(false);
           setPendingWorkspace(null);
         }}
         scroll={!creatingWorkspace}
+        onBack={showWorkflowSettings ? () => setShowWorkflowSettings(false) : undefined}
         title={
-          creatingWorkspace
-            ? "New workspace"
-            : shortcut === "mode"
-              ? "Execution Mode"
-              : shortcut === "model"
-                ? "Model"
-                : shortcut === "agent"
-                  ? "Agent"
-                  : "Chat context"
+          showWorkflowSettings
+            ? "Workflow settings"
+            : creatingWorkspace
+              ? "New workspace"
+              : shortcut === "mode"
+                ? "Execution Mode"
+                : shortcut === "model"
+                  ? "Model"
+                  : shortcut === "agent"
+                    ? "Agent"
+                    : "Chat context"
         }
       >
-        {creatingWorkspace && eligibleWorkspaceCreation && project ? (
+        {showWorkflowSettings ? (
+          scalarGroups.length > 0 ? (
+            <ComposerWorkflowSettings
+              key={scalarScope}
+              inputs={scalarInputs}
+              excludedNames={[]}
+              values={scalarDraft.scope === scalarScope ? scalarDraft.values : {}}
+              onValueChange={changeScalar}
+            />
+          ) : null
+        ) : creatingWorkspace && eligibleWorkspaceCreation && project ? (
           <View style={{ flex: 1 }}>
             <CreateWorkspace
               key={project.id}
@@ -690,6 +833,19 @@ export function NewChat({
                       />
                     ) : null}
                   </>
+                ) : null}
+                {!shortcut && scalarGroups.length > 0 ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Workflow settings"
+                    onPress={() => setShowWorkflowSettings(true)}
+                    style={[styles.setting, styles.choices, { backgroundColor: colors.surface }]}
+                  >
+                    <Text style={[styles.settingLabel, { color: colors.ink }]}>
+                      Workflow settings
+                    </Text>
+                    <NativeIcon name="chevron.right" size={12} color={colors.quiet} />
+                  </Pressable>
                 ) : null}
                 {!shortcut || shortcut === "agent" ? (
                   <>

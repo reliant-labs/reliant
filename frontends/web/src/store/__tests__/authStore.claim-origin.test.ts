@@ -181,13 +181,17 @@ describe('claim upgrade returns to the origin the claim started on', () => {
     expect(redirectTargetFrom(linkIdentityMock).origin).toBe(RELIANT_ORIGIN)
   })
 
-  it('the desktop app keeps the configured public origin, even on a forge hostname', async () => {
-    ;(window as TestWindow).electronAPI = { openExternal: vi.fn() }
+  it('the desktop app uses its bound callback, even on a forge hostname', async () => {
+    const listener = 'http://127.0.0.1:51000/auth/callback'
+    ;(window as TestWindow).electronAPI = {
+      openExternal: vi.fn(),
+      startOAuthRedirect: vi.fn(async () => ({ redirectUri: listener })),
+    }
     visit(FORGE_ORIGIN, '/upgrade')
     const { useAuthStore } = await import('@/store/authStore')
 
-    await useAuthStore.getState().linkOAuthIdentity('google', { source: 'link' })
+    await useAuthStore.getState().linkOAuthIdentity('google', { source: 'link', returnTo: '/claim' })
 
-    expect(redirectTargetFrom(linkIdentityMock).origin).toBe(RELIANT_ORIGIN)
+    expect(redirectTargetFrom(linkIdentityMock).toString()).toBe(`${listener}?source=link&returnTo=%2Fclaim`)
   })
 })

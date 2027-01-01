@@ -132,6 +132,9 @@ describe("history values", () => {
     expect(formatHistoryValue("null")).toBe("not set");
     expect(formatHistoryValue('"ORG_POLICY_MODE_ENFORCE"')).toBe("enforce");
     expect(formatHistoryValue('{"usd_nanos":"50000000000","period":"SPEND_PERIOD_MONTH"}')).toBe("$50 a month");
+    // No period set counts per month.
+    expect(formatHistoryValue('{"usd_nanos":"50000000000"}')).toBe("$50 a month");
+    expect(formatHistoryValue('{"usd_nanos":"50000000000","period":"SPEND_PERIOD_UNSPECIFIED"}')).toBe("$50 a month");
     expect(formatHistoryValue('{"unlimited":true}')).toBe("no limit");
     expect(formatHistoryValue('["claude","reliant"]')).toBe("Claude subscription, Reliant");
     expect(formatHistoryValue("[]")).toBe("none");

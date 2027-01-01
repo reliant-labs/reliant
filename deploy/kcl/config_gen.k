@@ -44,7 +44,7 @@ schema ApiServerConfigNotifications:
         app_url != "", "app_url = \"\" cannot reach the process: an empty NOTIFICATIONS_APP_URL counts as unset, so it would load the default \"https://app.reliantlabs.io\" — set a value, or change its default in the proto"
 
 # forge:section schema ApiServerConfig
-# forge:hash=71d6243ab27daf5096704d45e1083b03be07f08c0b4e3f45859e422d927e8105
+# forge:hash=888a093f0869437a1acc6b07756e79ca65e7c5cca5b03a7eba11b9678b826506
 schema ApiServerConfig:
     # JWT public key PEM for token validation
     jwt_public_key: str = ""
@@ -166,6 +166,8 @@ schema ApiServerConfig:
     hosted_actions_url: str = ""
     # PEM trust bundle for the private controller `reliant secret exec` resolves through; reloaded for each connection
     hosted_actions_ca_file: str = ""
+    # Comma-separated source=trigger_id pairs: the webhook trigger control-plane may deliver each of its event sources to (none serves no route)
+    control_plane_trigger_sources: str = ""
     # orgs config block (OrgsConfig). Set its fields as `orgs.<field> = ...`.
     orgs: ApiServerConfigOrgs = ApiServerConfigOrgs {}
     # chat_collaboration config block (ChatCollaborationConfig). Set its fields as `chat_collaboration.<field> = ...`.
@@ -332,7 +334,7 @@ apiServerConfigEnvMap = lambda c: ApiServerConfig, config_secrets: [str] -> {str
         "NOTIFICATIONS_APP_URL" = c.notifications.app_url
 
         # forge:section apiServerConfigEnvMap values (root) #2
-        # forge:hash=7d6c8837d2757c2f8208c6cb9c8097ed25a4ed813af8966a631671515270614f
+        # forge:hash=dab86447f6fdbd0a885925a3797c2a91602fd04fac50d769c56d93fabe07fd86
         "RELIANT_SERVICE_ACCOUNT_KEY_STARTS_PER_MINUTE" = str(c.service_account_key_starts_per_minute)
         "RELIANT_SERVICE_ACCOUNT_KEY_MAX_ACTIVE_RUNS" = str(c.service_account_key_max_active_runs)
         "RELIANT_SERVICE_ACCOUNT_ORG_STARTS_PER_MINUTE" = str(c.service_account_org_starts_per_minute)
@@ -341,6 +343,7 @@ apiServerConfigEnvMap = lambda c: ApiServerConfig, config_secrets: [str] -> {str
             "RELIANT_API_HOSTED_ACTIONS_URL" = c.hosted_actions_url
         if c.hosted_actions_ca_file != "":
             "RELIANT_API_HOSTED_ACTIONS_CA_FILE" = c.hosted_actions_ca_file
+        "RELIANT_CONTROL_PLANE_TRIGGER_SOURCES" = c.control_plane_trigger_sources
 
         # forge:section apiServerConfigEnvMap values (end)
         # forge:hash=32b348156db484a6bfc9026984d82fa5308a88b0f1b77cb5e31845597dd30b46
@@ -1578,7 +1581,7 @@ previewURLConfigEnvMap = lambda c: PreviewURLConfig, config_secrets: [str] -> {s
 }
 
 # forge:section schema ServerProcessConfigControlPlane
-# forge:hash=003aec8fe92c8d187f3714d4b9f565a3da6124b21962f19bf67ce587ee77c7e8
+# forge:hash=93a5cc52f00cd3c5e74900a2fb7e07da8a261c474c863c0c72e5865b42787c0d
 # ServerProcessConfigControlPlane is the control_plane block (ControlPlaneConfig) — author its values in config.k as `control_plane.<field> = ...`.
 schema ServerProcessConfigControlPlane:
     # Control-plane base URL; unset means self-hosted
@@ -1589,6 +1592,8 @@ schema ServerProcessConfigControlPlane:
     managed_keys_per_org: bool = False
     # Api-server and worker: signs the caller assertion on a git user-token fetch from the control plane; unset sends none
     git_user_token_caller_secret: ConfigSecretRef = ConfigSecretRef { name = "reliant-secrets", key = "git_user_token_caller_secret" }
+    # A second value accepted when verifying internal-service calls. Never used to sign. Unset: only internal_service_secret is accepted.
+    internal_service_secret_secondary: ConfigSecretRef = ConfigSecretRef { name = "reliant-secrets", key = "internal_service_secret_secondary" }
 
 # forge:section schema ServerProcessConfigNats
 # forge:hash=eb8442f5478a068fdccf2fdaa0bca0612f6109e4aeeff438660346a106175905
@@ -1935,9 +1940,10 @@ schema ServerProcessConfig:
 # every pod. Declare what a workload reads in its `config_secrets` instead.
 SERVER_PROCESS_CONFIG_SENSITIVE_ENV: [str] = [
     # forge:section SERVER_PROCESS_CONFIG_SENSITIVE_ENV control_plane
-    # forge:hash=331364531f8584c8345c1ac042a0d084a85cdf02f011f8bf89d27524857c4201
+    # forge:hash=bf9be7623ebdb6b0950eb0aeecaa6b26bfe76dbc2677a8081f8316e3fc0697f0
     "INTERNAL_SERVICE_SECRET"
     "GIT_USER_TOKEN_CALLER_SECRET"
+    "INTERNAL_SERVICE_SECRET_SECONDARY"
 
     # forge:section SERVER_PROCESS_CONFIG_SENSITIVE_ENV nats
     # forge:hash=088401cda9b2558da7e494f39b66436354ad02f213bc2d3cac8e5e1b594fe56a
@@ -1985,9 +1991,10 @@ SERVER_PROCESS_CONFIG_SENSITIVE_ENV: [str] = [
 # credential only some environments own).
 SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV: [str] = [
     # forge:section SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV control_plane
-    # forge:hash=81e7783ded6296acfecde15ea13d44d833f4855f6fef9aa1b072ea1077f6cbd3
+    # forge:hash=12aa612c4de86286ef1eddcb56ebe578a886aa4c09398be5700851cc38738e16
     "INTERNAL_SERVICE_SECRET"
     "GIT_USER_TOKEN_CALLER_SECRET"
+    "INTERNAL_SERVICE_SECRET_SECONDARY"
 
     # forge:section SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV nats
     # forge:hash=52b2b75bbcd42c415291d895ea63ab3280fef8dccc222825628d1168b3172c06
@@ -2044,9 +2051,10 @@ SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV: [str] = [
 serverProcessConfigEnvMap = lambda c: ServerProcessConfig, config_secrets: [str] -> {str: str | forge.SecretRef} {
     _sensitive: {str: forge.SecretRef} = {
         # forge:section serverProcessConfigEnvMap secrets control_plane
-        # forge:hash=0cc05dab22011f88783e43c2e555acc8e5c64ac22cdcf5049305cf856f0b4884
+        # forge:hash=abfcef50593b390284f4adaaad1c64ed03662d7a7a5b0355645fb23bfc5c822b
         "INTERNAL_SERVICE_SECRET" = forge.SecretRef {name = c.control_plane.internal_service_secret.name, key = c.control_plane.internal_service_secret.key, store_key = "INTERNAL_SERVICE_SECRET", optional = True}
         "GIT_USER_TOKEN_CALLER_SECRET" = forge.SecretRef {name = c.control_plane.git_user_token_caller_secret.name, key = c.control_plane.git_user_token_caller_secret.key, store_key = "GIT_USER_TOKEN_CALLER_SECRET", optional = True}
+        "INTERNAL_SERVICE_SECRET_SECONDARY" = forge.SecretRef {name = c.control_plane.internal_service_secret_secondary.name, key = c.control_plane.internal_service_secret_secondary.key, store_key = "INTERNAL_SERVICE_SECRET_SECONDARY", optional = True}
 
         # forge:section serverProcessConfigEnvMap secrets nats
         # forge:hash=bb0f686189fc104453902cdc59a59dcba844c2e102267c7eef6ed13378bd0dad
@@ -2667,13 +2675,14 @@ ROOTS: {str: Root} = {
             "NOTIFICATIONS_APP_URL",
 
             # forge:section root api env (root) #2
-            # forge:hash=9c4e6907220dd4614b7cfd8936341edbfc3d4ca3fae1254eb701a9a87e16f1ca
+            # forge:hash=0a25af660b7032a1da18177dcef3d917a49295a516487d4581ce887a2affe60d
             "RELIANT_SERVICE_ACCOUNT_KEY_STARTS_PER_MINUTE",
             "RELIANT_SERVICE_ACCOUNT_KEY_MAX_ACTIVE_RUNS",
             "RELIANT_SERVICE_ACCOUNT_ORG_STARTS_PER_MINUTE",
             "RELIANT_SERVICE_ACCOUNT_ORG_MAX_ACTIVE_RUNS",
             "RELIANT_API_HOSTED_ACTIONS_URL",
             "RELIANT_API_HOSTED_ACTIONS_CA_FILE",
+            "RELIANT_CONTROL_PLANE_TRIGGER_SOURCES",
             "DATABASE_DRIVER",
             "RELIANT_DB_MAX_OPEN_CONNS",
             "RELIANT_DB_MAX_IDLE_CONNS",
@@ -2826,9 +2835,10 @@ ROOTS: {str: Root} = {
             "DATABASE_DIRECT_URL",
 
             # forge:section root api secrets control_plane
-            # forge:hash=cbe05a121a68e705fc71cfeb391153df293f7917446bcf7ff7396a184ca3f941
+            # forge:hash=c652c9fda06e85a262f1f3867c33c7bb74110fe86b6ba710f5eecffb5194c59c
             "INTERNAL_SERVICE_SECRET",
             "GIT_USER_TOKEN_CALLER_SECRET",
+            "INTERNAL_SERVICE_SECRET_SECONDARY",
 
             # forge:section root api secrets nats
             # forge:hash=580e20878f3edb44f0ae28070d321997f83b8f5f25f549d5cee99abc021bed96
@@ -3017,9 +3027,10 @@ ROOTS: {str: Root} = {
             "DATABASE_DIRECT_URL",
 
             # forge:section root gateway secrets control_plane
-            # forge:hash=9590fa40f759f3bcfa9f6e794879c4f2a80c6ce9ed15ca49d7608a09eb1719ad
+            # forge:hash=ab75f221531c5bda716db0b5ffa0a54403c7e04b4c969b215eabda36ec0afaa7
             "INTERNAL_SERVICE_SECRET",
             "GIT_USER_TOKEN_CALLER_SECRET",
+            "INTERNAL_SERVICE_SECRET_SECONDARY",
 
             # forge:section root gateway secrets nats
             # forge:hash=2246cc02c17a1882317aa1225652d3e459491483bc04e28e436d704ca761f3d0
@@ -3230,9 +3241,10 @@ ROOTS: {str: Root} = {
             "DATABASE_DIRECT_URL",
 
             # forge:section root worker secrets control_plane
-            # forge:hash=ddb0051b28de0afeab91724f57652bd2a5b50c3e056ab8eaa1d7eee7ac20d8ab
+            # forge:hash=f4e89960eb66529544256c2672ff3f21ab1f864e798eb18c16b1fc44524d53d9
             "INTERNAL_SERVICE_SECRET",
             "GIT_USER_TOKEN_CALLER_SECRET",
+            "INTERNAL_SERVICE_SECRET_SECONDARY",
 
             # forge:section root worker secrets nats
             # forge:hash=b8b8c07007678915c51d5e0a99c82bc3664b82e08d55bc6a34d7303a2248d183

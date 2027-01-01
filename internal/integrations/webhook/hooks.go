@@ -118,8 +118,41 @@ func (h *HooksReceiver) serve(w http.ResponseWriter, r *http.Request) {
 		writeStatus(w, http.StatusNotFound, "not found")
 		return
 	}
+	h.receive(w, r, trigger, cfg, body)
+}
+
+// deliverTo records a delivery for a webhook trigger the caller was already
+// authorized to reach by something other than the trigger's own credential:
+// control-plane, through the deployment's allowlist
+// (controlplaneroutes.NewTriggerDeliverHandler). Past that it is an ordinary
+// delivery (receive). A trigger that is missing, or is not a webhook, is a
+// 404; one that could not be read is a 503.
+func (h *HooksReceiver) deliverTo(w http.ResponseWriter, r *http.Request, triggerID string, body []byte) {
+	ctx := r.Context()
+	trigger, err := h.opts.Store.GetTrigger(ctx, triggerID)
+	if err != nil && !errors.Is(err, core.ErrTriggerNotFound) {
+		logging.WarnContext(ctx, "internal trigger delivery could not be checked", "trigger_id", triggerID, "error", err)
+		writeStatus(w, http.StatusServiceUnavailable, "could not check the delivery; retry")
+		return
+	}
+	if err != nil || trigger == nil || trigger.Kind != core.TriggerKindWebhook {
+		writeStatus(w, http.StatusNotFound, "not found")
+		return
+	}
+	cfg, err := triggers.WebhookConfigFor(trigger)
+	if err != nil {
+		logging.WarnContext(ctx, "webhook trigger config does not parse", "trigger_id", triggerID, "error", err)
+		writeStatus(w, http.StatusNotFound, "not found")
+		return
+	}
+	h.receive(w, r, trigger, cfg, body)
+}
+
+// receive records an authorized delivery for trigger and answers the sender.
+func (h *HooksReceiver) receive(w http.ResponseWriter, r *http.Request, trigger *core.Trigger, cfg core.WebhookConfig, body []byte) {
+	ctx := r.Context()
 	if !trigger.Enabled {
-		// Authenticated, so the sender may know: it is a real answer, and a
+		// Authorized, so the sender may know: it is a real answer, and a
 		// retrying sender should stop rather than hammer.
 		writeStatus(w, http.StatusConflict, "trigger is disabled")
 		return
@@ -177,8 +210,9 @@ func writeHookJSON(w http.ResponseWriter, body map[string]any) {
 
 // webhookSender is a generic webhook's trigger.sender. A webhook names no
 // person: what is known is that the caller held this trigger's credential
-// (its token, or its HMAC secret), so the sender is the trigger itself and
-// verified means exactly that. authenticate has already checked it.
+// (its token, or its HMAC secret) or is control-plane delivering a source the
+// deployment binds to this trigger (deliverTo), so the sender is the trigger
+// itself and verified means exactly that. It has already been checked.
 func webhookSender(trigger *core.Trigger) *core.TriggerSender {
 	return &core.TriggerSender{Kind: core.TriggerSenderKindWebhook, ID: trigger.ID, DisplayName: trigger.Name, Verified: true}
 }

@@ -168,7 +168,8 @@ message Run {
   google.protobuf.Timestamp complete_time = 8;
 }
 
-// Compute says where a run's tools execute (D7).
+// Compute says where a run's tools execute (D7). A run with end_user has no
+// machine: leave compute unset or set no_machine.
 message Compute {
   oneof target {
     // NoMachine runs with no machine by design: the run calls models and
@@ -177,7 +178,8 @@ message Compute {
     bool no_machine = 1;
 
     // DaemonId runs on one of the app's own machines (bring your own
-    // compute): a daemon owned by the calling service account.
+    // compute): a daemon owned by the calling service account. Refused with
+    // end_user.
     string daemon_id = 2 [(buf.validate.field).string = {
       min_len: 1
       max_len: 255
@@ -200,6 +202,9 @@ message StartRunRequest {
   // EndUser is the app's own id for the person this run is for: opaque to
   // Reliant, unique within the app (D3). It attributes the run (and its cost)
   // to that end user, and scopes who may read it. Optional.
+  //
+  // A run for an end user has no machine: compute is unset or no_machine, and
+  // a workflow that needs a machine is refused.
   string end_user = 3 [(buf.validate.field).string.max_len = 255];
 
   // Metadata is the app's tags for the run: at most 32 pairs, each key 1–64
@@ -240,7 +245,7 @@ message StartRunRequest {
 
   // Compute says where the run's tools execute. Unset leaves it to the
   // workflow and the app's defaults: a published version that needs no
-  // machine runs with none.
+  // machine runs with none. A run with end_user never has one.
   Compute compute = 6;
 
   // ProjectId hosts the run in a project the app may write: for a run on

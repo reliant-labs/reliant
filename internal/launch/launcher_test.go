@@ -12,6 +12,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/forge/pkg/testkit"
 
 	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
@@ -24,6 +25,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/api/enums/v1"
@@ -723,6 +725,207 @@ func TestNamedStartReplayKeepsRecordedWorkflow(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	require.Equal(t, "run-A", result.WorkflowID)
+}
+
+// A client repeats a start it named under the same chat id. Once that chat is
+// deleted for good, the repeat starts nothing and leaves nothing.
+func TestLaunchOfADeletedChatStartsNothing(t *testing.T) {
+	repo, ctx, projectID, _ := launchFixture(t)
+	starter := &fakeStarter{}
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), starter)
+
+	chatID, messageID := uuid.NewString(), uuid.NewString()
+	ev := Event{Kind: core.TriggerEventKindChatStart, DedupeKey: chatID}
+	spec := Spec{
+		OwnerUserID: launchTestUserID, ProjectID: projectID, NewChatID: chatID, ClientMessageID: messageID,
+		Workflow: "builtin://agent", Params: mockModelParams(t), Messages: userSeed("hello"),
+	}
+	_, err := launcher.Launch(ctx, ev, spec)
+	require.NoError(t, err)
+	started := len(starter.startedIDs())
+	require.NoError(t, store.RemoveChat(ctx, repo.ORM(), chatID))
+
+	_, err = launcher.Launch(ctx, ev, spec)
+	var already *AlreadyLaunchedError
+	require.ErrorAs(t, err, &already)
+	assert.True(t, already.ChatDeleted)
+	assert.Len(t, starter.startedIDs(), started, "the repeat started a run")
+	_, err = store.GetChat(ctx, repo.ORM(), chatID)
+	require.ErrorIs(t, err, core.ErrChatNotFound)
+	// The event stays, with the key the repeat was recognized by.
+	recorded, err := store.GetTriggerEventByDedupe(ctx, repo.ORM(), ev.Kind, chatID)
+	require.NoError(t, err)
+	assert.Empty(t, recorded.Payload)
+	assert.Nil(t, recorded.ChatID)
+}
+
+// lateLookups is the event store as launches see it that each looked for an
+// earlier event before there was one.
+type lateLookups struct {
+	TriggerEventStore
+	mu   sync.Mutex
+	late int
+}
+
+func (s *lateLookups) GetTriggerEventByDedupe(ctx context.Context, kind core.TriggerEventKind, key string) (*core.TriggerEvent, error) {
+	s.mu.Lock()
+	late := s.late > 0
+	if late {
+		s.late--
+	}
+	s.mu.Unlock()
+	if late {
+		return nil, core.ErrTriggerEventNotFound
+	}
+	return s.TriggerEventStore.GetTriggerEventByDedupe(ctx, kind, key)
+}
+
+// Two repeats of a start_run call that arrive while its run's chat is being
+// deleted, past their own look for an earlier event, start nothing: each is
+// told the chat was deleted.
+func TestRepeatedLaunchesDuringTheChatsDeletionStartNothing(t *testing.T) {
+	repo, ctx, projectID, _ := launchFixture(t)
+	starter := &fakeStarter{}
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), starter)
+	launch := func() (*Result, error) {
+		return launcher.Launch(ctx, Event{Kind: core.TriggerEventKindAgentStartRun, DedupeKey: "key:caller:nightly", Payload: map[string]any{"parent_chat_id": "caller"}}, Spec{
+			OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "builtin://agent", Params: mockModelParams(t), Messages: userSeed("hello"),
+		})
+	}
+	first, err := launch()
+	require.NoError(t, err)
+
+	// The chat's delete cascades to its chat_created update last: held, it
+	// stops the deletion with the event already emptied.
+	holder, err := repo.DB().BeginTx(ctx, nil)
+	require.NoError(t, err)
+	defer func() { _ = holder.Rollback() }()
+	held, err := holder.ExecContext(ctx, `SELECT id FROM user_updates WHERE chat_id = $1 FOR UPDATE`, first.Chat.ID)
+	require.NoError(t, err)
+	n, err := held.RowsAffected()
+	require.NoError(t, err)
+	require.Positive(t, n)
+	waiting := func(want int) func() bool {
+		return func() bool {
+			var n int
+			require.NoError(t, repo.DB().QueryRowContext(ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&n))
+			return n == want
+		}
+	}
+	deleted := make(chan error, 1)
+	go func() { deleted <- store.RemoveChat(ctx, repo.ORM(), first.Chat.ID) }()
+	testkit.Eventually(t, "the deletion waits", waiting(1))
+
+	launcher.events = &lateLookups{TriggerEventStore: launcher.events, late: 2}
+	repeats := make(chan error, 2)
+	for range 2 {
+		go func() {
+			_, err := launch()
+			repeats <- err
+		}()
+	}
+	testkit.Eventually(t, "both repeats wait for the deletion", waiting(3))
+	require.NoError(t, holder.Commit())
+
+	require.NoError(t, testkit.Receive(t, "the deletion", deleted))
+	for range 2 {
+		err := testkit.Receive(t, "a repeat", repeats)
+		var already *AlreadyLaunchedError
+		require.ErrorAs(t, err, &already)
+		assert.True(t, already.ChatDeleted)
+	}
+	assert.Len(t, starter.startedIDs(), 1, "a repeat started a run")
+	var chats int
+	require.NoError(t, repo.DB().QueryRowContext(ctx, `SELECT count(*) FROM chats WHERE project_id = $1`, projectID).Scan(&chats))
+	assert.Zero(t, chats)
+}
+
+// chatsDeletedAfterRead is the chat reader of launches whose chat is deleted,
+// on its own connection, right after the first read that at says yes to.
+type chatsDeletedAfterRead struct {
+	ChatReader
+	db    orm.Context
+	at    func(ctx context.Context) bool
+	reads int // the reads at said yes to
+}
+
+func (r *chatsDeletedAfterRead) GetChat(ctx context.Context, id string) (*db.Chat, error) {
+	chat, err := r.ChatReader.GetChat(ctx, id)
+	if !r.at(ctx) {
+		return chat, err
+	}
+	if r.reads++; r.reads == 1 {
+		if err := store.RemoveChat(context.Background(), r.db, id); err != nil {
+			return nil, err
+		}
+	}
+	return chat, err
+}
+
+// insertErrors records what each insert of an event returned.
+type insertErrors struct {
+	TriggerEventStore
+	errs []error
+}
+
+func (s *insertErrors) InsertTriggerEventIfAbsent(ctx context.Context, ev *core.TriggerEvent) (bool, error) {
+	created, err := s.TriggerEventStore.InsertTriggerEventIfAbsent(ctx, ev)
+	s.errs = append(s.errs, err)
+	return created, err
+}
+
+// A waiting branch whose chat is deleted while its start is being recorded:
+// the start's snapshot still has the chat, so its insert fails with a
+// serialization error. The second attempt finds no chat, and nothing starts.
+func TestAWaitingBranchDeletedDuringItsStartStartsNothing(t *testing.T) {
+	repo, ctx, projectID, mainWorktreeID := launchFixture(t)
+	starter := &fakeStarter{}
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), starter)
+	chatID := pendingBranch(t, repo, ctx, projectID, mainWorktreeID)
+	chats := &chatsDeletedAfterRead{ChatReader: launcher.chats, db: repo.ORM(), at: orm.InTx}
+	events := &insertErrors{TriggerEventStore: launcher.events}
+	launcher.chats, launcher.events = chats, events
+
+	_, err := launcher.Launch(ctx, Event{Kind: core.TriggerEventKindChatStart, DedupeKey: chatID}, Spec{
+		OwnerUserID: launchTestUserID, ChatID: chatID, Workflow: "builtin://agent",
+		Params: mockModelParams(t), Messages: userSeed("continue on the branch"),
+	})
+	var notFound *NotFoundError
+	require.ErrorAs(t, err, &notFound)
+	require.Len(t, events.errs, 1, "only the first attempt gets as far as the insert")
+	var pgErr *pgconn.PgError
+	require.ErrorAs(t, events.errs[0], &pgErr)
+	assert.Equal(t, "40001", pgErr.Code)
+	assert.Equal(t, 2, chats.reads, "the transaction ran again")
+	assert.Empty(t, starter.startedIDs())
+	_, err = store.GetTriggerEventByDedupe(ctx, repo.ORM(), core.TriggerEventKindChatStart, chatID)
+	require.ErrorIs(t, err, core.ErrTriggerEventNotFound)
+}
+
+// A repeat that has read the event when its run's chat is deleted is told the
+// same as one that comes later.
+func TestARepeatWhoseChatIsDeletedAfterItsEventIsReadStartsNothing(t *testing.T) {
+	repo, ctx, projectID, _ := launchFixture(t)
+	starter := &fakeStarter{}
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), starter)
+	ev := Event{Kind: core.TriggerEventKindAgentStartRun, DedupeKey: "key:caller:nightly", Payload: map[string]any{"parent_chat_id": "caller"}}
+	spec := Spec{OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "builtin://agent", Params: mockModelParams(t), Messages: userSeed("hello")}
+	first, err := launcher.Launch(ctx, ev, spec)
+	require.NoError(t, err)
+	started := len(starter.startedIDs())
+
+	chats := launcher.chats
+	launcher.chats = &MockChatReader{GetChatFunc: func(ctx context.Context, id string) (*db.Chat, error) {
+		if err := store.RemoveChat(ctx, repo.ORM(), first.Chat.ID); err != nil && !errors.Is(err, core.ErrChatNotFound) {
+			return nil, err
+		}
+		return chats.GetChat(ctx, id)
+	}}
+	_, err = launcher.Launch(ctx, ev, spec)
+	var already *AlreadyLaunchedError
+	require.ErrorAs(t, err, &already)
+	assert.True(t, already.ChatDeleted)
+	assert.Len(t, starter.startedIDs(), started, "the repeat started a run")
 }
 
 func TestLaunchResumesAfterTemporalStartFailure(t *testing.T) {

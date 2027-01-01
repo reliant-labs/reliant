@@ -4,6 +4,7 @@ package types
 import (
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/reliant-labs/reliant/internal/toolinput"
 )
@@ -240,6 +241,19 @@ type RuntimeContext struct {
 	// by id, so an assistant tail that is a finished answer still yields.
 	// Set on call_llm nodes only, for one dispatch (reliant #2759).
 	CutOffMessageID string `json:"cut_off_message_id,omitempty"`
+
+	// WriteID names the write of an action step across the dispatches of it
+	// (runtime/write_redispatch.go), WriteDispatch counts those from 1, and
+	// WriteStartedAt is when the first one was made: a later one looks in the
+	// write ledger for what the earlier ones sent (writeledger's cutoff.go).
+	// Empty for other steps, and from a worker that does not name writes.
+	WriteID        string    `json:"write_id,omitempty"`
+	WriteDispatch  int32     `json:"write_dispatch,omitempty"`
+	WriteStartedAt time.Time `json:"write_started_at,omitzero"`
+	// InParallelLoop is set on an action step anywhere in an iteration of a
+	// parallel loop. Nobody is asked there whether to send a write again: the
+	// pause would cut off the other iterations' writes.
+	InParallelLoop bool `json:"in_parallel_loop,omitempty"`
 
 	// InterruptedTurn is set on an execute_tools step dispatched to settle a
 	// batch a same-thread interrupt cancelled ("Interrupt & send now"). The

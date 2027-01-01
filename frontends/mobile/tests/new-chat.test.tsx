@@ -185,6 +185,418 @@ jest.mock("../src/components/native-icon", () => {
   };
 });
 
+async function openContext(tree: ReturnType<typeof create>) {
+  await act(async () =>
+    tree.root
+      .findAllByProps({ accessibilityRole: "button" })
+      .find(
+        (node) =>
+          typeof node.props.accessibilityLabel === "string" &&
+          node.props.accessibilityLabel.startsWith("Change chat context"),
+      )!
+      .props.onPress(),
+  );
+}
+
+it("retires a removed schema field and its stale callback without leaving a blank sheet", async () => {
+  mockDefinition = {
+    workflow: {
+      inputs: {
+        enabled: createMessage(InputSchema, {
+          type: "boolean",
+          config: { case: "booleanInput", value: {} },
+        }),
+      },
+    },
+  };
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<NewChat initialProjectId="p" onStart={jest.fn()} />);
+  });
+  await openContext(tree);
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Workflow settings" }).props.onPress(),
+  );
+  const stale = tree.root.findByProps({ accessibilityLabel: "enabled: Off" }).props.onPress;
+  await act(async () => stale());
+  mockDefinition = { workflow: { inputs: {} } };
+  await act(async () => tree.update(<NewChat initialProjectId="p" onStart={jest.fn()} />));
+  expect(tree.root.findAllByProps({ accessibilityLabel: "Workflow settings" })).toHaveLength(0);
+  expect(tree.root.findAllByProps({ children: "Chat context" }).length).toBeGreaterThan(0);
+  await act(async () => stale());
+  mockDefinition = {
+    workflow: {
+      inputs: {
+        enabled: createMessage(InputSchema, {
+          type: "boolean",
+          config: { case: "booleanInput", value: {} },
+        }),
+      },
+    },
+  };
+  await act(async () => tree.update(<NewChat initialProjectId="p" onStart={jest.fn()} />));
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "First message" }).props.onChangeText("draft"),
+  );
+  mockStart.mockResolvedValueOnce({ chat: { id: "c", generalChat: false } });
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Start chat" }).props.onPress(),
+  );
+  expect(mockStart.mock.calls[0][0]).toEqual(
+    expect.objectContaining({ workflowParams: undefined }),
+  );
+  act(() => tree.unmount());
+});
+
+it("reopens editable surviving settings after a partial schema refresh", async () => {
+  mockDefinition = scalarDefinition();
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<NewChat initialProjectId="p" onStart={jest.fn()} />);
+  });
+  await openContext(tree);
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Workflow settings" }).props.onPress(),
+  );
+  const stale = tree.root.findByProps({ accessibilityLabel: "note" }).props.onChangeText;
+  mockDefinition = {
+    workflow: {
+      inputs: {
+        note: createMessage(InputSchema, {
+          type: "string",
+          config: { case: "stringInput", value: {} },
+        }),
+      },
+    },
+  };
+  await act(async () => tree.update(<NewChat initialProjectId="p" onStart={jest.fn()} />));
+  expect(tree.root.findAllByProps({ children: "Chat context" }).length).toBeGreaterThan(0);
+  await act(async () => stale("stale"));
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Workflow settings" }).props.onPress(),
+  );
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "note" }).props.onChangeText("fresh"),
+  );
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Apply note" }).props.onPress(),
+  );
+  await act(async () => tree.root.findByProps({ accessibilityLabel: "Done" }).props.onPress());
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "First message" }).props.onChangeText("draft"),
+  );
+  mockStart.mockResolvedValueOnce({ chat: { id: "c", generalChat: false } });
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Start chat" }).props.onPress(),
+  );
+  const request = mockStart.mock.calls[0][0] as { workflowParams: Record<string, Value> };
+  expect(toJson(ValueSchema, request.workflowParams.note)).toBe("fresh");
+  act(() => tree.unmount());
+});
+
+it("sends a root scalar and pins the effective workflow on the first turn", async () => {
+  mockPreferences = { defaultWorkflow: "custom-agent" };
+  mockDefinition = {
+    workflow: {
+      inputs: {
+        enabled: createMessage(InputSchema, {
+          type: "boolean",
+          config: { case: "booleanInput", value: {} },
+        }),
+        chat_id: createMessage(InputSchema, {
+          type: "boolean",
+          config: { case: "booleanInput", value: {} },
+        }),
+      },
+    },
+  };
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<NewChat initialProjectId="p" onStart={jest.fn()} />);
+  });
+  await openContext(tree);
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Workflow settings" }).props.onPress(),
+  );
+  expect(tree.root.findAllByProps({ accessibilityLabel: "chat_id: On" })).toHaveLength(0);
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "enabled: Off" }).props.onPress(),
+  );
+  await act(async () => tree.root.findByProps({ accessibilityLabel: "Done" }).props.onPress());
+  await act(async () => tree.root.findByType(TextInput).props.onChangeText("draft"));
+  mockStart.mockResolvedValueOnce({ chat: { id: "c", generalChat: false } });
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Start chat" }).props.onPress(),
+  );
+  const request = mockStart.mock.calls[0][0] as {
+    workflow: string;
+    workflowParams: Record<string, Value>;
+  };
+  expect(request.workflow).toBe("custom-agent");
+  expect(toJson(ValueSchema, request.workflowParams.enabled)).toBe(false);
+  act(() => tree.unmount());
+});
+
+const scalarDefinition = () => ({
+  workflow: {
+    inputs: {
+      count: createMessage(InputSchema, {
+        type: "number",
+        config: { case: "numberInput", value: {} },
+      }),
+      note: createMessage(InputSchema, {
+        type: "string",
+        config: { case: "stringInput", value: {} },
+      }),
+    },
+  },
+});
+
+async function editScalars(tree: ReturnType<typeof create>) {
+  await openContext(tree);
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Workflow settings" }).props.onPress(),
+  );
+  for (const [name, value] of [
+    ["count", "0"],
+    ["note", ""],
+  ]) {
+    await act(async () =>
+      tree.root.findByProps({ accessibilityLabel: name }).props.onChangeText(value),
+    );
+    await act(async () =>
+      tree.root.findByProps({ accessibilityLabel: `Apply ${name}` }).props.onPress(),
+    );
+  }
+}
+
+it.each([
+  ["count", "10", "number", { max: 5 }],
+  ["note", "🙂", "string", { maxLength: 3 }],
+] as const)(
+  "prunes %s when refreshed constraints invalidate an override",
+  async (name, value, type, constraints) => {
+    mockDefinition = scalarDefinition();
+    let tree!: ReturnType<typeof create>;
+    await act(async () => {
+      tree = create(<NewChat initialProjectId="p" onStart={jest.fn()} />);
+    });
+    await openContext(tree);
+    await act(async () =>
+      tree.root.findByProps({ accessibilityLabel: "Workflow settings" }).props.onPress(),
+    );
+    await act(async () =>
+      tree.root.findByProps({ accessibilityLabel: name }).props.onChangeText(value),
+    );
+    await act(async () =>
+      tree.root.findByProps({ accessibilityLabel: `Apply ${name}` }).props.onPress(),
+    );
+    await act(async () => tree.root.findByProps({ accessibilityLabel: "Done" }).props.onPress());
+    mockDefinition = {
+      workflow: {
+        inputs: {
+          [name]: createMessage(
+            InputSchema,
+            type === "number"
+              ? { type, config: { case: "numberInput", value: constraints as { max: number } } }
+              : {
+                  type,
+                  config: { case: "stringInput", value: constraints as { maxLength: number } },
+                },
+          ),
+        },
+      },
+    };
+    await act(async () => tree.update(<NewChat initialProjectId="p" onStart={jest.fn()} />));
+    await act(async () =>
+      tree.root.findByProps({ accessibilityLabel: "First message" }).props.onChangeText("draft"),
+    );
+    mockStart.mockResolvedValueOnce({ chat: { id: "c", generalChat: false } });
+    await act(async () =>
+      tree.root.findByProps({ accessibilityLabel: "Start chat" }).props.onPress(),
+    );
+    expect(mockStart.mock.calls[0][0]).toEqual(
+      expect.objectContaining({ workflowParams: undefined }),
+    );
+    act(() => tree.unmount());
+  },
+);
+
+it("retains scalar edits and retry identity through an equivalent metadata refresh during a request", async () => {
+  mockDefinition = scalarDefinition();
+  let reject!: (error: Error) => void;
+  mockStart.mockImplementationOnce(
+    () =>
+      new Promise((_resolve, fail) => {
+        reject = fail;
+      }),
+  );
+  mockStart.mockRejectedValue(new Error("lost response"));
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<NewChat initialProjectId="p" onStart={jest.fn()} />);
+  });
+  await editScalars(tree);
+  await act(async () => tree.root.findByProps({ accessibilityLabel: "Done" }).props.onPress());
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "First message" }).props.onChangeText("draft"),
+  );
+  await act(async () => {
+    tree.root.findByProps({ accessibilityLabel: "Start chat" }).props.onPress();
+  });
+  mockDefinition = scalarDefinition();
+  await act(async () => tree.update(<NewChat initialProjectId="p" onStart={jest.fn()} />));
+  await act(async () => reject(new Error("lost response")));
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Start chat" }).props.onPress(),
+  );
+  expect(mockStart.mock.calls[1][0]).toEqual(mockStart.mock.calls[0][0]);
+  act(() => tree.unmount());
+});
+
+it("sends zero and empty overrides, retries the same snapshot, and changes ID on edit and revert", async () => {
+  mockDefinition = scalarDefinition();
+  mockUploads.attachmentIds = ["attachment"];
+  mockUUID
+    .mockReset()
+    .mockReturnValueOnce("first")
+    .mockReturnValueOnce("edited")
+    .mockReturnValueOnce("reverted");
+  mockStart.mockRejectedValue(new Error("lost response"));
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<NewChat initialProjectId="p" onStart={jest.fn()} />);
+  });
+  await editScalars(tree);
+  await act(async () => tree.root.findByProps({ accessibilityLabel: "Done" }).props.onPress());
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "First message" }).props.onChangeText("draft"),
+  );
+  const send = async () =>
+    act(async () => tree.root.findByProps({ accessibilityLabel: "Start chat" }).props.onPress());
+  await send();
+  await send();
+  const first = mockStart.mock.calls[0][0] as {
+    clientMessageId: string;
+    workflowParams: Record<string, Value>;
+    attachments: string[];
+  };
+  expect(toJson(ValueSchema, first.workflowParams.count)).toBe(0);
+  expect(toJson(ValueSchema, first.workflowParams.note)).toBe("");
+  expect(first.attachments).toEqual(["attachment"]);
+  expect(mockStart.mock.calls[1][0]).toEqual(first);
+  await openContext(tree);
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Workflow settings" }).props.onPress(),
+  );
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Clear count override" }).props.onPress(),
+  );
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Clear note override" }).props.onPress(),
+  );
+  await act(async () => tree.root.findByProps({ accessibilityLabel: "Done" }).props.onPress());
+  await send();
+  expect(mockStart.mock.calls[2][0]).toEqual(
+    expect.objectContaining({
+      clientMessageId: "edited",
+      workflowParams: undefined,
+      attachments: ["attachment"],
+    }),
+  );
+  await editScalars(tree);
+  await act(async () => tree.root.findByProps({ accessibilityLabel: "Done" }).props.onPress());
+  await send();
+  expect(mockStart.mock.calls[3][0]).toEqual(
+    expect.objectContaining({ clientMessageId: "reverted", workflowParams: first.workflowParams }),
+  );
+  act(() => tree.unmount());
+});
+
+it.each(["project", "workspace", "workflow"] as const)(
+  "does not send scalar overrides after %s changes",
+  async (scope) => {
+    mockDefinition = scalarDefinition();
+    mockProjectRows = [
+      { id: "p", name: "Project", orgId: "o", noCheckout: false },
+      { id: "q", name: "Other", orgId: "o", noCheckout: false },
+    ];
+    mockWorkspacePages = [
+      {
+        worktrees: [{ id: "w", projectId: "p", name: "Workspace", status: WorktreeStatus.ACTIVE }],
+      },
+    ];
+    const ref = createRef<NewChatHandle>();
+    let tree!: ReturnType<typeof create>;
+    await act(async () => {
+      tree = create(<NewChat ref={ref} initialProjectId="p" onStart={jest.fn()} />);
+    });
+    await editScalars(tree);
+    await act(async () => tree.root.findByProps({ accessibilityLabel: "Done" }).props.onPress());
+    if (scope === "project") await act(async () => ref.current?.changeProject("q"));
+    if (scope === "workspace") {
+      await openContext(tree);
+      await act(async () => pressContext(tree, "button", "Workspace"));
+      await act(async () => pressContext(tree, "radio", "Workspace"));
+      await act(async () => tree.root.findByProps({ accessibilityLabel: "Done" }).props.onPress());
+    }
+    if (scope === "workflow") {
+      await act(async () =>
+        tree.root.findByProps({ accessibilityLabel: "Agent: Default agent" }).props.onPress(),
+      );
+      await act(async () => pressContext(tree, "radio", "Helper"));
+    }
+    await act(async () =>
+      tree.root.findByProps({ accessibilityLabel: "First message" }).props.onChangeText("draft"),
+    );
+    mockStart.mockResolvedValueOnce({ chat: { id: "c", generalChat: false } });
+    await act(async () =>
+      tree.root.findByProps({ accessibilityLabel: "Start chat" }).props.onPress(),
+    );
+    expect(mockStart.mock.calls[0][0]).toEqual(
+      expect.objectContaining({ workflowParams: undefined }),
+    );
+    act(() => tree.unmount());
+  },
+);
+
+it("rejects a stale settings callback after leaving and returning to its scope", async () => {
+  mockDefinition = {
+    workflow: {
+      inputs: {
+        enabled: createMessage(InputSchema, {
+          type: "boolean",
+          config: { case: "booleanInput", value: {} },
+        }),
+      },
+    },
+  };
+  const ref = createRef<NewChatHandle>();
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<NewChat ref={ref} initialProjectId="p" onStart={jest.fn()} />);
+  });
+  await openContext(tree);
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Workflow settings" }).props.onPress(),
+  );
+  const stalePress = tree.root.findByProps({ accessibilityLabel: "enabled: Off" }).props.onPress;
+  await act(async () => ref.current?.changeProject("q"));
+  await act(async () => ref.current?.changeProject("p"));
+  await act(async () => stalePress());
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "First message" }).props.onChangeText("draft"),
+  );
+  mockStart.mockResolvedValueOnce({ chat: { id: "c", generalChat: false } });
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Start chat" }).props.onPress(),
+  );
+  expect(mockStart.mock.calls[0][0]).toEqual(
+    expect.objectContaining({ workflowParams: undefined }),
+  );
+  act(() => tree.unmount());
+});
+
 it("keeps the new-chat screen free of a logo and headline in either destination state", async () => {
   let tree!: ReturnType<typeof create>;
   await act(async () => {

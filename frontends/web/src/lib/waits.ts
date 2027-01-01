@@ -28,12 +28,7 @@ import {
   type WaitCondition,
 } from "@/gen/reliant/v1/wait_pb";
 
-/** The tool that registers a wait. */
-export const WAIT_FOR_TOOL = "wait_for";
-
-export function isWaitForTool(name: string | undefined): boolean {
-  return name === WAIT_FOR_TOOL;
-}
+export { WAIT_FOR_TOOL, isWaitForTool } from "@reliantlabs/app-core/surfaced-tools";
 
 // ---------------------------------------------------------------------------
 // Conditions

@@ -213,7 +213,7 @@ func EnqueueTriggerCapacitySuperseding(ctx context.Context, db orm.Context, ev *
 			WorkflowRef *string `bun:"capacity_workflow_ref"`
 		}
 		err := db.Bun().NewRaw(`SELECT id, user_id, capacity_project_id, capacity_workflow_ref
-FROM trigger_events WHERE kind = ? AND dedupe_key = ? FOR UPDATE`, ev.Kind, ev.DedupeKey).Scan(ctx, &row)
+FROM trigger_events WHERE kind = ? AND dedupe_key IN (?) FOR UPDATE`, ev.Kind, orm.ArgList(TriggerEventKeys(ev.Kind, ev.DedupeKey))).Scan(ctx, &row)
 		if err != nil {
 			return err
 		}

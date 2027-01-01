@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -259,6 +260,22 @@ func TestMoveProjectOrgClearsPersonalFunding(t *testing.T) {
 	assert.Equal(t, 1, f.count(`SELECT count(*) FROM thread_funding WHERE thread_id = 'c-stay'`))
 }
 
+// A project's groups are its org's: the move takes it out of them.
+func TestMoveProjectOrgTakesTheProjectOutOfItsGroups(t *testing.T) {
+	f := newCredFixture(t)
+	f.mvProject("p-move")
+	f.mvProject("p-stay")
+	f.exec(`INSERT INTO project_groups (id, org_id, created_by, name) VALUES ('g-1', $1, $2, 'Shop')`, mvSrc, mvOwner)
+	f.exec(`INSERT INTO project_group_members (group_id, project_id, position) VALUES ('g-1', 'p-move', 0), ('g-1', 'p-stay', 1)`)
+
+	move := f.mvPrepared("p-move")
+	_, err := f.commit(context.Background(), core.ProjectOrgMoveCommit{MoveID: move.ID})
+	require.NoError(t, err)
+
+	assert.Equal(t, 0, f.count(`SELECT count(*) FROM project_group_members WHERE project_id = 'p-move'`))
+	assert.Equal(t, 1, f.count(`SELECT count(*) FROM project_group_members WHERE project_id = 'p-stay'`))
+}
+
 // thread_funding records who pays for a thread's calls: a write on the same
 // account is a no-op, a change replaces it, and the row outlives the account's
 // deletion (no foreign key to provider_accounts), going only with its thread.
@@ -332,4 +349,35 @@ func TestMoveProjectOrgRestampsTheMovedTriggers(t *testing.T) {
 				"a trigger that did not move keeps its stamp")
 		})
 	}
+}
+
+// A move to another org unshares a following chat once, in the org that loses
+// it, and shares nothing in the target.
+func TestMoveProjectOrgReportsAFollowingChatUnshared(t *testing.T) {
+	f := newCredFixture(t)
+	ctx := context.Background()
+	f.mvProject("p-move")
+	f.mvChat("c-follow", "p-move")
+	f.exec(`UPDATE chats SET visibility = 'project' WHERE id = 'c-follow'`)
+	f.exec(`UPDATE projects SET visibility = 'org', shared_at = NOW() WHERE id = 'p-move'`)
+
+	move := f.mvPrepared("p-move")
+	_, err := f.commit(ctx, core.ProjectOrgMoveCommit{MoveID: move.ID})
+	require.NoError(t, err)
+
+	feed := func(org string) []reliantv1.OrgUpdateType {
+		rows, err := store.OrgUpdatesSince(ctx, f.env.ORM, org, 0, 100)
+		require.NoError(t, err)
+		out := []reliantv1.OrgUpdateType{}
+		for _, r := range rows {
+			if r.ResourceID == "c-follow" {
+				out = append(out, reliantv1.OrgUpdateType(r.UpdateType))
+			}
+		}
+		return out
+	}
+	assert.Equal(t, []reliantv1.OrgUpdateType{
+		reliantv1.OrgUpdateType_ORG_UPDATE_TYPE_SHARED, reliantv1.OrgUpdateType_ORG_UPDATE_TYPE_UNSHARED,
+	}, feed(mvSrc))
+	assert.Empty(t, feed(mvDst))
 }

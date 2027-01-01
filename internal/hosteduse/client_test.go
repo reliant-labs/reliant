@@ -1,6 +1,7 @@
 package hosteduse
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -169,6 +170,8 @@ func TestExecuteSecretRefusalClass(t *testing.T) {
 	}{
 		{"not found", "secret_not_found", http.StatusForbidden, true},
 		{"denied", "secret_denied", http.StatusForbidden, true},
+		{"org suspended", "org_suspended", http.StatusForbidden, true},
+		{"org closed", "org_closed", http.StatusForbidden, true},
 		{"store outage", "secret_unavailable", http.StatusForbidden, false},
 		{"old controller", "", http.StatusForbidden, false},
 		{"unknown value", "secret_other", http.StatusForbidden, false},
@@ -192,7 +195,8 @@ func TestExecuteSecretRefusalClass(t *testing.T) {
 					require.Equal(t, tc.header, refused.Refusal)
 					require.Equal(t, svcerr.ClassUser, svcerr.Classify(err))
 					require.Contains(t, err.Error(), "grant-1")
-					require.Contains(t, err.Error(), "re-save it")
+					want := map[string]string{"org_suspended": "is suspended", "org_closed": "is closed"}[tc.header]
+					require.Contains(t, err.Error(), cmp.Or(want, "re-save it"))
 					require.Equal(t, err.Error(), refused.PublicRefusal())
 				} else {
 					require.False(t, errors.As(err, &refused))

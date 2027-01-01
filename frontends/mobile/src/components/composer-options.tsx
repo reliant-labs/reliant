@@ -15,10 +15,13 @@ import { modelChoice, modelLabelForId } from "../lib/model-choice";
 import { usePalette } from "../lib/theme";
 import { ChatSheet } from "./chat-sheet";
 import { NativeIcon } from "./native-icon";
+import { ComposerWorkflowSettings } from "./composer-workflow-settings";
+import { eligibleWorkflowScalars, type WorkflowScalarValue } from "../lib/workflow-settings";
+import type { Input } from "../gen/reliant/v1/workflow_v2_pb";
 
 export type ModelSelection = { path: string[]; value: JsonValue };
 
-type Page = "root" | "mode" | "preset" | "model";
+type Page = "root" | "mode" | "preset" | "model" | "settings";
 
 export function ComposerOptions({
   chat,
@@ -31,6 +34,10 @@ export function ComposerOptions({
   selectedPresets,
   onOptionsChange,
   onSelect,
+  scalarInputs,
+  scalarScopeKey,
+  scalarDraft,
+  onScalarChange,
   children,
 }: {
   chat: Chat;
@@ -45,8 +52,13 @@ export function ComposerOptions({
     params: Record<string, JsonValue>,
     presets: Record<string, string>,
     replacesModel: boolean,
+    presetKeys?: readonly string[],
   ) => void;
   onSelect: (selection: ModelSelection) => void;
+  scalarInputs?: Record<string, Input>;
+  scalarScopeKey?: string;
+  scalarDraft?: Readonly<Record<string, WorkflowScalarValue>>;
+  onScalarChange?: (name: string, value: WorkflowScalarValue | undefined) => void;
   children?: ReactNode;
 }) {
   const colors = usePalette();
@@ -85,7 +97,11 @@ export function ComposerOptions({
     enabled: !disabled && canConfigure && !!tag && !!chat.projectId,
     queryFn: ({ signal }) => presets.listPresets({ projectId: chat.projectId }, { signal }),
   });
-  const hasSettings = canConfigure && !!(path || mode || tag);
+  const hasScalarSettings =
+    canConfigure &&
+    !!onScalarChange &&
+    Object.keys(eligibleWorkflowScalars(scalarInputs ?? {})).length > 0;
+  const hasSettings = canConfigure && !!(path || mode || tag || hasScalarSettings);
   if (!onAddAttachment && !onAddPhotos && !hasSettings) return <>{children}</>;
   const seen = new Set<string>();
   const toChoices = (items: ModelInfo[], unavailable: boolean) =>
@@ -266,7 +282,9 @@ export function ComposerOptions({
               ? "Mode"
               : page === "preset"
                 ? "Preset"
-                : "Model"
+                : page === "settings"
+                  ? "Extra settings"
+                  : "Model"
         }
       >
         {page === "root" ? (
@@ -287,9 +305,20 @@ export function ComposerOptions({
                 {path ? setting("model", "Model", modelValue) : null}
                 {tag ? setting("preset", "Preset", selectedPresets[""] || "None") : null}
                 {mode ? setting("mode", "Mode", modeValue) : null}
+                {hasScalarSettings ? setting("settings", "Extra settings", "") : null}
               </View>
             ) : null}
           </View>
+        ) : null}
+        {page === "settings" && hasScalarSettings && scalarInputs && onScalarChange ? (
+          <ComposerWorkflowSettings
+            key={scalarScopeKey}
+            inputs={scalarInputs}
+            values={{ ...chat.selection?.params, ...params, ...scalarDraft }}
+            resettableNames={Object.keys(scalarDraft ?? {})}
+            excludedNames={[]}
+            onValueChange={onScalarChange}
+          />
         ) : null}
         {page === "mode" && mode ? (
           <View style={[styles.group, { backgroundColor: colors.surface }]}>
@@ -343,6 +372,7 @@ export function ComposerOptions({
                           { ...params, ...additions },
                           { ...selectedPresets, "": preset.name },
                           "model" in additions,
+                          Object.keys(additions),
                         );
                         setPage("root");
                       },

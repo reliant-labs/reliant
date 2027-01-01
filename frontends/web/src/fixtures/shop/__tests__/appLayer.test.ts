@@ -48,6 +48,7 @@ import { StreamingService } from "@/gen/reliant/v1/streaming_pb";
 import { SystemService } from "@/gen/reliant/v1/system_pb";
 import { TriggerService } from "@/gen/reliant/v1/trigger_pb";
 import { WaitService } from "@/gen/reliant/v1/wait_pb";
+import { WorkService } from "@/gen/reliant/v1/work_pb";
 import { WorkflowService } from "@/gen/reliant/v1/workflow_pb";
 import { WorktreeService } from "@/gen/reliant/v1/worktree_pb";
 
@@ -73,7 +74,7 @@ const SERVICES: DescService[] = [
   ApprovalService, AttachmentService, CatalogService, ChatService, DaemonRegistryService, ForgeService, MCPService, ProjectService, QuestionService, RunService,
   SettingsService, StreamingService, TriggerService, WorkflowService, WorktreeService, BillingService, UserService, ObservabilityBillingService,
   BackgroundService, ConnectionService, ConnectorService, InboxService, PresetService, ProviderAccountService, SharingService, SystemService, GtmService,
-  DaemonService, LLMGatewayService, OrganizationService, GitCredentialService, ProjectGroupService, WaitService,
+  DaemonService, LLMGatewayService, OrganizationService, GitCredentialService, ProjectGroupService, WaitService, WorkService,
 ];
 const METHODS = new Map<string, DescMethod>(SERVICES.flatMap((s) => s.methods.map((m) => [`${s.typeName}/${m.name}`, m] as const)));
 
@@ -88,7 +89,7 @@ const RELIANT_KEYS = [
   "SystemService/Version", "WorkflowService/GetWorkflow", "MCPService/ListRecommended", "MCPService/ListServers", "ForgeService/GetEnvShape", "ForgeService/GetEnvStatus", "ForgeService/GetTopology", "ProjectService/GetProject", "ProjectService/ListProjects", "ProjectService/ListProjectsWithApps",
   "QuestionService/ListAsyncQuestions", "QuestionService/ListPendingQuestions", "RunService/LastRunPerWorkflow", "RunService/ListRuns",
   "SettingsService/GetConfigHealth", "SettingsService/GetPrivacySettings", "SettingsService/GetProviderStatuses", "SettingsService/ListSettings",
-  "StreamingService/StreamChatUpdates", "StreamingService/StreamUserUpdates", "TriggerService/ListTriggers", "WorkflowService/ListWorkflows",
+  "StreamingService/StreamChatUpdates", "StreamingService/StreamUserUpdates", "TriggerService/GetTrigger", "TriggerService/ListTriggers", "WorkflowService/ListWorkflows",
   "WorktreeService/GetWorktree", "WorktreeService/ListWorktrees",
   // The public demo's Agents pages: Connectors' integrations, a thread's and a run's workflow.
   "ConnectionService/ListIntegrations", "ConnectionService/ListConnections", "ConnectionService/GetConnection",
@@ -98,6 +99,8 @@ const RELIANT_KEYS = [
 ].map((k) => `reliant.v1.${k}`);
 /** GtmService: its reads and in-memory writes are exercised in gtm.test.ts, which asks each with a request that names the sample org. */
 const GTM_KEYS = GtmService.methods.map((m) => `reliant.v1.GtmService/${m.name}`);
+/** WorkService: only the gate is in the app pack (no org has Tasks); the `work` overlay answers the rest. */
+const WORK_KEYS = ["reliant.v1.WorkService/GetWorkAccess"];
 const CONTROL_PLANE_KEYS = [
   ...["GetCurrentUserBillingEmail", "GetCurrentUserComputeEligibility", "GetCurrentUserComputeSubscription", "GetCurrentUserComputeUsage",
     "GetCurrentUserReliantOverview", "GetCurrentUserSubscription", "GetCurrentUserUsageBilling", "GetCurrentUserWalletAutoRecharge", "GetCurrentUserWalletOverview",
@@ -127,6 +130,7 @@ const REQUESTS: Record<string, Record<string, unknown>> = {
   "reliant.v1.ProjectService/GetProject": { projectId: PROJECT_IDS.shop },
   "reliant.v1.QuestionService/ListAsyncQuestions": { chatId: CHAT_IDS.cartTotals },
   "reliant.v1.StreamingService/StreamChatUpdates": { chatId: CHAT_IDS.cartTotals },
+  "reliant.v1.TriggerService/GetTrigger": { id: "shop-trg-nightly" },
   "reliant.v1.WorktreeService/GetWorktree": { worktreeId: WORKTREE_IDS.main },
   "controlplane.v1.BillingService/GetProjectCost": { projectId: "shop" },
   "reliant.v1.ChatService/ListChatProjects": { chatId: CHAT_IDS.cartTotals },
@@ -159,9 +163,9 @@ beforeEach(() => resetDemoNowForTests());
 describe("the app layer", () => {
   it("answers exactly the app's keys, each naming a real rpc", () => {
     const keys = Object.keys(appLayerScenarioHandlers()).sort();
-    expect(keys).toEqual([...RELIANT_KEYS, ...CONTROL_PLANE_KEYS, ...GTM_KEYS].sort());
+    expect(keys).toEqual([...RELIANT_KEYS, ...CONTROL_PLANE_KEYS, ...GTM_KEYS, ...WORK_KEYS].sort());
     for (const key of keys) expect(METHODS.has(key), key).toBe(true);
-    expect(RELIANT_KEYS).toHaveLength(58);
+    expect(RELIANT_KEYS).toHaveLength(59);
   });
 
   it.each([...RELIANT_KEYS, ...CONTROL_PLANE_KEYS].filter((k) => METHODS.get(k)?.methodKind === "unary"))("%s answers a schema-valid, wire-safe message", async (key) => {

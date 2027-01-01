@@ -17,6 +17,7 @@
 
 import { useContext, useState, type ReactNode } from "react";
 import { QueryClientContext, type QueryClient } from "@tanstack/react-query";
+import type { MessageInitShape } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import type { Transport } from "@connectrpc/connect";
 
@@ -39,6 +40,7 @@ import {
   type ListDeployPromotionsRequest,
   type ListDeployReleasesRequest,
 } from "@/gen/controlplane/services/deploy/v1/deploy_pb";
+import { TeamContributions, type ListChangeContributionsResponseSchema } from "@/gen/reliant/v1/change_attribution_pb";
 import { transport as appTransport } from "@/lib/connect";
 import { mockTransport, type MockHandlers } from "@/lib/test-utils";
 import { createTransportScope, TransportScopeProvider } from "@/lib/transportScope";
@@ -238,7 +240,10 @@ function wireAttempt(run: DeployRun) {
   };
 }
 
-/** DeployService's Releases reads, answered from `api` as wire messages. */
+/** The fixture ledger records no pull request as made with Reliant. */
+const madeByNobody: MessageInitShape<typeof ListChangeContributionsResponseSchema> = { team: TeamContributions.INCLUDED };
+
+/** DeployService's Releases reads, answered from `api` as wire messages, and who made the commits: nobody recorded. */
 export function releasesFixtureHandlers(api: ReleasesFixtureApi): MockHandlers {
   const handlers: Record<string, (req: never) => Promise<unknown>> = {
     listReleases: async (req: ListDeployReleasesRequest) => ({ releases: (await api.listReleases(req.project ?? "")).map(wireRelease) }),
@@ -273,9 +278,12 @@ export function releasesFixtureHandlers(api: ReleasesFixtureApi): MockHandlers {
       return { attempt: wireAttempt(detail.run), log: detail.log, reportJson: detail.report };
     },
   };
-  return Object.fromEntries(
-    Object.entries(handlers).map(([method, handler]) => [`controlplane.v1.DeployService/${method[0]!.toUpperCase()}${method.slice(1)}`, (req: unknown) => handler(req as never)]),
-  );
+  return {
+    ...Object.fromEntries(
+      Object.entries(handlers).map(([method, handler]) => [`controlplane.v1.DeployService/${method[0]!.toUpperCase()}${method.slice(1)}`, (req: unknown) => handler(req as never)]),
+    ),
+    "reliant.v1.ChangeAttributionService/ListChangeContributions": () => madeByNobody,
+  };
 }
 
 /**

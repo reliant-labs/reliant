@@ -298,9 +298,14 @@ var ErrAlreadyLaunched = errors.New("already launched")
 type AlreadyLaunchedError struct {
 	ChatID  string
 	EventID string
+	// ChatDeleted: the chat it launched was deleted for good since.
+	ChatDeleted bool
 }
 
 func (e *AlreadyLaunchedError) Error() string {
+	if e.ChatDeleted {
+		return "already launched: its chat was deleted"
+	}
 	return fmt.Sprintf("already launched: chat %s", e.ChatID)
 }
 

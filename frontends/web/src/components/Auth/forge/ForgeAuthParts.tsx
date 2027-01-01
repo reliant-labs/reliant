@@ -44,7 +44,7 @@ export function ForgeAuthPanel({
   children?: ReactNode
 }) {
   return (
-    <div className="p-8 space-y-6">
+    <div className="px-5 py-6 space-y-6 sm:p-8">
       <AuthHeader title={title} description={description} />
       {children}
     </div>

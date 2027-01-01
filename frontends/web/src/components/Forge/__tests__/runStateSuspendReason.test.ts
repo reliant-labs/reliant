@@ -10,7 +10,7 @@ import type { ForgeHostedWorkload } from "@/services/forge/topology";
 import { DeploySuspendReason } from "@/gen/controlplane/controlplane/v1/deploy_pb";
 
 import { envHeadline } from "../EnvPage/envHeadline";
-import { runStateOf } from "../runStateVocabulary";
+import { databaseHoldFor, runStateOf, wakeBlockedReason } from "../runStateVocabulary";
 
 const wl = (over: Partial<ForgeHostedWorkload>): ForgeHostedWorkload => ({
   name: "api",
@@ -48,6 +48,19 @@ describe("runStateOf with a reported suspend reason", () => {
 
   it("claimable_expired stays expired even if declared running (a start cannot revive it)", () => {
     expect(runStateOf(wl({ declared_run_state: "running", suspend_reason: "claimable_expired" })).kind).toBe("expired");
+  });
+
+  for (const declared of ["running", "suspended"]) {
+    it(`org_suspended → its organization's suspension, never the owner's stop or billing (declared ${declared})`, () => {
+      const v = runStateOf(wl({ declared_run_state: declared, suspend_reason: "org_suspended", last_error: "x" }));
+      expect(v).toMatchObject({ kind: "org-suspended", label: "Suspended — organization" });
+      expect(v.detail).toContain("runs again when the suspension ends");
+      expect(wakeBlockedReason([wl({ declared_run_state: "running", suspend_reason: "org_suspended" })])).toContain("organization is suspended");
+    });
+  }
+
+  it("org_suspended holds a database, and names what ends it", () => {
+    expect(databaseHoldFor("org_suspended")).toMatchObject({ kind: "held", status: "Held — organization" });
   });
 
   it("appends the platform's own words when it gave any", () => {
@@ -156,6 +169,7 @@ describe("toCloudEnvStatus maps the wire enum", () => {
   const cases: [DeploySuspendReason | number, string][] = [
     [DeploySuspendReason.CLAIMABLE_EXPIRED, "claimable_expired"],
     [DeploySuspendReason.SLEEPING, "sleeping"],
+    [DeploySuspendReason.ORG_SUSPENDED, "org_suspended"],
     [99, "unspecified"],
     [DeploySuspendReason.OWNER, "owner"],
     [DeploySuspendReason.NO_COMPUTE_PLAN, "no_compute_plan"],

@@ -8,6 +8,7 @@ import { PasswordInput, ConfirmPasswordInput } from './PasswordInput'
 import { AuthError, AuthDivider, AuthLegalLinks } from './AuthLayout'
 import { CheckSpamNote } from './CheckSpamNote'
 import { SIGN_IN_ELSEWHERE_COPY, SignInToAnotherAccountDialog } from './SignInToAnotherAccount'
+import { emailCodeFrom } from '@/lib/emailCode'
 
 /**
  * Every way to attach a real identity to an EXISTING anonymous account.
@@ -313,11 +314,10 @@ export function LinkIdentityForm({
             autoFocus
             value={code}
             onChange={(e) => {
-              setCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+              setCode(emailCodeFrom(e.target.value))
               if (error) setError(null)
             }}
             disabled={submitting}
-            maxLength={6}
             placeholder="000000"
             className="block w-full px-3 py-2.5 border border-border rounded-lg bg-transparent text-center text-2xl tracking-widest focus:outline-none focus:ring-2 focus:ring-ring focus:border-primary transition-colors"
           />
@@ -426,6 +426,12 @@ export function LinkIdentityForm({
             provider="google"
             onClick={() => void handleLink('google')}
             loading={pendingProvider === 'google'}
+            disabled={submitting}
+          />
+          <OAuthButton
+            provider="apple"
+            onClick={() => void handleLink('apple')}
+            loading={pendingProvider === 'apple'}
             disabled={submitting}
           />
         </div>

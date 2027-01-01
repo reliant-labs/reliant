@@ -24,7 +24,7 @@ import { useViewerStore } from "./viewerStore";
 import { useChatNavigationStore } from "./chatNavigationStore";
 import { trackEvent } from "../lib/analytics";
 import { restoreLastWorktree } from "../hooks/worktree-actions";
-import { openChatInWorkspace, beginWorkspaceOpen, observeWorkspaceOpen } from "../lib/openChatInWorkspace";
+import { openChatInWorkspace, beginWorkspaceOpen, observeWorkspaceOpen, pendingWorkspaceOpens } from "../lib/openChatInWorkspace";
 import { homePath, projectChatsPath } from "@/lib/paths";
 import { chatShellRouteOf, latestPathname, pathOwnsChat, routeOwnsChat } from "@/lib/chatRoute";
 import { orgFreePath } from "@/lib/paths/org";
@@ -262,8 +262,15 @@ interface ProjectStore {
    * (else the most recent). Only a page whose URL names no project calls it
    * (a fresh tab on a bare `/`, Settings or Workflows opened with no project
    * yet); a URL that names a project or a chat is never overridden by it.
+   * `projectId` is a page's `?project=`, taken over the remembered one when
+   * it is listed.
+   *
+   * A default, not an intent: it never cancels an open, waits for one in
+   * flight and leaves the project that open chose, and yields to a person's
+   * choice made meanwhile. Resolves false when it yielded to a newer intent
+   * or there is no project to use.
    */
-  restoreLastProject: (options?: Pick<SelectProjectOptions, "restoreWorkspace">) => Promise<boolean>;
+  restoreLastProject: (options?: Pick<SelectProjectOptions, "restoreWorkspace"> & { projectId?: string }) => Promise<boolean>;
   /** Re-read the current project from the server (after a git init, a new workspace). */
   refreshCurrentProject: () => Promise<void>;
   /** Create a project and make it current, continuing an optional caller's navigation. */
@@ -432,7 +439,10 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
   },
 
   restoreLastProject: async (options) => {
-    const isCurrent = beginWorkspaceOpen();
+    // Taken before the first await, so a choice made during it wins.
+    const isCurrent = observeWorkspaceOpen();
+    const contextAtStart = get().currentProject?.id;
+    let openedMeanwhile = pendingWorkspaceOpens().length > 0;
     // This tab's, never another tab's live choice (workspaceStateStore lastProjectOfTab).
     const lastProjectId = lastProjectOfTab();
 
@@ -445,10 +455,20 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       logger.warn("[ProjectStore] Could not load projects to restore the last one", { lastProjectId, error });
       return false;
     }
+    // Nothing below may await before selectProject: an open starting then
+    // would read a context about to be replaced.
+    for (let opening = pendingWorkspaceOpens(); opening.length > 0; opening = pendingWorkspaceOpens()) {
+      openedMeanwhile = true;
+      await Promise.all(opening);
+    }
     if (!isCurrent()) return false;
-    let project = lastProjectId ? projects.find((p) => p.id === lastProjectId) : undefined;
+    const context = get().currentProject?.id;
+    if (context && (openedMeanwhile || context !== contextAtStart)) return true;
 
-    if (lastProjectId && !project) {
+    const named = options?.projectId ? projects.find((p) => p.id === options.projectId) : undefined;
+    let project = named ?? (lastProjectId ? projects.find((p) => p.id === lastProjectId) : undefined);
+
+    if (lastProjectId && !projects.some((p) => p.id === lastProjectId)) {
       logger.warn("[ProjectStore] Last project no longer exists", { lastProjectId });
       // Clear invalid reference
       useWorkspaceStateStore.getState().setLastProject(null);
@@ -463,8 +483,12 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
 
     logger.info("[ProjectStore] Restoring last project", { projectId: project.id, name: project.name });
 
-    // Select project with skipWorkspaceStateSave since we're restoring
-    await get().selectProject(project, { ...options, skipWorkspaceStateSave: true, isCurrent });
+    // A restored project is already the remembered one; a URL's becomes it.
+    await get().selectProject(project, {
+      restoreWorkspace: options?.restoreWorkspace,
+      skipWorkspaceStateSave: !named,
+      isCurrent,
+    });
 
     return isCurrent();
   },

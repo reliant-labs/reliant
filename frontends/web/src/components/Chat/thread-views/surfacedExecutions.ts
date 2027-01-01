@@ -1,30 +1,14 @@
 /**
- * Which tool calls the simplified thread keeps on screen, each as a row of
- * its own at its place in the transcript, instead of inside a fold: the ones
- * the user has to see or act on.
- *
- * - a question to the user: ask_user (answered or not — the card carries the
- *   answer) and request_machine;
- * - a wait the chat is parked on (wait_for; its card, with Cancel), unless
- *   the call was refused;
- * - a call waiting on the user's approval;
- * - a generation tool's image or video, the result the user asked for;
- * - a drafted automation, once its draft is back (its "Review & create" card);
- * - a deploy that put something live (its app card);
- * - a spawned sub-agent (its card: who it is, its state, its thread). A
- *   message to one or a check on one (spawn_send, spawn_status) is work.
- *
- * The last three depend on a result or an approval, so a call can move out
- * of its fold when one arrives (and back into it once an approval settles).
+ * Which tool calls the simplified thread keeps on screen: the shared rule
+ * (@reliantlabs/app-core/surfaced-tools) under web's policy, which draws every
+ * kind.
  */
 
-import { ApprovalStatus, type Approval } from "../../../gen/reliant/v1/approval_pb";
+import { surfacedKind } from "@reliantlabs/app-core/surfaced-tools";
+import { WEB_TRANSCRIPT_POLICY } from "@reliantlabs/app-core/transcript-policy";
+import type { Approval } from "../../../gen/reliant/v1/approval_pb";
 import type { ToolExecution, ToolResultsByCallId } from "../../../lib/messageProcessor";
-import { isRequestMachineTool, isSpawnTool } from "../../../lib/toolFormatters";
-import { isWaitForTool } from "../../../lib/waits";
-import { deployOfToolCall } from "../../Apps/DeployedAppCard";
-import { isDraftAutomationTool } from "../tool-renderers/DraftAutomationToolRenderer";
-import { isSurfacedMediaTool, type SurfacedExecutionPredicate } from "./simplifiedTurns";
+import type { SurfacedExecutionPredicate } from "./simplifiedTurns";
 
 /** What the decision reads of a call: a structural subset of ToolExecution. */
 export interface SurfacedCandidate {
@@ -33,14 +17,8 @@ export interface SurfacedCandidate {
   approval?: Pick<Approval, "status">;
 }
 
-export function isSurfacedExecution({ call, result, approval }: SurfacedCandidate): boolean {
-  if (call.name === "ask_user" || isRequestMachineTool(call.name)) return true;
-  if (isWaitForTool(call.name)) return !result?.is_error;
-  if (approval?.status === ApprovalStatus.PENDING) return true;
-  if (isSurfacedMediaTool(call.name)) return true;
-  if (isSpawnTool(call.name)) return true;
-  if (isDraftAutomationTool(call.name)) return Boolean(result && !result.is_error);
-  return deployOfToolCall(call.name, call.input, result) !== null;
+export function isSurfacedExecution(candidate: SurfacedCandidate): boolean {
+  return surfacedKind(candidate, WEB_TRANSCRIPT_POLICY.surfaced) !== null;
 }
 
 /**

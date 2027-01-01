@@ -99,6 +99,9 @@ type Worker struct {
 	// MachineMonitor judges the machines' alerts from what their daemons
 	// report (internal/machinemonitor).
 	MachineMonitor *MachineMonitor
+	// WorkClaimSweep keeps the claims runs hold on tasks in step with the
+	// runs (internal/worksweep).
+	WorkClaimSweep *WorkClaimSweep
 	// ProjectPurge purges deleted projects once their restore window ends.
 	ProjectPurge *ProjectPurge
 	// ProjectAppDeletions retries the hosted-app deletions of deleted

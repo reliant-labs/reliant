@@ -1,6 +1,107 @@
-/** Platform-independent timing and header formatting for a work fold. */
+/** Platform-independent rules and formatting for a work fold. */
+import { isSpawnTool } from "./spawn-tool";
+import { toolBaseName } from "./tool-action";
+import type { TranscriptPolicy } from "./transcript-policy";
+
+/** Sender mail requiring attention remains a boundary rather than joining work.
+ * `kind` is the AgentMessageKind protobuf wire value; unknown kinds retain the
+ * existing forward-compatible behavior of folding like ordinary mail.
+ */
+export function isFoldableAgentMail(sender: { threadId: string; kind: number } | undefined, warning: boolean, hasAttachments: boolean): boolean {
+  // CANCELLED = 3, FAILED = 4, WAIT_RESULT = 7 (chat.proto).
+  return !!sender?.threadId && !warning && !hasAttachments && ![3, 4, 7].includes(sender.kind);
+}
+
 export type TurnWorkCountKey = "read" | "searched" | "web" | "ran" | "edited" | "planned" | "spawned" | "other";
 export type TurnWorkCounts = Record<TurnWorkCountKey, number>;
+
+export type ToolGroup = "fileView" | "fileWrite" | "searchRead" | "execution" | "planning" | "mcp" | "agent";
+
+const TOOL_GROUPS: ReadonlyArray<readonly [ToolGroup, readonly string[]]> = [
+  ["fileView", ["view", "read", "read_files"]],
+  ["fileWrite", ["write", "edit", "patch", "find_replace", "move_code"]],
+  ["searchRead", ["grep", "glob", "ls", "find_files", "websearch", "fetch", "diagnostics"]],
+  ["execution", ["shell", "shell_list", "shell_output", "shell_wait", "wait_for_machine", "shell_kill", "run_command", "worktree"]],
+  ["planning", ["create_plan", "update_plan", "get_plan", "update_task", "add_task", "list_tasks"]],
+];
+
+/** The kind of work a tool does, by name; null for one no rule knows. */
+export function toolGroup(toolName: string): ToolGroup | null {
+  const name = toolName.toLowerCase();
+  // MCP tools: 'server/tool' or 'mcp__server__tool'.
+  if (toolName.includes("/") || name.startsWith("mcp_")) return "mcp";
+  if (name === "agent" || name.includes("spawn") || name.includes("subagent") || name.includes("sub_agent")) return "agent";
+  return TOOL_GROUPS.find(([, names]) => names.includes(name))?.[0] ?? null;
+}
+
+const COUNT_KEYS: Partial<Record<ToolGroup, TurnWorkCountKey>> = {
+  fileView: "read",
+  searchRead: "searched",
+  execution: "ran",
+  fileWrite: "edited",
+  planning: "planned",
+  agent: "spawned",
+};
+
+/** Which of a fold's counts a call adds to. */
+export function toolCountKey(toolName: string): TurnWorkCountKey {
+  const base = toolBaseName(toolName).toLowerCase();
+  if (base === "websearch" || base === "fetch") return "web";
+  const group = toolGroup(toolName);
+  return (group && COUNT_KEYS[group]) || "other";
+}
+
+export type ToolStepState = "running" | "done" | "failed" | "stopped";
+
+/**
+ * Where one call stands. A dispatched spawn's result only says it was started,
+ * so its status (its child's) decides; any other call with a result is done.
+ * `unknown` is a status the client cannot tell: neither running nor failed.
+ */
+export function toolStepState({ name, status, result, dispatched = false }: {
+  name: string;
+  status?: string;
+  result?: { is_error?: boolean };
+  /** A spawn call whose child run exists. */
+  dispatched?: boolean;
+}): ToolStepState {
+  if (status === "failed" || (!isSpawnTool(name) && result?.is_error)) return "failed";
+  if (status === "completed" || (result && !dispatched)) return "done";
+  if (status === "cancelled" || status === "denied" || status === "unknown") return "stopped";
+  return "running";
+}
+
+/** A fold's counts and the step its live line names. */
+export function summarizeSteps(
+  steps: ReadonlyArray<{ name: string; state: ToolStepState }>,
+  { policy, childRunsRunning = 0 }: { policy: Pick<TranscriptPolicy, "childRunsInHeadline">; childRunsRunning?: number },
+) {
+  const counts: TurnWorkCounts = { read: 0, searched: 0, web: 0, ran: 0, edited: 0, planned: 0, spawned: 0, other: 0 };
+  let running = 0;
+  let failed = 0;
+  let spawnCallsRunning = 0;
+  let latestRunning: number | undefined;
+  steps.forEach(({ name, state }, index) => {
+    counts[toolCountKey(name)] += 1;
+    if (state === "failed") failed += 1;
+    if (state !== "running") return;
+    running += 1;
+    latestRunning = index;
+    if (isSpawnTool(name)) spawnCallsRunning += 1;
+  });
+  return {
+    total: steps.length,
+    running,
+    failed,
+    spawnsRunning: policy.childRunsInHeadline ? childRunsRunning : spawnCallsRunning,
+    counts,
+    // Between calls (the model is thinking) the latest finished step stands
+    // in, so the live line never blanks out between steps.
+    current: latestRunning === undefined
+      ? steps.length > 0 ? { index: steps.length - 1, phase: "done" as const } : undefined
+      : { index: latestRunning, phase: "live" as const },
+  };
+}
 
 function parseTime(value: string | undefined): number | null {
   if (!value) return null;

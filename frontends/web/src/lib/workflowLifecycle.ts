@@ -53,3 +53,18 @@ export function workflowStoppedBecause(
 ): boolean {
   return state === WorkflowState.STOPPED && stopReason === expectedReason;
 }
+
+/**
+ * Whether a sub-agent's run ended because the model provider declined its last
+ * turn: completed, with the verdict "failure". It did not do its work, and
+ * unlike one that stopped on an error no message resumes it.
+ */
+export function agentWasDeclined(
+  run: { state: WorkflowState; stopReason: WorkflowStopReason; outcome?: string } | undefined,
+): boolean {
+  return (
+    !!run &&
+    workflowStoppedBecause(run.state, run.stopReason, WorkflowStopReason.COMPLETED) &&
+    run.outcome === "failure"
+  );
+}

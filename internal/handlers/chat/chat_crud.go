@@ -208,7 +208,9 @@ func (s *Service) startChat(
 	// A chat with no machine by design: there is nothing to choose, validate
 	// or wake. The launcher refuses the contradictions (with a daemon_id, or
 	// a branch) and a workflow that cannot run without a machine.
-	spec.NoMachine = msg.GetNoMachine()
+	// Set here as well as by the launcher: this path wakes a machine before
+	// the launcher runs.
+	spec.NoMachine = msg.GetNoMachine() || spec.EndUserID != nil
 
 	// The chat the wake should target: a branch's own chat (pinned by its
 	// worktree) or, for a new chat, one that carries the chosen daemon.

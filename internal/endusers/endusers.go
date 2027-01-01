@@ -42,7 +42,11 @@ func New(deps Deps) Service {
 }
 
 // Resolve implements Service: an insert that does nothing when the end user
-// exists, then the read of whichever row won.
+// exists, then the read of whichever row won. The external id is the
+// customer's own name for a person, a phone number or a user name as well as
+// an id, so telemetry never records it.
+//
+// forge:no-capture externalID
 func (s *service) Resolve(ctx context.Context, orgID, externalID string) (*core.EndUser, error) {
 	if err := ValidateExternalID(externalID); err != nil {
 		return nil, err
@@ -80,6 +84,8 @@ func (s *service) Get(ctx context.Context, orgID, id string) (*core.EndUser, err
 }
 
 // GetByExternalID implements Service.
+//
+// forge:no-capture externalID
 func (s *service) GetByExternalID(ctx context.Context, orgID, externalID string) (*core.EndUser, error) {
 	return s.store.GetEngineEndUserByExternalID(ctx, orgID, externalID)
 }

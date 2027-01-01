@@ -3,12 +3,13 @@
 package credsandbox
 
 import (
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-
-	"github.com/reliant-labs/reliant/internal/daemonpolicy"
+	"github.com/stretchr/testify/require"
 )
 
 // Gemini CLI's, Cursor Agent's and Copilot CLI's sign-ins are hidden like
@@ -44,8 +45,14 @@ func TestDefaultPlan_DeprecatedReadableIsNamedNotHidden(t *testing.T) {
 
 func TestDeprecatedReadableNotice(t *testing.T) {
 	assert.Empty(t, DeprecatedReadableNotice(nil), "nothing there: nothing to say")
-	assert.Equal(t,
-		"reliant: /h/.config/helm/repositories.yaml will be hidden from credentials: none steps from "+
-			daemonpolicy.DeprecatedReadableHiddenFrom+"; give helm the repository's URL (--repo <URL>), or use credentials: inherit\n",
-		DeprecatedReadableNotice([]string{"/h/.config/helm/repositories.yaml"}))
+	notice := DeprecatedReadableNotice([]string{"/h/.config/helm/repositories.yaml"})
+	assert.Contains(t, notice, "a later release hides /h/.config/helm/repositories.yaml from credentials: none steps")
+	assert.Equal(t, 1, strings.Count(notice, "\n"), "one line")
+
+	_, link, found := strings.Cut(strings.TrimSpace(notice), "https://docs.reliantlabs.io/")
+	page, section, _ := strings.Cut(link, "#")
+	require.True(t, found, notice)
+	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", filepath.FromSlash(page)+".mdx"))
+	require.NoError(t, err, "the page the notice links to")
+	assert.Contains(t, strings.ToLower(string(raw)), "\n## "+strings.ReplaceAll(section, "-", " ")+"\n", "and its section")
 }

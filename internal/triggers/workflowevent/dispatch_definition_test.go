@@ -80,11 +80,17 @@ func TestDispatch_RecordedDefinitionIsTheOneThatRunsWhenAPushRacesTheLaunch(t *t
 // syncReactor syncs reactor.yaml (as content) from the fixture's machine.
 func (f *fixture) syncReactor(content string, at time.Time) {
 	f.t.Helper()
+	f.syncReactorFrom(f.daemonID, content, at)
+}
+
+// syncReactorFrom is syncReactor from another of the owner's machines.
+func (f *fixture) syncReactorFrom(daemonID, content string, at time.Time) {
+	f.t.Helper()
 	wj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{{Slug: "reactor", Name: "reactor", RelativePath: reactorPath, YAMLContent: content}})
 	require.NoError(f.t, err)
-	db.HoldProjectOnMachineForTest(f.t, f.repo, f.projectID, f.daemonID)
+	db.HoldProjectOnMachineForTest(f.t, f.repo, f.projectID, daemonID)
 	_, err = machinecatalog.NewFromORM(f.repo.ORM(), f.repo).SyncProjectConfigSnapshot(context.Background(), &db.ProjectConfigRecord{
-		ProjectID: f.projectID, DaemonID: f.daemonID, ProjectWorkflowsJSON: wj, PushedAt: at.UTC(),
+		ProjectID: f.projectID, DaemonID: daemonID, ProjectWorkflowsJSON: wj, PushedAt: at.UTC(),
 	}, false, nil)
 
 	require.NoError(f.t, err)

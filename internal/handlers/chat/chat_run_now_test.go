@@ -208,6 +208,70 @@ func TestRunNow_ReplayOfANonTriggerKindIsRefused(t *testing.T) {
 	}
 }
 
+// A replay that names an event whose run's chat was deleted starts nothing. An
+// event that never carried a payload runs again.
+func TestRunNow_ReplayOfADeletedChatsEventIsRefused(t *testing.T) {
+	t.Parallel()
+
+	f := newBuilderTestFixture(t)
+	f.saveWorkflow(t, "test-user", "triage", runNowDeclaringYAML)
+	replay := func(eventID string) (*connect.Response[reliantv1.RunNowResponse], error) {
+		return f.runNow(&reliantv1.RunNowRequest{
+			Workflow: "triage", Message: "Triage it.",
+			Replay: &reliantv1.ReplayEvent{TriggerName: "new-issue", EventId: eventID, Kind: "integration", Payload: &structpb.Struct{}},
+		})
+	}
+	eventOf := func(chatID string) string {
+		var id string
+		require.NoError(t, f.repo.DB().QueryRowContext(f.ctx, `SELECT id FROM trigger_events WHERE chat_id = $1`, chatID).Scan(&id))
+		return id
+	}
+	events := func() (n int) {
+		require.NoError(t, f.repo.DB().QueryRowContext(f.ctx, `SELECT count(*) FROM trigger_events`).Scan(&n))
+		return n
+	}
+
+	first, err := replay("")
+	require.NoError(t, err)
+	deleted := eventOf(first.Msg.GetChat().GetId())
+	require.NoError(t, store.RemoveChat(f.ctx, f.repo.ORM(), first.Msg.GetChat().GetId()))
+
+	before := events()
+	_, err = replay(deleted)
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err), err.Error())
+	assert.Contains(t, err.Error(), "was deleted")
+	assert.Equal(t, before, events(), "a refused replay recorded a start")
+
+	// One with no payload, whose run's chat is there.
+	second, err := replay("")
+	require.NoError(t, err)
+	_, err = replay(eventOf(second.Msg.GetChat().GetId()))
+	require.NoError(t, err)
+}
+
+// An empty object is a recorded or an edited payload like any other, also of
+// an event id that names nothing recorded.
+func TestRunNow_ReplayOfAnEventWithAnEmptyPayloadStarts(t *testing.T) {
+	t.Parallel()
+
+	f := newBuilderTestFixture(t)
+	f.saveWorkflow(t, "test-user", "triage", runNowDeclaringYAML)
+	resp, err := f.runNow(&reliantv1.RunNowRequest{
+		Workflow: "triage", Message: "Triage it.",
+		Replay: &reliantv1.ReplayEvent{TriggerName: "new-issue", EventId: "ev-1", Kind: "integration", Payload: &structpb.Struct{}},
+	})
+	require.NoError(t, err)
+	chatID := resp.Msg.GetChat().GetId()
+	require.NotEmpty(t, chatID)
+	event, err := store.GetTriggerEventByChatID(f.ctx, f.repo.ORM(), chatID)
+	require.NoError(t, err)
+	replay, ok := event.Payload["replay"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "ev-1", replay["event_id"])
+	assert.Contains(t, f.seedText(t, chatID), "Triage it.")
+}
+
 // Another user's workflow does not resolve for the caller: owner-only.
 func TestRunNow_IsOwnerOnly(t *testing.T) {
 	t.Parallel()

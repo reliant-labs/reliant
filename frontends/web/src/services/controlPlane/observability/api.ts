@@ -890,6 +890,7 @@ const SUSPEND_REASON: Record<WireDeploySuspendReason, WorkloadSuspendReason> = {
   [WireDeploySuspendReason.BILLING_LAPSED]: "billing_lapsed",
   [WireDeploySuspendReason.CLAIMABLE_EXPIRED]: "claimable_expired",
   [WireDeploySuspendReason.SLEEPING]: "sleeping",
+  [WireDeploySuspendReason.ORG_SUSPENDED]: "org_suspended",
 };
 
 const RELEASE_BASIS: Record<WireWorkloadReleaseBasis, WorkloadReleaseBasis> = {

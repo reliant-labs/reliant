@@ -55,7 +55,7 @@ const KNOWN_REFUSALS: Record<string, { why: string; surfaces?: string[]; except?
     why: 'projectStore touches the selected project on every selection, fire-and-forget (hooks/project-queries touchProject; reliant#3458)',
     except: [
       'projects', 'projects-all-overview', 'projects-project-page', 'billing', 'usage', 'hosting', 'hosting-billing-off', 'first-run-welcome', 'first-run-connect-computer', 'projects-waiting-on-billing', 'shell-usage-billing', 'shell-settings (desktop)',
-      'shell-inbox (desktop)', 'gtm-overview', 'gtm-review', 'gtm-strategy', 'gtm-strategy-first-run', 'gtm-strategy-library', 'gtm-channels', 'gtm-campaigns', 'gtm-campaign-detail', 'gtm-campaign-workflows', 'gtm-workflows', 'gtm-calendar', 'gtm-positioning', 'gtm-voice', 'shell-apps', 'shell-empty-cta', 'shell-daemonless-home (desktop)',
+      'shell-inbox (desktop)', 'gtm-overview', 'gtm-review', 'gtm-item', 'gtm-strategy', 'gtm-strategy-first-run', 'gtm-strategy-library', 'gtm-channels', 'gtm-campaigns', 'gtm-campaign-detail', 'gtm-campaign-workflows', 'gtm-workflows', 'gtm-calendar', 'gtm-positioning', 'gtm-voice', 'shell-apps', 'shell-empty-cta', 'shell-daemonless-home (desktop)',
       'observability-overview', 'settings-appearance', 'settings-org-github',
     ],
     // The desktop daemonless home sends Alex to Projects; a project selected
@@ -561,15 +561,15 @@ const SURFACES: Surface[] = [
     ready: (page) => page.getByText('shop.example.com', { exact: true }).first(),
   },
   {
-    // The project selector (Projects/ProjectSelector), as Switch project…
-    // opens it over the page: pinned, recent and all, with app chips of
-    // every link kind and an app with no code here. Desktop only: on a phone
-    // the one shell's nav leads to the mobile surface's own project list
-    // (/m/projects), so nothing there opens the selector yet.
+    // The scope switcher as Switch project… opens it over the page
+    // (Projects/SwitchProjectDialog): the projects, two of them pinned, and the
+    // one row for the app with no code here. Desktop only: on a phone the one
+    // shell's nav leads to the mobile surface's own project list
+    // (/m/projects), so nothing there opens the dialog yet.
     name: 'project-selector',
     path: '/',
     on: ['desktop'],
-    ready: (page) => page.getByTestId('project-selector-row-app:status-page'),
+    ready: (page) => page.getByTestId('scope-switcher').getByTestId('scope-apps'),
     act: async (page) => {
       // The home focuses its composer once it has rendered, and the selector
       // closes on losing focus (as project-switcher-several says): open it after.
@@ -582,7 +582,8 @@ const SURFACES: Surface[] = [
     // The scope switcher (Layout/scope/ScopeSwitcher.tsx), open from the
     // nav's `Org / Scope` chip with three projects of eight in view (the URL's
     // choice of several; ⇧↵ adds one). No groups in the shop's org, so no
-    // project is folded. Desktop only, like the selector: the phone surface's
+    // project is folded. The catalog's app with no code here is not listed:
+    // one row counts it. Desktop only, like the selector: the phone surface's
     // chat list has its own project list.
     name: 'scope-switcher',
     path: `/?projects=${FILTER_PROJECT_IDS.join(',')}`,
@@ -668,7 +669,8 @@ const SURFACES: Surface[] = [
     name: 'projects',
     path: '/projects',
     on: ['desktop', 'mobile'],
-    ready: (page) => page.getByText('ledger-worker', { exact: true }).first(),
+    // The two app-only rows are in the apps fold, closed here.
+    ready: (page) => page.getByTestId('projects-section-apps-toggle'),
     harness: { overlays: ['projects-page'] },
   },
   {
@@ -776,6 +778,14 @@ const SURFACES: Surface[] = [
     path: '/gtm/review',
     on: ['desktop', 'mobile'],
     ready: (page) => page.getByTestId('gtm-review-list').getByRole('button').first(),
+  },
+  {
+    // One item, open: what it is, the workflow that drafted it, its text and what a person can do with it.
+    name: 'gtm-item',
+    path: '/gtm/review',
+    on: ['desktop', 'mobile'],
+    ready: (page) => page.getByTestId('gtm-item-drafted-by'),
+    act: (page) => page.getByTestId('gtm-review-list').getByRole('button', { name: /A new origin on your doorstep every month/ }).first().click(),
   },
   {
     // Strategies opens on Proposed while proposals wait for a decision.

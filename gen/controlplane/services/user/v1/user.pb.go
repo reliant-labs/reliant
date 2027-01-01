@@ -439,9 +439,11 @@ func (*CompleteOnboardingResponse) Descriptor() ([]byte, []int) {
 // it, rather than showing a generic error.
 type AccountDeletionBlocker struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Machine-readable reason: "paid_subscription", or
+	// Machine-readable reason: "paid_subscription",
 	// "sole_owner_of_shared_org" (the caller is the only owner of an org with
-	// other members; they make someone else an owner, or leave, first).
+	// other members; they make someone else an owner, or leave, first), or
+	// "suspended_org" (the caller belongs to a suspended org; it ends with the
+	// suspension, and the detail says whom to write to).
 	Reason string `protobuf:"bytes,1,opt,name=reason,proto3" json:"reason,omitempty"`
 	// Human-readable sentence the UI may render verbatim.
 	Detail        string `protobuf:"bytes,2,opt,name=detail,proto3" json:"detail,omitempty"`

@@ -123,6 +123,8 @@ export function shouldRedirectToMobile(env: MobileRedirectEnv): boolean {
     // GTM (components/Gtm) has no phone twin: its pages are responsive pages
     // of the shell, a sheet for each dialog, so a phone stays on them.
     "/gtm",
+    // Tasks and goals (components/Work), likewise responsive pages of the shell.
+    "/tasks",
   ];
   if (PRESERVED.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
     return false;

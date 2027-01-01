@@ -57,10 +57,31 @@ func ProjectDeleteSliceSQL() map[string]string {
 
 // ProjectDeleteBatchSQL is each statement of a chat batch's own transaction by
 // what it removes: ?0 the batch's chats. A chat deleted on its own
-// (RemoveChat) runs the same statements, projectChatPurgeSteps' excepted.
+// (RemoveChat) runs the same statements, with SingleChatPurgeSQL's in place of
+// projectChatPurgeSteps'.
 func ProjectDeleteBatchSQL() map[string]string {
 	out := map[string]string{"chats": deleteChatsSQL}
 	for _, step := range append(chatPurgeSteps[:len(chatPurgeSteps):len(chatPurgeSteps)], projectChatPurgeSteps...) {
+		out[step.name] = step.sql
+	}
+	return out
+}
+
+// ProjectDeleteMessageSliceSQL is each statement of a message slice by what it
+// removes: ?0 the slice's messages.
+func ProjectDeleteMessageSliceSQL() map[string]string {
+	out := map[string]string{}
+	for _, step := range messageThinSteps {
+		out[step.name] = step.sql
+	}
+	return out
+}
+
+// SingleChatPurgeSQL is each statement only a chat deleted on its own runs, by
+// what it removes: ?0 the chat.
+func SingleChatPurgeSQL() map[string]string {
+	out := map[string]string{}
+	for _, step := range singleChatPurgeSteps {
 		out[step.name] = step.sql
 	}
 	return out
@@ -82,3 +103,6 @@ func SetProjectDeleteBeforeFinal(f func(ctx context.Context, projectID string)) 
 	prev := projectDeleteBeforeFinal.Swap(&f)
 	return func() { projectDeleteBeforeFinal.Store(prev) }
 }
+
+// DigestEventKey is the digest form of a trigger event's key.
+var DigestEventKey = digestEventKey

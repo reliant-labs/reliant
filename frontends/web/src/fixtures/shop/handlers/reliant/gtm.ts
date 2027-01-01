@@ -206,7 +206,7 @@ import {
 } from "@/gen/reliant/v1/gtm_events_pb";
 
 import { gtmAssetImageUrl, gtmSampleData, GTM_SAMPLE_PERSON } from "../../data/gtm";
-import { gtmOrgWorkflows } from "../../data/gtmCampaignWork";
+import { gtmDraftedBy, gtmOrgWorkflows } from "../../data/gtmCampaignWork";
 import { APP_USER } from "../../user";
 import { DEMO_CAST, DEMO_ORG, demoNow, MINUTE } from "../../shopStory";
 import { serve } from "../serve";
@@ -1671,10 +1671,11 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
     },
     getItem: (req) => {
       const found = item(req.orgId, req.id);
-      if (!isEmailType(found.format) || found.status === GtmItemStatus.SENT) return { item: found };
+      const draftedBy = gtmDraftedBy(found.id, gtmOrgWorkflows(workflows(req.orgId).links, (id) => campaign(req.orgId, id).name, Date.now()));
+      if (!isEmailType(found.format) || found.status === GtmItemStatus.SENT) return { item: found, draftedBy };
       const on = found.channelId ? channel(req.orgId, found.channelId) : undefined;
       const from = on?.connectionState === GtmConnectionState.NOT_CONNECTED ? { sendsFromProblem: "You can't use its channel's Gmail mailbox. Reconnect it, choose another channel, or assign the email to someone who can." } : { sendsFrom: "hello@brightwell-coffee.example" };
-      return { item: found, caller: { userId: APP_USER.id, ...from } };
+      return { item: found, draftedBy, caller: { userId: APP_USER.id, ...from } };
     },
     createItem: (req) => {
       org(req.orgId);

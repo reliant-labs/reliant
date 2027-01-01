@@ -380,7 +380,8 @@ var purgeSteps = []step{
 	// chat, with the chat's owner as user_id, and no foreign key. After the
 	// chats: a link writer holds a key share on its chat, which the chats
 	// delete waits for, so a link committed meanwhile is visible here, and
-	// one that comes later finds no chat and writes nothing.
+	// one that comes later finds no chat and writes nothing. The links'
+	// contributions and their frozen cost (change_contributions) cascade.
 	{"chat_pr_links", `DELETE FROM chat_pr_links WHERE user_id = $1`},
 
 	// Project children that CASCADE, deleted explicitly so a future FK change
@@ -400,10 +401,11 @@ var purgeSteps = []step{
 	{"projects", `DELETE FROM projects WHERE user_id = $1`},
 	// A person's private project groups are theirs alone (their members
 	// went with the projects above, or are other people's projects, which
-	// a member row only names). An org group they created is the org's and
-	// stays.
+	// a member row only names). An org group they created holds other
+	// people's projects, is the org's and stays: one stored 'org', or stored
+	// private with folder_saved_at = updated_at.
 	{"project_groups", `
-		DELETE FROM project_groups WHERE created_by = $1 AND visibility <> 'org'`},
+		DELETE FROM project_groups WHERE created_by = $1 AND visibility <> 'org' AND folder_saved_at IS DISTINCT FROM updated_at`},
 
 	// --- Depth 5: standalone user-owned rows, no ordering constraints. ---
 
@@ -433,6 +435,11 @@ var purgeSteps = []step{
 	// The app deletions the person's project deletes asked for: they name
 	// the person, and the control plane refuses a departed actor anyway.
 	{"project_app_deletions", `DELETE FROM project_app_deletions WHERE actor_user_id = $1`},
+	// The list of deleted chats' attachments names a file by id alone, so its
+	// owner is found through the file, which goes next.
+	{"attachment_delete_queue", `
+		DELETE FROM attachment_delete_queue
+		WHERE attachment_id IN (SELECT id FROM attachments WHERE user_id = $1)`},
 	{"attachments", `DELETE FROM attachments WHERE user_id = $1`},
 
 	// The LLM usage ledger and its daily rollup: counts keyed by the user. Both
@@ -507,6 +514,39 @@ var purgeSteps = []step{
 	{"engine_runs", `DELETE FROM engine_runs WHERE user_id = $1`},
 }
 
+// releaseWorkClaims releases the person's active claims on tasks, their own and
+// their runs'. Tasks, goals and what the person wrote on them are the org's and
+// stay (dev-docs/design/work.md). A claim says who is working on a task now,
+// which a deleted account is not, and a person's has no lease to run out.
+//
+// It locks in the tasks domain's order, the org's board and then its tasks.
+// The board is taken exclusively: a lane's removal, a renumbering and a new
+// wait on a task each lock several tasks under it, and this locks several too.
+// It runs after the other steps, so a board is held briefly.
+func (p *Purger) releaseWorkClaims(ctx context.Context, userID string) (int64, error) {
+	if _, err := p.deps.DB.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($2::text || org_id, 0))
+		FROM (SELECT DISTINCT org_id FROM work_claims WHERE user_id = $1 AND state = 'active' ORDER BY org_id) o`,
+		userID, store.WorkBoardLockPrefix); err != nil {
+		return 0, fmt.Errorf("accountpurge: lock task boards: %w", err)
+	}
+	return p.exec(ctx, step{"work_claims_release", `
+		WITH held AS (
+			SELECT t.org_id, t.id FROM work_tasks t
+			WHERE EXISTS (SELECT 1 FROM work_claims c WHERE c.org_id = t.org_id AND c.task_id = t.id
+				AND c.user_id = $1 AND c.state = 'active')
+			ORDER BY t.org_id, t.id
+			FOR NO KEY UPDATE OF t
+		), released AS (
+			UPDATE work_claims c SET state = 'released', reason = 'the account was deleted', ended_at = now()
+			FROM held WHERE c.org_id = held.org_id AND c.task_id = held.id AND c.user_id = $1 AND c.state = 'active'
+			RETURNING c.org_id, c.task_id, c.role, c.holder_kind, c.reason
+		)
+		INSERT INTO work_events (id, org_id, task_id, type, actor_kind, data)
+		SELECT gen_random_uuid()::text, org_id, task_id, 'task.claim_released', 'system',
+			jsonb_build_object('role', role, 'holder_kind', holder_kind, 'outcome', 'released', 'reason', reason)
+		FROM released`}, userID)
+}
+
 // vaultKeysStep is the last statement of the purge, after every credential package has deleted
 // its rows. Dropping the user's wrapped DEK is crypto-shredding: anything the purge missed, or a
 // backup, becomes unreadable. It must follow every table holding data sealed under it
@@ -552,6 +592,12 @@ func (p *Purger) Purge(ctx context.Context, userID string) (int64, error) {
 			}
 			total += n
 		}
+
+		released, err := p.releaseWorkClaims(ctx, userID)
+		if err != nil {
+			return err
+		}
+		total += released
 
 		// Credentials last. These are live third-party OAuth refresh tokens and provider API
 		// keys; if any earlier step fails and the transaction rolls back, the user keeps working

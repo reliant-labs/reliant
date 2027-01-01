@@ -21,8 +21,9 @@
  * Self-contained so the Sidebar hunk that mounts it stays one line.
  */
 
+import { navigation } from "@reliantlabs/app-core/navigation";
 import type { ReactNode } from "react";
-import { Inbox } from "lucide-react";
+import { navIcons } from "../Layout/sidebar/navIcons";
 
 import { ChatActivity } from "@/gen/reliant/v1/chat_pb";
 import { useInboxCounts, useInboxProjectId } from "@/hooks/inbox-queries";
@@ -126,6 +127,7 @@ export function HousekeepingDot({ label, testId }: { label: string; testId?: str
 }
 
 export function InboxNavItem({ onOpen, href, current, icon }: InboxNavItemProps) {
+  const InboxIcon = navIcons[navigation.inbox.icon];
   const { count, informational, degraded, announcement } = useInboxBadge();
 
   // The badge is the row's trail (restyle §11.3): the count in meta, a dot
@@ -153,8 +155,8 @@ export function InboxNavItem({ onOpen, href, current, icon }: InboxNavItemProps)
 
   return (
     <SidebarRow
-      icon={icon ?? <Inbox className="size-4" />}
-      label="Inbox"
+      icon={icon ?? <InboxIcon className="size-4" />}
+      label={navigation.inbox.label}
       onClick={onOpen}
       href={href}
       current={current}

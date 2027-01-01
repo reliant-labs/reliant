@@ -446,8 +446,8 @@ describe("the user id on crash reports, which analytics does not govern", () => 
 
   it.each<[string, boolean | undefined, string]>([
     ["on", true, "u_a"],
-    ["off", false, ""],
-    ["not loaded", undefined, ""],
+    ["off", false, "u_a"],
+    ["not loaded", undefined, "u_a"],
   ])("on an error from before the SDK ran, with analytics %s", async (_setting, analyticsEnabled, held) => {
     const page = await loadPage();
     page.telemetry.setTelemetryUserId({ id: "u_a" });
@@ -500,7 +500,7 @@ describe("the user id on crash reports, which analytics does not govern", () => 
     ["replace", "u_b"],
     ["sign-out", ""],
     ["DNT", ""],
-  ])("is on nothing held, and no event is sent, after a switch off while the SDK starts (%s)", async (transition, after) => {
+  ])("follows the account, and no event is sent, after a switch off while the SDK starts (%s)", async (transition, current) => {
     const page = await loadPage();
     const { trackEvent } = await import("../analytics");
     page.signIn("u_a", true);
@@ -516,17 +516,17 @@ describe("the user id on crash reports, which analytics does not govern", () => 
     bootError();
     await starting;
 
-    await vi.waitFor(() => expect(page.errorUsers).toEqual([""]));
+    await vi.waitFor(() => expect(page.errorUsers).toEqual([current]));
     expect(page.sent()).toEqual([]);
-    expect(page.globals.userId ?? "").toBe(after);
+    expect(page.globals.userId ?? "").toBe(current);
   });
 
   // Once the switch has been off, the gate stays shut until the SDK has
-  // started, so the user is replayed as nobody.
+  // started, and crash reports name the user all the same.
   it.each<[string, boolean[]]>([
     ["off", [false]],
     ["off and on again", [false, true]],
-  ])("is on nothing held with analytics switched %s before the SDK is asked to start", async (_when, changes) => {
+  ])("is on the held errors with analytics switched %s before the SDK is asked to start", async (_when, changes) => {
     const page = await loadPage();
     page.signIn("u_a", true);
     changes.forEach((enabled) => page.settings(enabled));
@@ -535,7 +535,7 @@ describe("the user id on crash reports, which analytics does not govern", () => 
     bootError();
     await starting;
 
-    await vi.waitFor(() => expect(page.errorUsers).toEqual([""]));
+    await vi.waitFor(() => expect(page.errorUsers).toEqual(["u_a"]));
     expect(page.globals.userId).toBe("u_a");
   });
 
@@ -559,13 +559,101 @@ describe("the user id on crash reports, which analytics does not govern", () => 
     const starting = page.telemetry.initTelemetry();
     bootError();
     await starting;
-    await vi.waitFor(() => expect(page.errorUsers).toEqual([""]));
+    await vi.waitFor(() => expect(page.errorUsers).toEqual([next]));
     page.telemetry.reportErrorToTelemetry(new Error("later"));
-    await vi.waitFor(() => expect(page.errorUsers).toEqual(["", next]));
+    await vi.waitFor(() => expect(page.errorUsers).toEqual([next, next]));
     trackEvent("project_opened");
 
     expect(page.sent().map((event) => event.userId)).not.toContain("u_a");
     expect(page.globals.userId).toBe(next);
+  });
+
+  it.each([true, false])("is on no error once Do Not Track is turned on in a running page (analytics %s)", async (analyticsEnabled) => {
+    const page = await loadPage();
+    page.signIn("u_a", analyticsEnabled);
+    await page.telemetry.initTelemetry();
+    expect(page.globals.userId).toBe("u_a");
+
+    setNavigator({ doNotTrack: "1" });
+    page.telemetry.reportErrorToTelemetry(new Error("later"));
+
+    await vi.waitFor(() => expect(page.errorUsers).toEqual([""]));
+  });
+
+  // The runtime yields between naming the user and recording what it held.
+  it.each([true, false])("is on no held error once Do Not Track is turned on after the user is named (analytics %s)", async (analyticsEnabled) => {
+    const page = await loadPage();
+    const { Rum } = await import("@hyperdx/otel-web");
+    page.signIn("u_a", analyticsEnabled);
+    const stamp = vi.mocked(Rum.setGlobalAttributes).getMockImplementation()!;
+    let named = false;
+    vi.mocked(Rum.setGlobalAttributes).mockImplementation((next) => {
+      stamp(next);
+      if ((next as Attributes).userId !== "u_a") return;
+      named = true;
+      setNavigator({ doNotTrack: "1" });
+    });
+
+    const starting = page.telemetry.initTelemetry();
+    bootError();
+    await starting;
+
+    await vi.waitFor(() => expect(page.errorUsers).toEqual([""]));
+    expect(named).toBe(true);
+  });
+
+  // Only an error makes the runtime read the signals again by itself.
+  it.each([true, false])("is withdrawn once the SDK runs though no error asked (analytics %s)", async (analyticsEnabled) => {
+    const page = await loadPage();
+    const { Rum } = await import("@hyperdx/otel-web");
+    page.signIn("u_a", analyticsEnabled);
+    const stamp = vi.mocked(Rum.setGlobalAttributes).getMockImplementation()!;
+    vi.mocked(Rum.setGlobalAttributes).mockImplementation((next) => {
+      stamp(next);
+      if ((next as Attributes).userId === "u_a") setNavigator({ doNotTrack: "1" });
+    });
+
+    await page.telemetry.initTelemetry();
+
+    expect(page.globals.userId).toBe("");
+  });
+
+  it("is cleared when crash reporting is switched off, before telemetry stops listening", async () => {
+    const page = await loadPage();
+    page.telemetry.setReloadForTests(() => {});
+    page.signIn("u_a", false);
+    await page.telemetry.initTelemetry();
+    expect(page.globals.userId).toBe("u_a");
+
+    page.settings(false, false);
+
+    expect(page.globals.userId).toBe("");
+  });
+
+  it("is on no held error when crash reporting is switched off while the SDK starts", async () => {
+    const page = await loadPage();
+    page.telemetry.setReloadForTests(() => {});
+    page.signIn("u_a", false);
+    await whileTheSdkStarts(() => page.settings(false, false));
+
+    const starting = page.telemetry.initTelemetry();
+    bootError();
+    await starting;
+
+    await vi.waitFor(() => expect(page.errorUsers).toEqual([""]));
+  });
+
+  it("is named again once crash reporting is switched back on before telemetry starts", async () => {
+    const page = await loadPage();
+    page.telemetry.setTelemetryUserId({ id: "u_a" });
+    page.settings(false, false);
+    page.settings(false, true);
+
+    const starting = page.telemetry.initTelemetry();
+    bootError();
+    await starting;
+
+    await vi.waitFor(() => expect(page.errorUsers).toEqual(["u_a"]));
   });
 
   it("stays when the switch is turned off mid-session", async () => {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"time"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -198,6 +199,16 @@ type CallSite struct {
 	// call nothing retries. The write ledger recognises a write an earlier
 	// attempt may have sent by the two together.
 	Attempt int32
+	// WriteKey names a step's write across its executions: a step that is
+	// started again (after a pause, an interrupt, or when its retries ran out)
+	// is another execution of the same write. "" where nothing names it.
+	// Dispatch counts those executions from 1, DispatchAttempts is how many
+	// attempts each may make, and FirstDispatch when the first one was. The
+	// write ledger looks up what the earlier ones may have sent.
+	WriteKey         string
+	Dispatch         int32
+	DispatchAttempts int32
+	FirstDispatch    time.Time
 	// ActingIdentity and Automation: see CredentialRequest.
 	ActingIdentity string
 	Automation     string

@@ -17,6 +17,10 @@ import (
 // "chat not found" — and errors.Is(err, ErrChatNotFound) still holds.
 var ErrChatNotFound = svcerr.NotFound("chat")
 
+// ErrEndUserChatNoMachine is returned by a write that would put a chat started
+// for an Engine end user on a machine: such a chat has none.
+var ErrEndUserChatNoMachine = svcerr.FailedPrecondition("a chat for an end user has no machine")
+
 // ChatState represents the notification/lifecycle state of a chat.
 type ChatState = reliantv1.ChatState
 
@@ -274,7 +278,10 @@ type Chat struct {
 	GeneralChat         bool    `json:"general_chat,omitempty"`
 	// PhoneChat is a chat a voice call started (chats.phone_chat). Written only
 	// on insert; a branch, and a copy into a project, are text chats.
-	PhoneChat            bool    `json:"phone_chat,omitempty"`
+	PhoneChat bool `json:"phone_chat,omitempty"`
+	// HistoryUnattended is a branch whose inherited history comes from a run
+	// nobody watched (chats.history_unattended). Written only on insert.
+	HistoryUnattended    bool    `json:"history_unattended,omitempty"`
 	ID                   string  `json:"id"`
 	Title                string  `json:"title"`
 	ProjectID            string  `json:"project_id"`
@@ -387,6 +394,21 @@ type Chat struct {
 	// the store's by-id reads (store.GetChat, GetChatWithUserCheck); a list
 	// leaves such chats out instead. Read by internal/authz only.
 	ProjectDeleted bool `json:"-"`
+
+	// ProjectVisibility and ProjectOrgID are the chat's project's: who it is
+	// shared with, and its org. A chat that follows its project is read by
+	// them, and so is whether a reader of the chat who is not its owner may
+	// see the project. Set by the store's by-id
+	// reads, by the shared list, and by a list on the rows that follow; empty
+	// means private. Read by internal/authz only.
+	ProjectVisibility Visibility `json:"-"`
+	ProjectOrgID      *string    `json:"-"`
+}
+
+// CarriesUnattendedHistory reports whether what this chat holds comes from a
+// run nobody watched: its own, or one it was branched from.
+func (c *Chat) CarriesUnattendedHistory() bool {
+	return c.HistoryUnattended || TriggerEventKind(c.LaunchKind).Unattended()
 }
 
 // MainThreadID returns the chat's root thread id, or "" if no root workflow
@@ -454,6 +476,9 @@ type ChatRow struct {
 	EngineAppID *string
 	// ProjectDeleted is Chat.ProjectDeleted, set by store.GetChatRow.
 	ProjectDeleted bool
+	// ProjectVisibility and ProjectOrgID are Chat's, set by store.GetChatRow.
+	ProjectVisibility Visibility
+	ProjectOrgID      *string
 }
 
 // MainThreadID is Chat.MainThreadID for the row's root workflow.

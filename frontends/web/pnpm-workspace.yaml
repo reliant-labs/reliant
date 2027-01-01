@@ -29,7 +29,7 @@ minimumReleaseAgeExclude:
   # (vitest 5 no longer reads the global jest.Matchers that 6.x/7.x augment).
   # Published 2026-11-19; drop this line once it is past the release-age window.
   - '@testing-library/jest-dom@8.0.0'
-  - "@reliantlabs/forge-web-runtime@0.13.19 || 0.14.10 || 0.14.12 || 0.14.13"
+  - '@reliantlabs/forge-web-runtime@0.13.19 || 0.14.16 || 0.14.17'
 # Dependency versions forced past what a package pins.
 #   monaco-editor pins dompurify exactly (3.4.15 in 0.57.0); keep its copy on
 #   the same patched release as ours.
@@ -39,6 +39,16 @@ minimumReleaseAgeExclude:
 overrides:
   monaco-editor>dompurify: ^3.4.17
   cross-spawn@<7.1.0: ^7.1.0
+  # Held below the releases that need more than Node 22.12.0, our floor
+  # (package.json engines.node), which engineStrict refuses. Newer ones of
+  # stylelint's cache need hashery 3 or hookified 3 (Node >=22.18), and
+  # eslint-visitor-keys 5 needs >=22.13. All can go once the floor is >=22.18.
+  file-entry-cache@^11: 11.1.5
+  flat-cache@^6: 6.1.23
+  cacheable@^2: 2.5.0
+  '@cacheable/memory@^2': 2.2.0
+  '@cacheable/utils@^2': 2.5.0
+  '@typescript-eslint/visitor-keys>eslint-visitor-keys': ^4.2.1
 # Fixes applied to a dependency until upstream ships them (`pnpm patch`).
 #   @monaco-editor/loader: makeCancelable left a .then(onFulfilled) uncaught,
 #   so a Monaco CDN script that failed to load raised an unhandled rejection

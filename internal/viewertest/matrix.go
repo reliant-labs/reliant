@@ -15,7 +15,9 @@ const (
 	Answered
 	// Stream: a server stream; StreamingService's own tests decide it.
 	Stream
-	// Dedicated: SharingService; its own tests hold every rule of it.
+	// Dedicated: a service or rpc whose answer sharing alone does not decide
+	// (SharingService, WorkService, a folder's writes); its own tests hold
+	// every rule of it.
 	Dedicated
 )
 
@@ -38,6 +40,9 @@ func (v Viewer) String() string {
 // as code. Answered is exactly the read sites that serve viewers
 // (authz.WithViewerReads, internal/authz shareGuard.viewerReadSites); every
 // other rpc gives a viewer exactly what it gives an outsider.
+//
+// The rows hold however the chat is shared: on its own, or following its
+// project (Fixture.FollowProject).
 var Matrix = map[string]Viewer{
 	// The transcript, its run and its plan: the read-only chat.
 	"reliant.v1.ChatService/GetChat":               Answered,
@@ -56,6 +61,13 @@ var Matrix = map[string]Viewer{
 	"reliant.v1.WaitService/ListWaits": Answered,
 	// The project card, without its path.
 	"reliant.v1.ProjectService/GetProject": Answered,
+
+	// A folder holding a project shared with them: its name and the members
+	// they can read. Changing it turns on more than sharing (its creator, an
+	// admin, each project's owner): internal/handlers/project_group's tests.
+	"reliant.v1.ProjectGroupService/GetProjectGroup":    Answered,
+	"reliant.v1.ProjectGroupService/UpdateProjectGroup": Dedicated,
+	"reliant.v1.ProjectGroupService/DeleteProjectGroup": Dedicated,
 
 	// The bodies a STUB read left out, for a viewer only those their FULL
 	// read shows: a tool call's input, never a tool result.
@@ -287,8 +299,23 @@ var Matrix = map[string]Viewer{
 	"reliant.v1.WorktreeService/ListWorktreeRecoveries": AsOutsider,
 	"reliant.v1.WorktreeService/ListWorktrees":          AsOutsider,
 	"reliant.v1.WorktreeService/PruneWorktrees":         AsOutsider,
+
+	// Tasks and goals are the org's, not a chat's or a project's: every
+	// member reads and writes them, shared or not. What sharing adds is that
+	// a member sees a link to a shared chat, and a shared project's id
+	// (internal/work TestWork_SharingShowsWhatAMemberMayRead).
+	"reliant.v1.WorkService/AddWorkComment":   Dedicated,
+	"reliant.v1.WorkService/AddWorkLink":      Dedicated,
+	"reliant.v1.WorkService/AddWorkWait":      Dedicated,
+	"reliant.v1.WorkService/ClaimWorkTask":    Dedicated,
+	"reliant.v1.WorkService/GetWorkTask":      Dedicated,
+	"reliant.v1.WorkService/ListWorkClaims":   Dedicated,
+	"reliant.v1.WorkService/ListWorkComments": Dedicated,
+	"reliant.v1.WorkService/ListWorkEvents":   Dedicated,
+	"reliant.v1.WorkService/MoveWorkTask":     Dedicated,
+	"reliant.v1.WorkService/UpdateWorkTask":   Dedicated,
 }
 
 // matrixKeys are the request fields that make an rpc "take a chat or a
 // project" for TestMatrixCoversEveryChatOrProjectRPC.
-var matrixKeys = []string{"chat_id", "project_id", "plan_id", "message_id", "task_id"}
+var matrixKeys = []string{"chat_id", "project_id", "plan_id", "message_id", "task_id", "group_id"}

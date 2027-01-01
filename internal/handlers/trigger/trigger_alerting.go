@@ -76,11 +76,12 @@ func (s *Service) createNotConnected(t *core.Trigger) func(context.Context, erro
 	}
 }
 
-// updateNotConnected leaves the edit and the trigger as they are: a failed
-// provision leaves the receiver the trigger already had.
+// updateNotConnected leaves the edit and the trigger as they are. Whether the
+// trigger still has the receiver it had is not known here: a call that failed
+// may have been applied.
 func (s *Service) updateNotConnected(_ context.Context, cause error) error {
-	return notConnected("The change was saved and the automation is still on. Its connection to your alerts was not updated", cause,
-		"An alert connection it already had stays as it was. Update the automation again to retry.")
+	return notConnected("The change was saved and the automation is still on, but its connection to your alerts could not be updated", cause,
+		"Until that works it may get no alerts, or alerts as they were set before. Update the automation again to retry.")
 }
 
 // undoNotConnected runs undo on a context the request's end does not cancel,

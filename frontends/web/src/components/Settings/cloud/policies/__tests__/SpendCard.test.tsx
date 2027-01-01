@@ -22,7 +22,7 @@ import {
 } from "@/gen/controlplane/controlplane/v1/org_policy_pb";
 import type { OrgMember } from "@/services/controlPlane/members";
 
-import { SpendCard } from "../cards/SpendCard";
+import { SpendCard, spendSummary } from "../cards/SpendCard";
 import { renderCard } from "./cardHarness";
 
 const usd = (n: number) => BigInt(n) * 1_000_000_000n;
@@ -56,6 +56,11 @@ describe("SpendCard", () => {
     );
     expect(screen.getByTestId("policy-spend-overrides")).toHaveTextContent("Ada: No limit");
     expect(await screen.findByTestId("policy-usage-member")).toHaveTextContent("You've used $12 of your $50 monthly limit.");
+  });
+
+  it("says a month for a limit with no period set, as it is counted", () => {
+    const orgCap = create(SpendCapSchema, { usdNanos: usd(400) });
+    expect(spendSummary(create(SpendPolicySchema, { orgCap }))).toContain("at most $400 a month");
   });
 
   it("keeps a typed amount in nanos, and ignores what is not one", async () => {

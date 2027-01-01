@@ -232,6 +232,61 @@ func ProjectPipelineEnrolled(ctx context.Context, db orm.Context, projectID stri
 	return enrolled, nil
 }
 
+// ProjectOwnedHostedApps is the hosted apps the project owns: its valid
+// links (the project is in the link's org), by app name. A project that owns
+// one cannot move to another org: MoveProjectOrg refuses it with
+// core.ErrProjectOwnsHostedApp, in the transaction that would move it, and
+// MoveProjectToOrg before it records a move. A link can outlive an app
+// deleted on its own; only the org's app list tells (DropGoneProjectAppLink).
+func ProjectOwnedHostedApps(ctx context.Context, db orm.Context, projectID string) ([]core.OwnedHostedApp, error) {
+	var rows []struct {
+		OrgID       string    `bun:"org_id"`
+		ProjectID   string    `bun:"project_id"`
+		AppName     string    `bun:"app_name"`
+		HostedAppID *string   `bun:"hosted_app_id"`
+		UpdatedAt   time.Time `bun:"updated_at"`
+	}
+	if err := db.Bun().NewRaw(`SELECT l.org_id, l.project_id, l.app_name, l.hosted_app_id, l.updated_at
+FROM project_hosted_apps l JOIN projects p ON p.id = l.project_id AND p.org_id = l.org_id
+WHERE l.project_id = ?0 ORDER BY l.app_name`, projectID).Scan(ctx, &rows); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("read the apps the project owns: %w", err)
+	}
+	out := make([]core.OwnedHostedApp, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, core.OwnedHostedApp{
+			OrgID: r.OrgID, ProjectID: r.ProjectID, AppName: r.AppName,
+			HostedAppID: r.HostedAppID, UpdatedAt: r.UpdatedAt,
+		})
+	}
+	return out, nil
+}
+
+// DropGoneProjectAppLink deletes read, the link of an app the caller found
+// its org no longer has, and reports whether it did. Under LockOrgApp, and
+// only the row as read: one written since (a new app of the same name
+// linked, its id adopted, a merge) is left alone.
+func DropGoneProjectAppLink(ctx context.Context, db orm.Context, read core.OwnedHostedApp) (bool, error) {
+	var dropped bool
+	err := db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		if err := LockOrgApp(ctx, db, read.OrgID, read.AppName); err != nil {
+			return err
+		}
+		res, err := db.Bun().NewRaw(`DELETE FROM project_hosted_apps
+WHERE org_id = ?0 AND app_name = ?1 AND project_id = ?2 AND hosted_app_id IS NOT DISTINCT FROM ?3 AND updated_at = ?4`,
+			read.OrgID, read.AppName, read.ProjectID, read.HostedAppID, read.UpdatedAt).Exec(ctx)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		dropped = n == 1
+		return err
+	})
+	if err != nil {
+		return false, fmt.Errorf("drop the link of a gone app: %w", err)
+	}
+	return dropped, nil
+}
+
 // The statement set of the move's transaction (design §3.2, step 4). Each
 // is bounded to the project by its id; ?1 is always the target org.
 const (
@@ -369,7 +424,8 @@ func CommitProjectOrgMove(ctx context.Context, db orm.Context, c core.ProjectOrg
 //     run's admission takes (withChatWorktreeAdmission, and the workflows
 //     admission trigger), so no run starts between the check and the
 //     update. Then the quiescence predicate on the locked rows; anything
-//     running refuses with ErrProjectNotQuiescent and Blockers.
+//     running refuses with ErrProjectNotQuiescent and Blockers. An
+//     enrolled pipeline or an owned hosted app refuses here too.
 //  4. the updates: the project, its chats, their runs and its triggers
 //     restamped; the chats' threads' sticky accounts that another org
 //     funds cleared; shares cleared with a share_events row each; enabled
@@ -444,6 +500,14 @@ func MoveProjectOrg(ctx context.Context, db orm.Context, c core.ProjectOrgMoveCo
 		return nil, err
 	case enrolled:
 		return nil, core.ErrProjectPipelineEnrolled
+	}
+	// The project row is locked and every link writer locks it FOR SHARE
+	// (lockAppLinkTarget), so no app is linked after this read.
+	switch apps, err := ProjectOwnedHostedApps(ctx, db, move.ProjectID); {
+	case err != nil:
+		return nil, err
+	case len(apps) > 0:
+		return nil, core.ErrProjectOwnsHostedApp
 	}
 
 	at := c.At
@@ -541,6 +605,11 @@ func MoveProjectOrg(ctx context.Context, db orm.Context, c core.ProjectOrgMoveCo
 	}
 	if err := restampMovedTriggerFunding(ctx, db, c, move); err != nil {
 		return nil, fmt.Errorf("re-stamp the moved triggers' unattended funding: %w", err)
+	}
+
+	// Its groups are the source org's.
+	if _, err := db.Bun().NewRaw(`DELETE FROM project_group_members WHERE project_id = ?`, move.ProjectID).Exec(ctx); err != nil {
+		return nil, fmt.Errorf("take the project out of its groups: %w", err)
 	}
 
 	moved, err := TransitionProjectOrgMove(ctx, db, move.ID,
