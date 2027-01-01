@@ -1489,17 +1489,15 @@ message DeployMigrationSet {
 
 // DeployGate is one check's result, recorded against a promotion.
 //
-// A CHECK'S RESULT IS EVIDENCE. RecordGate takes it from a `deploy:write`
-// token or an org member — deliberately BELOW promote's authority, so a CI
-// test job's token needs none of it — which means such a caller can record a
-// `passed` gate for a check it never ran. Enforcement built on a check MUST
-// re-run or re-verify it; it must not trust a row here.
+// A CHECK'S RESULT IS EVIDENCE. RecordGate takes it from whoever may promote
+// to the promotion's environment: deploy:write on that environment. Such a
+// caller can still record a `passed` gate for a check it never ran, so
+// enforcement built on a check MUST re-run or re-verify it; it must not trust a
+// row here.
 //
 // A DEPLOY'S OWN GATES are read as fact: "apply" and "cluster-rollout" say a
 // release went live (and the latter releases a mixed environment's hosted
 // part), "external_upload/<name>" that an irreversible upload completed.
-// Recording one takes what promoting to the promotion's environment takes:
-// deploy:write on that environment.
 message DeployGate {
   // "lint", "test", "smoke", "rollout", "qa-signoff".
   string name = 1;

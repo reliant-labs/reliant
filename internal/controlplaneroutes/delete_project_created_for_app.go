@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/logging"
 )
@@ -72,7 +73,7 @@ type deleteProjectCreatedForAppResponse struct {
 // Authenticated as NewLinkAppToProjectHandler is: only the short-lived
 // internal-service JWT, never a user's credential. With no user there is no
 // membership to check; the deletion is recorded as the request's actor.
-func NewDeleteProjectCreatedForAppHandler(store DeleteProjectCreatedForAppStore, secret string) http.Handler {
+func NewDeleteProjectCreatedForAppHandler(store DeleteProjectCreatedForAppStore, keys *auth.InternalServiceKeys) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != http.MethodPost {
@@ -80,7 +81,7 @@ func NewDeleteProjectCreatedForAppHandler(store DeleteProjectCreatedForAppStore,
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		if secret == "" || store == nil || !validHostedRedeemBearer(r.Header.Get("Authorization"), secret) {
+		if store == nil || !keys.ValidBearer(r.Context(), r.Header.Get("Authorization")) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}

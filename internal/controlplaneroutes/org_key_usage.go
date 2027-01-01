@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -56,7 +57,7 @@ type orgKeyUsageResponse struct {
 //
 // It accepts only the short-lived internal-service JWT (the one
 // /internal/hosted-http/redeem accepts), never a user's credential.
-func NewOrgKeyUsageHandler(usage OrgKeyUsageStore, secret string) http.Handler {
+func NewOrgKeyUsageHandler(usage OrgKeyUsageStore, keys *auth.InternalServiceKeys) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != http.MethodPost {
@@ -64,7 +65,7 @@ func NewOrgKeyUsageHandler(usage OrgKeyUsageStore, secret string) http.Handler {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		if secret == "" || usage == nil || !validHostedRedeemBearer(r.Header.Get("Authorization"), secret) {
+		if usage == nil || !keys.ValidBearer(r.Context(), r.Header.Get("Authorization")) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}

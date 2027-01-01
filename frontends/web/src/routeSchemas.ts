@@ -234,6 +234,12 @@ export const authSearchSchema = z.object({
   redirect: z.string().optional(),
 });
 
+/**
+ * Free text the router may have parsed as JSON: a search for "981" or a
+ * version "1.2" arrives as a number, and must stay the text it was.
+ */
+const textParam = z.union([z.string(), z.number().transform(String)]).optional().catch(undefined);
+
 // Search params for the apps list (Projects' apps, `/projects?show=apps`; once
 // `/apps`). `claimed` names the app (the forge project) a
 // finished claim just made the user's own, so the page can point at it. It is
@@ -249,11 +255,13 @@ export const appsSearchSchema = z.object({
 });
 
 // Search params for `/projects`: the filter (`show`: every project, or only the
-// apps, or only the sites; components/Projects/ProjectsPage.tsx), plus what
+// apps, or only the sites) and a search (`q`, which the page starts with;
+// components/Projects/ProjectsPage.tsx), plus what
 // the Apps page took, since a claim now lands on Projects' apps and the
 // retired /apps and /sites redirect there with their query (lib/paths/legacy.ts).
 export const projectsSearchSchema = appsSearchSchema.extend({
   show: z.enum(["apps", "sites"]).optional().catch(undefined),
+  q: textParam,
   /** With several projects in the shell, the page is their Home; `browse` lists every project instead. */
   browse: z.coerce.number().optional().catch(undefined),
 });
@@ -761,12 +769,6 @@ export const forgeConsoleUsageSearchSchema = forgeConsoleSearchSchema.extend({
 export const forgeConsoleEnvironmentsSearchSchema = forgeConsoleSearchSchema.extend({
   show: z.enum(["previews"]).optional().catch(undefined),
 });
-
-/**
- * Free text the router may have parsed as JSON: a search for "981" or a
- * version "1.2" arrives as a number, and must stay the text it was.
- */
-const textParam = z.union([z.string(), z.number().transform(String)]).optional().catch(undefined);
 
 /**
  * Releases: the scope, and the list's filters — text, author, status, and

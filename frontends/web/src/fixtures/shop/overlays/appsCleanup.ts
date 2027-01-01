@@ -6,7 +6,8 @@
  * eight projects, its app-only rows are
  *
  *   16 live            status-page (the pack's) and 15 more, each with prod
- *   45 not deployed    no live environment: the "Not deployed" fold
+ *   45 not deployed    no live environment: with the live ones in the "Apps
+ *                      without a project" fold, after them
  *    2 scheduled       deleted, purged in 3 and 6 days: "Recently deleted"
  *
  * `projects-apps-cleanup` is Alex as the pack has them, an org admin (who

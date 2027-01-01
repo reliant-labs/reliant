@@ -96,7 +96,7 @@ func (s *Service) UpdateTrigger(
 		}
 		// A managed webhook follows the edit: re-provisioned while enabled
 		// (its project, and so its scope, may have changed), removed while
-		// paused. A failed provision leaves the receiver it already had.
+		// paused. A failed provision keeps the edit (updateNotConnected).
 		if s.managed(updated) {
 			if updated.Enabled {
 				if err := s.provisionAlerting(ctx, updated, s.updateNotConnected); err != nil {

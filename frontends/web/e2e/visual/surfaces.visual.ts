@@ -668,7 +668,8 @@ const SURFACES: Surface[] = [
     name: 'projects',
     path: '/projects',
     on: ['desktop', 'mobile'],
-    ready: (page) => page.getByText('ledger-worker', { exact: true }).first(),
+    // The two app-only rows are in the apps fold, closed here.
+    ready: (page) => page.getByTestId('projects-section-apps-toggle'),
     harness: { overlays: ['projects-page'] },
   },
   {

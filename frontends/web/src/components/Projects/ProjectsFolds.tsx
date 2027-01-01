@@ -5,9 +5,10 @@
  *
  *   SectionFoldHeading     a section's heading as a disclosure: its label, its
  *                          count, a chevron, and for an org owner or admin a
- *                          "Select all" that opens it and selects every row
- *                          in it (the bulk bar then deletes them through
- *                          BulkDeleteDialog, with all its confirmations).
+ *                          button that opens it and selects some of its rows,
+ *                          saying which ("Select 42 not deployed"; the bulk
+ *                          bar then deletes them through BulkDeleteDialog,
+ *                          with all its confirmations).
  *   RecentlyDeletedSection the org's apps scheduled for deletion, folded:
  *                          each with the date it will be purged and a link to
  *                          its page, where Cancel deletion lives
@@ -34,14 +35,18 @@ interface FoldHeadingProps {
   onToggle: () => void;
   /** The element the heading shows and hides. */
   controls: string;
-  /** Select every row of the section (opening it); absent, no Select all. */
-  onSelectAll?: () => void;
+  /**
+   * Select `count` of the section's rows (opening it), named by what they are
+   * ("Select 42 not deployed"); absent, or with none to select, no button.
+   */
+  selectSome?: { count: number; label: string; onSelect: () => void };
 }
 
-/** A folded section's heading: a disclosure button, and Select all for whoever may delete them. */
-export function SectionFoldHeading({ id, label, count, open, onToggle, controls, onSelectAll }: FoldHeadingProps) {
+/** A folded section's heading: a disclosure button, and its select button for whoever may delete. */
+export function SectionFoldHeading({ id, label, count, open, onToggle, controls, selectSome }: FoldHeadingProps) {
   return (
-    <div className="flex items-center gap-2 px-1">
+    // Wraps: on a phone the button takes its own line rather than squeeze the heading.
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1">
       <h2 id={id} className="text-ui font-medium text-muted-foreground">
         <button
           type="button"
@@ -56,14 +61,14 @@ export function SectionFoldHeading({ id, label, count, open, onToggle, controls,
           <span className="text-meta tabular-nums">({count})</span>
         </button>
       </h2>
-      {onSelectAll && (
+      {selectSome && selectSome.count > 0 && (
         <button
           type="button"
-          onClick={onSelectAll}
+          onClick={selectSome.onSelect}
           className="ml-auto rounded-md px-1 text-meta text-muted-foreground hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          data-testid={`${id}-select-all`}
+          data-testid={`${id}-select`}
         >
-          Select all {count}
+          Select {selectSome.count} {selectSome.label}
         </button>
       )}
     </div>
