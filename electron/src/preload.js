@@ -193,6 +193,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
     return () => ipcRenderer.removeListener('daemon-connected', listener);
   },
 
+  // Whether the server refuses this computer's sign-in (its token was revoked),
+  // now and on every change. Signing out and in again replaces the token.
+  isDaemonSignInRefused: () => ipcRenderer.invoke('daemon:is-sign-in-refused'),
+  onDaemonSignInRefused: (callback) => {
+    const listener = (_event, refused) => callback(refused);
+    ipcRenderer.on('daemon-sign-in-refused', listener);
+    return () => ipcRenderer.removeListener('daemon-sign-in-refused', listener);
+  },
+
   // Start the RFC 8252 loopback listener and return the redirect_uri the
   // provider should send the code to.
   //

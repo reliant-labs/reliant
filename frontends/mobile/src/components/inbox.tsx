@@ -13,16 +13,18 @@ import {
 import { inbox } from "../lib/chats";
 import { describeInboxItem, type ReviewFocus } from "../lib/inbox-item";
 import { usePalette } from "../lib/theme";
+import { usePollInterval } from "../shell/context";
 import { Action } from "./action";
 import { NativeIcon } from "./native-icon";
 
 export function useChatInbox(enabled = true, orgId?: string) {
+  const poll = usePollInterval(15_000);
   return useQuery({
     queryKey: ["chat-inbox"],
     enabled,
     queryFn: ({ signal }) => inbox.listInbox({ orgId, limit: 60 }, { signal }),
     refetchOnWindowFocus: true,
-    refetchInterval: 15_000,
+    refetchInterval: poll,
   });
 }
 

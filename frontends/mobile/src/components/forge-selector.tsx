@@ -17,34 +17,49 @@ import {
 import { listMyOrganizations, type Organization } from "../lib/organizations";
 import { usePalette } from "../lib/theme";
 import { Action } from "./action";
+import { NativeIcon } from "./native-icon";
 
 // This is a verified selection, not a credential or authorization grant. Consumers must
 // still authorize their own reads. It exists only while this selector is mounted.
 export type ForgeSelection = { orgId: string; app: string; environment: ForgeEnvironment };
 
-export function ForgeSelector({ org }: { org: Organization }) {
+export function ForgeSelector({
+  org,
+  heading,
+}: {
+  org: Organization;
+  /** Plainer words, and a chevron, where the panel is not a Settings list item. */
+  heading?: { title: string; detail: string };
+}) {
   const c = usePalette();
   const [open, setOpen] = useState(false);
   const retire = useRef<() => void>(() => {});
   const [initialEpoch] = useState(getIdentityEpoch);
   const epoch = useSyncExternalStore(onSessionTokenChange, getIdentityEpoch, getIdentityEpoch);
   if (epoch !== initialEpoch) return null;
+  const scope = `${org.name || org.id} · Not saved`;
   return (
     <View style={styles.section}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Forge app and environment"
+        accessibilityLabel={heading?.title ?? "Forge app and environment"}
+        accessibilityValue={{ text: scope }}
         accessibilityState={{ expanded: open }}
-        style={styles.trigger}
+        style={[styles.trigger, heading && styles.disclosure]}
         onPress={() => {
           if (open) retire.current();
           setOpen((value) => !value);
         }}
       >
-        <Text style={[styles.heading, { color: c.ink }]}>
-          Forge app and environment {open ? "−" : "+"}
-        </Text>
-        <Text style={{ color: c.quiet }}>{org.name || org.id} · Not saved</Text>
+        <View style={styles.headingCopy}>
+          <Text style={[styles.heading, { color: c.ink }]}>
+            {heading?.title ?? `Forge app and environment ${open ? "−" : "+"}`}
+          </Text>
+          <Text style={{ color: c.quiet }}>{heading?.detail ?? scope}</Text>
+        </View>
+        {heading ? (
+          <NativeIcon name={open ? "chevron.down" : "chevron.right"} size={14} color={c.quiet} />
+        ) : null}
       </Pressable>
       {open ? <Selector key={org.id} orgId={org.id} retireRef={retire} /> : null}
     </View>
@@ -273,6 +288,8 @@ function EnvironmentPanels({
 const styles = StyleSheet.create({
   section: { marginTop: 24, gap: 12 },
   trigger: { minHeight: 44, justifyContent: "center" },
+  disclosure: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8 },
+  headingCopy: { flexShrink: 1, flexGrow: 1 },
   heading: { fontSize: 16, fontWeight: "600" },
   list: { gap: 10 },
   row: { minHeight: 44, justifyContent: "center", borderBottomWidth: StyleSheet.hairlineWidth },

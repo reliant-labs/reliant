@@ -15,13 +15,14 @@
  * who can send has their own unread messages read instead.
  */
 
-import { screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ChatAccessLevel, ChatActivity } from "../../../gen/reliant/v1/chat_pb";
 import { useActivityStore } from "../../../store/activityStore";
 import { renderWithQuery } from "../../../test/renderWithQuery";
 import { SurfaceProvider } from "../../../lib/surfaceContext";
+import { quoteSource } from "../../../lib/quoteReply";
 
 type ChatState = {
   id: string;
@@ -247,5 +248,43 @@ describe("ChatPresenter: following someone else's run", () => {
     useActivityStore.getState().setActivity("chat-1", ChatActivity.RUNNING);
     renderWithQuery(presenter(true));
     expect(screen.getByTestId("thinking")).toHaveAttribute("data-stop", "yes");
+  });
+});
+
+describe("ChatPresenter: replying to selected text by the reader's access", () => {
+  /** Selects a message's text, as the mouse does. The timeline is a stub here, so the message is beside it. */
+  async function selectMessageText() {
+    Range.prototype.getClientRects = () => [new DOMRect(100, 300, 200, 20)] as unknown as DOMRectList;
+    window.getSelection()?.selectAllChildren(screen.getByTestId("message-text"));
+    await act(async () => {
+      document.body.dispatchEvent(Object.assign(new MouseEvent("pointerup", { bubbles: true }), { pointerType: "mouse" }));
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    });
+  }
+  const withMessage = () => (
+    <>
+      <p {...quoteSource("chat-1", "m1")} data-testid="message-text">An answer.</p>
+      {presenter()}
+    </>
+  );
+  afterEach(() => {
+    window.getSelection()?.removeAllRanges();
+    Reflect.deleteProperty(Range.prototype, "getClientRects");
+  });
+
+  it("offers a member who can reply the menu", async () => {
+    state.chat = member(ChatAccessLevel.REPLY);
+    renderWithQuery(withMessage());
+    await expectMemberComposer();
+    await selectMessageText();
+    expect(screen.getByRole("dialog", { name: "Selected text" })).toBeInTheDocument();
+  });
+
+  it("offers a read-only viewer none", async () => {
+    state.chat = member(ChatAccessLevel.VIEW);
+    renderWithQuery(withMessage());
+    expectReadOnly();
+    await selectMessageText();
+    expect(screen.queryByRole("dialog", { name: "Selected text" })).toBeNull();
   });
 });

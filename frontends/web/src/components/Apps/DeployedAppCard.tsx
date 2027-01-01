@@ -11,82 +11,22 @@
  * status of that environment. Nothing is parsed out of forge's output.
  */
 
+import type { ShellDeploy } from "@reliantlabs/app-core/deploy-command";
 import { ArrowRight, Clock, Rocket } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 
 import { useCloudEnvironments, useCloudEnvStatus } from "@/hooks/forge-queries";
 import { useGoToBilling } from "@/hooks/useGoToBilling";
 import { useOrgScope } from "@/lib/orgScope";
-import { isShellTool } from "@/lib/toolFormatters";
 import { cn } from "@/lib/utils";
-import { appLinksOf, deployedEnvOf } from "@/services/forge/apps";
+import { appLinksOf } from "@/services/forge/apps";
 import { useProjectStore } from "@/store/projectStore";
 
 import { consolePath } from "../Forge/Console/paths";
 import { LiveLink } from "./appParts";
 import { projectsHref } from "@/lib/paths";
 
-/** forge's exit status for a deploy queued on billing: it goes out once billing is set up. */
-const EXIT_QUEUED = 7;
-
-export interface ShellDeploy {
-  env: string;
-  queued: boolean;
-}
-
-/**
- * The deploy a finished shell call made, or null. Only a call that succeeded
- * (or was queued on billing) made one: a failed deploy produced nothing to
- * link to, and a backgrounded one has not finished.
- */
-export function deployOfShellCall(
-  input: Record<string, unknown> | string | undefined,
-  result: { content: string; is_error?: boolean } | undefined
-): ShellDeploy | null {
-  if (!result || result.is_error) return null;
-  const command = commandOf(input);
-  const env = command ? deployedEnvOf(command) : null;
-  if (!env) return null;
-  const exit = exitCodeOf(result.content);
-  if (exit === "background") return null;
-  if (exit === EXIT_QUEUED) return { env, queued: true };
-  if (exit !== 0 && exit !== null) return null;
-  return { env, queued: false };
-}
-
-/** The command line, from an input object or its JSON — nested once, as older calls recorded it. */
-function commandOf(input: Record<string, unknown> | string | undefined): string {
-  if (!input) return "";
-  if (typeof input === "object") return typeof input.command === "string" ? commandOf(input.command) : "";
-  if (!input.trim().startsWith("{")) return input;
-  try {
-    const parsed = JSON.parse(input) as { command?: unknown };
-    return typeof parsed.command === "string" ? parsed.command : input;
-  } catch {
-    return input;
-  }
-}
-
-/** The structured shell result's exit code; null for a plain-text result, which carries none. */
-function exitCodeOf(content: string): number | null | "background" {
-  if (!content.startsWith("{")) return null;
-  try {
-    const parsed = JSON.parse(content) as { exit_code?: unknown; backgrounded?: unknown };
-    if (parsed.backgrounded) return "background";
-    return typeof parsed.exit_code === "number" ? parsed.exit_code : null;
-  } catch {
-    return null;
-  }
-}
-
-/** The deploy a tool call made, or null: only a shell call deploys. */
-export function deployOfToolCall(
-  name: string,
-  input: Record<string, unknown> | string | undefined,
-  result: { content: string; is_error?: boolean } | undefined
-): ShellDeploy | null {
-  return isShellTool(name) ? deployOfShellCall(input, result) : null;
-}
+export { deployOfShellCall, deployOfToolCall, type ShellDeploy } from "@reliantlabs/app-core/deploy-command";
 
 /** A deploy's outcome, drawn as the footer of its tool call's box. */
 export function DeployedAppCard({ deploy }: { deploy: ShellDeploy }) {

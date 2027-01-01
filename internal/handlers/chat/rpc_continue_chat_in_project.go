@@ -13,6 +13,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
+	"github.com/reliant-labs/reliant/internal/chathold"
 	"github.com/reliant-labs/reliant/internal/daemonchoice"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -80,6 +81,9 @@ func (s *Service) ContinueChatInProject(ctx context.Context, req *connect.Reques
 	err = s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(tx context.Context) error {
 		current, err := s.chats().GetChatWithUserCheck(tx, source.ID, userID)
 		if err != nil {
+			return err
+		}
+		if err := chathold.CheckCopy(tx, s.deps.Workflows, source.ID, chathold.ContinuedElsewhere); err != nil {
 			return err
 		}
 		project, err := s.continuationProject(tx, userID, target.ID)

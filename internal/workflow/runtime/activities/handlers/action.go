@@ -46,7 +46,10 @@ type ActionActivity struct {
 	runner      writeledger.Runner
 	credentials httpaction.CredentialSource
 	hosted      HostedActionExecutor
-	secrets     SecretResolver
+	// ledger is what runner records its calls in, for the hosted call, which
+	// runner does not make (action_hosted.go).
+	ledger  writeledger.Service
+	secrets SecretResolver
 	// requests files a credential request when control-plane refuses a
 	// step's secret because the workflow is not on its access list; nil
 	// files none.
@@ -107,6 +110,7 @@ func (a *ActionActivity) WithLedger(rec writeledger.Service) *ActionActivity {
 	clone := *a
 	if rec != nil {
 		clone.runner = rec.Wrap(a.runner)
+		clone.ledger = rec
 	}
 	return &clone
 }
@@ -220,9 +224,9 @@ func (a *ActionActivity) Execute(ctx context.Context, input ActivityInput) (*rel
 		ctx, call := telemetry.StartIntegrationCall(httpaction.WithCallOrg(ctx, a.credentials, rtx.WorkflowID),
 			resolved.Manifest.GetId(), resolved.Spec.GetId(), uses,
 			attribute.Bool(telemetry.AttrIntegrationHosted, true))
-		out := a.executeHosted(ctx, uses, grant, params, rtx)
+		out, failure := a.executeHosted(ctx, resolved, uses, grant, params, rtx)
 		endHostedCall(call, out, params)
-		return out, nil
+		return out, failure
 	}
 
 	// A run that says nothing of whom it was started for goes by the chat as
@@ -234,18 +238,7 @@ func (a *ActionActivity) Execute(ctx context.Context, input ActivityInput) (*rel
 		}
 	}
 
-	inv := serverActionInvocation(ctx, rtx)
-	site := httpaction.CallSite{
-		RunID: rtx.WorkflowID, NodeID: rtx.StepID, ToolCallID: invokeToolCallID(rtx.WorkflowID, rtx.StepID, rtx.LoopNodeID, rtx.LoopIteration),
-		ExecutionKey: inv.ExecutionKey, Attempt: inv.Attempt,
-		WriteKey: writeKey(inv, rtx), Dispatch: rtx.WriteDispatch, DispatchAttempts: activitytypes.StepActivityMaxAttempts, FirstDispatch: rtx.WriteStartedAt,
-		ActingIdentity: rtx.ActingIdentity, Automation: rtx.Automation,
-		// A workflow's own action step: the one caller a server-side
-		// repository content write is allowed from (httpaction's
-		// repoContentWrites).
-		WorkflowStep: true,
-		Attachments:  chatattach.ForChat(a.attachments, rtx.ChatID),
-	}
+	site := a.callSite(ctx, rtx)
 	if len(slots) > 0 {
 		cred, failure := a.secretHeaderCredential(ctx, input, uses, slots, stepHost(params))
 		if failure != nil {
@@ -258,7 +251,7 @@ func (a *ActionActivity) Execute(ctx context.Context, input ActivityInput) (*rel
 	result, runErr := a.runner.RunAuthenticated(ctx, resolved.Manifest, resolved.Spec, params, a.credentials, site)
 	// A write an earlier attempt of this step may have sent was not sent
 	// again (action_write_cut_off.go).
-	if out, failure, cut := writeCutOff(ctx, uses, rtx.Unattended, runErr); cut {
+	if out, failure, cut := writeCutOff(ctx, uses, rtx, runErr); cut {
 		activity.GetLogger(ctx).Warn("[Action] Not sending a write an earlier attempt may have sent", "stepID", rtx.StepID, "uses", uses,
 			"attempt", site.Attempt, "reason", runErr)
 		return out, failure
@@ -302,6 +295,22 @@ func (a *ActionActivity) Execute(ctx context.Context, input ActivityInput) (*rel
 	activity.GetLogger(ctx).Debug("[Action] Completed", "stepID", rtx.StepID, "uses", uses,
 		"isError", out.IsError, "status", out.StatusCode)
 	return out, nil
+}
+
+// callSite is the step's call as the runner and the write ledger know it.
+func (a *ActionActivity) callSite(ctx context.Context, rtx RuntimeContext) httpaction.CallSite {
+	inv := serverActionInvocation(ctx, rtx)
+	return httpaction.CallSite{
+		RunID: rtx.WorkflowID, NodeID: rtx.StepID, ToolCallID: invokeToolCallID(rtx.WorkflowID, rtx.StepID, rtx.LoopNodeID, rtx.LoopIteration),
+		ExecutionKey: inv.ExecutionKey, Attempt: inv.Attempt,
+		WriteKey: writeKey(inv, rtx), Dispatch: rtx.WriteDispatch, DispatchAttempts: activitytypes.StepActivityMaxAttempts, FirstDispatch: rtx.WriteStartedAt,
+		ActingIdentity: rtx.ActingIdentity, Automation: rtx.Automation,
+		// A workflow's own action step: the one caller a server-side
+		// repository content write is allowed from (httpaction's
+		// repoContentWrites).
+		WorkflowStep: true,
+		Attachments:  chatattach.ForChat(a.attachments, rtx.ChatID),
+	}
 }
 
 // secretHeaderCredential resolves the secrets the step's header slots name and

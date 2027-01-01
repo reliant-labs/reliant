@@ -53,6 +53,33 @@ export function useLocalDaemonId(refreshKey?: unknown): string | null {
 }
 
 /**
+ * Whether the server refuses this computer's sign-in (its token was revoked).
+ * False in the browser and in a desktop build that does not say.
+ */
+export function useLocalSignInRefused(): boolean {
+  const [refused, setRefused] = useState(false);
+  useEffect(() => {
+    const api = window.electronAPI;
+    let live = true;
+    let told = false;
+    const stop = api?.onDaemonSignInRefused?.((next) => {
+      told = true;
+      setRefused(next);
+    });
+    // A change that arrives meanwhile is newer than this answer.
+    void api?.isDaemonSignInRefused?.().then(
+      (now) => live && !told && setRefused(now),
+      () => {},
+    );
+    return () => {
+      live = false;
+      stop?.();
+    };
+  }, []);
+  return refused;
+}
+
+/**
  * Whether a folder on `daemonId` can be chosen with the native dialog: only
  * when that machine is known to be this computer.
  */

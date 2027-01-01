@@ -6,7 +6,7 @@
  */
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MessageRole, ContentBlockType } from "../../../gen/reliant/v1/chat_pb";
+import { MessageRole, ContentBlockType, DisplayStyle } from "../../../gen/reliant/v1/chat_pb";
 
 const chatSearch = vi.hoisted(() => ({
   results: [] as { chatId: string; title: string; updatedAt: string }[],
@@ -101,6 +101,16 @@ describe("ChatSearch current chat", () => {
     await type("deploy");
     expect(screen.getByText("deploy")).toBeInTheDocument();
     expect(screen.queryByText(/couldn't load/i)).not.toBeInTheDocument();
+  });
+
+  it("does not match a message the transcript hides, which has nowhere to go", async () => {
+    listMessages.mockResolvedValue({
+      messages: [{ ...message("hidden", "deploy context"), displayStyle: DisplayStyle.HIDDEN }, message("m1", "the deploy failed")],
+    });
+    render(<ChatSearch isOpen initialMode="current" />);
+    await type("deploy");
+    expect(screen.getByText(/failed/)).toBeInTheDocument();
+    expect(screen.queryByText(/context/)).not.toBeInTheDocument();
   });
 
   it("says it could not load the chat, not that nothing matched, and retries", async () => {

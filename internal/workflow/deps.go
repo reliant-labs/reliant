@@ -11,6 +11,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
 // PauseStore is what pausing, resuming and terminating a run writes to the
@@ -24,6 +25,14 @@ type PauseStore interface {
 	CascadeTerminalStatusToDescendants(ctx context.Context, parentWorkflowID string, reason db.WorkflowStopReason) error
 	CascadeTerminalStatusToThreadSubtree(ctx context.Context, workflowID string, reason db.WorkflowStopReason) error
 	RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error
+}
+
+// PausedRuns reads the run a PauseService acts on and what its chat is held
+// for. store.WorkflowExtStore satisfies it.
+type PausedRuns interface {
+	WorkflowLoader
+	ListChatHolds(ctx context.Context, chatID string) ([]core.ChatHold, error)
+	ListRunHolds(ctx context.Context, workflowID string) ([]core.ChatHold, error)
 }
 
 // WorkflowLoader reads a workflow row by id. store.WorkflowExtStore

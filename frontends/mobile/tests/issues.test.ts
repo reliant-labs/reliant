@@ -35,7 +35,7 @@ beforeEach(() => {
   token.mockReset().mockReturnValue("person");
 });
 
-it("sends only the fixed org-wide web-default request and projects safe fields", async () => {
+it("sends only the fixed org-wide 24-hour request and projects safe fields", async () => {
   request.mockResolvedValueOnce(response({ issues: [row], nextPageToken: "opaque" }));
   expect(await listOrganizationIssues(org, signal())).toEqual({
     issues: [
@@ -62,12 +62,23 @@ it("sends only the fixed org-wide web-default request and projects safe fields",
         "Connect-Protocol-Version": "1",
       }),
       body: JSON.stringify({
-        scope: { orgId: "org-1", timeRange: { relative: { last: "3600s" } } },
+        scope: { orgId: "org-1", timeRange: { relative: { last: "86400s" } } },
         sort: "ISSUE_SORT_LAST_SEEN_DESC",
         pageSize: 50,
       }),
     }),
   );
+});
+
+it("tells an organization with nothing deployed apart from a failed read", async () => {
+  const refused = (status: number, code: string) =>
+    ({ ok: false, status, headers: { get: () => null }, json: async () => ({ code }) }) as never;
+  request.mockResolvedValueOnce(refused(400, "failed_precondition"));
+  await expect(listOrganizationIssues(org, signal())).rejects.toMatchObject({ kind: "not-set-up" });
+  request.mockResolvedValueOnce(refused(503, "unavailable"));
+  await expect(listOrganizationIssues(org, signal())).rejects.toMatchObject({
+    kind: "unavailable",
+  });
 });
 
 it("does not read without an explicitly selected organization", async () => {

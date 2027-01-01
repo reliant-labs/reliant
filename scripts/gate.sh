@@ -15,7 +15,8 @@
 #   go       release gate part go: task test over every package, -race
 #            -count=1, no -short (ci.yml's go 1/4..4/4: one machine runs the
 #            packages in parallel itself, so the shards would only add checkouts)
-#   web      release gate part web: test-web, test-electron, integration, e2e
+#   web      release gate part web: test-web, test-electron, test-mobile,
+#            integration, e2e
 #   ui       Playwright (task test:web:e2e: desktop Chromium and the touch
 #            Chromium/WebKit projects, ci.yml's playwright matrix), then the
 #            electron package smoke (task build:electron:smoke). One lane: both
