@@ -261,10 +261,12 @@ func loadAccount(ctx context.Context, store AccountTokenStore, userID, accountID
 		return nil, nil
 	}
 	if err != nil {
+		// Time and connections are the database's alone: the vault opens the secrets in this
+		// process, with a key it reads from the same database.
 		if ctx.Err() != nil && errors.Is(err, context.DeadlineExceeded) {
-			// Only the database can use up the time: the vault opens the secrets in this process,
-			// with a key it reads from the same database.
 			err = fmt.Errorf("%w: %w", dbconn.ErrNoAnswer, err)
+		} else {
+			err = dbconn.MarkNoAnswer(err)
 		}
 		logging.WarnContext(ctx, "Failed to read persisted account tokens", "user_id", userID, "account_id", accountID, "error", err)
 		return nil, err

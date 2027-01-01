@@ -13,7 +13,9 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -147,6 +149,25 @@ func (l oneHostListener) Accept() (net.Conn, error) {
 	return &oneHostConn{Conn: conn}, nil
 }
 
+// listenOnPlainPort listens on a port without the digits of an HTTP error. The error of a failed
+// request holds the server's address, and the runtime looks for a status anywhere in that text: on
+// port 42979 a 401 was classified as a 429.
+func listenOnPlainPort(t *testing.T) net.Listener {
+	t.Helper()
+	for range 1000 {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		require.NoError(t, err)
+		if _, port, _ := net.SplitHostPort(ln.Addr().String()); !statusDigits.MatchString(port) {
+			return ln
+		}
+		_ = ln.Close()
+	}
+	t.Fatal("no port without the digits of an HTTP status")
+	return nil
+}
+
+var statusDigits = regexp.MustCompile(`[45]\d\d`)
+
 type oneHostConn struct {
 	net.Conn
 	r io.Reader // nil until the request's headers are read
@@ -184,7 +205,10 @@ type outageTurn struct {
 	afterBuild func(accountID string)
 	// afterCall runs once the call has returned, before the account is read for the result.
 	afterCall func()
-	exchange  drivers.ProviderRefresh
+	// beforeRetry gets the result of the first attempt. The step is then tried again, and the
+	// second attempt's result is returned.
+	beforeRetry func(first outageResult)
+	exchange    drivers.ProviderRefresh
 }
 
 type outageResult struct {
@@ -231,7 +255,8 @@ func runOutageTurn(t *testing.T, repo *db.TestDB, turn outageTurn) outageResult 
 			w.WriteHeader(http.StatusBadRequest)
 		}
 	}))
-	srv.Listener = oneHostListener{srv.Listener}
+	_ = srv.Listener.Close()
+	srv.Listener = oneHostListener{listenOnPlainPort(t)}
 	srv.Config.SetKeepAlivesEnabled(false) // one request per connection, as oneHostConn needs
 	srv.Start()
 	defer srv.Close()
@@ -290,7 +315,7 @@ func runOutageTurn(t *testing.T, repo *db.TestDB, turn outageTurn) outageResult 
 		// The probe the wrapper waits with: the database is back at the first look.
 		Workflows: &v2.MockWorkflowRows{LoadWorkflowFunc: func(context.Context, string) (*db.Workflow, error) { return nil, nil }},
 	})
-	activities.SetDatabaseProbeBackoffForTest(time.Millisecond)
+	v2.SetDatabaseProbeBackoffForTest(t, activities, time.Millisecond)
 	v2.RegisterActivity(activities, callLLM)
 	wrapped, err := activities.Get(callLLM.Name())
 	require.NoError(t, err)
@@ -298,35 +323,54 @@ func runOutageTurn(t *testing.T, repo *db.TestDB, turn outageTurn) outageResult 
 	var suite temporaltest.WorkflowTestSuite
 	env := suite.NewTestActivityEnvironment()
 	env.RegisterActivityWithOptions(wrapped, activity.RegisterOptions{Name: callLLM.Name()})
-	val, err := env.ExecuteActivity(callLLM.Name(), types.ActivityInput{
-		Runtime: types.RuntimeContext{ChatID: chatID, Thread: chatID},
-		Node: &reliantv1.Node{Type: "call_llm", Args: &reliantv1.Node_CallLlm{CallLlm: &reliantv1.CallLLMArgs{
-			Model: &reliantv1.CelModelSelector{Value: &reliantv1.CelModelSelector_Literal{Literal: &reliantv1.ModelSelector{Id: p.model}}},
-		}}},
-	})
-	if turn.afterCall != nil {
-		turn.afterCall()
+	shown := 0
+	attempt := func() {
+		val, err := env.ExecuteActivity(callLLM.Name(), types.ActivityInput{
+			Runtime: types.RuntimeContext{ChatID: chatID, Thread: chatID},
+			Node: &reliantv1.Node{Type: "call_llm", Args: &reliantv1.Node_CallLlm{CallLlm: &reliantv1.CallLLMArgs{
+				Model: &reliantv1.CelModelSelector{Value: &reliantv1.CelModelSelector_Literal{Literal: &reliantv1.ModelSelector{Id: p.model}}},
+			}}},
+		})
+		if turn.afterCall != nil {
+			turn.afterCall()
+		}
+		res.err = err
+		if err == nil {
+			var out reliantv1.CallLLMOutput
+			require.NoError(t, val.Get(&out))
+			res.text = out.GetResponseText()
+		}
+		updates := chatStore.CreateChatUpdateCalls()
+		res.summaries = errorSummaries(updates[shown:])
+		shown = len(updates)
+		all, err := accounts.ListProviderAccounts(ctx, user)
+		require.NoError(t, err)
+		require.Len(t, all, 1)
+		require.Equal(t, account.ID, all[0].ID)
+		res.stored = all[0]
 	}
-	res.err = err
-	if err == nil {
-		var out reliantv1.CallLLMOutput
-		require.NoError(t, val.Get(&out))
-		res.text = out.GetResponseText()
+	attempt()
+	if turn.beforeRetry != nil {
+		turn.beforeRetry(res)
+		mu.Lock()
+		res.requests = nil
+		mu.Unlock()
+		attempt()
 	}
-	for _, update := range chatStore.CreateChatUpdateCalls() {
+	return res
+}
+
+func errorSummaries(updates []v2.MockActivityStoreCreateChatUpdateCall) []string {
+	var out []string
+	for _, update := range updates {
 		var data struct {
 			ErrorSummary string `json:"error_summary"`
 		}
 		if update.UpdateType == db.UpdateTypeError && json.Unmarshal([]byte(update.Data), &data) == nil {
-			res.summaries = append(res.summaries, data.ErrorSummary)
+			out = append(out, data.ErrorSummary)
 		}
 	}
-	all, err := accounts.ListProviderAccounts(ctx, user)
-	require.NoError(t, err)
-	require.Len(t, all, 1)
-	require.Equal(t, account.ID, all[0].ID)
-	res.stored = all[0]
-	return res
+	return out
 }
 
 func eachSignInProvider(t *testing.T, f func(t *testing.T, p signInProvider)) {
@@ -346,7 +390,7 @@ func requireWaitsForTheDatabase(t *testing.T, res outageResult) {
 	assert.False(t, app.NonRetryable(), "the step is tried again")
 	assert.Equal(t, []string{"The database is briefly unavailable — retrying automatically"}, res.summaries)
 	assert.Contains(t, app.Message(), "the account's current token could not be read", "the driver's own words arrive")
-	assert.NotContains(t, app.Message(), "401")
+	assert.NotRegexp(t, `\b401\b`, app.Message())
 	assert.Nil(t, res.stored.NeedsReauthAt)
 }
 
@@ -359,7 +403,7 @@ func requireRefused(t *testing.T, res outageResult) {
 	require.ErrorAs(t, res.err, &app)
 	assert.Equal(t, "TerminalError", app.Type(), "%v", res.err)
 	assert.True(t, app.NonRetryable())
-	assert.Contains(t, app.Message(), "401")
+	assert.Regexp(t, `\b401\b`, app.Message())
 }
 
 func TestUnauthorized_StoreRefusesTheConnection(t *testing.T) {
@@ -423,6 +467,80 @@ func TestUnauthorized_StoreGoesAwayBeforeTheRefresh(t *testing.T) {
 			}
 			return refused
 		}}))
+	})
+}
+
+// pgx's closed connection says no more than "conn closed". The chat must still name the database:
+// the error holds the provider's address, and the web page would ask for a new sign-in.
+func TestUnauthorized_ConnectionClosed(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	eachSignInProvider(t, func(t *testing.T, p signInProvider) {
+		requireWaitsForTheDatabase(t, runOutageTurn(t, repo, outageTurn{
+			provider: p, expired: true, read: func(context.Context, int) error { return fmt.Errorf("get account: %w", pgconn.ErrConnClosed) },
+		}))
+	})
+}
+
+// The connection is cut while the account is read: the step waits, and its next attempt goes on.
+func TestUnauthorized_ConnectionCutThenBack(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	eachSignInProvider(t, func(t *testing.T, p signInProvider) {
+		var away atomic.Bool
+		away.Store(true)
+		res := runOutageTurn(t, repo, outageTurn{
+			provider: p, expired: true,
+			read: func(context.Context, int) error {
+				if away.Load() {
+					return fmt.Errorf("get account: %w", io.ErrUnexpectedEOF)
+				}
+				return nil
+			},
+			beforeRetry: func(first outageResult) {
+				requireWaitsForTheDatabase(t, first)
+				away.Store(false)
+			},
+			exchange: func(string) (core.AccountTokens, error) {
+				expires := time.Now().Add(2 * time.Hour)
+				return core.AccountTokens{Secret: p.token(t, "new", expires), Refresh: "rt-2", ExpiresAt: expires}, nil
+			},
+		})
+		require.NoError(t, res.err)
+		assert.Equal(t, "pong", res.text)
+		assert.Len(t, res.requests, 1, "the new token is fetched before the request")
+	})
+}
+
+// The provider rejects the refresh token, and the store that could show a newer one is away by
+// then. The account is not marked; the next attempt, which can read the store, decides.
+func TestUnauthorized_RejectedRefreshIsDecidedByTheNextAttempt(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	refused := refusedConnection(t)
+	eachSignInProvider(t, func(t *testing.T, p signInProvider) {
+		var away atomic.Bool
+		var exchanges atomic.Int32
+		res := runOutageTurn(t, repo, outageTurn{
+			provider: p,
+			read: func(context.Context, int) error {
+				if away.Load() {
+					return refused
+				}
+				return nil
+			},
+			beforeRetry: func(first outageResult) {
+				requireWaitsForTheDatabase(t, first)
+				away.Store(false)
+			},
+			exchange: func(string) (core.AccountTokens, error) {
+				away.Store(exchanges.Add(1) == 1)
+				return core.AccountTokens{}, &llm.RefreshRejectedError{Message: p.id + " session expired"}
+			},
+		})
+		requireRefused(t, res)
+		assert.NotNil(t, res.stored.NeedsReauthAt, "the account needs a new sign-in")
+		assert.Equal(t, int32(2), exchanges.Load())
 	})
 }
 

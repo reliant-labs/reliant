@@ -7,6 +7,10 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
+	"io"
+	"net"
+	"os"
+	"syscall"
 	"testing"
 	"time"
 
@@ -86,5 +90,45 @@ func TestUnavailable(t *testing.T) {
 				t.Fatalf("Unavailable(%v) = %v, want %v", tc.err, got, tc.want)
 			}
 		})
+	}
+}
+
+// The call went to the database and nowhere else, so a broken connection is the database's, by its
+// type and by its text. What the database answered is not.
+func TestMarkNoAnswer(t *testing.T) {
+	t.Parallel()
+	reset := &net.OpError{Op: "read", Net: "tcp", Err: os.NewSyscallError("read", syscall.ECONNRESET)}
+	for name, tc := range map[string]struct {
+		err  error
+		want bool
+	}{
+		"closed connection":  {fmt.Errorf("query: %w", pgconn.ErrConnClosed), true},
+		"cut mid-answer":     {fmt.Errorf("query: %w", io.ErrUnexpectedEOF), true},
+		"hung up":            {io.EOF, true},
+		"reset":              {fmt.Errorf("query: %w", reset), true},
+		"closed on our side": {&net.OpError{Op: "write", Net: "tcp", Err: net.ErrClosed}, true},
+		"no rows":            {sql.ErrNoRows, false},
+		"broken secret":      {errors.New("cipher: message authentication failed"), false},
+		"statement error":    {&pgconn.PgError{Code: "42P01", Message: "relation does not exist"}, false},
+		"statement error, then the connection went": {errors.Join(&pgconn.PgError{Code: "22P02", Message: "invalid input syntax"}, io.ErrUnexpectedEOF), false},
+		"deadline":  {fmt.Errorf("query: %w", context.DeadlineExceeded), false},
+		"cancelled": {fmt.Errorf("query: %w: %w", context.Canceled, reset), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got := MarkNoAnswer(tc.err)
+			if !errors.Is(got, tc.err) {
+				t.Fatalf("MarkNoAnswer(%v) = %v lost its cause", tc.err, got)
+			}
+			if marked := Unavailable(got); marked != tc.want {
+				t.Fatalf("Unavailable(MarkNoAnswer(%v)) = %v, want %v", tc.err, marked, tc.want)
+			}
+			if text := UnavailableText(got.Error()); text != tc.want {
+				t.Fatalf("UnavailableText(%q) = %v, want %v", got, text, tc.want)
+			}
+		})
+	}
+	if MarkNoAnswer(nil) != nil {
+		t.Fatal("MarkNoAnswer(nil) is not nil")
 	}
 }

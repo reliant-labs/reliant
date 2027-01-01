@@ -125,12 +125,6 @@ func defaultDBOutagePolicy() dbOutagePolicy {
 	}
 }
 
-// SetDatabaseProbeBackoffForTest sets the delay before the first probe of a database
-// that did not answer, for the activities registered after the call.
-func (r *ActivityRegistry) SetDatabaseProbeBackoffForTest(d time.Duration) {
-	r.dbOutage.firstBackoff = d
-}
-
 // backoff is the delay before the n-th (1-based) retry or probe.
 func (p dbOutagePolicy) backoff(n int) time.Duration {
 	d := p.firstBackoff

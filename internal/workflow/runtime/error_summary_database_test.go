@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -24,11 +25,13 @@ func TestDatabaseOutageTextNamesNoSignIn(t *testing.T) {
 	t.Parallel()
 	const refused = "failed to connect to `user=u database=db`: 127.0.0.1:5432 (127.0.0.1): dial error: dial tcp 127.0.0.1:5432: connect: connection refused"
 	hung := fmt.Errorf("claude token refresh postponed: account store temporarily unavailable: %w: timeout: %w", dbconn.ErrNoAnswer, context.DeadlineExceeded)
+	closed := fmt.Errorf("claude token refresh postponed: account store temporarily unavailable: %w", dbconn.MarkNoAnswer(pgconn.ErrConnClosed))
 	for name, cause := range map[string]error{
 		"claude, refused":      fmt.Errorf(`LLM streaming error: Post "https://api.anthropic.com/v1/messages?beta=true": the account's current token could not be read: %s`, refused),
 		"codex, refused":       fmt.Errorf(`LLM streaming error: Post "https://chatgpt.com/backend-api/codex/responses": the account's current token could not be read: %s`, refused),
 		"antigravity, refused": fmt.Errorf(`LLM streaming error: antigravity: request failed: Post "https://cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse": the account's current token could not be read: %s`, refused),
 		"claude, hung":         fmt.Errorf(`LLM streaming error: Post "https://api.anthropic.com/v1/messages?beta=true": the account's current token could not be read: %w`, hung),
+		"claude, closed":       fmt.Errorf(`LLM streaming error: Post "https://api.anthropic.com/v1/messages?beta=true": the account's current token could not be read: %w`, closed),
 		"codex, hung":          fmt.Errorf(`LLM streaming error: Post "https://chatgpt.com/backend-api/codex/responses": the account's current token could not be read: %w`, hung),
 	} {
 		t.Run(name, func(t *testing.T) {
