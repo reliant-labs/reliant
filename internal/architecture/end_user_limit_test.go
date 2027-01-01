@@ -251,8 +251,7 @@ func TestSQLThatAsksForAnEndUserAsksForTheMark(t *testing.T) {
 				found[rel+" "+name] = true
 			}
 		}
-		var walk func(name string, n ast.Node)
-		walk = func(name string, n ast.Node) {
+		walk := func(name string, n ast.Node) {
 			ast.Inspect(n, func(n ast.Node) bool {
 				switch x := n.(type) {
 				case *ast.BinaryExpr:

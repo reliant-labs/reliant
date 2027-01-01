@@ -281,7 +281,7 @@ func (f *EventFirer) fire(ctx context.Context, in EventFireInput) (*FireOutput, 
 	}
 	// A firing that waited may meet a trigger given a machine since.
 	if MachineForEndUserRun(trigger, ev.Payload) {
-		return f.refuse(ctx, ev, def, workflows, trigger, decl, runevents.EndUserRunsHaveNoMachine, errors.New(runevents.EndUserRunsHaveNoMachine))
+		return f.refuse(ctx, ev, def, workflows, trigger, decl, runevents.EndUserRunsHaveNoMachine, svcerr.FailedPrecondition(runevents.EndUserRunsHaveNoMachine))
 	}
 	spec, err := f.buildSpec(ctx, trigger, ev, decl)
 	if err != nil {

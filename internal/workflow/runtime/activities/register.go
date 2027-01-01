@@ -457,11 +457,27 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	}
 }
 
+// runLimitReader is an activity that decides by its run's limit.
+type runLimitReader interface {
+	// ReadsRunLimit reports whether it was given what the limit is read from.
+	ReadsRunLimit() bool
+}
+
+var (
+	_ runLimitReader = (*handlers.ActionActivity)(nil)
+	_ runLimitReader = (*handlers.AutomationApprovalActivity)(nil)
+	_ runLimitReader = (*handlers.CallLLMActivity)(nil)
+	_ runLimitReader = (*handlers.CompactActivity)(nil)
+	_ runLimitReader = (*handlers.ExecuteToolsActivity)(nil)
+	_ runLimitReader = (*handlers.InvokeToolActivity)(nil)
+	_ runLimitReader = (*handlers.LoadWorkflowActivity)(nil)
+)
+
 // requireRunLimitReads stops a worker whose wiring left an activity that
 // decides by its run's limit unable to read it: it would limit no run.
 func requireRunLimitReads(registry *v2.ActivityRegistry) {
 	for name, act := range registry.Instances() {
-		if reader, ok := act.(handlers.RunLimitReader); ok && !reader.ReadsRunLimit() {
+		if reader, ok := act.(runLimitReader); ok && !reader.ReadsRunLimit() {
 			panic("activities: RegisterAll built " + name + " without what its run's limit is read from")
 		}
 	}

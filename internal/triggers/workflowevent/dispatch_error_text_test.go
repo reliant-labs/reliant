@@ -89,7 +89,7 @@ func TestDispatch_ErrorTextOfAnEndUsersRunIsLeftOut(t *testing.T) {
 
 				err := fire(ev)
 
-				said := ""
+				var said string
 				if site.retried {
 					require.Error(t, err)
 					said = err.Error()

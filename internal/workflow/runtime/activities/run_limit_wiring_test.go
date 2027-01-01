@@ -14,7 +14,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
-	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
 )
 
 // Every activity RegisterAll builds that decides by its run's limit can read
@@ -33,10 +32,10 @@ func TestRegisterAllWiresWhatDecidesByTheRunsLimit(t *testing.T) {
 
 	var readers []string
 	for name, act := range registry.Instances() {
-		reader, ok := act.(handlers.RunLimitReader)
+		reader, ok := act.(runLimitReader)
 		if !ok {
 			assert.False(t, keepsLaunchLimits(reflect.TypeOf(act), map[reflect.Type]bool{}),
-				"%s keeps launch limits and does not implement handlers.RunLimitReader, so its wiring is not checked", name)
+				"%s keeps launch limits and does not implement runLimitReader, so its wiring is not checked", name)
 			continue
 		}
 		readers = append(readers, name)
