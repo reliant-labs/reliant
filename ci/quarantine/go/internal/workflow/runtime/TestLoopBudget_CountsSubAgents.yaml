@@ -1,0 +1,12 @@
+# Quarantined by the Tests flake sweep. Delete this file in the pull request
+# that deletes the test or rewrites it as a deterministic test.
+lang: go
+package: github.com/reliant-labs/reliant/internal/workflow/runtime
+test: TestLoopBudget_CountsSubAgents
+issue: https://github.com/reliant-labs/reliant/issues/5723
+reason: failed, then passed on the same tree
+signature: 3174d62fff64a380
+quarantined_at: 2027-01-01T06:43:35Z
+expires_at: 2027-01-03T06:43:35Z
+commit: fa4a981057d35fc4ae7a360465e5d2f370e1863a
+run: https://github.com/reliant-labs/reliant/actions/runs/53090854710/attempts/1
