@@ -28,7 +28,8 @@ clean pnpm install --frozen-lockfile --reporter=append-only
 clean pnpm exec jest --runInBand --no-watchman tests/conversation-work.test.tsx \
   tests/new-chat.test.tsx tests/workspace-acceptance.test.tsx tests/destinations.test.ts \
   tests/forge-recent-test-runs.test.tsx tests/forge-selector-panels.test.tsx \
-  tests/descriptor-wire-parity.test.ts tests/alerts.test.ts tests/organization-alerts.test.tsx
+  tests/descriptor-wire-parity.test.ts tests/alerts.test.ts tests/organization-alerts.test.tsx \
+  tests/navigation-contract.test.tsx
 clean pnpm exec tsc --noEmit
 [[ -z $(git status --porcelain) ]] || fail 'checks changed committed source'
 if [[ $mode == check ]]; then

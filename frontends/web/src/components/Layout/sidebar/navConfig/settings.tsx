@@ -10,6 +10,7 @@
  * items (the public demo's) never pulls Settings into its bundle.
  */
 
+import { navigation } from "@reliantlabs/app-core/navigation";
 import { SlidersHorizontal } from "lucide-react";
 import type { ComponentType } from "react";
 
@@ -77,7 +78,7 @@ function settingsChildren(ctx: NavCtx): readonly NavItem[] {
 export const settingsSections: NavArea = {
   kind: "area",
   id: "settings",
-  label: "Settings",
+  label: navigation.settings.label,
   match: isSettingsRoute,
   children: settingsChildren,
 };

@@ -24,7 +24,7 @@
  * the same URL (`paths.test.ts` holds every builder to today's URL).
  */
 
-import { workNavigation } from "@reliantlabs/app-core/work-navigation";
+import { navigation } from "@reliantlabs/app-core/navigation";
 import type { SettingsSection } from "../../routeSchemas";
 import { orgRootPath, withOrg, type PathContext } from "./org";
 import { withSearch } from "./search";
@@ -57,7 +57,7 @@ const seg = (value: Segment): string => (typeof value === "string" ? encodeURICo
 
 /** The chat home: every project's chats (`/o/<org>` in the org form). */
 export function homePath(ctx?: PathContext): string {
-  return withOrg("/", ctx);
+  return withOrg(navigation.chats.path, ctx);
 }
 
 /**
@@ -145,7 +145,7 @@ export function consoleCheckoutSearch(projectId: string | undefined): { project:
 
 /** Everything waiting on the person, across every chat and project. */
 export function inboxPath(ctx?: PathContext): string {
-  return withOrg(workNavigation.inbox.path, ctx);
+  return withOrg(navigation.inbox.path, ctx);
 }
 
 /** Voice calls: start one, and every chat a call began. */
@@ -263,7 +263,7 @@ export function workflowDetailPath(workflowRef: Segment, ctx?: PathContext): str
 
 /** The Runs tab: every execution. */
 export function runsPath(ctx?: PathContext): string {
-  return withOrg(workNavigation.runs.path, ctx);
+  return withOrg(navigation.runs.path, ctx);
 }
 
 /** One run's page. A run is a chat: `runId` is its chat id. */
@@ -299,7 +299,7 @@ export function workflowBuilderPath(workflowName: string, ctx?: PathContext): st
 
 /** Settings, at one section; bare `/settings` opens the last-visited one. */
 export function settingsPath(section?: SettingsSection): string {
-  return section ? `/settings/${section}` : "/settings";
+  return section ? `${navigation.settings.path}/${section}` : navigation.settings.path;
 }
 
 /**

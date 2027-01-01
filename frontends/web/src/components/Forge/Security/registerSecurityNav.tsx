@@ -17,8 +17,10 @@
  * first renders and are never there without the routes they link to.
  */
 
-import { Bug, FileText } from "lucide-react";
+import { navigation } from "@reliantlabs/app-core/navigation";
+import { FileText } from "lucide-react";
 
+import { navIcons } from "../../Layout/sidebar/navIcons";
 import { registerConsoleNavEntry, type ConsoleNavEntry } from "../Console/consoleNavRegistry";
 
 /**
@@ -28,12 +30,14 @@ import { registerConsoleNavEntry, type ConsoleNavEntry } from "../Console/consol
  */
 const SECURITY_SEGMENT = "security";
 
+const VulnerabilitiesIcon = navIcons[navigation.vulnerabilities.icon];
+
 /** Security ▾'s rows, in nav order. */
 export const SECURITY_NAV_ENTRIES: readonly ConsoleNavEntry[] = [
   {
     id: "vulnerabilities",
-    label: "Vulnerabilities",
-    icon: <Bug className="h-4 w-4" aria-hidden="true" />,
+    label: navigation.vulnerabilities.label,
+    icon: <VulnerabilitiesIcon className="h-4 w-4" aria-hidden="true" />,
     segment: SECURITY_SEGMENT,
     // Where the row sits in a nav that draws no Security group (the forge host's grouped nav).
     after: "more-tools",
