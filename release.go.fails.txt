@@ -1,0 +1,8 @@
+--- FAIL: TestCredentialsNoneTerminalCrossesASwap
+--- FAIL: TestCredentialsNoneBackgroundProcessCrossesARevert
+--- FAIL: TestCredentialsNoneCommandCrossesASwap
+--- FAIL: TestCredentialsNoneCommandCrossesARevert
+--- FAIL: TestCredentialsNoneBackgroundProcessCrossesASwap
+--- FAIL: TestWithoutASwap
+--- FAIL: TestWithoutASwap/credentials_none
+FAIL github.com/reliant-labs/reliant/e2e/selfupdate
