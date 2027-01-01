@@ -308,22 +308,60 @@ func llmErrorCalls(rec LLMCallUsageRecord) int64 {
 	return 0
 }
 
+// LLMUsageFreezeGrace is how long past its retention a per-call row is kept
+// while a linked pull request still lacks its cost. The freeze has had the
+// whole retention period by then, so only one that keeps failing gets here,
+// and the row goes all the same: docs/help/privacy.mdx states this number.
+const LLMUsageFreezeGrace = 7 * 24 * time.Hour
+
+// LLMUsagePruned is what one PruneLLMCallUsage batch deleted.
+type LLMUsagePruned struct {
+	Deleted int64 `bun:"deleted"`
+	// Lost is how many of them the cost of a linked pull request lacks for
+	// good, once per pull request: LLMUsageFreezeGrace ran out.
+	// cost_lost_calls counts them too, unless a freeze or a purge holds the
+	// contribution (SKIP LOCKED: waiting for an account purge, which deletes
+	// both tables, could deadlock).
+	Lost int64 `bun:"lost"`
+}
+
 // PruneLLMCallUsage deletes per-call rows created before cutoff, at most batch
-// of them, and returns how many. The daily rollup is untouched: it already holds
-// their totals. A row the insights rollups do not count yet is kept until
-// FoldLLMCallUsageIntoInsights has folded it. Call it until it returns less
-// than batch.
-func PruneLLMCallUsage(ctx context.Context, db orm.Context, cutoff time.Time, batch int) (int64, error) {
+// of them. The daily rollup is untouched: it already holds their totals. A
+// row the insights rollups do not count yet is kept until
+// FoldLLMCallUsageIntoInsights has folded it, and one whose cost a linked
+// pull request still lacks until FreezeContributionCost has added it or
+// LLMUsageFreezeGrace is over. Call it until it deletes less than batch.
+func PruneLLMCallUsage(ctx context.Context, db orm.Context, cutoff time.Time, batch int) (LLMUsagePruned, error) {
+	var out LLMUsagePruned
 	if batch <= 0 {
-		return 0, errors.New("prune llm call usage: batch must be positive")
+		return out, errors.New("prune llm call usage: batch must be positive")
 	}
-	res, err := db.Bun().NewRaw(`DELETE FROM llm_call_usage WHERE (id, attempt) IN (
-		SELECT id, attempt FROM llm_call_usage WHERE created_at < ? AND insights_folded ORDER BY created_at LIMIT ? FOR UPDATE SKIP LOCKED)`,
-		cutoff.UTC(), batch).Exec(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("prune llm call usage: %w", err)
+	if err := db.Bun().NewRaw(`WITH gone AS (
+			DELETE FROM llm_call_usage WHERE (id, attempt) IN (
+				SELECT u.id, u.attempt FROM llm_call_usage u
+				WHERE u.created_at < ?0 AND u.insights_folded AND (u.created_at < ?1 OR NOT EXISTS (
+					SELECT 1 FROM chat_pr_links l LEFT JOIN change_contributions cc ON cc.link_id = l.id
+					WHERE l.chat_id = u.chat_id AND (cc.cost_frozen_through IS NULL OR cc.cost_frozen_through < u.created_at)))
+				ORDER BY u.created_at LIMIT ?2 FOR UPDATE OF u SKIP LOCKED)
+			RETURNING chat_id, ai_root_run_id, created_at
+		), missed AS (
+			SELECT cc.id, count(*) AS calls FROM gone g
+			JOIN chat_pr_links l ON l.chat_id = g.chat_id
+			LEFT JOIN change_contributions cc ON cc.link_id = l.id
+			WHERE (cc.cost_frozen_through IS NULL OR cc.cost_frozen_through < g.created_at)
+				AND (cc.root_run_id = g.ai_root_run_id OR (cc.root_run_id IS NULL AND g.created_at <= coalesce(l.run_linked_at, l.created_at)))
+			GROUP BY cc.id
+		), held AS (
+			SELECT id FROM change_contributions WHERE id IN (SELECT id FROM missed) FOR UPDATE SKIP LOCKED
+		), marked AS (
+			UPDATE change_contributions cc SET cost_lost_calls = cc.cost_lost_calls + missed.calls
+			FROM missed JOIN held USING (id) WHERE cc.id = missed.id
+		)
+		SELECT (SELECT count(*) FROM gone) AS deleted, (SELECT coalesce(sum(calls), 0)::bigint FROM missed) AS lost`,
+		cutoff.UTC(), cutoff.Add(-LLMUsageFreezeGrace).UTC(), orm.Arg(batch)).Scan(ctx, &out); err != nil {
+		return LLMUsagePruned{}, fmt.Errorf("prune llm call usage: %w", err)
 	}
-	return res.RowsAffected()
+	return out, nil
 }
 
 // ListLLMUsageDaily returns the user's rollup rows for days in [from, to] (UTC

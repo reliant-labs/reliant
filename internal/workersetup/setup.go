@@ -403,7 +403,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	activityDeps.EngineSwitch = cfg.EngineSwitch
 	activityDeps.NodeExecutions = cfg.NodeExecutions
 	if cfg.Database != nil {
-		usage, err := llmusage.NewInstrumented(llmusage.Deps{Ledger: store.NewLlmCallUsageExtStore(cfg.Database), Tools: store.NewToolCallUsageExtStore(cfg.Database), Tx: cfg.Database})
+		usage, err := llmusage.NewInstrumented(llmusage.Deps{Ledger: store.NewLlmCallUsageExtStore(cfg.Database), Tools: store.NewToolCallUsageExtStore(cfg.Database), Contributions: store.NewChangeContributionExtStore(cfg.Database), Tx: cfg.Database})
 		if err != nil {
 			return nil, nil, fmt.Errorf("llm usage ledger: %w", err)
 		}

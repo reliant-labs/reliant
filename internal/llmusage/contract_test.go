@@ -69,7 +69,7 @@ func TestContract(t *testing.T) {
 	// `(Service, error)` shape matches the canonical service.go scaffold, so
 	// a dep-validation or eager-init failure is reported right here instead
 	// of surfacing as a nil dereference inside a case.
-	svc, err := llmusage.New(llmusage.Deps{})
+	svc, err := llmusage.New(llmusage.Deps{Contributions: &llmusage.MockContributions{}})
 	if err != nil {
 		t.Fatalf("llmusage.New: %v", err)
 	}

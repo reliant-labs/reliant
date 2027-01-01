@@ -5,12 +5,12 @@
  * a screen reader, unless the words beside it already say it (`decorative`).
  */
 
-import { Bot } from "lucide-react";
+import { Bot, CirclePause, MessageCircleQuestion } from "lucide-react";
 
 import { WorkAssigneeKind, WorkLaneCategory, WorkPriority, type WorkAssignee } from "@/gen/reliant/v1/work_pb";
 import { cn } from "@/lib/utils";
 
-import { categoryLabel, priorityLabel } from "./model";
+import { categoryLabel, priorityLabel, type RunState } from "./model";
 import type { Who } from "./people";
 
 const named = (label: string, decorative: boolean) =>
@@ -65,6 +65,12 @@ export function PriorityIcon({ priority, decorative = false, className }: { prio
 }
 
 /** Work going on now: a turning arc (still for a reader who asked for less motion). */
+export function RunIcon({ state, className }: { state: RunState; className?: string }) {
+  if (state === "going") return <LiveSpinner className={className} />;
+  const Icon = state === "waiting" ? MessageCircleQuestion : CirclePause;
+  return <Icon className={cn("size-3.5 shrink-0 text-muted-foreground", className)} aria-hidden="true" />;
+}
+
 export function LiveSpinner({ label, className }: { label?: string; className?: string }) {
   return (
     <svg
