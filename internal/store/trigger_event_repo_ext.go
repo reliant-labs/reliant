@@ -80,31 +80,12 @@ var digestedKeyKinds = []core.TriggerEventKind{
 	core.TriggerEventKindAgentStartRun, core.TriggerEventKindWebhook, core.TriggerEventKindIntegration,
 }
 
-// digestedKeyKindsSQL is digestedKeyKinds as an SQL list.
-func digestedKeyKindsSQL() string {
-	quoted := make([]string, len(digestedKeyKinds))
-	for i, kind := range digestedKeyKinds {
-		quoted[i] = "'" + string(kind) + "'"
-	}
-	return "(" + strings.Join(quoted, ", ") + ")"
-}
-
 // deletedChatEventKey is what key becomes on an event whose chat is deleted on
 // its own, for digestedKeyKinds. A lookup that knows the key still finds the
 // event.
 func deletedChatEventKey(key string) string {
 	sum := sha256.Sum256([]byte(key))
 	return deletedChatKeyPrefix + hex.EncodeToString(sum[:])
-}
-
-// deletedChatEventKeySQL is deletedChatEventKey of a key column of the event
-// aliased e, followed by the event's id when another event of the kind holds
-// that digest already: the column is unique within a kind, and a second event
-// under one key must not keep its chat from being deleted. The key then finds
-// the first event.
-func deletedChatEventKeySQL(column string) string {
-	digest := `('` + deletedChatKeyPrefix + `' || encode(sha256(convert_to(e.` + column + `, 'UTF8')), 'hex'))`
-	return digest + ` || CASE WHEN EXISTS (SELECT 1 FROM trigger_events o WHERE o.kind = e.kind AND o.` + column + ` = ` + digest + `) THEN ':' || e.id ELSE '' END`
 }
 
 // TriggerEventKeys is every form an event of kind may hold key in: key itself

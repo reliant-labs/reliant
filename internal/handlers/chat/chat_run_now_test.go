@@ -208,22 +208,25 @@ func TestRunNow_ReplayOfANonTriggerKindIsRefused(t *testing.T) {
 	}
 }
 
-// A recorded event sent without its payload starts nothing.
-func TestRunNow_ReplayOfAnEventWithoutItsPayloadIsRefused(t *testing.T) {
+// Empty objects are legitimate recorded or edited payloads, not deletion state.
+func TestRunNow_ReplayOfAnEventWithAnEmptyPayloadStarts(t *testing.T) {
 	t.Parallel()
 
 	f := newBuilderTestFixture(t)
 	f.saveWorkflow(t, "test-user", "triage", runNowDeclaringYAML)
-	_, err := f.runNow(&reliantv1.RunNowRequest{
+	resp, err := f.runNow(&reliantv1.RunNowRequest{
 		Workflow: "triage", Message: "Triage it.",
 		Replay: &reliantv1.ReplayEvent{TriggerName: "new-issue", EventId: "ev-1", Kind: "integration", Payload: &structpb.Struct{}},
 	})
-	require.Error(t, err)
-	assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err))
-	assert.Contains(t, err.Error(), "came without its payload")
-	var events int
-	require.NoError(t, f.repo.DB().QueryRowContext(f.ctx, `SELECT count(*) FROM trigger_events`).Scan(&events))
-	assert.Zero(t, events, "a refused replay recorded a start")
+	require.NoError(t, err)
+	chatID := resp.Msg.GetChat().GetId()
+	require.NotEmpty(t, chatID)
+	event, err := store.GetTriggerEventByChatID(f.ctx, f.repo.ORM(), chatID)
+	require.NoError(t, err)
+	replay, ok := event.Payload["replay"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "ev-1", replay["event_id"])
+	assert.Contains(t, f.seedText(t, chatID), "Triage it.")
 }
 
 // Another user's workflow does not resolve for the caller: owner-only.

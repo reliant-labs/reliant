@@ -31,6 +31,10 @@ module.exports = {
       "@reliantlabs/forge-web-runtime/interceptors",
     ),
     "^@bufbuild/protobuf/wire$": require.resolve("@bufbuild/protobuf/wire"),
+    // The parity test imports web descriptors by source path. Load their
+    // runtime helpers from mobile even when web has no node_modules.
+    "^@bufbuild/protobuf/codegenv2$": require.resolve("@bufbuild/protobuf/codegenv2"),
+    "^@bufbuild/protobuf/wkt$": require.resolve("@bufbuild/protobuf/wkt"),
     // Generated TypeScript uses Node ESM specifiers, including inside gen/.
     "^(\\.{1,2}/.*)\\.js$": "$1",
   },

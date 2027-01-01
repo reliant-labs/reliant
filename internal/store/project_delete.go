@@ -243,9 +243,11 @@ var projectChatPurgeSteps = []struct{ name, sql string }{
 // One that stays with no activation names no project either: it goes with its
 // owner's account.
 //
-// What stays keeps recognizing a repeat by its dedupe_key and delivery_key. An
-// agent, a webhook's sender or an integration's source may have put text a
-// person wrote into theirs, so those are kept as digests (digestedKeyKinds).
+// What stays keeps its original dedupe_key and delivery_key so previous-release
+// replicas and rollback targets still recognize retries. This is the reader-first
+// compatibility release: digest-aware lookups ship now, but rewriting keys must
+// wait until every replica and the supported rollback target understand digests.
+// These keys may contain caller-supplied text; removing that text is deferred.
 var singleChatPurgeSteps = []struct{ name, sql string }{
 	// IS TRUE keeps trigger_id out of the index choice: an index on it would
 	// read every event of no activation when the statistics expect few.
@@ -276,9 +278,6 @@ var singleChatPurgeSteps = []struct{ name, sql string }{
 				WHEN outcome_detail <> '' OR run_status = '` + core.TriggerRunFailed + `' OR run_outcome = '` + core.RunOutcomeFailureHandled + `' THEN '` + TriggerEventDetailRemoved + `'
 				ELSE '' END
 		WHERE chat_id = ANY(?0)`},
-	{"trigger_events keys", `
-		UPDATE trigger_events e SET dedupe_key = ` + deletedChatEventKeySQL("dedupe_key") + `, delivery_key = ` + deletedChatEventKeySQL("delivery_key") + `
-		WHERE e.chat_id = ANY(?0) AND e.kind IN ` + digestedKeyKindsSQL()},
 }
 
 // purgeLockedChats deletes chats the caller's transaction has locked FOR

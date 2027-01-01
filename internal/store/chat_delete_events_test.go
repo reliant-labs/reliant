@@ -42,16 +42,16 @@ func keptNoText(why string) deletedChatColumn {
 
 // deletedChatEventColumns is every column of trigger_events and of the tables
 // that hang on it, and what becomes of it when the event's chat is deleted on
-// its own (singleChatPurgeSteps). A column that stays holds no text of the
-// chat, for the reason given; some hold a name a person chose, and say so.
+// its own (singleChatPurgeSteps). Retained columns name why they stay, including
+// the retry keys whose text cannot be removed in this compatibility release.
 var deletedChatEventColumns = map[string]map[string]deletedChatColumn{
 	"trigger_events": {
 		"id":                           keptNoText("an id"),
 		"trigger_id":                   keptNoText("an id"),
 		"user_id":                      keptNoText("an id"),
 		"kind":                         keptNoText("one of a fixed set"),
-		"dedupe_key":                   takenText("a digest for start_run, webhook and integration events; otherwise ids and times"),
-		"delivery_key":                 takenText("a digest: only webhook and integration events have one"),
+		"dedupe_key":                   {why: "retained verbatim for previous-release retry protection; may hold caller text until the compatibility rollout completes"},
+		"delivery_key":                 {why: "retained verbatim for previous-release delivery recognition; may hold caller text until the compatibility rollout completes"},
 		"occurred_at":                  keptNoText("a time"),
 		"created_at":                   keptNoText("a time"),
 		"payload":                      takenText("{}"),
@@ -149,7 +149,7 @@ type launchEventSeed struct {
 func seedLaunchEvent(t *testing.T, env *storetest.Env, s launchEventSeed) {
 	t.Helper()
 	if s.dedupe == "" {
-		s.dedupe = s.id + ":" + launchEventMarker
+		s.dedupe = s.id + ":key"
 	}
 	execOrFatal(t, env, `INSERT INTO trigger_events
 		(id, user_id, trigger_id, kind, dedupe_key, delivery_key, occurred_at, payload, outcome, outcome_detail, run_status, run_outcome, sender, origin, definition, chat_id)
@@ -485,7 +485,7 @@ func TestRemoveChatTakesWhatItsLaunchEventHolds(t *testing.T) {
 			if rowText(t, env, "trigger_events", "ev-kept") != keptEvent || rowText(t, env, "workflow_check_runs", "ev-kept-check") != keptCheck {
 				t.Error("another chat's event or check changed")
 			}
-			ev, err := store.GetTriggerEventByDedupe(ctx, env.ORM, tc.seed.kind, "ev:"+launchEventMarker)
+			ev, err := store.GetTriggerEventByDedupe(ctx, env.ORM, tc.seed.kind, "ev:key")
 			if !tc.stays {
 				if !errors.Is(err, core.ErrTriggerEventNotFound) || rowText(t, env, "trigger_events", "ev") != "" {
 					t.Fatalf("the event stayed: %+v, %v", ev, err)
@@ -671,9 +671,42 @@ func TestAFailureReportedDuringTheChatsDeletionIsNotKept(t *testing.T) {
 	if err := testkit.Receive(t, "the report", reported); err != nil {
 		t.Fatalf("SetLaunchEventRunFailureDetail: %v", err)
 	}
-	ev, err := store.GetTriggerEventByDedupe(ctx, env.ORM, core.TriggerEventKindWebhook, "ev:"+launchEventMarker)
+	ev, err := store.GetTriggerEventByDedupe(ctx, env.ORM, core.TriggerEventKindWebhook, "ev:key")
 	if err != nil || ev.OutcomeDetail != store.TriggerEventDetailRemoved {
 		t.Errorf("the event = %+v, %v; want the detail %q", ev, err, store.TriggerEventDetailRemoved)
+	}
+}
+
+// Previous-release inserts and delivery lookups must still recognize a retry
+// after this release deletes its chat, including after a rollback.
+func TestDeletedChatRetainsPreviousReleaseDedupeProtection(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []core.TriggerEventKind{core.TriggerEventKindAgentStartRun, core.TriggerEventKindWebhook, core.TriggerEventKindIntegration} {
+		t.Run(string(kind), func(t *testing.T) {
+			t.Parallel()
+			env := storetest.New(t)
+			ctx := context.Background()
+			seedProjectWithChat(t, env, "proj", "chat")
+			seedStoreTrigger(t, env, "trg", "proj")
+			const key = "key:caller:retry text"
+			seedLaunchEvent(t, env, launchEventSeed{id: "ev", chat: "chat", kind: kind, trigger: "trg", dedupe: key})
+			removeChat(t, env, "chat")
+			// Exactly the old insert's conflict target: no digest-aware check.
+			res, err := env.SQL.ExecContext(ctx, `INSERT INTO trigger_events
+				(id, user_id, kind, dedupe_key, occurred_at, payload, outcome)
+				VALUES ('old-retry', 'owner', $1, $2, $3, '{}', 'pending')
+				ON CONFLICT (kind, dedupe_key) DO NOTHING`, string(kind), key, projectDeleteWriterNow)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n, err := res.RowsAffected(); err != nil || n != 0 {
+				t.Fatalf("old insert created %d rows, %v; must not launch again", n, err)
+			}
+			var id string
+			if err := env.SQL.QueryRowContext(ctx, `SELECT id FROM trigger_events WHERE kind = $1 AND (delivery_key = $2 OR dedupe_key = $2)`, string(kind), key+":delivery").Scan(&id); err != nil || id != "ev" {
+				t.Fatalf("old delivery lookup = %q, %v; want ev", id, err)
+			}
+		})
 	}
 }
 
@@ -703,6 +736,11 @@ func assertRepeatedDeliveryIsRecorded(t *testing.T, kind core.TriggerEventKind, 
 	seedStoreTrigger(t, env, "trg", "proj")
 	seedLaunchEvent(t, env, launchEventSeed{id: "ev", chat: "chat", kind: kind, trigger: "trg", dedupe: key})
 	removeChat(t, env, "chat")
+	// Exercise the readers needed by a future key-rewriting release. This
+	// release itself must leave the original keys for older replicas.
+	execOrFatal(t, env, `UPDATE trigger_events SET
+		dedupe_key = 'sha256:' || encode(sha256(convert_to(dedupe_key, 'UTF8')), 'hex'),
+		delivery_key = 'sha256:' || encode(sha256(convert_to(delivery_key, 'UTF8')), 'hex') WHERE id = 'ev'`)
 	trg := "trg"
 	for _, tc := range []struct {
 		name, dedupe string
@@ -750,9 +788,18 @@ func TestRemoveChatOfASecondEventUnderADigestedKey(t *testing.T) {
 		seedProjectWithChat(t, env, "proj-"+id, "chat-"+id)
 		seedLaunchEvent(t, env, launchEventSeed{id: "ev-" + id, chat: "chat-" + id, kind: core.TriggerEventKindAgentStartRun, dedupe: key})
 		removeChat(t, env, "chat-"+id)
-		if text := rowText(t, env, "trigger_events", "ev-"+id); text == "" || strings.Contains(text, key) {
-			t.Errorf("event %s = %q, want it there without its key", id, text)
+		if text := rowText(t, env, "trigger_events", "ev-"+id); text == "" || !strings.Contains(text, key) {
+			t.Errorf("event %s = %q, want its original key for old replicas", id, text)
 		}
+		// Simulate rows rewritten by a future, compatible release, including
+		// the suffix distinguishing a second event under the same key.
+		suffix := ""
+		if id == "2" {
+			suffix = ":ev-2"
+		}
+		execOrFatal(t, env, `UPDATE trigger_events SET
+			dedupe_key = 'sha256:' || encode(sha256(convert_to(dedupe_key, 'UTF8')), 'hex') || $2,
+			delivery_key = 'sha256:' || encode(sha256(convert_to(delivery_key, 'UTF8')), 'hex') || $2 WHERE id = $1`, "ev-"+id, suffix)
 	}
 	ev, err := store.GetTriggerEventByDedupe(context.Background(), env.ORM, core.TriggerEventKindAgentStartRun, key)
 	if err != nil || ev.ID != "ev-1" {

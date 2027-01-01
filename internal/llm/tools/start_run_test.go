@@ -450,7 +450,8 @@ func TestStartRun_DedupeKeyIsBoundedAndItsOwnSpace(t *testing.T) {
 
 // Once the chat of the run a key started is deleted for good, a repeat of the
 // key starts nothing, says so, and repeats nothing of the deleted chat. The
-// digest the event keeps of the key is a key like any other to a caller.
+// original key stays for old replicas; its stored, scoped form is a distinct
+// caller key, not a way to attach to the deleted run.
 func TestStartRun_RepeatAfterItsRunsChatIsDeleted(t *testing.T) {
 	t.Parallel()
 	repo, cleanup := setupTestDB(t)
@@ -469,10 +470,10 @@ func TestStartRun_RepeatAfterItsRunsChatIsDeleted(t *testing.T) {
 	assert.Equal(t, "Could not start the run: "+ErrStartedRunDeleted.Error(), again.Content)
 	assert.Len(t, starter.calls(), 1)
 
-	var digest string
-	require.NoError(t, repo.DB().QueryRow(`SELECT dedupe_key FROM trigger_events WHERE kind = 'agent.start_run' AND chat_id IS NULL`).Scan(&digest))
-	assert.NotContains(t, digest, "Ada")
-	params.DedupeKey = digest
+	var storedKey string
+	require.NoError(t, repo.DB().QueryRow(`SELECT dedupe_key FROM trigger_events WHERE kind = 'agent.start_run' AND chat_id IS NULL`).Scan(&storedKey))
+	assert.True(t, strings.HasSuffix(storedKey, ":"+params.DedupeKey), "original key must remain recognizable by old replicas")
+	params.DedupeKey = storedKey
 	other := startRunCall(t, repo, starter, caller, "toolu_3", params)
 	require.False(t, other.IsError, other.Content)
 	assert.NotContains(t, other.Metadata, "already_started")

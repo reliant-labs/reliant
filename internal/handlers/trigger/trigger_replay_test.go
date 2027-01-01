@@ -101,7 +101,6 @@ func TestPreviewReplay_RefusesWhatItCannotMap(t *testing.T) {
 		"a kind no trigger receives": {&reliantv1.ReplayEvent{TriggerName: "new-issue", Kind: "chat.start"}, connect.CodeInvalidArgument, "not an event a trigger receives"},
 		"an undeclared trigger":      {&reliantv1.ReplayEvent{TriggerName: "nope"}, connect.CodeInvalidArgument, `no trigger named "nope"`},
 		"no trigger named, several":  {&reliantv1.ReplayEvent{}, connect.CodeInvalidArgument, "name the one the event arrived through"},
-		"an event without a payload": {&reliantv1.ReplayEvent{TriggerName: "new-issue", EventId: "ev-1"}, connect.CodeInvalidArgument, "came without its payload"},
 		"a bad timestamp":            {&reliantv1.ReplayEvent{TriggerName: "new-issue", OccurredAt: "yesterday"}, connect.CodeInvalidArgument, "RFC3339"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -203,6 +202,13 @@ func TestListReplayEvents_LeavesOutEventsOfDeletedChats(t *testing.T) {
 	require.Len(t, resp.Msg.GetEvents(), 2)
 	assert.Equal(t, newer, resp.Msg.GetEvents()[0].GetEvent().GetId())
 	assert.Equal(t, kept, resp.Msg.GetEvents()[1].GetEvent().GetId())
+	candidate := resp.Msg.GetEvents()[1].GetEvent()
+	preview, err := env.svc.PreviewReplay(env.ctx, connect.NewRequest(&reliantv1.PreviewReplayRequest{
+		ProjectId: env.projectID, Workflow: "triage",
+		Replay: &reliantv1.ReplayEvent{TriggerName: "nightly", Kind: "schedule", EventId: candidate.GetId(), Payload: candidate.GetPayload()},
+	}))
+	require.NoError(t, err)
+	require.NotNil(t, preview)
 }
 
 func TestListReplayEvents_LimitsAndHandlesNoActivations(t *testing.T) {
