@@ -74,7 +74,7 @@ describe("quotableSelection", () => {
 
   it("quotes a long code block without its Show all button", () => {
     const lines = Array.from({ length: LONG_CODE_BLOCK_LINES + 1 }, (_, i) => `line ${i}`).join("\n");
-    const message = `Before\n\n\`\`\`\n${lines}\n\`\`\`\n\nAfter`;
+    const message = `Before\n\n\`\`\`python\n${lines}\n\`\`\`\n\nAfter`;
     const { container, getByRole } = render(answer(message));
     expect(getByRole("button", { name: /^Show all/ })).toBeTruthy();
     select(container, "Before", "After");
