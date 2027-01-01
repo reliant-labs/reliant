@@ -229,7 +229,7 @@ function SupabaseAuthScreen() {
   if (phase === 'code') {
     return (
       <AuthLayout>
-        <div className="p-8 space-y-6">
+        <div className="px-5 py-6 space-y-6 sm:p-8">
           <AuthHeader title="Check your email" />
 
           <EmailCodeForm
@@ -264,7 +264,7 @@ function SupabaseAuthScreen() {
 
   return (
     <AuthLayout>
-      <div className="p-8 space-y-6">
+      <div className="px-5 py-6 space-y-6 sm:p-8">
         <AuthHeader
           title="Sign in"
           description={

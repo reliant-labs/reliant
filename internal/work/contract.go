@@ -232,6 +232,24 @@ const (
 // AllClaimStates is every ClaimState.
 var AllClaimStates = []ClaimState{ClaimActive, ClaimDone, ClaimFailed, ClaimReleased, ClaimLapsed}
 
+// ClaimRunState is what the run holding an active claim is doing. "" is
+// unknown: a person's claim, an ended one, a run the actor may not read, or a
+// run whose row does not say.
+type ClaimRunState string
+
+// ClaimRunState values.
+const (
+	// ClaimRunWorking is a run that is going, or queued to.
+	ClaimRunWorking ClaimRunState = "working"
+	// ClaimRunChatWaitingForInput is a run that is going while some thread of
+	// its chat, not necessarily the one on the task, waits for a person's
+	// answer or approval.
+	ClaimRunChatWaitingForInput ClaimRunState = "chat_waiting_for_input"
+	// ClaimRunStopped is a run that is paused, or has ended and still holds
+	// the claim.
+	ClaimRunStopped ClaimRunState = "stopped"
+)
+
 // LinkKind is what a link points at.
 type LinkKind string
 
@@ -314,7 +332,19 @@ const (
 
 const (
 	// DefaultLease is how long a run's claim holds without being renewed.
-	DefaultLease = 15 * time.Minute
+	//
+	// It outlasts an unattended run's whole self-resume ladder
+	// (workflow/runtime selfPauseBackoff: 33 minutes of waits). The run's
+	// row is active only while each retried step runs, which the claim sweep
+	// can miss every time, so the claim must hold from before the first
+	// rung until the run recovers or ends failed, and with
+	// PausedReleaseMargin to spare. Releasing it sooner would leave the
+	// failure uncounted. A test in workflow/runtime holds the two together.
+	DefaultLease = 45 * time.Minute
+	// PausedReleaseMargin is how long before its lease ends the sweep
+	// releases a paused run's claim: several passes, so that missed ones do
+	// not leave it to lapse, which would count as a failed attempt.
+	PausedReleaseMargin = 5 * time.Minute
 	// MaxFailedAttempts failed or lapsed claims in a row on one (task, role)
 	// set the task waiting on a person.
 	MaxFailedAttempts = 3
@@ -441,6 +471,8 @@ type Claim struct {
 	Fence   int64
 	State   ClaimState
 	Reason  string
+	// RunState is what the holding run was doing when this was read.
+	RunState ClaimRunState
 	// LeaseUntil is when a run's claim lapses unless renewed.
 	LeaseUntil *time.Time
 	CreatedAt  time.Time
@@ -833,7 +865,8 @@ type RunState int
 const (
 	// RunRunning renews the claim.
 	RunRunning RunState = iota + 1
-	// RunPaused leaves it to its lease.
+	// RunPaused releases it when its lease is nearly over
+	// (PausedReleaseMargin). Being paused is not a failed attempt.
 	RunPaused
 	// RunEnded releases it: the run completed or was cancelled.
 	RunEnded
@@ -848,6 +881,9 @@ type RunClaim struct {
 	TaskID string
 	RunID  string
 	Fence  int64
+	// LeaseUntil is the lease as listed. A claim its holder has renewed
+	// since is not ended on a state read before that.
+	LeaseUntil time.Time
 }
 
 // AddCommentInput comments on a task or a goal (exactly one).
@@ -861,7 +897,9 @@ type AddCommentInput struct {
 type ListCommentsInput struct {
 	TaskID string
 	GoalID string
-	Page   PageInput
+	// CommentID narrows the list to that one comment of the subject.
+	CommentID string
+	Page      PageInput
 }
 
 // CommentPage is a page of comments.

@@ -18,39 +18,78 @@ type seedTxKey struct{}
 
 // A launch's seed messages are saved through its MessageWriter, on the
 // launch transaction's context: the system notices first, then the user's
-// message on the chat's main thread, attributed to it.
+// message on the chat's main thread, attributed to it, under the id the
+// launch chose.
 func TestSaveSeedMessagesWritesThroughTheMessageWriter(t *testing.T) {
 	t.Parallel()
-	writer := &MockMessageWriter{SaveMessageToThreadFunc: func(_ context.Context, _, _ string, _ int32, _ string, _ *string, _ []string, _ *int32) (*db.Message, error) {
-		return &db.Message{ID: "saved-user"}, nil
-	}}
+	writer := &MockMessageWriter{
+		SaveMessageToThreadFunc: func(context.Context, string, string, int32, string, *string, []string, *int32) (*db.Message, error) {
+			return &db.Message{ID: "saved-notice"}, nil
+		},
+		SaveMessageToThreadOnceFunc: func(context.Context, string, string, int32, string, *string, []string, *int32, string) (*db.Message, bool, error) {
+			return nil, true, nil
+		},
+	}
 	l := &Launcher{messages: writer}
 	txCtx := context.WithValue(context.Background(), seedTxKey{}, "launch-tx")
 	notice := []SeedMessage{{Role: reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM, Content: "notice"}}
+	seed := seedContent{userContent: "hello", hasUserContent: true}
+	seedID := newSeedMessageID(Spec{Attachments: []string{"att"}}, seed)
+	require.NotEmpty(t, seedID.id)
 
-	id, err := l.saveSeedMessages(txCtx, "chat", "thread", notice, seedContent{userContent: "hello", hasUserContent: true}, []string{"att"}, "")
+	id, err := l.saveSeedMessages(txCtx, "chat", "thread", notice, seed, []string{"att"}, seedID)
 	require.NoError(t, err)
-	require.Equal(t, "saved-user", id)
+	require.Equal(t, seedID.id, id)
 
-	calls := writer.SaveMessageToThreadCalls()
-	require.Len(t, calls, 2)
-	require.Equal(t, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), calls[0].Role)
-	require.Equal(t, "notice", calls[0].Content)
-	require.Equal(t, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), calls[1].Role)
-	require.Equal(t, "hello", calls[1].Content)
-	require.Equal(t, []string{"att"}, calls[1].AttachmentIDs)
-	for _, c := range calls {
-		require.Equal(t, "launch-tx", c.Ctx.Value(seedTxKey{}), "the save joins the launch transaction")
-		require.Equal(t, "chat", c.ChatID)
-		require.Equal(t, "thread", c.Thread)
-		require.Equal(t, "thread", *c.WorkflowID)
-	}
-	require.Empty(t, writer.SaveMessageToThreadOnceCalls())
+	system := writer.SaveMessageToThreadCalls()
+	require.Len(t, system, 1)
+	require.Equal(t, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), system[0].Role)
+	require.Equal(t, "notice", system[0].Content)
+	require.Equal(t, "launch-tx", system[0].Ctx.Value(seedTxKey{}), "the save joins the launch transaction")
+
+	user := writer.SaveMessageToThreadOnceCalls()
+	require.Len(t, user, 1)
+	require.Equal(t, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), user[0].Role)
+	require.Equal(t, "hello", user[0].Content)
+	require.Equal(t, []string{"att"}, user[0].AttachmentIDs)
+	require.Equal(t, seedID.id, user[0].MessageID)
+	require.Equal(t, "launch-tx", user[0].Ctx.Value(seedTxKey{}), "the save joins the launch transaction")
+	require.Equal(t, "chat", user[0].ChatID)
+	require.Equal(t, "thread", user[0].Thread)
+	require.Equal(t, "thread", *user[0].WorkflowID)
 }
 
-// A client-chosen message id saves at most once: a taken id is
-// ErrClientMessageReused, and a failed save is the launch's error.
-func TestSaveSeedMessagesSavesAClientIDOnce(t *testing.T) {
+// The launch names the seed's user message exactly when it saves one.
+func TestNewSeedMessageID(t *testing.T) {
+	t.Parallel()
+	text := seedContent{userContent: "hello", hasUserContent: true}
+
+	require.Equal(t, seedMessageID{}, newSeedMessageID(Spec{}, seedContent{}))
+	require.Equal(t, seedMessageID{}, newSeedMessageID(Spec{ClientMessageID: "client-id"}, seedContent{}))
+	require.Equal(t, seedMessageID{id: "client-id", fromClient: true}, newSeedMessageID(Spec{ClientMessageID: "client-id"}, text))
+
+	attachmentsOnly := newSeedMessageID(Spec{Attachments: []string{"att"}}, seedContent{})
+	require.NotEmpty(t, attachmentsOnly.id)
+	require.False(t, attachmentsOnly.fromClient)
+}
+
+// A seed with no user message saves none.
+func TestSaveSeedMessagesWithoutAUserMessage(t *testing.T) {
+	t.Parallel()
+	writer := &MockMessageWriter{}
+	l := &Launcher{messages: writer}
+
+	id, err := l.saveSeedMessages(context.Background(), "chat", "thread", nil, seedContent{}, nil, seedMessageID{})
+	require.NoError(t, err)
+	require.Empty(t, id)
+	require.Empty(t, writer.SaveMessageToThreadOnceCalls())
+	require.Empty(t, writer.SaveMessageToThreadCalls())
+}
+
+// The user message saves at most once. A taken id the client chose is
+// ErrClientMessageReused; one the launch chose is not the client's doing; a
+// failed save is the launch's error.
+func TestSaveSeedMessagesSavesOnce(t *testing.T) {
 	t.Parallel()
 	created := true
 	var saveErr error
@@ -59,21 +98,24 @@ func TestSaveSeedMessagesSavesAClientIDOnce(t *testing.T) {
 	}}
 	l := &Launcher{messages: writer}
 	seed := seedContent{userContent: "hello", hasUserContent: true}
+	client := seedMessageID{id: "client-id", fromClient: true}
+	save := func(id seedMessageID) (string, error) {
+		return l.saveSeedMessages(context.Background(), "chat", "thread", nil, seed, nil, id)
+	}
 
-	id, err := l.saveSeedMessages(context.Background(), "chat", "thread", nil, seed, nil, "client-id")
+	id, err := save(client)
 	require.NoError(t, err)
 	require.Equal(t, "client-id", id)
-	once := writer.SaveMessageToThreadOnceCalls()
-	require.Len(t, once, 1)
-	require.Equal(t, "client-id", once[0].MessageID)
-	require.Empty(t, writer.SaveMessageToThreadCalls())
 
 	created = false
-	_, err = l.saveSeedMessages(context.Background(), "chat", "thread", nil, seed, nil, "client-id")
+	_, err = save(client)
 	require.ErrorIs(t, err, ErrClientMessageReused)
+	_, err = save(seedMessageID{id: "chosen"})
+	require.Error(t, err)
+	require.NotErrorIs(t, err, ErrClientMessageReused)
 
 	saveErr = errors.New("boom")
-	_, err = l.saveSeedMessages(context.Background(), "chat", "thread", nil, seed, nil, "client-id")
+	_, err = save(client)
 	require.ErrorContains(t, err, "failed to save first message: boom")
 }
 

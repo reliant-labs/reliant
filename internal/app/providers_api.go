@@ -50,6 +50,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/dblock"
 	"github.com/reliant-labs/reliant/internal/gitcredentialclient"
 	grpcserver "github.com/reliant-labs/reliant/internal/grpc"
+	"github.com/reliant-labs/reliant/internal/handlers/change_attribution"
 	"github.com/reliant-labs/reliant/internal/handlers/chat"
 	"github.com/reliant-labs/reliant/internal/handlers/chat_trace"
 	"github.com/reliant-labs/reliant/internal/handlers/coverage_source"
@@ -2335,6 +2336,17 @@ func ChatTraceSpans(cfg *configv1.ControlPlaneConfig) chat_trace.Spans {
 		ControlPlane: cfg,
 		Sign:         func() (string, error) { return auth.SignInternalServiceToken(secret) },
 	})
+}
+
+// ChangeAttributionGitHub is how the change-attribution handler asks GitHub
+// what its caller can access: the trigger refresher's reads, without its
+// writes. nil when this deployment has no GitHub App webhooks
+// (NewGitHubAccess); never a typed nil in the handler's interface.
+func ChangeAttributionGitHub(access *ghaccess.Refresher) change_attribution.GitHub {
+	if access == nil {
+		return nil
+	}
+	return access
 }
 
 // CoverageSourceBlobs is how the coverage-source handler reads a blob from

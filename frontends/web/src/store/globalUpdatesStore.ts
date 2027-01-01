@@ -232,6 +232,10 @@ interface GlobalUpdatesState {
   subscribedChatId: string | null;
   chatConnectionStatus: ConnectionStatus;
 
+  // Set while a screen is still reading the sequence to resume from (a run's
+  // page, retrying the chat list): until then connect() would start at zero.
+  awaitingResumePoint: boolean;
+
   // The user-wide stream.
   wsService: UserStreamingService | null;
   // The stream of the subscribed chat. Created on the first subscription and
@@ -285,6 +289,7 @@ export const useGlobalUpdatesStore = create<GlobalUpdatesState>((set, get) => ({
   chatConnectionStatus: "disconnected",
   wsService: null,
   chatStream: null,
+  awaitingResumePoint: false,
 
   setLastSequence: (seq: number) => {
     set({ lastSequence: seq });
@@ -304,7 +309,7 @@ export const useGlobalUpdatesStore = create<GlobalUpdatesState>((set, get) => ({
     // before calling connect(). If something else calls connect() early
     // (e.g. subscribeToChatDetails before loadChats), bail out — the
     // ModernApp effect will handle the connection properly.
-    if (state.lastSequence === 0 && !useChatStore.getState().hasLoaded) {
+    if (state.lastSequence === 0 && (state.awaitingResumePoint || !useChatStore.getState().hasLoaded)) {
       logger.info(`${LOG_PREFIX} Deferring connect — chats not loaded yet (lastSequence=0)`);
       return;
     }

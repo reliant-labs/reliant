@@ -137,6 +137,12 @@ export type ScenarioRpcHandlers =
     "reliant.v1.CatalogService/ListInputOptions"?: (req: import("@/gen/reliant/v1/catalog_pb").ListInputOptionsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/catalog_pb").ListInputOptionsResponseSchema>>;
   }
 
+  // forge:section reliant.v1.ChangeAttributionService
+  // forge:hash=89de555f95a85a3c06753bd9664c018aeb4cb2c2874f09dfd9652e04aefef77a
+  & {
+    "reliant.v1.ChangeAttributionService/ListChangeContributions"?: (req: import("@/gen/reliant/v1/change_attribution_pb").ListChangeContributionsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/change_attribution_pb").ListChangeContributionsResponseSchema>>;
+  }
+
   // forge:section reliant.v1.ChatService
   // forge:hash=f4ea9a7771a0f8832aba776f8810a83ad5dcc9aa3e39c2f69689547333a780b7
   & {

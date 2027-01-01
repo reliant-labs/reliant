@@ -81,20 +81,31 @@ type Dispatcher struct {
 	now       func() time.Time
 	pause     *triggers.AutoPause
 	firer     Firer
+	pools     triggers.PoolCatalogs
 }
 
-// Firer launches a recorded firing, or leaves it pending until its workflow's
-// concurrency limit has room. *triggers.EventFirer implements it.
+// Firer launches a recorded firing, on a member of its trigger's machine pool
+// when it has one, or leaves it pending until the pool and its workflow's
+// concurrency limit have room. *triggers.EventFirer implements it.
 type Firer interface {
 	FireInSpan(ctx context.Context, in triggers.EventFireInput) (*triggers.FireOutput, error)
 }
 
 // WithFirer makes a firing of a workflow with a concurrency limit count against
-// it and wait its turn, like every other trigger kind's: the dispatcher records
-// it pending and hands it to f. Without it, such a firing is retried rather
-// than launched past the limit.
+// it, and one of a pool-bound trigger run on a member of its pool, each waiting
+// its turn like every other trigger kind's: the dispatcher records it pending
+// and hands it to f. Without it, such a firing is retried rather than launched
+// past the limit or off the pool.
 func (d *Dispatcher) WithFirer(f Firer) *Dispatcher {
 	d.firer = f
+	return d
+}
+
+// WithPoolCatalogs lets the dispatcher match and filter a pool-bound trigger by
+// its pool's agreed catalog, the one its run is placed on. Without it, such a
+// trigger's events are retried rather than decided against the union.
+func (d *Dispatcher) WithPoolCatalogs(pools triggers.PoolCatalogs) *Dispatcher {
+	d.pools = pools
 	return d
 }
 
@@ -171,6 +182,7 @@ func (d *Dispatcher) Dispatch(ctx context.Context, ev *core.RunEvent) ([]Result,
 	// Every trigger this event is matched against reads the same catalogs:
 	// read (and pin) each once for the whole dispatch.
 	workflows := triggers.ForOneArrival(d.workflows)
+	pools := triggers.PoolCatalogsForOneArrival(d.pools)
 	var (
 		chain       lineage.Lineage
 		chainLoaded bool
@@ -189,8 +201,11 @@ func (d *Dispatcher) Dispatch(ctx context.Context, ev *core.RunEvent) ([]Result,
 			retryable = append(retryable, err)
 			continue
 		}
-		if prior != nil && (prior.Outcome == core.TriggerEventPending || prior.CapacityOrder != nil) {
-			// Already handed to the firer, which resumes it by its row.
+		if prior != nil && (prior.Outcome == core.TriggerEventPending || prior.CapacityOrder != nil ||
+			prior.Outcome == core.TriggerEventLaunched && trigger.MachinePoolID != "") {
+			// Already handed to the firer, which resumes it by its row. A
+			// pool's firing with no concurrency limit has no capacity order,
+			// and only the firer gives its run the pool as an input.
 			res, err := d.traced(ctx, trigger, ev, prior.Definition, func(ctx context.Context) (*Result, error) {
 				return d.fireRecorded(ctx, trigger, prior)
 			})
@@ -201,7 +216,12 @@ func (d *Dispatcher) Dispatch(ctx context.Context, ev *core.RunEvent) ([]Result,
 		if prior != nil && prior.Outcome == core.TriggerEventLaunched {
 			recorded = prior.Definition
 		}
-		spec, err := d.specIn(ctx, triggers.PinnedTo(workflows, recorded), trigger)
+		var spec Spec
+		bound, err := triggers.BoundToPoolCatalog(ctx, pools, trigger)
+		if err == nil {
+			trigger = bound
+			spec, err = d.specIn(ctx, triggers.PinnedTo(workflows, recorded), trigger)
+		}
 		if err != nil {
 			var declErr *triggers.DeclarationError
 			switch {
@@ -212,10 +232,14 @@ func (d *Dispatcher) Dispatch(ctx context.Context, ev *core.RunEvent) ([]Result,
 				if prev, prevErr := SpecOf(trigger); prevErr == nil && !prev.Source.Matches(ev.WorkflowName, ev.Outcome) {
 					continue
 				}
-				def, defErr := triggers.DefinitionOf(ctx, workflows, trigger)
-				if defErr != nil {
-					retryable = append(retryable, defErr)
-					continue
+				// A pool with no agreed catalog has no definition to record.
+				var def *core.TriggerEventDefinition
+				if bound != nil {
+					var defErr error
+					if def, defErr = triggers.DefinitionOf(ctx, workflows, trigger); defErr != nil {
+						retryable = append(retryable, defErr)
+						continue
+					}
 				}
 				detail := declErr.Error()
 				if def.Broken() {
@@ -225,8 +249,9 @@ func (d *Dispatcher) Dispatch(ctx context.Context, ev *core.RunEvent) ([]Result,
 					return d.record(ctx, trigger, ev, nil, def, core.TriggerEventFailed, detail)
 				})
 				results, retryable = appendResult(results, retryable, res, recErr)
-			case trigger.WorkflowTrigger != nil:
-				// The workflow could not be READ: retry the dispatch.
+			case bound == nil || trigger.WorkflowTrigger != nil:
+				// The pool or the workflow could not be READ: retry the
+				// dispatch.
 				retryable = append(retryable, fmt.Errorf("resolve trigger %s: %w", trigger.ID, err))
 			default:
 				detail := "trigger config is invalid: " + err.Error()
@@ -416,19 +441,24 @@ func (d *Dispatcher) fire(ctx context.Context, workflows triggers.WorkflowResolv
 	if def != nil {
 		launchSpec.CatalogPin = def.CatalogPin
 	}
-	capped, err := triggers.Capped(ctx, triggers.PinnedTo(workflows, def), trigger)
-	if err != nil {
-		return nil, fmt.Errorf("read the concurrency limit of trigger %s's workflow: %w", trigger.ID, err)
+	// Only the firer places a run on a pool, and it reads the limit from the
+	// pool's own catalog.
+	queued := trigger.MachinePoolID != ""
+	if !queued {
+		if queued, err = triggers.Capped(ctx, triggers.PinnedTo(workflows, def), trigger); err != nil {
+			return nil, fmt.Errorf("read the concurrency limit of trigger %s's workflow: %w", trigger.ID, err)
+		}
 	}
-	if capped {
+	if queued {
 		return d.enqueue(ctx, trigger, ev, next, def)
 	}
 	return d.launch(ctx, trigger, ev, chain, def, launchEv, launchSpec)
 }
 
-// enqueue records a firing of a workflow with a concurrency limit as pending
-// and fires it: it launches now if there is room, else waits for a slot, and
-// the redriver or the run that frees one fires it again.
+// enqueue records a firing of a pool-bound trigger, or of a workflow with a
+// concurrency limit, as pending and fires it: it launches now if there is room,
+// else waits for a slot, and the redriver or the run that frees one fires it
+// again.
 func (d *Dispatcher) enqueue(ctx context.Context, trigger *core.Trigger, ev *core.RunEvent, chain lineage.Lineage, def *core.TriggerEventDefinition) (*Result, error) {
 	row := d.eventRow(trigger, ev, chain, def, core.TriggerEventPending, "")
 	created, err := d.repo.CreateTriggerEvent(ctx, row)
@@ -448,7 +478,7 @@ func (d *Dispatcher) enqueue(ctx context.Context, trigger *core.Trigger, ev *cor
 // on the row is that verdict; any other is retried.
 func (d *Dispatcher) fireRecorded(ctx context.Context, trigger *core.Trigger, row *core.TriggerEvent) (*Result, error) {
 	if d.firer == nil {
-		return nil, fmt.Errorf("trigger %s's workflow has a concurrency limit and this dispatcher has no firer to count it", trigger.ID)
+		return nil, fmt.Errorf("trigger %s has a machine pool or its workflow a concurrency limit, and this dispatcher has no firer to place or count its runs", trigger.ID)
 	}
 	out, fireErr := d.firer.FireInSpan(ctx, triggers.EventFireInput{TriggerID: trigger.ID, Kind: row.Kind, DedupeKey: row.DedupeKey})
 	if fireErr == nil {

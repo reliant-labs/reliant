@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -77,6 +78,41 @@ func LockOrgApp(ctx context.Context, db orm.Context, orgID, appName string) erro
 		return fmt.Errorf("failed to lock the org's app: %w", err)
 	}
 	return nil
+}
+
+// AppsOnlyDeletedProjectsHold is which of names a project of orgID in its
+// delete window held, and no live project of the org holds. A deleted project
+// holds an app as its delete cascade reads it (recordProjectAppIntent): by a
+// valid owning link, by a forge.yaml in its OWN repository, or by its legacy
+// root name. A forge.yaml in a nested repository does not count: a parent
+// folder can name many apps, and deleting one person's folder must not hide
+// them from the org.
+func AppsOnlyDeletedProjectsHold(ctx context.Context, db orm.Context, orgID string, names []string) ([]string, error) {
+	if len(names) == 0 || orgID == "" {
+		return nil, nil
+	}
+	var deleted []string
+	if err := db.Bun().NewRaw(`
+		SELECT DISTINCT n FROM (
+			SELECT l.app_name AS n FROM project_hosted_apps l
+			  JOIN projects p ON p.id = l.project_id AND p.org_id = l.org_id
+			 WHERE l.org_id = ?0 AND p.delete_after IS NOT NULL AND l.app_name = ANY(?1)
+			UNION
+			SELECT a.forge_name FROM projects p `+ownRepoLateral+`
+			  JOIN repo_forge_apps a ON a.repo_id = o.id
+			 WHERE p.org_id = ?0 AND p.delete_after IS NOT NULL AND a.forge_name = ANY(?1)
+			UNION
+			SELECT btrim(p.forge_project_name) FROM projects p
+			 WHERE p.org_id = ?0 AND p.delete_after IS NOT NULL AND btrim(p.forge_project_name) = ANY(?1)
+			   AND `+legacyRootNameCounts+`
+		) x ORDER BY n`, orgID, pgdialect.Array(names)).Scan(ctx, &deleted); err != nil {
+		return nil, fmt.Errorf("read the apps deleted projects hold: %w", err)
+	}
+	live, err := AppsHeldByOtherLiveProjects(ctx, db, orgID, "", deleted)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(deleted, func(name string) bool { return slices.Contains(live, name) }), nil
 }
 
 // ListProjectHostedAppLinks is the valid links of projectIDs (the project is
@@ -160,6 +196,12 @@ const (
 	AppProjectKeptCheckedOut = "checked_out"
 	// AppProjectKeptHoldsOtherApps: another app's link names the project.
 	AppProjectKeptHoldsOtherApps = "holds_other_apps"
+	// AppProjectKeptHasChats: a chat belongs to the project, as its own
+	// project or as a further one (chat_projects), archived chats included.
+	AppProjectKeptHasChats = "has_chats"
+	// AppProjectKeptHasContent: the project holds something else a person or
+	// their agent made (appProjectColumns); KeptBy names the table.
+	AppProjectKeptHasContent = "has_content"
 )
 
 // DeleteProjectCreatedForAppInput is one hosted app whose project, if a
@@ -185,6 +227,9 @@ type DeleteProjectCreatedForAppResult struct {
 	ProjectID string
 	// Reason is AppProjectKept*, for kept; "" otherwise.
 	Reason string
+	// KeptBy is the table whose row kept it, for has_chats and has_content;
+	// "" otherwise. For the log.
+	KeptBy string
 	// PausedTriggerIDs are the triggers the deletion paused.
 	PausedTriggerIDs []string
 }
@@ -195,8 +240,10 @@ type DeleteProjectCreatedForAppResult struct {
 // created_project; the project's repositories are none, or exactly the one
 // createProjectForApp made for a deploy from a git checkout (a single repo
 // whose repo_forge_apps records the app); no machine has a checkout of it
-// (project_daemons or project_daemon_detachments); and no other app's valid
-// link names it. Anything else is kept or no_link, and nothing is written.
+// (project_daemons or project_daemon_detachments); no other app's valid link
+// names it; no chat, archived or not, belongs to it; and it holds nothing else
+// a person or their agent made (appProjectColumns). Anything else is kept or
+// no_link, and nothing is written.
 //
 // It schedules through ScheduleProjectDeletion, the project delete's own
 // path, in one transaction under LockOrgApp, so a link of the app racing it
@@ -248,8 +295,8 @@ WHERE l.org_id = ?0 AND l.app_name = ?1`, in.OrgID, in.AppName).Scan(ctx, &links
 	decided := core.ProjectDecision{OwnerUserID: links[0].OwnerUserID, OrgID: &org}
 	// Decide under the owner's org lock and the project row's lock, the
 	// first locks ScheduleProjectDeletion takes (it takes them again,
-	// re-entrantly): a repository, a checkout or another app's link added
-	// to the project holds a key share on its row, so one committed before
+	// re-entrantly): a repository, a checkout, a chat or another app's link
+	// added to the project holds a key share on its row, so one committed before
 	// this lock is seen below and one after it waits for the deletion.
 	if err := lockProjectDecision(ctx, db, projectID, decided); err != nil {
 		if errors.Is(err, core.ErrProjectNotFound) {
@@ -305,6 +352,11 @@ FROM projects p WHERE p.id = ?0 AND p.org_id = ?1`, projectID, in.OrgID, in.AppN
 		return DeleteProjectCreatedForAppResult{Outcome: AppProjectKept, ProjectID: projectID, Reason: AppProjectKeptCheckedOut}, nil
 	case r.HoldsOtherApps:
 		return DeleteProjectCreatedForAppResult{Outcome: AppProjectKept, ProjectID: projectID, Reason: AppProjectKeptHoldsOtherApps}, nil
+	}
+	if reason, table, err := appProjectContent(ctx, db, projectID); err != nil {
+		return DeleteProjectCreatedForAppResult{}, err
+	} else if reason != "" {
+		return DeleteProjectCreatedForAppResult{Outcome: AppProjectKept, ProjectID: projectID, Reason: reason, KeptBy: table}, nil
 	}
 	deletion, err := ScheduleProjectDeletion(ctx, db, projectID, in.By, in.DeleteAfter, decided)
 	if err != nil {

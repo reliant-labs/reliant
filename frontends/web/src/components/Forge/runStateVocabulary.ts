@@ -12,6 +12,10 @@
  *   suspend_reason claimable_expired            the platform expired an
  *                                               unclaimed preview; claiming
  *                                               it is the fix, not Start
+ *   suspend_reason org_suspended                its organization is suspended:
+ *                                               it runs again when that ends,
+ *                                               and nothing the owner does here
+ *                                               changes it
  *   suspend_reason sleeping                     asleep (scale-to-zero): nothing
  *                                               used it for its idle window; the
  *                                               next request wakes it, and so
@@ -35,7 +39,7 @@
 import type { WakeOutcome } from "@/services/forge/cloudEnvs";
 import type { ForgeHostedWorkload } from "@/services/forge/topology";
 
-export type RunStateKind = "running" | "asleep" | "stopped" | "billing" | "expired" | "starting" | "stopping" | "unknown";
+export type RunStateKind = "running" | "asleep" | "stopped" | "billing" | "expired" | "org-suspended" | "starting" | "stopping" | "unknown";
 
 export interface RunStateView {
   kind: RunStateKind;
@@ -52,6 +56,9 @@ export const NO_COMPUTE_PLAN_FIX = "Set up Reliant Cloud billing to run it again
 export const BILLING_LAPSED_FIX = "Settle the invoice in Billing, then start it again.";
 
 export const CLAIMABLE_EXPIRED_FIX = "This unclaimed preview expired. Claim it before it is deleted to bring it back.";
+
+/** Its organization is suspended: nobody in it can start it, and it needs no start afterwards. */
+export const ORG_SUSPENDED_DETAIL = "Its organization is suspended. Data is kept, and it runs again when the suspension ends.";
 
 /** The platform's scale-to-zero, in one line: what it is and what ends it. */
 export const ASLEEP_LABEL = "Asleep — wakes on the next request";
@@ -119,6 +126,8 @@ function viewForSuspendReason(reason: string | undefined, error: string, tier?: 
       };
     case "claimable_expired":
       return { kind: "expired", label: "Expired (unclaimed)", detail: CLAIMABLE_EXPIRED_FIX };
+    case "org_suspended":
+      return { kind: "org-suspended", label: "Suspended — organization", detail: ORG_SUSPENDED_DETAIL };
     case "sleeping":
       return tier === "database" ? DATABASE_ASLEEP : ASLEEP;
     default:
@@ -178,6 +187,11 @@ export function runStateOf(workload: ForgeHostedWorkload): RunStateView {
 /** Whether the whole environment reads as stopped: every workload declared suspended. */
 export function environmentStopped(workloads: ForgeHostedWorkload[]): boolean {
   return workloads.length > 0 && workloads.every((w) => w.declared_run_state === "suspended");
+}
+
+/** Whether the environment's organization is suspended: nobody in it can start or stop anything here. */
+export function environmentOrgSuspended(workloads: ForgeHostedWorkload[]): boolean {
+  return workloads.some((w) => runStateOf(w).kind === "org-suspended");
 }
 
 /** The workloads the platform holds asleep (scale-to-zero). */
@@ -240,6 +254,7 @@ const DATABASE_HOLDS: Record<string, DatabaseHold> = {
   },
   billing_lapsed: { kind: "held", status: "Held — billing", line: `Held — the plan lapsed. ${BILLING_LAPSED_FIX}`, detail: HELD_DETAIL },
   claimable_expired: { kind: "held", status: "Held — expired", line: `Held — ${CLAIMABLE_EXPIRED_FIX}`, detail: HELD_DETAIL },
+  org_suspended: { kind: "held", status: "Held — organization", line: "Held — its organization is suspended. It starts again when the suspension ends.", detail: HELD_DETAIL },
 };
 
 /** A database's hold for the platform's suspend reason (sleeping, owner, …), or null when it names none. */
@@ -301,6 +316,7 @@ export function wakeBlockedReason(workloads: ForgeHostedWorkload[]): string | nu
       return `${name} is stopped by you, and waking never undoes a stop. Start it to bring it back.`;
     }
     if (view.kind === "billing") return `${name} is suspended for billing, and waking can't start it. ${view.detail}`;
+    if (view.kind === "org-suspended") return `${name}'s organization is suspended, and waking can't start it until the suspension ends.`;
     if (view.kind === "expired") return `${name} is an unclaimed preview that expired. ${CLAIMABLE_EXPIRED_FIX}`;
   }
   return null;
