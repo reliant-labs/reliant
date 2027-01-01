@@ -1539,7 +1539,7 @@ func (m *MockRepository) UpdateSettingCalls() []MockRepositoryUpdateSettingCall 
 var _ Repository = (*MockRepository)(nil)
 
 // forge:section MockHostedAppLinks
-// forge:hash=6e429e0e604bdc8fd6698ed8d794c78659bb55ee4adf57bb915e5f57ae87c288
+// forge:hash=a028d2d301ca65d73788ce60e1e13c54e108dbbf432fcc29266c07d9da4c2a3a
 
 // MockHostedAppLinks is a test mock for the HostedAppLinks interface.
 //
@@ -1550,8 +1550,9 @@ var _ Repository = (*MockRepository)(nil)
 // canonical "MockHostedAppLinks.<Method>Func not set" error.
 type MockHostedAppLinks struct {
 	contractkit.Recorder
-	ListProjectHostedAppLinksFunc  func(context.Context, []string) ([]core.ProjectHostedAppLink, error)
-	ListProjectsCreatedForAppsFunc func(context.Context, []string) ([]string, error)
+	ListProjectHostedAppLinksFunc   func(context.Context, []string) ([]core.ProjectHostedAppLink, error)
+	ListProjectsCreatedForAppsFunc  func(context.Context, []string) ([]string, error)
+	AppsOnlyDeletedProjectsHoldFunc func(context.Context, string, []string) ([]string, error)
 }
 
 // ListProjectHostedAppLinks records the call and delegates to ListProjectHostedAppLinksFunc when set.
@@ -1570,6 +1571,15 @@ func (m *MockHostedAppLinks) ListProjectsCreatedForApps(ctx context.Context, pro
 		return m.ListProjectsCreatedForAppsFunc(ctx, projectIDs)
 	}
 	return nil, contractkit.MockNotSet("MockHostedAppLinks", "ListProjectsCreatedForApps")
+}
+
+// AppsOnlyDeletedProjectsHold records the call and delegates to AppsOnlyDeletedProjectsHoldFunc when set.
+func (m *MockHostedAppLinks) AppsOnlyDeletedProjectsHold(ctx context.Context, orgID string, names []string) ([]string, error) {
+	m.Recorder.Record("AppsOnlyDeletedProjectsHold", ctx, orgID, names)
+	if m.AppsOnlyDeletedProjectsHoldFunc != nil {
+		return m.AppsOnlyDeletedProjectsHoldFunc(ctx, orgID, names)
+	}
+	return nil, contractkit.MockNotSet("MockHostedAppLinks", "AppsOnlyDeletedProjectsHold")
 }
 
 // MockHostedAppLinksListProjectHostedAppLinksCall is one recorded call of MockHostedAppLinks.ListProjectHostedAppLinks, one
@@ -1607,6 +1617,28 @@ func (m *MockHostedAppLinks) ListProjectsCreatedForAppsCalls() []MockHostedAppLi
 		var r MockHostedAppLinksListProjectsCreatedForAppsCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ProjectIDs, _ = c.Args[1].([]string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockHostedAppLinksAppsOnlyDeletedProjectsHoldCall is one recorded call of MockHostedAppLinks.AppsOnlyDeletedProjectsHold, one
+// field per parameter.
+type MockHostedAppLinksAppsOnlyDeletedProjectsHoldCall struct {
+	Ctx   context.Context
+	OrgID string
+	Names []string
+}
+
+// AppsOnlyDeletedProjectsHoldCalls returns every recorded AppsOnlyDeletedProjectsHold call, oldest first, with
+// its arguments typed. It reads the same log as Calls("AppsOnlyDeletedProjectsHold").
+func (m *MockHostedAppLinks) AppsOnlyDeletedProjectsHoldCalls() []MockHostedAppLinksAppsOnlyDeletedProjectsHoldCall {
+	var out []MockHostedAppLinksAppsOnlyDeletedProjectsHoldCall
+	for _, c := range m.Recorder.Calls("AppsOnlyDeletedProjectsHold") {
+		var r MockHostedAppLinksAppsOnlyDeletedProjectsHoldCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Names, _ = c.Args[2].([]string)
 		out = append(out, r)
 	}
 	return out

@@ -60,8 +60,16 @@ describe("ShareProjectDialog", () => {
     expect(mocks.toastSuccess).toHaveBeenCalledWith("Shared with Acme");
   });
 
+  it("names the project's memory in what members can see", () => {
+    render(<ShareProjectDialog project={project()} orgName="Acme" open onClose={vi.fn()} />);
+    expect(
+      screen.getByText("Its team memory, never your personal facts"),
+    ).toBeInTheDocument();
+  });
+
   it("stops sharing a shared project", async () => {
     render(<ShareProjectDialog project={project({ visibility: "org" })} orgName="Acme" open onClose={vi.fn()} />);
+    expect(screen.getByRole("dialog")).toHaveTextContent("Members of Acme will no longer see this project or its team memory.");
     expect(screen.queryByText(SHARED_PROJECT_SEES[0])).not.toBeInTheDocument();
     expect(screen.getByTestId("share-project-confirm")).toHaveTextContent("Stop sharing");
     fireEvent.click(screen.getByTestId("share-project-confirm"));

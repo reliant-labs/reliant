@@ -3260,6 +3260,7 @@ var generatedToolParams = map[string]ToolParams{
 	},
 	"get_work_task": {
 		Bindable: map[string]struct{}{
+			"comment_id":         {},
 			"comment_page_token": {},
 			"task":               {},
 			"text_offset":        {},

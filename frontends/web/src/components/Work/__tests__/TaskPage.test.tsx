@@ -11,7 +11,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { WorkClaimState, WorkLinkStatus } from "@/gen/reliant/v1/work_pb";
+import { WorkClaimRunState, WorkClaimState, WorkLinkStatus } from "@/gen/reliant/v1/work_pb";
 import { workWorld, type WorkWorld } from "@/fixtures/shop/data/work";
 import { workHandlers } from "@/fixtures/shop/handlers/reliant/work";
 import { mockTransport, renderWithTransport } from "@/lib/test-utils";
@@ -173,6 +173,35 @@ describe("the task page", () => {
     expect(item).toHaveTextContent("The run keeps going");
     await user.click(item);
     await waitFor(() => expect(claim.state).toBe(WorkClaimState.RELEASED));
+  });
+
+  it("says a stopped run has stopped and still holds the task, and offers to release it", async () => {
+    const user = userEvent.setup();
+    const claim = world.claims.find((c) => c.id === "claim-239")!;
+    show(239);
+    expect(await screen.findByText("The run has stopped. It still holds this task.")).toBeInTheDocument();
+    expect(screen.getByText(/^Held for building by task builder$/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Being built by/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Actions for Task builder$/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open run" })).toBeInTheDocument();
+    expect(screen.getByTestId("work-attributes").querySelector(".animate-spin")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Take it off this run" }));
+    await waitFor(() => expect(claim.state).toBe(WorkClaimState.RELEASED));
+  });
+
+  it("says the run of a claim waits for an answer, not that the task asked", async () => {
+    show(241);
+    expect(await screen.findByText("The run is waiting for an answer.")).toBeInTheDocument();
+    expect(screen.getByText(/^Held for building by task builder$/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open run" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Answer/ })).not.toBeInTheDocument();
+  });
+
+  it("shows a claim that says nothing of its run as work going on", async () => {
+    world.claims.find((c) => c.id === "claim-239")!.runState = WorkClaimRunState.UNSPECIFIED;
+    show(239);
+    expect(await screen.findByText(/^Being built by task builder$/i)).toBeInTheDocument();
+    expect(screen.queryByText(/The run (has stopped|is waiting)/)).not.toBeInTheDocument();
   });
 
   it("still says why when the refused row leaves the page: a claim that had ended", async () => {

@@ -31,8 +31,8 @@ import { useProjects } from "@/hooks/project-queries";
 import { runPath, taskPath } from "@/lib/paths";
 import { cn } from "@/lib/utils";
 
-import { AgentAvatar, LiveSpinner, PersonAvatar } from "../shared/icons";
-import { asksUser, categoryLabel, dateOf, elapsed, roleWords, taskNumber } from "../shared/model";
+import { AgentAvatar, PersonAvatar, RunIcon } from "../shared/icons";
+import { ago, asksUser, categoryLabel, dateOf, elapsed, RUN_SENTENCE, roleWords, runState, taskNumber } from "../shared/model";
 import type { Who } from "../shared/people";
 import { AssigneePicker, GoalPicker, LanePicker, PriorityPicker, ProjectsPicker, TagPicker } from "../shared/pickers";
 import { useGoals, useLanes, useTags } from "../shared/queries";
@@ -199,17 +199,19 @@ function Claim({ orgId, task, claim, who }: { orgId: string; task: WorkTask; cla
   const mine = person && claim.userId === who.selfId;
   const holder = person ? who.personName(claim.userId) : claim.private ? "a private run" : who.agentName(claim.workflowName);
   const role = roleWords(claim.role);
+  const state = runState(claim);
   const finish = (outcome: WorkClaimOutcome) =>
     void run((m) => m.finishWorkClaim({ orgId, claimId: claim.id, outcome }), { gone: `The work on ${taskNumber(task)} had already ended, so nothing changed.` });
   return (
     <li className="flex gap-2">
-      {person ? <PersonAvatar name={who.personInitialName(claim.userId)} /> : claim.private ? <AgentAvatar /> : <LiveSpinner className="mt-0.5" />}
+      {person ? <PersonAvatar name={who.personInitialName(claim.userId)} /> : claim.private ? <AgentAvatar /> : <RunIcon state={state} className="mt-0.5" />}
       <div className="min-w-0 flex-1">
         <p className="break-words font-medium">
-          {role.being} by {holder === "You" ? "you" : holder}
+          {state === "going" ? role.being : `Held for ${role.verb}`} by {holder === "You" ? "you" : holder}
         </p>
+        {state !== "going" && <p className="break-words">{RUN_SENTENCE[state]}</p>}
         <p className="text-muted-foreground">
-          For {elapsed(dateOf(claim.createdAt))}
+          {state === "going" ? `For ${elapsed(dateOf(claim.createdAt))}` : `Started ${ago(dateOf(claim.createdAt))}`}
           {!person && !claim.private && claim.chatId && (
             <>
               {" · "}
@@ -229,9 +231,14 @@ function Claim({ orgId, task, claim, who }: { orgId: string; task: WorkTask; cla
             </Button>
           </div>
         )}
+        {state === "stopped" && !mine && (
+          <Button variant="outline" size="xs" className="mt-1" onClick={() => finish(WorkClaimOutcome.RELEASED)} disabled={busy}>
+            Take it off this run
+          </Button>
+        )}
         <WriteError message={error} onDismiss={clearError} />
       </div>
-      {!mine && (
+      {!mine && state !== "stopped" && (
         <RowMenu
           label={`Actions for ${holder}`}
           disabled={busy}

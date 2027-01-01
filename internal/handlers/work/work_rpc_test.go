@@ -7,8 +7,10 @@ import (
 	"log/slog"
 	"reflect"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -16,9 +18,11 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	handler "github.com/reliant-labs/reliant/internal/handlers/work"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 	"github.com/reliant-labs/reliant/internal/work"
 )
@@ -44,12 +48,18 @@ func (controlPlane) ResolveEntitledOrgs(context.Context, string) ([]string, erro
 
 func newService(t *testing.T) *handler.Service {
 	t.Helper()
-	env := storetest.New(t)
+	svc, _ := newServiceOver(t, storetest.New(t))
+	return svc
+}
+
+// newServiceOver is newService over env, with the domain it serves.
+func newServiceOver(t *testing.T, env *storetest.Env) (*handler.Service, work.Service) {
+	t.Helper()
 	domain, err := work.New(work.Deps{DB: env.ORM, Gate: featuregate.NewEntitled(controlPlane{}, controlPlane{}), Membership: controlPlane{}})
 	require.NoError(t, err)
 	svc, err := handler.New(handler.Deps{Logger: slog.Default(), Config: &config.Config{}, Domain: domain})
 	require.NoError(t, err)
-	return svc
+	return svc, domain
 }
 
 // session is user signed in to the app: a person-class credential.
@@ -175,6 +185,41 @@ func TestWorkRPC_AnAccessTokenIsAnAgent(t *testing.T) {
 	// It holds no run, so it cannot hold a claim.
 	_, err = s.ClaimWorkTask(agent, connect.NewRequest(&pb.ClaimWorkTaskRequest{OrgId: org, TaskId: task.GetId(), Role: "build"}))
 	refused(err)
+}
+
+// The three reads the pages use carry what a claim's run is doing.
+func TestWorkRPC_AClaimCarriesItsRunState(t *testing.T) {
+	env := storetest.New(t)
+	s, domain := newServiceOver(t, env)
+	// With the membership the server's middleware puts on a request, which
+	// reading an org's chat needs.
+	person := authz.WithMembership(session(alice), controlPlane{})
+	ready := rpc(t, person, s.ListWorkLanes, &pb.ListWorkLanesRequest{OrgId: org}).GetLanes()[1].GetId()
+	task := rpc(t, person, s.CreateWorkTask, &pb.CreateWorkTaskRequest{OrgId: org, Title: "build", LaneId: ready}).GetTask()
+
+	chatID, now, orgID := uuid.NewString(), time.Now().UTC(), org
+	require.NoError(t, store.CreateChat(person, env.ORM, &store.Chat{
+		ID: chatID, Title: "build", ProjectID: storetest.SeedProjectID, UserID: alice, OrgID: &orgID,
+		CreatedAt: now, UpdatedAt: now, LastActive: now,
+	}))
+	_, err := env.SQL.ExecContext(person, `INSERT INTO workflows (id, chat_id, workflow_name, thread, state, stop_reason, created_at)
+		VALUES ($1, $1, 'builder', $1, 3, 3, $2)`, chatID, now)
+	require.NoError(t, err)
+	_, err = domain.Claim(person, work.Actor{UserID: alice, OrgID: org, Kind: work.ActorAgent, RunID: chatID, ChatID: chatID},
+		work.ClaimInput{TaskID: task.GetId(), Role: work.RoleBuild})
+	require.NoError(t, err)
+
+	const stopped = pb.WorkClaimRunState_WORK_CLAIM_RUN_STATE_STOPPED
+	got := rpc(t, person, s.GetWorkTask, &pb.GetWorkTaskRequest{OrgId: org, Ref: &pb.GetWorkTaskRequest_TaskId{TaskId: task.GetId()}})
+	require.Len(t, got.GetClaims(), 1)
+	assert.Equal(t, stopped, got.GetClaims()[0].GetRunState())
+	require.Len(t, got.GetTask().GetActiveClaims(), 1)
+	assert.Equal(t, stopped, got.GetTask().GetActiveClaims()[0].GetRunState())
+	listed := rpc(t, person, s.ListWorkTasks, &pb.ListWorkTasksRequest{OrgId: org})
+	assert.Equal(t, stopped, listed.GetTasks()[0].GetActiveClaims()[0].GetRunState())
+	claims := rpc(t, person, s.ListWorkClaims, &pb.ListWorkClaimsRequest{OrgId: org})
+	require.Len(t, claims.GetClaims(), 1)
+	assert.Equal(t, stopped, claims.GetClaims()[0].GetRunState())
 }
 
 func TestWorkRPC_ErrorsCarryTheirCodes(t *testing.T) {
