@@ -1005,7 +1005,11 @@ function Agents({
           onClose={() => setCreatingWorkspace(undefined)}
         />
       ) : null}
-      <KeyboardAvoidingView style={styles.shell} behavior={nativeHeader ? "padding" : undefined}>
+      <KeyboardAvoidingView
+        style={styles.shell}
+        // Android draws edge to edge, so its window does not resize either.
+        behavior={nativeHeader || Platform.OS === "android" ? "padding" : undefined}
+      >
         <View style={styles.content}>
           {split ? (
             <View
