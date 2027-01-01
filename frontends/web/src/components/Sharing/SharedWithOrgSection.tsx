@@ -113,7 +113,7 @@ export const SharedChatRow = memo(function SharedChatRow({ chat, ownerName, acti
           <span className="block truncate" title={title}>
             {title}
           </span>
-          <span className="flex min-w-0 text-2xs text-muted-foreground">
+          <span className="flex min-w-0 text-meta text-muted-foreground">
             <span className="truncate">{ownerName ? `Shared by ${ownerName}` : "Shared by a member"}</span>
             {access && <span className="flex-shrink-0 whitespace-pre"> · {access}</span>}
           </span>
