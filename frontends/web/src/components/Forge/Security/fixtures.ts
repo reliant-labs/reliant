@@ -193,7 +193,7 @@ export const FIXTURE_FINDINGS: Finding[] = [
   },
 ];
 
-function artifactsOf(release: string, state: ScanState, scanError = ""): ArtifactSbom[] {
+function artifactsOf(release: string, state: ScanState, scanError = "", webSource = "lockfile"): ArtifactSbom[] {
   const scanned = state === "scanned" || state === "stale" ? FIXTURE_NOW - 2 * 3_600_000 : state === "failed" ? FIXTURE_NOW - 3 * DAY : null;
   const sbom = (name: string, source: string, componentCount: number, artifactState: ScanState): ArtifactSbom => ({
     artifactName: name,
@@ -201,7 +201,7 @@ function artifactsOf(release: string, state: ScanState, scanError = ""): Artifac
     format: artifactState === "no-sbom" ? "" : "cyclonedx-json@1.6",
     generator: artifactState === "no-sbom" ? "" : "syft@v1.57.2",
     source: artifactState === "no-sbom" ? "" : source,
-    referrer: artifactState === "no-sbom" || source === "lockfile" ? "" : `registry.reliant.dev/shop/${name}@sha256:${"ab".repeat(32)}`,
+    referrer: artifactState === "no-sbom" || source === "lockfile" || source === "published-site" ? "" : `registry.reliant.dev/shop/${name}@sha256:${"ab".repeat(32)}`,
     componentCount: artifactState === "no-sbom" ? 0 : componentCount,
     scanState: artifactState,
     lastScannedMs: artifactState === "no-sbom" || artifactState === "pending" ? null : scanned,
@@ -210,7 +210,7 @@ function artifactsOf(release: string, state: ScanState, scanError = ""): Artifac
   // The state names the least trustworthy artifact: `api` carries it. The others share a release-wide
   // state (pending, stale) and are otherwise scanned.
   const others: ScanState = state === "no-sbom" || state === "failed" ? "scanned" : state;
-  return [sbom("api", "image", 412, state), sbom("worker", "image", 388, others), sbom("web", "lockfile", 1204, others)];
+  return [sbom("api", "image", 412, state), sbom("worker", "image", 388, others), sbom("web", webSource, webSource === "published-site" ? 0 : 1204, others)];
 }
 
 /** The scenarios a test or the preview can render. */
@@ -219,6 +219,8 @@ export type VulnScenario =
   | "findings"
   /** Every release scanned, nothing found. */
   | "clean"
+  /** As "clean", with prod's site scanned from its published files: its scripts are not checked. */
+  | "clean-published-site"
   /** Nothing ever promoted anywhere. */
   | "nothing-deployed"
   /** Releases cut before SBOMs: nothing has an SBOM. */
@@ -240,6 +242,8 @@ interface ScenarioData {
   envState: Record<"prod" | "staging", ScanState>;
   findings: Finding[];
   database: VulnDatabase;
+  /** The environment whose `web` SBOM was made from the site's published files, not a lockfile. */
+  publishedSite?: "prod" | "staging";
   error?: ConnectError;
 }
 
@@ -251,6 +255,8 @@ function scenarioData(scenario: VulnScenario): ScenarioData {
       return { envState: { prod: "scanned", staging: "scanned" }, findings: FIXTURE_FINDINGS, database: FIXTURE_DATABASE };
     case "clean":
       return { envState: { prod: "scanned", staging: "scanned" }, findings: [], database: FIXTURE_DATABASE };
+    case "clean-published-site":
+      return { envState: { prod: "scanned", staging: "scanned" }, findings: [], database: FIXTURE_DATABASE, publishedSite: "prod" };
     case "nothing-deployed":
       return { envState: { prod: "none", staging: "none" }, findings: [], database: FIXTURE_DATABASE };
     case "no-sbom":
@@ -461,7 +467,7 @@ export function fixtureVulnerabilityApi(scenario: VulnScenario = "findings"): Fi
       const state = data.envState[rel.key];
       const findings = envFindings(data, FIXTURE_ENVS[rel.key].id);
       const live = findings.filter((f) => !f.exemption);
-      const artifacts = artifactsOf(req.version, state === "none" ? "no-sbom" : state, FIXTURE_SCAN_ERROR);
+      const artifacts = artifactsOf(req.version, state === "none" ? "no-sbom" : state, FIXTURE_SCAN_ERROR, data.publishedSite === rel.key ? "published-site" : "lockfile");
       const withSbom = artifacts.filter((a) => a.sbomDigest).length;
       const scanned = artifacts.filter((a) => a.scanState === "scanned" || a.scanState === "stale").length;
       const size = req.pageSize || 500;
