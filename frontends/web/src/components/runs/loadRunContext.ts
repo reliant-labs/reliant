@@ -18,7 +18,7 @@
 
 import type { Chat } from "@/api/client";
 import { seedChatDetail } from "@/hooks/chat-queries";
-import { beginWorkspaceOpen, ChatProjectUnavailableError, openChatInWorkspace } from "@/lib/openChatInWorkspace";
+import { beginWorkspaceOpen, ChatProjectUnavailableError, openChatInWorkspace, trackWorkspaceOpen } from "@/lib/openChatInWorkspace";
 import * as chatActions from "../../hooks/chat-actions";
 
 export class RunProjectUnavailableError extends Error {
@@ -29,7 +29,12 @@ export class RunProjectUnavailableError extends Error {
 }
 
 /** Load a chat under the same navigation fence as every other workspace open. */
-export async function loadRunContext(chatId: string, signal?: AbortSignal): Promise<Chat> {
+export function loadRunContext(chatId: string, signal?: AbortSignal): Promise<Chat> {
+  // In flight from the lookup on: a default project must not be picked ahead of it.
+  return trackWorkspaceOpen(loadRun(chatId, signal));
+}
+
+async function loadRun(chatId: string, signal?: AbortSignal): Promise<Chat> {
   // Start the intent BEFORE the lookup: a later chat open must supersede it
   // even if that lookup is still pending. Unmount cancels this intent only.
   const isLatest = beginWorkspaceOpen();
