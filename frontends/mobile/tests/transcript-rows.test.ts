@@ -166,6 +166,18 @@ it("does not join a reused spawn call to another child", () => {
   });
 });
 
+it("does not join a spawn only the streaming copy holds to another message's child", () => {
+  const spawn = { ...call("same"), toolName: "spawn", childWorkflowId: "child" };
+  const state = stateOf([message("one", [call("first")]), message("two", [spawn])], {
+    streaming: { one: message("one", [call("first"), spawn]) },
+    threads: [
+      { chat_id: "chat", thread: "child", origin: "spawn", title: "Private child", status: "running" } as ChatState["threads"][number],
+    ],
+  });
+  const row = transcriptRows(state).find((item) => item.surfacedSpawn && item.id.startsWith("one"));
+  expect(row && spawnProjection(state)(row)).toMatchObject({ name: "Sub-agent", status: "pending" });
+});
+
 it("interleaves prose and Activity in block order, with attachments once", () => {
   const state = stateOf([
     message("reply", [text("First"), call("one"), text("Between"), call("two"), text("Last")], {

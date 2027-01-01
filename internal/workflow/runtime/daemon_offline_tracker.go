@@ -48,10 +48,11 @@ func SetDaemonOfflinePauseGraceForTest(d time.Duration) (restore func()) {
 // WorkflowError activity) when the circuit breaker pauses the workflow.
 // A paused chat resumes on its own when its machine connects
 // (internal/queueddelivery), or when the user sends a message (SendMessage
-// routes paused chats through PauseService.ResumeWorkflow). A failed request
+// routes paused chats through PauseService.ResumeWorkflow). One the user
+// paused, before or after this message, waits for the user. A failed request
 // only proves this workflow could not reach its daemon; it does not prove the
 // machine is stopped, so it must not instruct the user to start it.
-const DaemonOfflinePauseMessage = "Paused: this chat has been unable to reach its machine for two minutes. The machine may still be reconnecting; this chat will resume on its own when it does, or send a message to retry now."
+const DaemonOfflinePauseMessage = "Paused: this chat has been unable to reach its machine for two minutes. The machine may still be reconnecting. This chat resumes on its own when it does, unless someone paused it. Send a message to retry now."
 
 // DaemonOfflineCircuitBreaker counts consecutive daemon-offline step
 // completions and pauses the workflow when the streak reaches the threshold.
