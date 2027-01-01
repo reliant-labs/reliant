@@ -76,6 +76,7 @@ withhold AutomationTakeoverService # org-admin takeover of a departed member's a
 withhold SecretExecService        # machine-bound CLI approval flow; not an SDK surface
 withhold BackgroundService        # daemon-facing wiring
 withhold CatalogService           # not part of the first public surface
+withhold ChangeAttributionService # a release's Made by column in the web app; not part of the first public surface
 withhold ChatTraceService         # the web Trace/Cost tab; not part of the first public surface
 withhold ConnectionService        # not part of the first public surface
 withhold ConnectorService         # not part of the first public surface
@@ -116,6 +117,7 @@ withhold ToolsDaemonService       # daemon-facing wiring
 withhold UsageService             # not part of the first public surface
 withhold WaitService              # waits are created by agents; an SDK client comes with a CreateWait
 withhold MemoryService            # the Memory page's and voice's (a person's memory); agents use their tools
+withhold WorkService              # tasks and goals, shipped dark per org entitlement
 withhold WorkflowService          # authoring; read-only workflow verbs come later
 withhold WorktreeService          # not part of the first public surface
 withhold WorktreeReclaimService   # manages the caller's own machine (like CleanupStorage)

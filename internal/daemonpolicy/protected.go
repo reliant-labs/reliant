@@ -111,17 +111,13 @@ var protectedHome = []homeEntry{
 // are not hidden yet, because steps that use them under `credentials: none`
 // work today. A credentials-none command can still read them, and the sandbox
 // names the ones that exist on its stderr before it starts (credsandbox,
-// Plan.DeprecatedReadable). DeprecatedReadableHiddenFrom moves every entry
-// here into protectedHome.
+// Plan.DeprecatedReadable). The release that hides them moves every entry here
+// into protectedHome.
 var deprecatedReadableHome = []homeEntry{
 	// Helm: the chart repositories `helm repo add` recorded, with their
 	// passwords.
 	{".config/helm/repositories.yaml", false},
 }
-
-// DeprecatedReadableHiddenFrom is the release that hides the entries of
-// deprecatedReadableHome.
-const DeprecatedReadableHiddenFrom = "v1.100.0"
 
 // protectedSocketPaths are sockets whose holder can read any file on the
 // machine as root (a container engine).
@@ -172,8 +168,8 @@ func ProtectedCredentials() []Credential {
 }
 
 // DeprecatedReadableCredentials returns the credential files of the process's
-// user that a credentials-none command can still read and will not from
-// DeprecatedReadableHiddenFrom (deprecatedReadableHome). None of them is in
+// user that a credentials-none command can still read and will not in a later
+// release (deprecatedReadableHome). None of them is in
 // ProtectedCredentials.
 func DeprecatedReadableCredentials() []Credential {
 	home, _ := os.UserHomeDir()

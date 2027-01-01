@@ -42,6 +42,7 @@ import (
 	openaiopt "github.com/openai/openai-go/v3/option"
 
 	"github.com/reliant-labs/reliant/internal/chatmarkers"
+	"github.com/reliant-labs/reliant/internal/llm/drivererrors"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 )
 
@@ -535,6 +536,10 @@ func (c *Client) apiError(err error) error {
 			message = "reliant-managed LLM quota exhausted"
 		}
 		return fmt.Errorf("%s", chatmarkers.Wrap(chatmarkers.KindReliantManagedQuotaExhausted, upgradeURL, message))
+	}
+
+	if c.config.Driver == managedDriverID && strings.EqualFold(apiErr.Type, drivererrors.ManagedKeyBudgetType) {
+		return drivererrors.ErrManagedKeyBudgetSpent
 	}
 
 	return apiErr

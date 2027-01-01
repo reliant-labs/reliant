@@ -139,6 +139,7 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 	if err != nil {
 		return Item{}, err
 	}
+	createdChat, createdWorkflow := s.draftedIn(ctx, actor)
 	now := s.now()
 	var out Item
 	err = s.store.InTx(ctx, func(ctx context.Context) error {
@@ -184,6 +185,9 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 			IdempotencyKey:   in.IdempotencyKey,
 			ReviewerUserID:   strPtrOrNil(reviewer),
 			ReviewerEnforced: in.ReviewerEnforced || in.ReviewerUserID != nil,
+			// Never rewritten either: who drafted it stays who drafted it.
+			CreatedChatID:     createdChat,
+			CreatedWorkflowID: createdWorkflow,
 		}
 		if err := setFollowUp(row, strPtrOrNil(in.FollowUpOfItemID), &in.FollowUpAfterDays, in.InThread); err != nil {
 			return err

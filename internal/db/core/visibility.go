@@ -21,9 +21,14 @@ const (
 	// VisibilityOrg is every live member of the row's org, read-only. A row
 	// with no org cannot be shared (the database refuses it).
 	VisibilityOrg Visibility = "org"
+	// VisibilityProject is a chat's alone: "the same as its project". It is
+	// read as VisibilityOrg while the chat's project is shared with the
+	// chat's org, and as private otherwise (internal/authz).
+	VisibilityProject Visibility = "project"
 )
 
-// Valid reports whether v is a visibility this build knows.
+// Valid reports whether v is a visibility the share rpcs may set.
+// VisibilityProject is not: nothing here sets it.
 func (v Visibility) Valid() bool {
 	return v == VisibilityPrivate || v == VisibilityOrg
 }

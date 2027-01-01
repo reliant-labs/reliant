@@ -65,7 +65,10 @@ scenario does nothing. When it is on, `fixturesBoot.ts` also loads
 It also records the anonymous visitor, as the forge demo does: page views,
 tour events and masked session replay (`DEMO_TELEMETRY`), under service
 `reliant-forge-demo`. A browser that sends Do Not Track or Global Privacy
-Control is never recorded. The events go to the platform's ingest on the
+Control is never recorded. A visitor from the EEA, the UK or Switzerland, or
+from a country the platform's `/_forge/geo` can't name, is counted anonymously:
+no replay, and no visitor id kept in the browser
+(`frontends/web/src/lib/demoTelemetry.ts`). The events go to the platform's ingest on the
 page's own origin, `OTEL_ENDPOINT = "/_otel"`. **That ingest is the one live
 thing the page reaches.** `outside.ts` passes a same-origin POST to it through
 and still answers every other request.

@@ -14,10 +14,12 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/featuregate"
 	gtmsvc "github.com/reliant-labs/reliant/internal/gtm"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
 // gtmOrgMembers is an authz.Membership: each user is a member of the orgs
@@ -136,6 +138,41 @@ func TestGtmWorkflowAdapters(t *testing.T) {
 		}
 	})
 
+	t.Run("gtmWorkflowCatalog.OfChat and CanOpenChat: a chat's workflow, and who may open it", func(t *testing.T) {
+		cat := gtmWorkflowCatalog{db: env.ORM}
+		chat := func(id, workflow string) {
+			t.Helper()
+			require.NoError(t, rowreads.Of(env.Repo).CreateChat(ctx, &db.Chat{ID: id, Title: id, ProjectID: storetest.SeedProjectID, UserID: owner,
+				OrgID: &org, WorkflowName: &workflow, CreatedAt: now, UpdatedAt: now, LastActive: now}))
+		}
+		chat("chat-by-slug", "private")
+		chat("chat-by-ref", "project://Private")
+		chat("chat-builtin", "builtin://agent")
+		chat("chat-repo-workflow", "not-saved")
+		for id, want := range map[string]string{
+			"chat-by-slug": "wf-private", "chat-by-ref": "wf-private", "chat-builtin": "", "chat-repo-workflow": "", "chat-gone": "",
+		} {
+			got, err := cat.OfChat(ctx, id)
+			require.NoError(t, err, id)
+			assert.Equal(t, want, got, id)
+		}
+
+		_, err := env.SQL.Exec(`UPDATE chats SET visibility = 'org', shared_at = now() WHERE id = 'chat-by-ref'`)
+		require.NoError(t, err)
+		for _, tc := range []struct {
+			user, chat string
+			want       bool
+		}{
+			{owner, "chat-by-slug", true}, {owner, "chat-by-ref", true}, {owner, "chat-gone", false},
+			{mate, "chat-by-slug", false}, {mate, "chat-by-ref", true},
+			{outsider, "chat-by-slug", false}, {outsider, "chat-by-ref", false},
+		} {
+			got, err := cat.CanOpenChat(person(tc.user), tc.user, tc.chat)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got, "%s opens %s", tc.user, tc.chat)
+		}
+	})
+
 	t.Run("gtmTriggerStatus.ForWorkflows: another org's trigger is ignored", func(t *testing.T) {
 		config, err := json.Marshal(core.ScheduleConfig{Cron: []string{"0 9 * * 1"}, Timezone: "UTC", Overlap: core.ScheduleOverlapSkip})
 		require.NoError(t, err)
@@ -179,4 +216,90 @@ func TestGtmWorkflowAdapters(t *testing.T) {
 			Schedule: &gtmsvc.WorkflowSchedule{Cron: []string{"30 7 * * 2"}, Timezone: "owner", Own: true}}}, viewer["wf-private"].Triggers,
 			"the schedule in force is the owner's own; the activation is not named to a teammate")
 	})
+}
+
+// gtmOrgGate admits each user to the orgs gtmOrgMembers lists for them.
+type gtmOrgGate struct{ gtmOrgMembers }
+
+func (g gtmOrgGate) Allowed(ctx context.Context, _ featuregate.Feature, userID, orgID string) (bool, error) {
+	member, _, err := g.IsMember(ctx, userID, orgID)
+	return member, err
+}
+
+// Campaigns need no shared workflow (the apps no longer offer to share one):
+// the owner links their own, a teammate sees it by that link without its
+// definition, and no one else's unlinked one is listed.
+func TestGtmCampaignWithAnUnsharedWorkflow(t *testing.T) {
+	env := storetest.New(t)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	const owner, mate = storetest.SeedUserID, "gtm-mate"
+	org := gtmTestOrg
+	members := gtmOrgMembers{owner: {org}, mate: {org}}
+	person := func(userID string) context.Context {
+		return auth.WithCredential(authz.WithMembership(auth.WithUser(context.Background(), userID, "user", ""), members), auth.CredentialSession)
+	}
+	const definition = "name: outreach\ndescription: Drafts the Monday outreach\nnodes: [{id: a, args: {tools: [save_gtm_item]}}]"
+	draft := func(id string, orgID *string) {
+		t.Helper()
+		require.NoError(t, store.InsertWorkflowDraft(context.Background(), env.ORM, &core.WorkflowDraft{
+			ID: id, UserID: owner, OrgID: orgID, Name: id, Slug: id, Definition: definition,
+			Status: core.WorkflowDraftStatusComplete, CreatedAt: now, UpdatedAt: now,
+		}))
+	}
+	draft("unshared", &org)
+	draft("unshared-orgless", nil)
+
+	svc := gtmsvc.New(gtmsvc.Deps{
+		Store: gtmsvc.NewStore(env.ORM), Gate: gtmOrgGate{members},
+		Workflows: gtmWorkflowCatalog{db: env.ORM, drafts: workflowdraftstest.New(t, env.Repo)},
+		Triggers:  gtmTriggerStatus{db: env.ORM},
+	})
+	actor := func(userID string) gtmsvc.Actor {
+		return gtmsvc.Actor{Kind: gtmsvc.ActorPerson, UserID: userID, OrgID: org}
+	}
+	strategy, err := svc.CreateStrategy(person(owner), actor(owner), gtmsvc.CreateStrategyInput{Name: "Grow"})
+	require.NoError(t, err)
+	campaign, err := svc.CreateCampaign(person(owner), actor(owner), gtmsvc.CreateCampaignInput{Name: "Outreach", StrategyID: strategy.ID})
+	require.NoError(t, err)
+
+	link := func(userID, workflowID string) (gtmsvc.LinkCampaignWorkflowResult, error) {
+		return svc.LinkCampaignWorkflow(person(userID), actor(userID), gtmsvc.LinkCampaignWorkflowInput{
+			CampaignID: campaign.ID, WorkflowID: workflowID, Purpose: gtmsvc.WorkflowDrafter,
+		})
+	}
+	var linkErr *gtmsvc.LinkError
+	_, err = link(mate, "unshared")
+	require.ErrorAs(t, err, &linkErr, "a teammate links only what they can read")
+	for _, id := range []string{"unshared", "unshared-orgless"} {
+		res, err := link(owner, id)
+		require.NoError(t, err, id)
+		assert.True(t, res.Created, id)
+	}
+
+	for _, userID := range []string{owner, mate} {
+		linked, err := svc.ListCampaignWorkflows(person(userID), actor(userID), gtmsvc.ListCampaignWorkflowsInput{CampaignID: campaign.ID})
+		require.NoError(t, err, userID)
+		require.Len(t, linked.Workflows, 2, userID)
+		for _, w := range linked.Workflows {
+			assert.False(t, w.WorkflowMissing, "%s: %s", userID, w.WorkflowID)
+			assert.Equal(t, w.WorkflowID, w.WorkflowName, userID)
+			assert.True(t, w.Complete, userID)
+		}
+
+		listed, err := svc.ListWorkflows(person(userID), actor(userID))
+		require.NoError(t, err, userID)
+		require.Len(t, listed.Workflows, 2, userID)
+		for _, w := range listed.Workflows {
+			assert.Equal(t, owner, w.OwnerID, userID)
+			if userID == owner {
+				assert.Equal(t, "Drafts the Monday outreach", w.Description, w.ID)
+			} else {
+				assert.Empty(t, w.Description, "%s is named by its link, never read", w.ID)
+			}
+		}
+	}
+
+	var shared int
+	require.NoError(t, env.SQL.QueryRow(`SELECT count(*) FROM workflow_drafts WHERE visibility = 'org'`).Scan(&shared))
+	assert.Zero(t, shared, "linking shares nothing")
 }

@@ -110,6 +110,9 @@ type Triggers interface {
 // FiringReads reads the firings and the feed of a trigger.
 // store.TriggerEventExtStore satisfies it.
 type FiringReads interface {
+	// TriggerEventChatDeleted is what a replay that names an event is refused
+	// on (triggers.CheckReplayedEvent).
+	TriggerEventChatDeleted(ctx context.Context, userID, eventID string) (bool, error)
 	ListTriggerEventsPage(ctx context.Context, f core.TriggerEventFilters) ([]*core.TriggerEventWithRun, bool, error)
 	GetTriggerEventByChatID(ctx context.Context, chatID string) (*core.TriggerEvent, error)
 	// ListTriggerEventsByDelivery reads the firings a trigger recorded for a

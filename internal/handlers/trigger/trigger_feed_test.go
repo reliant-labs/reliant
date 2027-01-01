@@ -141,6 +141,41 @@ func TestListTriggerEventsFiltersByOutcomeAndCarriesRun(t *testing.T) {
 	assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err))
 }
 
+// The firing of a deleted chat keeps its place, time and outcome in the
+// history, page by page, and says its details were removed.
+func TestListTriggerEventsKeepsTheFiringOfADeletedChat(t *testing.T) {
+	t.Parallel()
+
+	env := setupTriggerTest(t)
+	trig := env.create(t, env.definition(nil))
+	base := time.Date(2026, 1, 2, 9, 0, 0, 0, time.UTC)
+	doneRun := db.Completed()
+	oldest := env.seedFiring(t, trig.Id, base, core.TriggerEventLaunched, &doneRun)
+	emptied := env.seedFiring(t, trig.Id, base.Add(time.Hour), core.TriggerEventLaunched, &doneRun)
+	newest := env.seedFiring(t, trig.Id, base.Add(2*time.Hour), core.TriggerEventLaunched, &doneRun)
+	before := env.listEvents(t, &reliantv1.ListTriggerEventsRequest{TriggerId: trig.Id})
+	require.Len(t, before.Events, 3)
+	require.NoError(t, store.RemoveChat(context.Background(), env.repo.ORM(), before.Events[1].GetChatId()))
+
+	var got []*reliantv1.TriggerEvent
+	var token *string
+	for range 3 {
+		page := env.listEvents(t, &reliantv1.ListTriggerEventsRequest{TriggerId: trig.Id, Limit: 1, PageToken: token,
+			Outcomes: []reliantv1.TriggerEventOutcome{reliantv1.TriggerEventOutcome_TRIGGER_EVENT_OUTCOME_LAUNCHED}})
+		require.Len(t, page.Events, 1)
+		got = append(got, page.Events[0])
+		token = &page.NextPageToken
+	}
+	assert.Empty(t, *token)
+	assert.Equal(t, []string{newest, emptied, oldest}, []string{got[0].Id, got[1].Id, got[2].Id})
+	assert.Equal(t, before.Events[1].OccurredAt, got[1].OccurredAt)
+	assert.Equal(t, before.Events[1].FireWorkflowId, got[1].FireWorkflowId)
+	assert.Equal(t, store.TriggerEventDetailRemoved, got[1].OutcomeDetail)
+	assert.Nil(t, got[1].ChatId)
+	assert.Nil(t, got[1].Run)
+	assert.NotNil(t, got[2].Run, "another firing's run")
+}
+
 func TestListTriggersCarriesNamesHealthAndLastRun(t *testing.T) {
 	t.Parallel()
 

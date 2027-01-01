@@ -24,6 +24,7 @@ import (
 
 	ulid "github.com/oklog/ulid/v2"
 
+	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/chatactivity"
 	"github.com/reliant-labs/reliant/internal/chatprlinks"
 	"github.com/reliant-labs/reliant/internal/cliupdate"
@@ -80,6 +81,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/automation_takeover"
 	"github.com/reliant-labs/reliant/internal/handlers/background"
 	"github.com/reliant-labs/reliant/internal/handlers/catalog"
+	"github.com/reliant-labs/reliant/internal/handlers/change_attribution"
 	"github.com/reliant-labs/reliant/internal/handlers/chat"
 	"github.com/reliant-labs/reliant/internal/handlers/chat_trace"
 	"github.com/reliant-labs/reliant/internal/handlers/connection"
@@ -132,6 +134,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/trigger"
 	"github.com/reliant-labs/reliant/internal/handlers/usage"
 	"github.com/reliant-labs/reliant/internal/handlers/wait"
+	svcWork "github.com/reliant-labs/reliant/internal/handlers/work"
 	workflowhandler "github.com/reliant-labs/reliant/internal/handlers/workflow"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim"
@@ -717,6 +720,7 @@ func (g *Graph) newWorkerToolsFactory() (*WorkerToolsFactory, error) {
 		Publisher:          g.UpdatePublisher(),
 		WaitGitHub:         g.WaitReader(),
 		WaitLimits:         WaitLimits(g.WorkerConfig),
+		Work:               g.WorkDomain(),
 	})
 }
 
@@ -1043,10 +1047,14 @@ func (g *Graph) newHTTPRoutes() (*grpcserver.APIHTTPRoutes, error) {
 		DB:           g.ORM(),
 		Membership:   g.OrgResolver(),
 		GtmAssets:    g.GtmAssets(),
-		Gate:         g.FeatureGate(),
-		Temporal:     g.TemporalClient(),
-		Publisher:    g.UpdatePublisher(),
-		Schedules:    g.ScheduleSyncer(),
+
+		InternalServiceKeys: g.InternalServiceKeys(),
+		Gate:                g.FeatureGate(),
+		Temporal:            g.TemporalClient(),
+		Publisher:           g.UpdatePublisher(),
+		Schedules:           g.ScheduleSyncer(),
+
+		TriggerSources: g.ApiServerConfig.GetControlPlaneTriggerSources(),
 
 		ProviderAccounts: g.CredentialsProvideraccounts(),
 		OrgAccounts:      g.CredentialsOrgaccounts(),
@@ -1069,10 +1077,17 @@ func (g *Graph) newAPIListener() (*grpcserver.APIListener, error) {
 		Policies:       g.OrgPolicyResolver(),
 		ClientVersions: g.ServerProcessConfig.GetClientVersions(),
 		// Native sign-in (/auth/*), only with a configured identity.
-		SignIn:       g.SignInSessions(),
-		Accounts:     g.ControlPlaneAccounts(),
-		SignedIn:     g.SignedIn(),
-		Auth:         g.UserAuth(),
+		SignIn:   g.SignInSessions(),
+		Accounts: g.ControlPlaneAccounts(),
+		SignedIn: g.SignedIn(),
+		Auth:     g.UserAuth(),
+
+		InternalServiceKeys: g.InternalServiceKeys(),
+	})
+}
+
+func (g *Graph) newInternalServiceKeys() (*auth.InternalServiceKeys, error) {
+	return NewInternalServiceKeys(InternalServiceKeysDeps{
 		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
 	})
 }
@@ -1411,6 +1426,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		CoverageSource:        g.CoverageSource(),
 		PullRequestRecord:     g.PullRequestRecord(),
 		ChatTrace:             g.ChatTrace(),
+		ChangeAttribution:     g.ChangeAttribution(),
 		Pipeline:              g.Pipeline(),
 		SvcGtm:                g.SvcGtm(),
 		ProjectGroup:          g.ProjectGroup(),
@@ -1426,6 +1442,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		Notification:          g.Notification(),
 		LightTool:             g.LightTool(),
 		Push:                  g.Push(),
+		SvcWork:               g.SvcWork(),
 	})
 }
 
@@ -2344,11 +2361,12 @@ func (g *Graph) newProviderbackoff() (providerbackoff.Service, error) {
 // per-call usage ledger and its retention.
 func (g *Graph) newLlmusage() (llmusage.Service, error) {
 	svc, err := llmusage.New(llmusage.Deps{
-		Logger: g.Log,
-		Config: g.Cfg,
-		Ledger: store.NewLlmCallUsageExtStore(g.ORM()),
-		Tools:  store.NewToolCallUsageExtStore(g.ORM()),
-		Tx:     g.ORM(),
+		Logger:        g.Log,
+		Config:        g.Cfg,
+		Ledger:        store.NewLlmCallUsageExtStore(g.ORM()),
+		Tools:         store.NewToolCallUsageExtStore(g.ORM()),
+		Contributions: store.NewChangeContributionExtStore(g.ORM()),
+		Tx:            g.ORM(),
 	})
 	if err != nil {
 		return nil, err
@@ -2641,6 +2659,20 @@ func (g *Graph) newChatTrace() (*chat_trace.Service, error) {
 	})
 }
 
+// newChangeAttribution constructs the change-attribution handler
+// (internal/handlers/change_attribution): a release's "Made by" column. It
+// reads the access snapshots and never writes them (ChangeAttributionGitHub).
+func (g *Graph) newChangeAttribution() (*change_attribution.Service, error) {
+	return change_attribution.New(change_attribution.Deps{
+		Logger:  g.Log,
+		Config:  g.Cfg,
+		Changes: store.NewChangeAttributionExtStore(g.ORM()),
+		Grants:  store.NewPipelineStatusExtStore(g.ORM()),
+		GitHub:  ChangeAttributionGitHub(g.GitHubAccess()),
+		Now:     nil, // optional — no provider
+	})
+}
+
 // newChatprlinks constructs the chatprlinks package (internal/chatprlinks).
 func (g *Graph) newChatprlinks() (chatprlinks.Service, error) {
 	svc, err := chatprlinks.New(chatprlinks.Deps{
@@ -2715,6 +2747,7 @@ func (g *Graph) newFeatureGate() (featuregate.Gate, error) {
 		OptIns:     g.Orgfeatures(),
 		Membership: g.OrgResolver(),
 		Logger:     g.Log,
+		Authority:  g.TokenAuthority(),
 	})
 }
 
@@ -3270,4 +3303,32 @@ func (g *Graph) newPush() (*push.Service, error) {
 		deps.Sessions = sessions.Manager
 	}
 	return push.New(deps)
+}
+
+// newSvcWork constructs the work handler (internal/handlers/work).
+func (g *Graph) newSvcWork() (*svcWork.Service, error) {
+	return svcWork.New(svcWork.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
+		Domain: g.WorkDomain().Service,
+	})
+}
+
+// newWorkDomain constructs the WorkDomain provider (NewWorkDomain, internal/app/providers_work.go).
+func (g *Graph) newWorkDomain() (*WorkDomain, error) {
+	return NewWorkDomain(WorkDomainDeps{
+		DB:         g.ORM(),
+		Authority:  g.TokenAuthority(),
+		Membership: g.OrgResolver(),
+		Logger:     g.Log,
+	})
+}
+
+// newWorkClaimSweep constructs the WorkClaimSweep provider (NewWorkClaimSweep, internal/app/work_claim_sweep.go).
+func (g *Graph) newWorkClaimSweep() (*WorkClaimSweep, error) {
+	return NewWorkClaimSweep(WorkClaimSweepDeps{
+		DB:    g.ORM(),
+		Work:  g.WorkDomain(),
+		Locks: g.DBLocks(),
+	})
 }

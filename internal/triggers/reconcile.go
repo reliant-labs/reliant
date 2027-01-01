@@ -184,11 +184,11 @@ func (r *Reconciler) Run(ctx context.Context) {
 			if err != nil {
 				logging.WarnContext(ctx, "alert receiver sweep had failures; the next pass retries",
 					"receivers", rep.Receivers, "removed", rep.Removed, "provisioned", rep.Provisioned, "refiltered", rep.Refiltered,
-					"unpromoted", rep.Unpromoted, "error", err)
-			} else if rep.Removed+rep.Provisioned+rep.Refiltered+rep.Unpromoted > 0 {
+					"unpromoted", rep.Unpromoted, "reconnected", rep.Reconnected, "error", err)
+			} else if rep.Removed+rep.Provisioned+rep.Refiltered+rep.Unpromoted+rep.Reconnected > 0 {
 				logging.InfoContext(ctx, "alert receivers reconciled",
 					"receivers", rep.Receivers, "removed", rep.Removed, "provisioned", rep.Provisioned, "refiltered", rep.Refiltered,
-					"unpromoted", rep.Unpromoted)
+					"unpromoted", rep.Unpromoted, "reconnected", rep.Reconnected)
 			}
 		}
 		select {

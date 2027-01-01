@@ -1,0 +1,19 @@
+version: v2
+inputs:
+  - directory: proto-vendor/controlplane
+plugins:
+  - local: [node, tools/protoc-gen-es/node_modules/protoc-gen-es-v2.15.0/bin/protoc-gen-es]
+    strategy: all
+    out: frontends/mobile/src/gen-controlplane
+    include_imports: true
+    types:
+      - controlplane.v1.AlertingService.ListAlerts
+    # Strip only custom descriptor options; the server still owns authorization
+    # and validation, and no request/response fields are excluded.
+    exclude_types:
+      - forge.v1.method
+      - forge.v1.service
+      - buf.validate.field
+    opt:
+      - target=ts
+      - import_extension=js

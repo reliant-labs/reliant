@@ -9,6 +9,7 @@
  * that it opens the workspace. Workspace actions run through the host, which
  * goes there first when it has to.
  */
+import { navigation } from "@reliantlabs/app-core/navigation";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -147,7 +148,7 @@ export function CommandPalette({ isOpen, onClose, inWorkspace, disabledCommands 
       {
         id: "switch-project",
         title: "Switch project…",
-        description: "Find a project or app by name, repo or app",
+        description: "Find a project by name or repo",
         icon: <ArrowLeftRight className="w-4 h-4" />,
         category: "navigation",
         keywords: ["project", "switch", "app", "repo", "open", "go"],
@@ -196,12 +197,12 @@ export function CommandPalette({ isOpen, onClose, inWorkspace, disabledCommands 
       },
       {
         id: "inbox",
-        title: "Inbox",
+        title: navigation.inbox.label,
         description: "Approvals, questions and automation problems waiting on you",
         icon: <Inbox className="w-4 h-4" />,
         category: "navigation",
         keywords: ["approval", "question", "waiting", "needs you", "notifications"],
-        available: !isAt("/inbox"),
+        available: !isAt(navigation.inbox.path),
         action: () => navigate({ to: inboxPath() }),
       },
       {
@@ -216,12 +217,12 @@ export function CommandPalette({ isOpen, onClose, inWorkspace, disabledCommands 
       },
       {
         id: "runs",
-        title: "Runs",
+        title: navigation.runs.label,
         description: "Every run, including automation and agent runs",
         icon: <Activity className="w-4 h-4" />,
         category: "navigation",
         keywords: ["run", "history", "execution", "agent", "started"],
-        available: !isAt("/workflows/runs"),
+        available: !isAt(navigation.runs.path),
         action: () => navigate({ to: runsPath() }),
       },
       {
@@ -247,12 +248,12 @@ export function CommandPalette({ isOpen, onClose, inWorkspace, disabledCommands 
       // Settings sections
       {
         id: "settings",
-        title: "Settings",
+        title: navigation.settings.label,
         description: "Open settings",
         icon: <Settings className="w-4 h-4" />,
         category: "settings",
         keywords: ["preferences", "config", "configuration"],
-        available: !isAt("/settings"),
+        available: !isAt(navigation.settings.path),
         action: () => navigate({ to: settingsPath() }),
       },
       {

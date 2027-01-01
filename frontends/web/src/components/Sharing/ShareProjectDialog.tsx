@@ -30,6 +30,9 @@ export const SHARED_PROJECT_SEES = [
   "The project's name, description and git remote",
   "Its repositories by name, and the apps found in its code",
   "Its chats that you share, each one shared on its own",
+  // "Team" memory, not all of it: an org can keep the facts agents learned to
+  // their author (Settings › Memory); personal facts are never shared.
+  "Its team memory, never your personal facts",
 ] as const;
 
 export const SHARED_PROJECT_DOES_NOT_SEE = [
@@ -77,7 +80,7 @@ export function ShareProjectDialog({ project, orgName, open, onClose }: SharePro
       title={shared ? `Stop sharing ${project.name} with ${orgName}?` : `Share ${project.name} with ${orgName}`}
       description={
         shared
-          ? `Members of ${orgName} will no longer see this project. Chats in it you shared stay shared until you stop sharing them. You can share it again at any time.`
+          ? `Members of ${orgName} will no longer see this project or its team memory. Chats in it you shared stay shared until you stop sharing them. You can share it again at any time.`
           : `Every member of ${orgName} will see this project, read-only. Anyone who leaves ${orgName} loses access.`
       }
       size="md"

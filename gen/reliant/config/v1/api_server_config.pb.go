@@ -248,8 +248,16 @@ type ApiServerConfig struct {
 	// unavailable on this server.
 	HostedActionsUrl    string `protobuf:"bytes,117,opt,name=hosted_actions_url,json=hostedActionsUrl,proto3" json:"hosted_actions_url,omitempty"`
 	HostedActionsCaFile string `protobuf:"bytes,118,opt,name=hosted_actions_ca_file,json=hostedActionsCaFile,proto3" json:"hosted_actions_ca_file,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// Which webhook trigger control-plane may deliver each of its own event
+	// sources to (POST /internal/triggers/deliver/<source>,
+	// internal/controlplaneroutes/trigger_deliver.go), as source=trigger_id
+	// pairs. The route is authenticated by the internal-service secret, which
+	// many callers share, so this list is what keeps it from starting any other
+	// trigger. A trigger id is not a secret. Unset, the route is not served.
+	// 121, not the next free number: a parallel branch claims 120.
+	ControlPlaneTriggerSources []string `protobuf:"bytes,121,rep,name=control_plane_trigger_sources,json=controlPlaneTriggerSources,proto3" json:"control_plane_trigger_sources,omitempty"`
+	unknownFields              protoimpl.UnknownFields
+	sizeCache                  protoimpl.SizeCache
 }
 
 func (x *ApiServerConfig) Reset() {
@@ -723,6 +731,13 @@ func (x *ApiServerConfig) GetHostedActionsCaFile() string {
 	return ""
 }
 
+func (x *ApiServerConfig) GetControlPlaneTriggerSources() []string {
+	if x != nil {
+		return x.ControlPlaneTriggerSources
+	}
+	return nil
+}
+
 // ChatCollaborationConfig gates chat collaboration (control-plane
 // docs/design/chat-collaboration.md §12): the per-person grants of
 // chat_members, and later the reply and manage decisions built on them. The
@@ -903,7 +918,7 @@ var File_reliant_config_v1_api_server_config_proto protoreflect.FileDescriptor
 
 const file_reliant_config_v1_api_server_config_proto_rawDesc = "" +
 	"\n" +
-	")reliant/config/v1/api_server_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1egoogle/protobuf/duration.proto\x1a,reliant/config/v1/notifications_config.proto\"\xa2T\n" +
+	")reliant/config/v1/api_server_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1egoogle/protobuf/duration.proto\x1a,reliant/config/v1/notifications_config.proto\"\xd8V\n" +
 	"\x0fApiServerConfig\x12s\n" +
 	"\x0ejwt_public_key\x18\x01 \x01(\tBM\x82\xce\x18I\n" +
 	"\x0eJWT_PUBLIC_KEY\x12\x0ejwt-public-key*'JWT public key PEM for token validationR\fjwtPublicKey\x12~\n" +
@@ -1039,7 +1054,9 @@ const file_reliant_config_v1_api_server_config_proto_rawDesc = "" +
 	"\x12hosted_actions_url\x18u \x01(\tB\x8c\x01\x82\xce\x18\x87\x01\n" +
 	"\x1eRELIANT_API_HOSTED_ACTIONS_URL*cPrivate HTTPS workspace-controller endpoint `reliant secret exec` resolves approved secrets throughP\x01R\x10hostedActionsUrl\x12\xd3\x01\n" +
 	"\x16hosted_actions_ca_file\x18v \x01(\tB\x9d\x01\x82\xce\x18\x98\x01\n" +
-	"\"RELIANT_API_HOSTED_ACTIONS_CA_FILE*pPEM trust bundle for the private controller `reliant secret exec` resolves through; reloaded for each connectionP\x01R\x13hostedActionsCaFile:\xa0\x02\xbaH\x82\x02\x1av\n" +
+	"\"RELIANT_API_HOSTED_ACTIONS_CA_FILE*pPEM trust bundle for the private controller `reliant secret exec` resolves through; reloaded for each connectionP\x01R\x13hostedActionsCaFile\x12\xb3\x02\n" +
+	"\x1dcontrol_plane_trigger_sources\x18y \x03(\tB\xef\x01\xbaH3\x92\x010\".r,2*^[a-z][a-z0-9-]{0,62}=[A-Za-z0-9_-]{1,64}$\x82\xce\x18\xb4\x01\n" +
+	"%RELIANT_CONTROL_PLANE_TRIGGER_SOURCES*\x8a\x01Comma-separated source=trigger_id pairs: the webhook trigger control-plane may deliver each of its event sources to (none serves no route)R\x1acontrolPlaneTriggerSources:\xa0\x02\xbaH\x82\x02\x1av\n" +
 	"\x15auth_api_key_required\x12&AUTH_MODE=apikey requires AUTH_API_KEY\x1a5this.auth_mode != 'apikey' || this.auth_api_key != ''\x1a\x87\x01\n" +
 	"\x15jwt_audience_required\x12<JWT_ISSUER requires JWT_AUDIENCE (the identity project's id)\x1a0this.jwt_issuer == '' || this.jwt_audience != ''\xca\xc1\x18\x16\n" +
 	"\areliant\x12\x06server\x12\x03apiJ\x04\b\x05\x10\x06J\x04\b\n" +

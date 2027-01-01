@@ -34,6 +34,19 @@ func TestPGStoreWorkflows(t *testing.T) {
 	camp, err := svc.CreateCampaign(ctx, person, CreateCampaignInput{Name: "Outreach", StrategyID: strategy.ID})
 	require.NoError(t, err)
 
+	t.Run("an item keeps the chat and workflow that drafted it through an update", func(t *testing.T) {
+		cat.chats = map[string]string{agent.ChatID: "wf-1"}
+		it, err := svc.CreateItem(ctx, agent, CreateItemInput{Format: FormatShortPost, Title: "Post", BodyMD: "Text"})
+		require.NoError(t, err)
+		_, err = svc.UpdateItem(ctx, person, UpdateItemInput{ID: it.ID, ExpectedRevision: it.Revision, Title: ptr("Edited")})
+		require.NoError(t, err)
+		got, err := svc.GetItem(ctx, person, GetItemInput{ID: it.ID})
+		require.NoError(t, err)
+		assert.Equal(t, "Edited", got.Title)
+		assert.Equal(t, agent.ChatID, got.CreatedChatID)
+		assert.Equal(t, "wf-1", got.CreatedWorkflowID)
+	})
+
 	t.Run("link, re-link, list, unlink", func(t *testing.T) {
 		res, err := svc.LinkCampaignWorkflow(ctx, agent, LinkCampaignWorkflowInput{CampaignID: camp.ID, WorkflowID: "wf-1", Purpose: WorkflowDrafter, Label: "Mondays"})
 		require.NoError(t, err)

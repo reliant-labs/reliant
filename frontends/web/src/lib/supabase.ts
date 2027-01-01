@@ -18,7 +18,7 @@ import {
   resolveAuthStorageMode,
   sessionNearExpiry,
 } from './auth/sharedSession'
-import { withTokenRefreshTimeout } from './auth/refreshFetch'
+import { withSignInTimeout, withTokenRefreshTimeout } from './auth/refreshFetch'
 import { loadConfig } from './config_gen'
 import { getIsDev } from './constants'
 import { demoLayerRequested } from './demoLayer'
@@ -418,8 +418,9 @@ const getClient = (): SupabaseClient => {
       ...(shared ? { lock: shared.lock } : {}),
     },
     // A token refresh gets a deadline and one retry (lib/auth/refreshFetch.ts):
-    // every RPC waits behind it. Resolved per call, so a test's stub is seen.
-    global: { fetch: withTokenRefreshTimeout((input, init) => fetch(input, init)) },
+    // every RPC waits behind it. Sending or redeeming an emailed code gets a
+    // deadline alone. Resolved per call, so a test's stub is seen.
+    global: { fetch: withTokenRefreshTimeout(withSignInTimeout((input, init) => fetch(input, init))) },
   })
   // Another host's sign-in, refresh or sign-out becomes this client's event.
   if (shared) {

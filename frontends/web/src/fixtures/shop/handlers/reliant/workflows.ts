@@ -38,7 +38,7 @@ const workflows = () => [
 ];
 
 type TriggerInit = MessageInitShape<typeof TriggerSchema>;
-const trigger = (id: string, name: string, workflowName: string, cron: string, extra: Pick<TriggerInit, "nextFireAt" | "health"> = {}): TriggerInit => ({
+const trigger = (id: string, name: string, workflowName: string, cron: string, extra: Pick<TriggerInit, "nextFireAt" | "health" | "workflowTrigger"> = {}): TriggerInit => ({
   id, name, projectId: PROJECT_IDS.shop, worktreeId: WORKTREE_IDS.main, enabled: true, workflow: workflowName, presets: {}, params: {}, message: "",
   createdAt: isoAgo(20 * DAY), updatedAt: isoAgo(DAY), nextFireAt: isoAhead(5 * HOUR), changes: [],
   daemonId: DAEMON_IDS.cloud, noMachine: false, machinePoolId: "", machinePoolName: "", projectName: "shop", daemonName: DAEMON_NAMES.cloud,
@@ -61,6 +61,16 @@ export const nightlyHealth = () => ({
 const triggers = () => [
   trigger(TRIGGER_IDS.nightly, "Nightly CI triage", "nightly-ci-triage", "0 6 * * *", { health: nightlyHealth() }),
   trigger(TRIGGER_IDS.weekly, "Weekly dependency bump", "dependency-bump", "0 9 * * 1", { nextFireAt: isoAhead(4 * DAY) }),
+];
+
+/**
+ * The schedules of the shop user's GTM workflows (data/gtmCampaignWork.ts, by
+ * the same ids and times), which GTM › Workflows opens by id. The Workflows
+ * area does not list them: GTM is an early-access area, off in the shop.
+ */
+const gtmTriggers = () => [
+  trigger("gtm-trg-prospects", "weekly", "weekly-box-prospect-finder", "0 9 * * 1", { workflowTrigger: "weekly" }),
+  trigger("gtm-trg-signals", "every-two-hours", "signal-watch", "0 */2 * * *", { workflowTrigger: "every-two-hours" }),
 ];
 
 interface RunInit {
@@ -129,6 +139,11 @@ export function workflowHandlers() {
     }),
     ...serve(TriggerService, {
       listTriggers: () => ({ triggers: triggers() }),
+      getTrigger: (req) => {
+        const found = [...triggers(), ...gtmTriggers()].find((t) => t.id === req.id);
+        if (!found) throw new ConnectError("trigger not found", Code.NotFound);
+        return { trigger: found };
+      },
     }),
     ...serve(RunService, {
       listRuns: () => {

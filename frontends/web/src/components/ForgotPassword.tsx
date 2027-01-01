@@ -7,6 +7,7 @@ import { CheckSpamNote } from './CheckSpamNote'
 import { resetPasswordPath } from '@/lib/paths'
 import { isForgeAuth } from '@/lib/auth/forge-api'
 import { ForgeForgotPassword } from './Auth/forge/ForgeForgotPassword'
+import { emailCodeFrom } from '@/lib/emailCode'
 
 interface ForgotPasswordProps {
   onBackToSignIn: () => void
@@ -272,18 +273,14 @@ function SupabaseForgotPassword({ onBackToSignIn }: ForgotPasswordProps) {
                 id="code"
                 type="text"
                 value={code}
-                onChange={(e) => {
-                  // Only allow numbers and limit to 6 digits
-                  const value = e.target.value.replace(/\D/g, '').slice(0, 6)
-                  setCode(value)
-                }}
+                onChange={(e) => setCode(emailCodeFrom(e.target.value))}
                 placeholder="000000"
                 disabled={loading}
                 className={cn(
                   'w-full pl-10 pr-4 py-2 rounded-lg border-2 bg-background text-foreground transition-all outline-none focus:border-primary disabled:opacity-50 text-center text-2xl tracking-widest',
                   error ? 'border-destructive' : 'border-border'
                 )}
-                maxLength={6}
+                inputMode="numeric"
                 autoComplete="one-time-code"
               />
             </div>

@@ -15,17 +15,19 @@
  *               groups it is in and "Shared" when the org sees it; the rest
  *               folded under "N ungrouped" (Show), or listed when the person
  *               asked (Settings → Navigation & scope)
- *   Apps        the org's hosted apps no listed project contains. Not
- *               projects, and project sharing doesn't limit who sees them (the
- *               org's deploy:read does): listed apart, saying so (owner,
- *               2026-12-31: under Projects they read as private and deleted
- *               projects shown to a colleague). Apps with no environment are
- *               folded away, unless pinned or in view
+ *   N apps without a project
+ *               one row for the org's hosted apps no project contains, and
+ *               never the apps themselves: they are not projects (owner,
+ *               2026-12-31: listed here they read as private and deleted
+ *               projects shown to a colleague). It leads to the Projects
+ *               page's fold of them, searched for what is typed, and counts
+ *               what that fold lists
  *   Tags        every tag with its count: the projects carrying it
  *
- * A project or app the person hid (`sidebar.projects`, Projects → Hide) is
- * left out unless it is in view; a search still finds it, and a folded one, as
- * in the project selector.
+ * A project the person hid (`sidebar.projects`, Projects → Hide) is left out
+ * unless it is in view; a search still finds it, and a folded one, as in the
+ * project selector. A hidden app is never counted: the Projects page leaves it
+ * out until "Show hidden".
  *
  * A group the viewer may edit offers Share while sharing would change
  * something: a private group (an org owner's or admin's to share), or an org
@@ -45,10 +47,11 @@
  */
 
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
-import { AppWindow, Check, Lock, Pencil, Pin, Plus, Search, Users } from "lucide-react";
+import { AppWindow, Check, ChevronRight, Lock, Pencil, Pin, Plus, Search, Users } from "lucide-react";
 import { createPortal } from "react-dom";
 
 import { useObsReadOnly } from "@/components/Forge/Observability/obsReadOnly";
+import { isSampleApp } from "@/components/Forge/Sample/sampleApp";
 import { useModalDialog } from "@/components/forge-ui/modal";
 import { ADD_PROJECT_LABEL } from "@/components/Projects/projectCopy";
 import { useIsOrgAdmin, useProjectTagCounts } from "@/hooks/project-group-queries";
@@ -60,22 +63,13 @@ import { useShortcutLabel } from "@/store/shortcutsStore";
 import { foldUngrouped, groupNamesOf, groupNotSharedWithViewer, NOT_SHARED_WITH_YOU, tagCountsOf, tagRuleLabel, type ScopeGroup } from "@/lib/projectGroups";
 import { lensKey } from "@/lib/urlState/shellScope";
 import { cn } from "@/lib/utils";
-import {
-  appRowKey,
-  compareByActivity,
-  isUndeployedAppRow,
-  matchesQuery,
-  type AppOnlyCatalogRow,
-  type CatalogRow,
-  type ProjectCatalogRow,
-} from "@/services/projects/catalog";
+import { compareByActivity, matchesQuery, type CatalogRow, type ProjectCatalogRow } from "@/services/projects/catalog";
 
-import { consolePageOf } from "../../Forge/Console/paths";
 import { useSelectorCatalog } from "../../Projects/ProjectSelector";
 import { privateGroupProjects, useOwnOrgProjects } from "../../Sharing/ownProjects";
 import { sharingAvailable } from "../../Sharing/shareTargets";
 import { ProjectMark } from "../ProjectMark";
-import { scopeProjectsOf, useShellLastPick } from "../sidebar/shellProject";
+import { scopeProjectsOf } from "../sidebar/shellProject";
 import { openGroupEditor } from "./groupEditorStore";
 import { projectCount } from "./GroupSharePrompt";
 import { AllMark, GroupMark, MarkStack, TagText } from "./ScopeMarks";
@@ -89,13 +83,11 @@ export type ScopeItem =
   | { type: "project"; key: string; row: ProjectCatalogRow; groupNames: string[]; pinned: boolean }
   /** The projects in no group. */
   | { type: "fold"; key: "fold"; folded: ProjectCatalogRow[]; expanded: boolean }
-  /** An app no listed project contains (its console). */
-  | { type: "app"; key: string; row: AppOnlyCatalogRow; pinned: boolean }
-  /** The apps with nothing deployed; when expanded, they follow it. */
-  | { type: "app-fold"; key: "app-fold"; count: number; expanded: boolean }
+  /** The way to the apps no project contains, which are not listed here. */
+  | { type: "apps"; key: "apps"; count: number }
   | { type: "tag"; key: string; tag: string; count: number };
 
-/** Projects, and apps, listed while searching, at most (each). */
+/** Projects listed while searching, at most. */
 const SEARCH_MAX = 50;
 
 export function buildScopeItems({
@@ -107,7 +99,6 @@ export function buildScopeItems({
   query,
   showUngrouped,
   expanded,
-  appsExpanded = false,
   keep,
 }: {
   /** The catalog's rows: projects, and apps no listed project contains. */
@@ -115,21 +106,18 @@ export function buildScopeItems({
   groups: readonly ScopeGroup[];
   tags: readonly { tag: string; count: number }[];
   pinned: ReadonlySet<string>;
-  /** Rows the person hid: left out of browsing (not a search), unless kept. */
+  /** Rows the person hid: projects left out of browsing (not a search) unless kept; apps never counted. */
   hidden?: ReadonlySet<string>;
   query: string;
   /** The person's setting: list the projects in no group. */
   showUngrouped: boolean;
   /** "Show" pressed on the fold, this time the panel is open. */
   expanded: boolean;
-  /** The same for the apps with nothing deployed. */
-  appsExpanded?: boolean;
-  /** Rows listed even when they would be folded or hidden (those in view). */
+  /** Projects listed even when they would be folded or hidden (those in view). */
   keep: readonly string[];
 }): ScopeItem[] {
   const q = query.trim().toLowerCase();
   const projects = rows.filter((row): row is ProjectCatalogRow => row.kind === "project");
-  const apps = rows.filter((row): row is AppOnlyCatalogRow => row.kind === "app");
   const names = new Map(projects.map((row) => [row.project.id, row.name]));
   const items: ScopeItem[] = [];
   if (!q || "all projects".includes(q)) items.push({ type: "all", key: "all", count: projects.length });
@@ -144,13 +132,11 @@ export function buildScopeItems({
     groupNames: groupNamesOf(row.project.id, groups),
     pinned: pinned.has(row.key),
   });
-  const appItem = (row: AppOnlyCatalogRow): ScopeItem => ({ type: "app", key: row.key, row, pinned: pinned.has(row.key) });
   if (q) {
     for (const row of projects.filter((candidate) => matchesQuery(candidate, q)).slice(0, SEARCH_MAX)) items.push(projectItem(row));
-    for (const row of apps.filter((candidate) => matchesQuery(candidate, q)).slice(0, SEARCH_MAX)) items.push(appItem(row));
   } else {
     const kept = new Set(keep);
-    const browsable = (row: CatalogRow) => !hidden.has(row.key) || kept.has(row.key);
+    const browsable = (row: ProjectCatalogRow) => !hidden.has(row.key) || kept.has(row.key);
     // Group order first (each project once), then the pinned, then the rest by activity.
     const byId = new Map(projects.map((row) => [row.key, row]));
     const ordered: ProjectCatalogRow[] = [];
@@ -173,16 +159,12 @@ export function buildScopeItems({
       if (expanded) for (const row of folded) items.push(projectItem(row));
       items.push({ type: "fold", key: "fold", folded, expanded });
     }
-    // Apps: the pinned first, then by activity.
-    const shown = apps.filter(browsable).sort((a, b) => Number(pinned.has(b.key)) - Number(pinned.has(a.key)) || compareByActivity(a, b));
-    const idle = (row: AppOnlyCatalogRow) => isUndeployedAppRow(row) && !pinned.has(row.key) && !kept.has(row.key);
-    for (const row of shown.filter((candidate) => !idle(candidate))) items.push(appItem(row));
-    const rest = shown.filter(idle);
-    if (rest.length > 0) {
-      items.push({ type: "app-fold", key: "app-fold", count: rest.length, expanded: appsExpanded });
-      if (appsExpanded) for (const row of rest) items.push(appItem(row));
-    }
   }
+  // Counted as the Projects page will list them: not the hidden ones, nor the
+  // tour's sample app, which only the shell's catalog holds. Apps scheduled for
+  // deletion are not rows at all.
+  const appCount = rows.filter((row) => row.kind === "app" && !hidden.has(row.key) && !isSampleApp(row.app.name) && matchesQuery(row, q)).length;
+  if (appCount > 0) items.push({ type: "apps", key: "apps", count: appCount });
   for (const { tag, count } of tags) {
     if (q && !tag.includes(q)) continue;
     items.push({ type: "tag", key: lensKey({ kind: "tag", tags: [tag] }), tag, count });
@@ -241,12 +223,10 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
   const shortcut = useShortcutLabel("switchProject");
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(false);
-  const [appsExpanded, setAppsExpanded] = useState(false);
   const { active: org } = useActiveOrg();
   const orgName = org?.name ?? "your organization";
   const isAdmin = useIsOrgAdmin();
   const own = useOwnOrgProjects(org?.id);
-  const lastPick = useShellLastPick((state) => state.key);
   const ownInputRef = useRef<HTMLInputElement | null>(null);
   const inputRef = givenInputRef ?? ownInputRef;
   const listId = useId();
@@ -254,9 +234,6 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
   const rows = useMemo(() => catalog?.rows ?? [], [catalog]);
   const tags = useMemo(() => serverTags ?? tagCountsOf(scopeProjectsOf(catalog) ?? []), [serverTags, catalog]);
   const zoomed = now.scope?.mode === "one" ? now.scope.projectId : null;
-  // An app with no project publishes no scope: the route names it, else the tab's last pick.
-  const consoleApp = consolePageOf(pathname)?.project;
-  const appInView = consoleApp ? appRowKey(consoleApp) : !now.scope && !now.lens && lastPick?.startsWith(appRowKey("")) ? lastPick : null;
   const items = useMemo(
     () =>
       buildScopeItems({
@@ -268,14 +245,14 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
         query,
         showUngrouped: prefs.showUngrouped,
         expanded,
-        appsExpanded,
-        keep: [zoomed, appInView].filter((key): key is string => !!key),
+        keep: zoomed ? [zoomed] : [],
       }),
-    [rows, groups, tags, prefs.pinned, prefs.hidden, prefs.showUngrouped, query, expanded, appsExpanded, zoomed, appInView],
+    [rows, groups, tags, prefs.pinned, prefs.hidden, prefs.showUngrouped, query, expanded, zoomed],
   );
 
-  // What is checked: the lens in view, else All, else the one project or app.
-  const currentKey = now.lens ? lensKey(now.lens) : now.scope?.mode === "all" ? "all" : now.scope?.mode === "many" ? null : (zoomed ?? appInView);
+  // What is checked: the lens in view, else All, else the one project. An app
+  // with no project publishes no scope, and nothing is checked for it.
+  const currentKey = now.lens ? lensKey(now.lens) : now.scope?.mode === "all" ? "all" : now.scope?.mode === "many" ? null : zoomed;
 
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const active = useMemo(() => {
@@ -311,10 +288,6 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
       setExpanded(!item.expanded);
       return;
     }
-    if (item.type === "app-fold") {
-      setAppsExpanded(!item.expanded);
-      return;
-    }
     if (item.type === "group" && shift) {
       const candidates = shareOf(item.group);
       if (candidates) return share(item.group, candidates);
@@ -323,7 +296,7 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
     if (item.type === "all") actions.goAll();
     else if (item.type === "group") actions.goLens({ kind: "group", groupId: item.group.id });
     else if (item.type === "tag") actions.goLens({ kind: "tag", tags: [item.tag] });
-    else if (item.type === "app") actions.goApp(item.row);
+    else if (item.type === "apps") actions.goApps(query.trim());
     else if (shift) actions.combine(item.row);
     else actions.goProject(item.row);
   };
@@ -391,20 +364,14 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
     groupsHeaderShown = true;
   };
   let lastType: ScopeItem["type"] | null = null;
-  const sectionOf = (type: ScopeItem["type"] | null) => (type === "fold" ? "project" : type === "app-fold" ? "app" : type);
+  const sectionOf = (type: ScopeItem["type"] | null) => (type === "fold" ? "project" : type);
   items.forEach((item, index) => {
     const section = sectionOf(item.type);
     if (section !== "all") showGroupsHeader();
     if (section !== sectionOf(lastType)) {
       if (section === "project") rendered.push(<SectionHeader key="h:projects" label="Projects" action={<span className="font-normal">⇧↵ to combine</span>} />);
-      if (section === "app") {
-        rendered.push(
-          <SectionHeader key="h:apps" label="Apps" />,
-          <p key="apps-note" role="presentation" className="px-2 pb-1 text-meta text-muted-foreground" data-testid="scope-apps-note">
-            Hosted in {orgName}. Project sharing doesn’t limit who sees them.
-          </p>,
-        );
-      }
+      // A rule, not a heading: the apps' row is none of the section above it.
+      if (section === "apps") rendered.push(<div key="rule:apps" role="presentation" className="mx-2 my-1 border-t border-border" />);
       if (section === "tag") rendered.push(<SectionHeader key="h:tags" label="Tags" />);
     }
     lastType = item.type;
@@ -528,22 +495,14 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
           {selected ? <Check className="size-4 shrink-0 text-primary-ink" aria-hidden="true" /> : null}
         </div>,
       );
-    } else if (item.type === "app") {
+    } else if (item.type === "apps") {
       rendered.push(
-        <div key={item.key} {...common} data-testid={`project-selector-row-${item.row.key}`} className={cn(ROW, "h-8", (isActive || selected) && "bg-foreground/5")}>
-          <AppWindow className="mx-0.5 size-4 shrink-0 text-muted-foreground" aria-label="App" />
-          <span className="min-w-0 flex-1 truncate text-foreground">{item.row.name}</span>
-          {item.pinned ? <Pin className="size-3.5 shrink-0 text-muted-foreground" aria-label="Pinned" /> : null}
-          {selected ? <Check className="size-4 shrink-0 text-primary-ink" aria-hidden="true" /> : null}
-        </div>,
-      );
-    } else if (item.type === "app-fold") {
-      rendered.push(
-        <div key={item.key} {...common} aria-selected={false} data-testid="scope-apps-fold" className={cn(ROW, "h-8", isActive && "bg-foreground/5")}>
-          <span className="size-5 shrink-0" aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate text-meta font-medium text-muted-foreground">
-            {item.expanded ? "Hide" : "Show"} {item.count} with nothing deployed
+        <div key={item.key} {...common} data-testid="scope-apps" className={cn(ROW, "h-8", isActive && "bg-foreground/5")}>
+          <AppWindow className="mx-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate text-foreground">
+            {item.count} {item.count === 1 ? "app" : "apps"} without a project
           </span>
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         </div>,
       );
     } else {

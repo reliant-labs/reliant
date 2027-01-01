@@ -70,9 +70,11 @@ export interface NavCtx {
    * Org-gated areas the server says this org may see (GTM). Optional and
    * fail-closed: absent, or a feature not named, is hidden.
    */
-  features?: { gtm?: boolean; engineApps?: boolean; gtmSwitch?: boolean };
+  features?: { gtm?: boolean; engineApps?: boolean; gtmSwitch?: boolean; tasks?: boolean };
   /** GTM work waiting on a person (Gtm/shared/attention.ts); absent until the server answers, and for an org without GTM. */
   gtmAttention?: GtmAttentionCounts;
+  /** Tasks waiting on the person (Work/shared/waitingCount.ts); absent until the server answers, and for an org without Tasks. */
+  tasksWaiting?: number;
 }
 
 export type NavHref = (ctx: NavCtx) => string | undefined;

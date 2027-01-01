@@ -127,9 +127,11 @@ type durableState struct {
 }
 
 // TriggerReads reads the launch event of a chat, which a restart rebuilds its
-// WorkflowInput from (launch.LoadChatTrigger). store.TriggerEventExtStore
+// WorkflowInput from (launch.LoadChatTrigger), and whether the event a run is
+// started again from lost its chat (triggers.CheckReplayedEvent). store.TriggerEventExtStore
 // satisfies it.
 type TriggerReads interface {
+	TriggerEventChatDeleted(ctx context.Context, userID, eventID string) (bool, error)
 	GetTriggerEventByChatID(ctx context.Context, chatID string) (*core.TriggerEvent, error)
 }
 

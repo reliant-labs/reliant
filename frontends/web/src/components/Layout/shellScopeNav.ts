@@ -14,7 +14,7 @@ import { latestPathname } from "@/lib/chatRoute";
 import { focusParam, groupParam, projectsParam, tagParam, withLens, type ScopeLens, type ShellScope } from "@/lib/urlState/shellScope";
 import { writeParam, type SearchRecord } from "@/lib/urlState/searchParams";
 
-type RouterLike = { navigate: (opts: { to: string; search?: unknown; replace?: boolean }) => unknown };
+type RouterLike = { navigate: (opts: { to?: string; href?: string; search?: unknown; replace?: boolean }) => unknown };
 
 function router(): RouterLike | null {
   return (globalThis as { __RELIANT_ROUTER?: RouterLike }).__RELIANT_ROUTER ?? null;
@@ -40,6 +40,14 @@ export function navigateWithLens(lens: ScopeLens, { to, zoom }: { to?: string; z
   void router()?.navigate(
     to ? { to, search: () => params } : { to: latestPathname(), search: (prev: SearchRecord) => ({ ...(prev ?? {}), ...params }) },
   );
+}
+
+/**
+ * Open `href`, which is not a pick of scope: the route carries the one on
+ * screen along (PROJECTS_CARRIED).
+ */
+export function navigateKeepingShellScope(href: string): void {
+  void router()?.navigate({ href });
 }
 
 /** Go to `to` with the nav's sections on `focus`, the scope on screen kept (the carried `projects`). */

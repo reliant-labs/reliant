@@ -19,6 +19,8 @@ Creating a pull request, and finding the one a branch already has, use the GitHu
 
 To see which pull requests a chat opened, run `reliant chat show <chat-id>`. Only the chat's owner sees the list. Recording pull requests an agent opens with `gh pr create` in the chat's shell is staged off in this reader-only release: it will be enabled in a later release, once all supported rollout and rollback servers safely read unverified machine reports.
 
+A release's page names the chat's work too. Under **Changes**, the **Made by** column shows which commits' pull requests were made with Reliant, with the workflow, the models and the cost. For your own chats it links to the chat. Other members of the organization see the workflow and the models if their GitHub account can access the repository, and what the organization paid if they can also read its billing. "Not recorded" means Reliant has no record for that commit, not that a person wrote it. A link that rests only on what your machine reported, or on a branch name, is shown to you alone until GitHub's record shows that you opened the pull request.
+
 | Feature | Requires `gh` |
 | --- | --- |
 | Create a pull request | Yes |

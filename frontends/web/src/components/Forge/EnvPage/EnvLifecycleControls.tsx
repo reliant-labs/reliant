@@ -11,7 +11,8 @@
  * environment, which a member may hold bound to it, so they are never
  * disabled on the role alone. Delete needs an org owner or admin, so the menu
  * item is disabled for a known member. Either way the server decides, and a
- * PermissionDenied is shown inline, in words.
+ * PermissionDenied is shown inline, in words. While the organization is
+ * suspended nobody in it can stop or start, so neither shows.
  *
  * START is not confirmed — it only costs what the plan already allows — but it
  * can be REFUSED (billing), and that refusal is shown verbatim, inline, not as
@@ -47,7 +48,7 @@ import type { CloudEnvStatus } from "@/services/forge/cloudEnvs";
 
 import { useObsReadOnly } from "../Observability/obsReadOnly";
 import { DELETE_ENV_NEEDS_ADMIN, refusalText, useOrgAuthority, useStartNeedsEmail } from "../orgAuthority";
-import { asleepWorkloads, databasesBeingWoken, environmentStopped, wakeActionTitle, wakeBlockedReason, wakeOutcomeText } from "../runStateVocabulary";
+import { asleepWorkloads, databasesBeingWoken, environmentOrgSuspended, environmentStopped, wakeActionTitle, wakeBlockedReason, wakeOutcomeText } from "../runStateVocabulary";
 import { DeleteEnvironmentDialog } from "./DeleteEnvironmentDialog";
 
 export { DeleteEnvironmentDialog };
@@ -79,6 +80,7 @@ export function EnvLifecycleControls({
 
   const workloads = status?.workloads ?? [];
   const stopped = environmentStopped(workloads);
+  const orgSuspended = environmentOrgSuspended(workloads);
   // A database an app is already waking is still reported asleep: nothing left to wake.
   const waking = databasesBeingWoken(workloads);
   const asleep = asleepWorkloads(workloads).some((w) => w.tier !== "database" || !waking.has(w.name ?? ""));
@@ -125,7 +127,7 @@ export function EnvLifecycleControls({
             Wake now
           </Button>
         )}
-        {stopped ? (
+        {orgSuspended ? null : stopped ? (
           <Button
             variant="outline"
             size="sm"
@@ -184,7 +186,7 @@ export function EnvLifecycleControls({
         />
       </div>
 
-      {stopped && hasDatabase && (
+      {stopped && !orgSuspended && hasDatabase && (
         <p className="max-w-md text-right text-xs text-ink-muted" data-testid="env-start-restore-points">
           Starting {envName} deletes its database&apos;s restore points that are older than the backup window (7 days
           unless you set another). After a long stop, few from before it are left.

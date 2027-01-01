@@ -2,8 +2,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   REFRESH_ATTEMPT_TIMEOUT_MS,
+  SIGN_IN_TIMEOUT_MS,
+  SignInTimeoutError,
   TokenRefreshTimeoutError,
   isTokenRefreshRequest,
+  withSignInTimeout,
   withTokenRefreshTimeout,
 } from "../refreshFetch";
 
@@ -189,6 +192,32 @@ describe("withTokenRefreshTimeout", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]!.init?.signal).toBeUndefined();
     void otp;
+  });
+});
+
+describe("withSignInTimeout", () => {
+  const AUTH = "https://dash.example.invalid/auth/v1";
+
+  it.each(["/verify", "/otp?redirect_to=x", "/resend"])("gives up on a stalled %s, and never resends it", async (path) => {
+    const { fetchFn, calls } = scriptedFetch(["hang", { afterMs: 0 }]);
+    const settled = withSignInTimeout(fetchFn)(`${AUTH}${path}`, { method: "POST" }).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(SIGN_IN_TIMEOUT_MS);
+    expect(await settled).toBeInstanceOf(SignInTimeoutError);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("returns an answer that comes within the deadline, error statuses included", async () => {
+    const { fetchFn } = scriptedFetch([{ afterMs: SIGN_IN_TIMEOUT_MS - 1_000, status: 403 }]);
+    const pending = withSignInTimeout(fetchFn)(`${AUTH}/verify`, { method: "POST" });
+    await vi.advanceTimersByTimeAsync(SIGN_IN_TIMEOUT_MS);
+    expect((await pending).status).toBe(403);
+  });
+
+  it("leaves other requests without a deadline", async () => {
+    const { fetchFn, calls } = scriptedFetch(["hang"]);
+    void withSignInTimeout(fetchFn)(`${AUTH}/user`, { method: "PUT" });
+    await vi.advanceTimersByTimeAsync(5 * SIGN_IN_TIMEOUT_MS);
+    expect(calls[0]!.init?.signal).toBeUndefined();
   });
 });
 

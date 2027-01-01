@@ -5,7 +5,7 @@
 // (authStore.signIn for a password, installForgeIdentity for the rest).
 //
 // Which methods it offers follows the broker (GET /auth/options): a password,
-// passkeys, an emailed link, Google and GitHub, and sign-up only where the
+// passkeys, an emailed link, Google, GitHub and Apple, and sign-up only where the
 // identity serves it. Nothing here offers a guest session: anonymous sign-in
 // does not exist with forge sign-in (owner decision).
 //
@@ -419,7 +419,7 @@ function BrowserSignIn({ returnTo }: { returnTo: string }) {
               <AuthDivider label="Or continue with" />
               <div className="space-y-3">
                 {options.social.map((provider) =>
-                  provider.type === 'github' || provider.type === 'google' ? (
+                  provider.type === 'github' || provider.type === 'google' || provider.type === 'apple' ? (
                     <OAuthButton
                       key={provider.type}
                       provider={provider.type}

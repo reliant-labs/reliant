@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/logging"
 )
@@ -53,7 +54,11 @@ type deleteProjectCreatedForAppResponse struct {
 	//     git-checkout deploy made for the app (more than one repo, or one
 	//     that does not record the app);
 	//   - "checked_out": a machine has (or had) a checkout of the project;
-	//   - "holds_other_apps": another app's link names the project.
+	//   - "holds_other_apps": another app's link names the project;
+	//   - "has_chats": a chat belongs to the project, as its own project or
+	//     as a further one, archived chats included;
+	//   - "has_content": it holds something else a person or their agent made
+	//     (an automation, a memory, a setting, ...).
 	Reason string `json:"reason"`
 }
 
@@ -62,13 +67,13 @@ type deleteProjectCreatedForAppResponse struct {
 // hosted app (store.DeleteProjectCreatedForApp), with no restore window of
 // its own: the project holds nothing, and the app's grace is control-plane's.
 // A project a person made or uses (one the app was attached to, or that
-// holds another repository, a checkout on a machine or another app) is
-// kept, never deleted.
+// holds another repository, a checkout on a machine, another app, a chat or
+// anything else a person or their agent made) is kept, never deleted.
 //
 // Authenticated as NewLinkAppToProjectHandler is: only the short-lived
 // internal-service JWT, never a user's credential. With no user there is no
 // membership to check; the deletion is recorded as the request's actor.
-func NewDeleteProjectCreatedForAppHandler(store DeleteProjectCreatedForAppStore, secret string) http.Handler {
+func NewDeleteProjectCreatedForAppHandler(store DeleteProjectCreatedForAppStore, keys *auth.InternalServiceKeys) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != http.MethodPost {
@@ -76,7 +81,7 @@ func NewDeleteProjectCreatedForAppHandler(store DeleteProjectCreatedForAppStore,
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		if secret == "" || store == nil || !validHostedRedeemBearer(r.Header.Get("Authorization"), secret) {
+		if store == nil || !keys.ValidBearer(r.Context(), r.Header.Get("Authorization")) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -98,7 +103,7 @@ func NewDeleteProjectCreatedForAppHandler(store DeleteProjectCreatedForAppStore,
 			return
 		}
 		logging.InfoContext(r.Context(), "[delete-project-created-for-app] answered a hosted app's project deletion", "org_id", req.OrgID, "app", req.AppName,
-			"outcome", res.Outcome, "reason", res.Reason, "project_id", res.ProjectID, "actor", req.Actor, "triggers_paused", len(res.PausedTriggerIDs))
+			"outcome", res.Outcome, "reason", res.Reason, "kept_by", res.KeptBy, "project_id", res.ProjectID, "actor", req.Actor, "triggers_paused", len(res.PausedTriggerIDs))
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(deleteProjectCreatedForAppResponse{
 			Outcome: res.Outcome, ProjectID: res.ProjectID, Reason: res.Reason,

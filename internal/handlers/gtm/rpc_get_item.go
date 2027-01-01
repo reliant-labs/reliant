@@ -31,5 +31,14 @@ func (s *Service) GetItem(
 		}
 		out.Caller = &pb.GtmItemCaller{UserId: a.UserID, SendsFrom: from.Address, SendsFromProblem: from.Problem}
 	}
+	if item.CreatedChatID != "" {
+		by, err := s.deps.Service.ItemDrafter(ctx, a, item.ID)
+		if err != nil {
+			return nil, wireErr(err)
+		}
+		if by != (gtmsvc.ItemDrafter{}) {
+			out.DraftedBy = &pb.GtmItemDraftedBy{WorkflowId: by.WorkflowID, WorkflowName: by.WorkflowName, WorkflowSlug: by.WorkflowSlug, WorkflowOwnerId: by.WorkflowOwnerID, ChatId: by.ChatID}
+		}
+	}
 	return connect.NewResponse(out), nil
 }

@@ -46,6 +46,12 @@ const Engine Feature = "engine"
 // exist for nobody until it is enabled.
 const Wait Feature = "wait"
 
+// Work is tasks and goals: its nav item, every reliant.v1.WorkService rpc and
+// the agent's work tools (dev-docs/design/work.md). An org holds it only once
+// staff grant it (control-plane's org_entitlements, feature "work"), so it
+// ships dark.
+const Work Feature = "work"
+
 // Gate decides whether a person may use a feature.
 type Gate interface {
 	// Allowed reports whether userID is a live member of orgID

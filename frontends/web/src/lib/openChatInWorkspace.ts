@@ -71,14 +71,41 @@ export function observeWorkspaceOpen(): () => boolean {
   return () => epoch === openEpoch;
 }
 
+// Opens still running, each with the intent it belongs to.
+const runningOpens = new Set<{ epoch: number; done: Promise<void> }>();
+
+/**
+ * Count `open` as in flight until it settles. Call it with the promise of the
+ * open just started, so its intent is the current one.
+ */
+export function trackWorkspaceOpen<T>(open: Promise<T>): Promise<T> {
+  let settle = () => {};
+  const entry = { epoch: openEpoch, done: new Promise<void>((resolve) => { settle = resolve; }) };
+  runningOpens.add(entry);
+  return open.finally(() => {
+    runningOpens.delete(entry);
+    settle();
+  });
+}
+
+/**
+ * The opens that can still move the context: running, and not superseded. A
+ * background default waits for them. An open under way compares the context
+ * project with the one it read, and gives up if a default moved it meanwhile.
+ */
+export function pendingWorkspaceOpens(): Promise<void>[] {
+  return [...runningOpens].filter((open) => open.epoch === openEpoch).map((open) => open.done);
+}
+
 /**
  * Resolves once the chat is selected AND its worktree context is current and
  * recorded. Selection itself happens before the first await.
  */
-export async function openChatInWorkspace(
-  chat: Chat,
-  options: OpenChatOptions = {}
-): Promise<void> {
+export function openChatInWorkspace(chat: Chat, options: OpenChatOptions = {}): Promise<void> {
+  return trackWorkspaceOpen(showChatInWorkspace(chat, options));
+}
+
+async function showChatInWorkspace(chat: Chat, options: OpenChatOptions): Promise<void> {
   const isLatest = options.isCurrent ?? beginWorkspaceOpen();
   if (!isLatest()) return;
   let projectId = useProjectStore.getState().currentProject?.id;

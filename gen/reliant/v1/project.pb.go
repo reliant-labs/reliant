@@ -5486,8 +5486,11 @@ type ProjectOrgMoveBlockers struct {
 	LiveRuns int32 `protobuf:"varint,3,opt,name=live_runs,json=liveRuns,proto3" json:"live_runs,omitempty"`
 	// Background processes of the project that are running.
 	BackgroundProcesses int32 `protobuf:"varint,4,opt,name=background_processes,json=backgroundProcesses,proto3" json:"background_processes,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// Names of the hosted apps the project owns. An app stays in its
+	// organization, so the project moves only once it owns none.
+	HostedApps    []string `protobuf:"bytes,5,rep,name=hosted_apps,json=hostedApps,proto3" json:"hosted_apps,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ProjectOrgMoveBlockers) Reset() {
@@ -5546,6 +5549,13 @@ func (x *ProjectOrgMoveBlockers) GetBackgroundProcesses() int32 {
 		return x.BackgroundProcesses
 	}
 	return 0
+}
+
+func (x *ProjectOrgMoveBlockers) GetHostedApps() []string {
+	if x != nil {
+		return x.HostedApps
+	}
+	return nil
 }
 
 // ProjectOrgMoveBlockedChat is one chat whose activity refuses the move.
@@ -6517,6 +6527,9 @@ type ListProjectsWithAppsResponse struct {
 	// is capped at 500: past that, the most recently active of each.
 	Projects []*ProjectWithApps `protobuf:"bytes,2,rep,name=projects,proto3" json:"projects,omitempty"`
 	// The org's apps that no project in `projects` contains: app-only rows.
+	// An app with no environment and no purge_after that only projects
+	// scheduled for deletion hold is left out until one is restored. An app
+	// with an environment is never left out.
 	// An app scheduled for deletion is listed here (or under the project that
 	// contains it) like any other, with HostedApp.purge_after set: a client
 	// that predates the field reaches its page, and Cancel deletion, through
@@ -8104,13 +8117,15 @@ const file_reliant_v1_project_proto_rawDesc = "" +
 	"\vfrom_org_id\x18\x01 \x01(\tR\tfromOrgId\x12\x1a\n" +
 	"\tto_org_id\x18\x02 \x01(\tR\atoOrgId\x12>\n" +
 	"\bblockers\x18\x03 \x01(\v2\".reliant.v1.ProjectOrgMoveBlockersR\bblockers\x12;\n" +
-	"\aeffects\x18\x04 \x01(\v2!.reliant.v1.ProjectOrgMoveEffectsR\aeffects\"\xc6\x01\n" +
+	"\aeffects\x18\x04 \x01(\v2!.reliant.v1.ProjectOrgMoveEffectsR\aeffects\"\xe7\x01\n" +
 	"\x16ProjectOrgMoveBlockers\x12;\n" +
 	"\x05chats\x18\x01 \x03(\v2%.reliant.v1.ProjectOrgMoveBlockedChatR\x05chats\x12\x1f\n" +
 	"\vchats_total\x18\x02 \x01(\x05R\n" +
 	"chatsTotal\x12\x1b\n" +
 	"\tlive_runs\x18\x03 \x01(\x05R\bliveRuns\x121\n" +
-	"\x14background_processes\x18\x04 \x01(\x05R\x13backgroundProcesses\"\x80\x01\n" +
+	"\x14background_processes\x18\x04 \x01(\x05R\x13backgroundProcesses\x12\x1f\n" +
+	"\vhosted_apps\x18\x05 \x03(\tR\n" +
+	"hostedApps\"\x80\x01\n" +
 	"\x19ProjectOrgMoveBlockedChat\x12\x17\n" +
 	"\achat_id\x18\x01 \x01(\tR\x06chatId\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x124\n" +

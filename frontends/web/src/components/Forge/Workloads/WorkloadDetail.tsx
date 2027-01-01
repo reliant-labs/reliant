@@ -69,7 +69,7 @@ import { Ago, BUTTON_PRIMARY, BUTTON_SECONDARY, Facts, INK_LINK, Note, Panel, Ro
 import { shortVersion } from "../Releases/releaseModel";
 import { usePromoterNames } from "../Releases/useReleaseData";
 import { useStartNeedsEmail } from "../orgAuthority";
-import { runStateOf } from "../runStateVocabulary";
+import { ORG_SUSPENDED_DETAIL, runStateOf } from "../runStateVocabulary";
 import { isAsleep } from "./health";
 import {
   JOB_STATUS,
@@ -427,12 +427,14 @@ function WorkloadHeader({
   // Asleep (scale-to-zero) is not a stop: nothing to Start (the next request
   // wakes it), and the owner may still Stop it.
   const asleep = runState ? runState.kind === "asleep" : !!summary && isAsleep(summary);
-  const suspended = !asleep && (summary?.health === "suspended" || runState?.kind === "stopped" || runState?.kind === "billing" || runState?.kind === "expired");
+  // Its organization is suspended: nobody in it can start or stop it.
+  const orgSuspended = runState ? runState.kind === "org-suspended" : summary?.suspendReason === "org_suspended";
+  const suspended = !asleep && !orgSuspended && (summary?.health === "suspended" || runState?.kind === "stopped" || runState?.kind === "billing" || runState?.kind === "expired");
   const deploymentId = observed?.deployment_id || "";
-  const canRunState = !actions.unavailableReason && !!deploymentId && !isJob;
+  const canRunState = !actions.unavailableReason && !!deploymentId && !isJob && !orgSuspended;
   const restartBlocked =
     actions.unavailableReason ??
-    (asleep ? "Asleep: it has no pods to restart. Its next request wakes it." : suspended ? "Start it first: a stopped workload has no pods to restart." : null);
+    (orgSuspended ? ORG_SUSPENDED_DETAIL : asleep ? "Asleep: it has no pods to restart. Its next request wakes it." : suspended ? "Start it first: a stopped workload has no pods to restart." : null);
 
   const run = async (what: "restart" | RunStateRequest) => {
     setPending(what);
@@ -613,6 +615,10 @@ function WorkloadHeader({
       {actions.unavailableReason && !isJob ? (
         <p className="text-xs text-ink-muted" data-testid="workload-restart-unavailable">
           {actions.unavailableReason}
+        </p>
+      ) : orgSuspended && !isJob ? (
+        <p className="text-xs text-ink-muted" data-testid="workload-org-suspended">
+          {ORG_SUSPENDED_DETAIL}
         </p>
       ) : asleep && !isJob ? (
         <p className="text-xs text-ink-muted" data-testid="workload-asleep">

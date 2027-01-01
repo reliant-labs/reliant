@@ -123,9 +123,13 @@ func GetRunPlacementChat(ctx context.Context, db orm.Context, chatID string) (*c
 		ProjectID      string `bun:"project_id"`
 		MachinePoolID  string `bun:"machine_pool_id"`
 		ActiveDaemonID string `bun:"active_daemon_id"`
+		HasEndUser     bool   `bun:"has_end_user"`
 	}
 	err := db.Bun().NewRaw(`
-SELECT id, user_id, project_id, COALESCE(machine_pool_id, '') AS machine_pool_id, COALESCE(active_daemon_id, '') AS active_daemon_id
+SELECT id, user_id, project_id,
+    CASE WHEN end_user_id IS NULL THEN COALESCE(machine_pool_id, '') ELSE '' END AS machine_pool_id,
+    CASE WHEN end_user_id IS NULL THEN COALESCE(active_daemon_id, '') ELSE '' END AS active_daemon_id,
+    end_user_id IS NOT NULL AS has_end_user
 FROM chats WHERE id = ?0`, chatID).Scan(ctx, &row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("%w: %s", core.ErrChatNotFound, chatID)

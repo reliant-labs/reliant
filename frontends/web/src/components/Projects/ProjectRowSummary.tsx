@@ -4,7 +4,7 @@
  * ProjectRowSummary — what one catalog row says about itself, wherever a row
  * is listed: the project selector, the Projects page, the project page's
  * header. Its name, its repos, whether a machine has the code, and its app
- * chips (AppChip). An app-only row ("apps without code here") says so in the
+ * chips (AppChip). An app-only row ("apps without a project") says so in the
  * place a project's repos go.
  *
  * Layout only: the caller owns the row's control (an option, a link, a

@@ -17,29 +17,14 @@ interface OAuthButtonProps extends Omit<ComponentProps<'button'>, 'children'> {
   loading?: boolean
 }
 
-const providerConfig = {
-  google: {
-    name: 'Google',
-    bgColor: 'bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700',
-    textColor: 'text-gray-700 dark:text-gray-200',
-    borderColor: 'border-gray-300 dark:border-gray-600',
-  },
-  github: {
-    name: 'GitHub',
-    bgColor: 'bg-[#24292e] hover:bg-[#1b1f23] dark:bg-[#24292e] dark:hover:bg-[#1b1f23]',
-    textColor: 'text-white',
-    borderColor: 'border-[#24292e] dark:border-[#24292e]',
-  },
-  apple: {
-    name: 'Apple',
-    bgColor: 'bg-black hover:bg-gray-900 dark:bg-black dark:hover:bg-gray-900',
-    textColor: 'text-white',
-    borderColor: 'border-black dark:border-black',
-  },
+const providerNames: Record<SocialProvider, string> = {
+  google: 'Google',
+  github: 'GitHub',
+  apple: 'Apple',
 }
 
 export function OAuthButton({ provider, loading = false, disabled, ...props }: OAuthButtonProps) {
-  const config = providerConfig[provider]
+  const name = providerNames[provider]
 
   return (
     <button
@@ -52,24 +37,25 @@ export function OAuthButton({ provider, loading = false, disabled, ...props }: O
       aria-busy={loading}
       data-testid={`oauth-button-${provider}`}
       className={cn(
-        'w-full inline-flex justify-center items-center gap-3 py-2.5 px-4',
+        'w-full inline-flex justify-center items-center py-2.5 px-4',
         'border rounded-lg shadow-sm text-sm font-medium',
-        'transition-colors duration-200',
+        'transition duration-200',
         'disabled:opacity-50 disabled:cursor-not-allowed',
         'focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2',
-        config.bgColor,
-        config.textColor,
-        config.borderColor,
+        // White in both modes: Apple allows its button only in black or white,
+        // and black disappears on the dark canvas. One fill keeps them a set.
+        'bg-white text-black border-black/20 hover:brightness-95',
       )}
       {...props}
     >
-      {loading ? (
-        <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
-      ) : (
-        <SocialProviderIcon provider={provider} />
-      )}
-      <span>
-        {loading ? `Connecting to ${config.name}...` : `Continue with ${config.name}`}
+      {/* A fixed-width row, so the logos line up across the stacked buttons. */}
+      <span className="flex w-[11.5rem] items-center gap-3 whitespace-nowrap">
+        {loading ? (
+          <Loader2 className="w-5 h-5 shrink-0 animate-spin" aria-hidden="true" />
+        ) : (
+          <SocialProviderIcon provider={provider} className="w-5 h-5 shrink-0" />
+        )}
+        <span>{loading ? `Connecting to ${name}...` : `Continue with ${name}`}</span>
       </span>
     </button>
   )

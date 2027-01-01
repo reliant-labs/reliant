@@ -222,6 +222,8 @@ func TestRefresh_TransientFailureIsRetryableAndLeavesStatus(t *testing.T) {
 	_, err := e.tokens.Token(context.Background(), "alice", conn.ID)
 	require.ErrorIs(t, err, connections.ErrUnavailable)
 	require.Equal(t, "active", mustStatus(t, e, conn.ID))
+	require.Equal(t, 1, e.count(`SELECT count(*) FROM connection_events WHERE connection_id = $1 AND kind = 'refresh_failed'`, conn.ID),
+		"the failed refresh is recorded")
 
 	e.gh.refreshStatus = 0
 	tok, err := e.tokens.Token(context.Background(), "alice", conn.ID)
@@ -239,6 +241,7 @@ func TestRefresh_InvalidClientDoesNotCondemnTheConnection(t *testing.T) {
 	require.Error(t, err)
 	require.NotErrorIs(t, err, connections.ErrNeedsReauth, "a deployment misconfiguration is not the user's fault")
 	require.Equal(t, "active", mustStatus(t, e, conn.ID))
+	require.Equal(t, 1, e.count(`SELECT count(*) FROM connection_events WHERE connection_id = $1 AND kind = 'refresh_failed'`, conn.ID))
 }
 
 func TestRefresh_MissingRefreshTokenNeedsReauth(t *testing.T) {

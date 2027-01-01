@@ -5,6 +5,16 @@ import "time"
 // InboxNoticesPerRun is the maximum number of notices a run may create.
 const InboxNoticesPerRun = 20
 
+// The notice that says a workflow's trigger was turned on for a person by
+// default (trigger.Service.EnsureDefaultTriggers) has a DedupeKey starting
+// with DefaultTriggerOnPrefix and a Link of AutomationPathPrefix and the
+// trigger's id. Together they tell such a trigger from one a person made
+// (store's appProjectColumns).
+const (
+	DefaultTriggerOnPrefix = "default_trigger.on:"
+	AutomationPathPrefix   = "/workflows/automations/"
+)
+
 // InboxNotice is a notice a workflow put in a person's Inbox (inbox_notices):
 // a read-only digest or result the notify tool wrote. UserID is the
 // recipient; SenderUserID the owner of the run that sent it. OrgID is that

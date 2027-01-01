@@ -557,7 +557,9 @@ type IntegrationTriggerRoute struct {
 }
 
 // TriggerRegistration is a trigger's state at its provider: the poll cursor,
-// or the id of a per-trigger webhook registration.
+// or the id of a per-trigger webhook registration, or, for a webhook the
+// control plane's alerting delivers to, whether it could be connected
+// (TriggerProviderAlerts).
 type TriggerRegistration struct {
 	TriggerID string
 	Provider  string
@@ -566,9 +568,11 @@ type TriggerRegistration struct {
 	// written before it was recorded.
 	RegistrationID string
 	Cursor         string
-	LastPolledAt   *time.Time
-	Status         string // active | error | needs_reauth
-	StatusDetail   string
+	// LastPolledAt is the last poll, or for TriggerProviderAlerts when the
+	// attempt to connect that Status is of began.
+	LastPolledAt *time.Time
+	Status       string // active | error | needs_reauth
+	StatusDetail string
 	// StatusSince is when the source entered Status. Read-only: the store
 	// moves it only when Status changes, however often the source is polled.
 	StatusSince time.Time
@@ -591,6 +595,27 @@ const (
 	// on their own.
 	TriggerRegistrationNeedsReauth = "needs_reauth"
 )
+
+// TriggerProviderAlerts is the provider of a WebhookSourceAlerting webhook's
+// registration: TriggerRegistrationError while the last attempt to connect it
+// to its organization's alerts failed. StatusDetail is then a fixed sentence
+// for the owner, never an error's own text.
+const TriggerProviderAlerts = "reliant_alerts"
+
+// AlertConnectionWrite is what recording one attempt to connect an alerting
+// webhook did. Before is nil when nothing was recorded; After is nil when the
+// attempt was not recorded: a newer one was, or the trigger is gone, off or no
+// longer an alerting webhook.
+type AlertConnectionWrite struct {
+	Before, After *AlertConnectionState
+}
+
+// AlertConnectionState is a recorded connection as of At, its last write.
+type AlertConnectionState struct {
+	Status string
+	Since  time.Time
+	At     time.Time
+}
 
 // ErrTriggerRegistrationNotFound is returned when a trigger has no
 // registration yet — for a poll, that is "no baseline taken".
@@ -680,6 +705,13 @@ const (
 	ScheduleOverlapSkip  = "skip"
 	ScheduleOverlapAllow = "allow"
 )
+
+// TriggerPayloadSeedMessageID is the Payload key under which a launch records
+// the id of the user message it seeded the chat with, "" when it seeded none.
+// The launcher always writes it, after the source's own payload, so no source
+// can supply it; an event without the key was recorded before launches wrote
+// it. See store.PromptedFromOutside.
+const TriggerPayloadSeedMessageID = "seed_message_id"
 
 // TriggerEvent is one firing.
 type TriggerEvent struct {
@@ -924,6 +956,9 @@ type TriggerEventFilters struct {
 	Outcomes  []TriggerEventOutcome
 	After     *TriggerEventCursor
 	Limit     int
+	// Replayable leaves out the firings whose run's chat was deleted: what
+	// they held of it is gone, so there is nothing to run again.
+	Replayable bool
 }
 
 // TriggerProjection is what an activation caches of its declaration, for

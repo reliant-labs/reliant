@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   NO_MACHINE,
@@ -17,16 +17,23 @@ import { PERSON_MODE } from "./auth/person";
 import { getIdentityEpoch } from "./auth/session-token";
 import { connectClient, transportForIdentity } from "./connect";
 import { listMachineOrganizations } from "./control-plane-read";
+import {
+  loadRecentMachinePreference,
+  recentMachinePreferenceKey,
+  saveRecentMachinePreference,
+} from "./recent-machine-filter-preference";
 
 /** Sidebar uses only worktrees already fetched by the new-chat composer. */
 export function useRecentMachineFilter({
   enabled,
+  subject,
   activeOrgId,
   defaultOrgId,
   multiOrg,
   chats,
 }: {
   enabled: boolean;
+  subject: string;
   activeOrgId?: string | null;
   defaultOrgId?: string;
   multiOrg: boolean;
@@ -72,11 +79,35 @@ export function useRecentMachineFilter({
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,
   });
-  const [selection, setSelection] = useState<{ scope: string; value: MachineFilter }>({
-    scope: "",
-    value: null,
-  });
-  const scope = `${epoch}:${activeOrgId ?? ""}`;
+  const preferenceKey =
+    enabled && subject && activeOrgId ? recentMachinePreferenceKey(subject, activeOrgId) : null;
+  // Returning to the same durable key must not revive a previous menu or read.
+  const scope = useMemo(
+    () => ({ epoch, enabled, subject, activeOrgId, preferenceKey }),
+    [epoch, enabled, subject, activeOrgId, preferenceKey],
+  );
+  const [selection, setSelection] = useState<{ scope: typeof scope; value: MachineFilter }>();
+  const currentScope = useRef<typeof scope | null>(null);
+  useLayoutEffect(() => {
+    currentScope.current = scope;
+    return () => {
+      currentScope.current = null;
+    };
+  }, [scope]);
+  const revision = useRef(0);
+  useEffect(() => {
+    if (!preferenceKey) return;
+    let cancelled = false;
+    const started = revision.current;
+    void loadRecentMachinePreference(preferenceKey).then((value) => {
+      if (!cancelled && currentScope.current === scope && revision.current === started) {
+        setSelection({ scope, value });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [preferenceKey, scope]);
   const ready =
     enabled &&
     !!registryQuery.data &&
@@ -84,7 +115,7 @@ export function useRecentMachineFilter({
     (!multiOrg || (PERSON_MODE && !!activeOrgId && !!orgQuery.data && !orgQuery.isError));
   const allMachines = registryQuery.data?.daemons ?? [];
   const selected = ready
-    ? effectiveMachineFilter(selection.scope === scope ? selection.value : null, allMachines)
+    ? effectiveMachineFilter(selection?.scope === scope ? selection.value : null, allMachines)
     : null;
   const machines = ready
     ? machinesInOrg(
@@ -127,7 +158,12 @@ export function useRecentMachineFilter({
             filter,
             counts,
             includeNoMachine,
-            setFilter: (value: MachineFilter) => setSelection({ scope, value }),
+            setFilter: (value: MachineFilter) => {
+              if (currentScope.current !== scope) return;
+              revision.current++;
+              setSelection({ scope, value });
+              if (preferenceKey) saveRecentMachinePreference(preferenceKey, value);
+            },
           }
         : undefined,
   };

@@ -12,6 +12,7 @@ const text = (tree: ReturnType<typeof create>, value: string) =>
 it("exposes only permitted sidebar actions and opens a selected chat", async () => {
   const open = jest.fn();
   const inbox = jest.fn();
+  const runs = jest.fn();
   let tree!: ReturnType<typeof create>;
   await act(async () => {
     tree = create(
@@ -20,6 +21,7 @@ it("exposes only permitted sidebar actions and opens a selected chat", async () 
         selected="one"
         open={open}
         onInbox={inbox}
+        onRuns={runs}
         unreadCount={3}
       />,
     );
@@ -29,6 +31,8 @@ it("exposes only permitted sidebar actions and opens a selected chat", async () 
   expect(tree.root.findAllByProps({ accessibilityLabel: "Settings" })).toHaveLength(0);
   act(() => tree.root.findByProps({ accessibilityLabel: "Inbox, 3 unread" }).props.onPress());
   expect(inbox).toHaveBeenCalledTimes(1);
+  act(() => tree.root.findByProps({ accessibilityLabel: "Runs" }).props.onPress());
+  expect(runs).toHaveBeenCalledTimes(1);
   const row = tree.root.findAll(
     (node) => !!node.props.accessibilityState?.selected && typeof node.props.onPress === "function",
   )[0];

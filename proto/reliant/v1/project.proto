@@ -1378,6 +1378,9 @@ message ProjectOrgMoveBlockers {
   int32 live_runs = 3;
   // Background processes of the project that are running.
   int32 background_processes = 4;
+  // Names of the hosted apps the project owns. An app stays in its
+  // organization, so the project moves only once it owns none.
+  repeated string hosted_apps = 5;
 }
 
 // ProjectOrgMoveBlockedChat is one chat whose activity refuses the move.
@@ -1555,6 +1558,9 @@ message ListProjectsWithAppsResponse {
   // is capped at 500: past that, the most recently active of each.
   repeated ProjectWithApps projects = 2;
   // The org's apps that no project in `projects` contains: app-only rows.
+  // An app with no environment and no purge_after that only projects
+  // scheduled for deletion hold is left out until one is restored. An app
+  // with an environment is never left out.
   // An app scheduled for deletion is listed here (or under the project that
   // contains it) like any other, with HostedApp.purge_after set: a client
   // that predates the field reaches its page, and Cancel deletion, through

@@ -4361,6 +4361,25 @@ message GetItemResponse {
   GtmItem item = 1;
   // An email not sent yet, for the caller; unset for anything else.
   GtmItemCaller caller = 2;
+  // The agent that drafted it, as far as the caller may see it; unset for a
+  // person's item, for one saved before this was recorded, and when there is
+  // nothing the caller may be told.
+  GtmItemDraftedBy drafted_by = 3;
+}
+
+// GtmItemDraftedBy is the agent that created an item: the saved workflow it
+// ran as, the chat it ran in, or both.
+message GtmItemDraftedBy {
+  // The saved workflow; all four are empty when it ran as none, or when the
+  // caller may not see which (a teammate's private workflow that the item's
+  // campaign does not link).
+  string workflow_id = 1;
+  string workflow_name = 2;
+  // Names it in the builder, for its owner.
+  string workflow_slug = 3;
+  string workflow_owner_id = 4;
+  // The run (its chat); empty when the caller may not open it or it is gone.
+  string chat_id = 5;
 }
 
 // GtmItemCaller is an email as the caller stands to it: what they are shown

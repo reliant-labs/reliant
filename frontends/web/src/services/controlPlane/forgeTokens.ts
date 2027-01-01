@@ -58,8 +58,7 @@ export interface ForgeTokenScopeGroup {
  * (one daemon) and ml:ledger (one training environment). The server refuses those
  * unbound, so offering them would only offer an error. It also omits
  * mcp:oauth and mcp:forge (accesstoken.OAuthClientScopes), which an
- * authorization server issues to an MCP client and a person never mints, and
- * status:publish, which needs a person's session for every act.
+ * authorization server issues to an MCP client and a person never mints.
  * ml:ledger and obs:content:read are not offered here until this page can ask
  * for the environment binding those scopes need.
  *
@@ -167,14 +166,20 @@ export const FORGE_TOKEN_SCOPE_GROUPS: readonly ForgeTokenScopeGroup[] = [
     title: "Status page",
     // forge pkg/accesstoken/scope.go ScopeStatusWrite / ScopeStatusPublish:
     // a draft is never public, so agents and CI may draft. Publishing speaks
-    // for the company and needs a person's session for every act, so no token
-    // can carry it and this page does not offer it.
-    description: "Drafts are never public. Publishing an update needs you, signed in, not a token.",
+    // for the company: a token publishes only when a person creates it here
+    // with status:publish.
+    description:
+      "Drafts are never public. An agent or script holding a token with status:publish can publish on your public status page without asking you.",
     scopes: [
       {
         scope: "status:write",
         label: "Create status page incidents and draft their updates (never publishes)",
         short: "Draft status updates",
+      },
+      {
+        scope: "status:publish",
+        label: "Publish, hide and override status page updates, and change published maintenance (includes status:write)",
+        short: "Publish status updates",
       },
     ],
   },
@@ -309,8 +314,7 @@ export const FORGE_TOKEN_SCOPES: readonly ForgeTokenScope[] = FORGE_TOKEN_SCOPE_
  * Org permissions a person is granted (Settings › Members › Permissions) that
  * no token from this page carries, in the words of the group (`group`, a
  * FORGE_TOKEN_SCOPE_GROUPS id) they belong to. secret:use is checked on the
- * person approving each use, never on a token; status:publish needs a
- * person's session for every act (see the status group above).
+ * person approving each use, never on a token.
  */
 export const ORG_PERMISSION_ONLY_SCOPES: readonly (ForgeTokenScope & { group: string })[] = [
   {
@@ -318,12 +322,6 @@ export const ORG_PERMISSION_ONLY_SCOPES: readonly (ForgeTokenScope & { group: st
     scope: "secret:use",
     label: "Approve a command that runs with a stored secret's value, one use at a time",
     short: "Use secrets in commands",
-  },
-  {
-    group: "status",
-    scope: "status:publish",
-    label: "Publish status page updates, signed in as yourself (never with a token)",
-    short: "Publish status updates",
   },
 ];
 

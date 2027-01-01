@@ -143,6 +143,16 @@ describe("environment controls", () => {
     expect(screen.queryByTestId("stop-environment-restore-points-note")).toBeNull();
   });
 
+  it.each(["running", "suspended"] as const)("offers neither Start nor Stop while the organization is suspended (declared %s)", (declared) => {
+    const suspended = status(declared, "suspended");
+    suspended.workloads[0].suspend_reason = "org_suspended";
+    suspended.workloads.push({ ...suspended.workloads[0], name: "shop", deployment_id: "dep_2", tier: "database" });
+    wrap(<EnvLifecycleControls environmentId="env_1" envName="prod" status={suspended} />);
+    expect(screen.queryByTestId("env-action-start")).toBeNull();
+    expect(screen.queryByTestId("env-start-restore-points")).toBeNull();
+    expect(screen.queryByTestId("env-action-stop")).toBeNull();
+  });
+
   it("delete requires the typed name and states the data caveat", async () => {
     wrap(<EnvLifecycleControls environmentId="env_1" envName="prod" status={status("running")} />);
     await userEvent.click(screen.getByTestId("env-danger-menu"));

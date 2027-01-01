@@ -1,13 +1,15 @@
 import { expect, it, jest } from "@jest/globals";
 import { act, create } from "react-test-renderer";
 import { ForgeSelector } from "../src/components/forge-selector";
-import { controlPlaneRead } from "../src/lib/control-plane-read";
+import { ControlPlaneReadError, controlPlaneRead } from "../src/lib/control-plane-read";
 import { listForgeApps, listForgeEnvironments } from "../src/lib/forge-roster";
 import { listMyOrganizations } from "../src/lib/organizations";
 
 jest.mock("../src/lib/control-plane-read", () => ({
   controlPlaneRead: jest.fn(),
-  ControlPlaneReadError: class extends Error {},
+  ControlPlaneReadError: class extends Error {
+    kind = "denied";
+  },
 }));
 jest.mock("../src/lib/forge-roster", () => ({
   listForgeApps: jest.fn(),
@@ -71,6 +73,99 @@ it("opens lazily, shares revalidation, and synchronously aborts old scope on env
   });
   expect(find(tree, "Vulnerabilities").props.accessibilityState.expanded).toBe(false);
   expect(read).toHaveBeenCalledTimes(2);
+  await act(async () => {
+    tree.unmount();
+  });
+});
+
+it("preserves both current environment results when prior reads finish late", async () => {
+  jest.mocked(listMyOrganizations).mockResolvedValue({ organizations: [org], defaultOrgId: "o" });
+  jest.mocked(listForgeApps).mockResolvedValue({ orgId: "o", apps: ["app"] });
+  jest
+    .mocked(listForgeEnvironments)
+    .mockReset()
+    .mockResolvedValue([
+      { id: "one", name: "One" },
+      { id: "two", name: "Two" },
+    ]);
+  const pending: { resolve: (body: unknown) => void; reject: (error: Error) => void }[] = [];
+  const read = jest.mocked(controlPlaneRead).mockReset();
+  read.mockImplementation(
+    () => new Promise((resolve, reject) => pending.push({ resolve, reject })),
+  );
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<ForgeSelector org={org} />);
+  });
+  await act(async () => {
+    find(tree, "Forge app and environment").props.onPress();
+  });
+  await act(async () => {
+    find(tree, "App app").props.onPress();
+  });
+  await act(async () => {
+    find(tree, "Environment One").props.onPress();
+  });
+  await act(async () => {
+    find(tree, "Vulnerabilities").props.onPress();
+    find(tree, "Recent Test Runs").props.onPress();
+  });
+  expect(pending).toHaveLength(2);
+  await act(async () => {
+    find(tree, "Environment Two").props.onPress();
+  });
+  await act(async () => {
+    find(tree, "Vulnerabilities").props.onPress();
+    find(tree, "Recent Test Runs").props.onPress();
+  });
+  expect(pending).toHaveLength(4);
+  expect(read.mock.calls.map(([scope]) => scope)).toEqual([
+    { vulnerabilitySummary: { orgId: "o", project: "app", environmentId: "one" } },
+    { recentTestRuns: { orgId: "o", project: "app", environmentId: "one" } },
+    { vulnerabilitySummary: { orgId: "o", project: "app", environmentId: "two" } },
+    { recentTestRuns: { orgId: "o", project: "app", environmentId: "two" } },
+  ]);
+  await act(async () => {
+    pending[2].resolve({
+      environments: [
+        {
+          environmentId: "two",
+          environmentName: "NewEnv",
+          releaseId: "r",
+          releaseVersion: "new-release",
+          counts: {},
+          coverage: {},
+        },
+      ],
+    });
+    pending[3].resolve({
+      runs: [{ runId: "2", project: "app", environmentId: "two", lane: "new-run" }],
+    });
+  });
+  const before = JSON.stringify(tree.toJSON());
+  expect(before).toContain("new-release");
+  expect(before).toContain("new-run");
+  await act(async () => {
+    pending[0].resolve({
+      environments: [
+        {
+          environmentId: "one",
+          environmentName: "OldEnv",
+          releaseId: "r",
+          releaseVersion: "old-release",
+          counts: {},
+          coverage: {},
+        },
+      ],
+    });
+    pending[1].reject(new ControlPlaneReadError("denied"));
+  });
+  const after = JSON.stringify(tree.toJSON());
+  expect(after).toContain("new-release");
+  expect(after).toContain("new-run");
+  expect(after).not.toContain("old-release");
+  expect(after).not.toContain("Access denied");
+  expect(after).not.toContain("Recent Test Runs unavailable");
   await act(async () => {
     tree.unmount();
   });

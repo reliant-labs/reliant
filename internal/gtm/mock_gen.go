@@ -20,7 +20,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=07471f2acc2dc8b1433b1f65c40973e720c5ab82c1f03bb0a5a9edea6b8bd817
+// forge:hash=da5a7a1905bc2475eb5a063ade09726cbb8b506b5ccb8c4f299418cbab2d9251
 
 // MockService is a test mock for the Service interface.
 //
@@ -63,6 +63,7 @@ type MockService struct {
 	CheckSuppressionFunc           func(context.Context, Actor, string) error
 	CheckReviewerFunc              func(context.Context, Actor, string) error
 	ItemSenderFunc                 func(context.Context, Actor, string) (ItemSender, error)
+	ItemDrafterFunc                func(context.Context, Actor, string) (ItemDrafter, error)
 	ListGmailSendAsFunc            func(context.Context, Actor, ListGmailSendAsInput) (SendAsList, error)
 	GetItemThreadFunc              func(context.Context, Actor, GetItemThreadInput) (ItemThread, error)
 	DismissItemResponseFunc        func(context.Context, Actor, DismissItemResponseInput) (ThreadState, error)
@@ -479,6 +480,15 @@ func (m *MockService) ItemSender(ctx context.Context, actor Actor, itemID string
 		return m.ItemSenderFunc(ctx, actor, itemID)
 	}
 	return ItemSender{}, contractkit.MockNotSet("MockService", "ItemSender")
+}
+
+// ItemDrafter records the call and delegates to ItemDrafterFunc when set.
+func (m *MockService) ItemDrafter(ctx context.Context, actor Actor, itemID string) (ItemDrafter, error) {
+	m.Recorder.Record("ItemDrafter", ctx, actor, itemID)
+	if m.ItemDrafterFunc != nil {
+		return m.ItemDrafterFunc(ctx, actor, itemID)
+	}
+	return ItemDrafter{}, contractkit.MockNotSet("MockService", "ItemDrafter")
 }
 
 // ListGmailSendAs records the call and delegates to ListGmailSendAsFunc when set.
@@ -2321,6 +2331,28 @@ func (m *MockService) ItemSenderCalls() []MockServiceItemSenderCall {
 	var out []MockServiceItemSenderCall
 	for _, c := range m.Recorder.Calls("ItemSender") {
 		var r MockServiceItemSenderCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.ItemID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceItemDrafterCall is one recorded call of MockService.ItemDrafter, one
+// field per parameter.
+type MockServiceItemDrafterCall struct {
+	Ctx    context.Context
+	Actor  Actor
+	ItemID string
+}
+
+// ItemDrafterCalls returns every recorded ItemDrafter call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ItemDrafter").
+func (m *MockService) ItemDrafterCalls() []MockServiceItemDrafterCall {
+	var out []MockServiceItemDrafterCall
+	for _, c := range m.Recorder.Calls("ItemDrafter") {
+		var r MockServiceItemDrafterCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(Actor)
 		r.ItemID, _ = c.Args[2].(string)

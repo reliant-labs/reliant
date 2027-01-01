@@ -261,6 +261,10 @@ func handleFSWriteFile(ctx context.Context, payload []byte) ([]byte, error) {
 		return nil, err
 	}
 
+	if err := refuseInMissingWorkspace(path); err != nil {
+		return nil, err
+	}
+
 	resp := daemon.WriteResult{}
 
 	// Read old content if file exists
@@ -351,6 +355,10 @@ func handleFSWriteBinaryFile(ctx context.Context, payload []byte) ([]byte, error
 		return nil, err
 	}
 
+	if err := refuseInMissingWorkspace(path); err != nil {
+		return nil, err
+	}
+
 	// Decoded before anything touches the filesystem, so a malformed payload
 	// cannot leave a truncated file behind.
 	content, err := base64.StdEncoding.DecodeString(req.Data)
@@ -405,6 +413,9 @@ func handleFSCreateBinaryFile(ctx context.Context, payload []byte) ([]byte, erro
 	content, err := base64.StdEncoding.DecodeString(req.Data)
 	if err != nil {
 		return nil, fmt.Errorf("decode base64 content for %s: %w", path, err)
+	}
+	if err := refuseInMissingWorkspace(path); err != nil {
+		return nil, err
 	}
 	modTime, err := daemon.WriteNewFile(path, content)
 	if err != nil {
@@ -1051,6 +1062,10 @@ func handleFSMkdir(ctx context.Context, payload []byte) ([]byte, error) {
 		return nil, err
 	}
 
+	if err := refuseInMissingWorkspace(path); err != nil {
+		return nil, err
+	}
+
 	if err := os.MkdirAll(path, 0755); err != nil {
 		return nil, fmt.Errorf("mkdir %s: %w", path, err)
 	}
@@ -1449,6 +1464,9 @@ func handleFSCopy(ctx context.Context, payload []byte) ([]byte, error) {
 		return nil, err
 	}
 	req.Destination = resolvedDst
+	if err := refuseInMissingWorkspace(req.Destination); err != nil {
+		return nil, err
+	}
 
 	// Check source exists and is a file
 	srcInfo, err := os.Stat(req.Source)

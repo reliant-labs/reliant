@@ -69,6 +69,7 @@ func (f *moveFixture) service(t *testing.T, gateOn bool) *project.Service {
 			return &b, nil
 		},
 		ProjectPipelineEnrolledFunc: func(context.Context, string) (bool, error) { return f.pipeline, nil },
+		ProjectOwnedHostedAppsFunc:  func(context.Context, string) ([]core.OwnedHostedApp, error) { return nil, nil },
 		FindProjectOrgMoveByRequestFunc: func(_ context.Context, actor, key string) (*core.ProjectOrgMove, error) {
 			for _, m := range f.moves {
 				if m.ActorUserID == actor && m.RequestKey == key {

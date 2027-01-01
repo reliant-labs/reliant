@@ -520,6 +520,33 @@ func TestReleaseGuard_RollbackHealthOutcomes(t *testing.T) {
 	}
 }
 
+// Why a rollback stopped is forge's own text, and it can quote a credential:
+// neither forge's document nor its stderr, shown without one, brings a token
+// into the chat, wherever the text is cut.
+func TestReleaseGuard_ARefusedRollbackShowsNoToken(t *testing.T) {
+	t.Parallel()
+	token := "gh" + "p_" + strings.Repeat("0aB1", 9) // joined here: a scanner reads the file
+	why := "refused, asked with " + token + "\nfix: an owner runs `forge env deploy prod v1.3.9`"
+	for name, output := range map[string]map[string]any{
+		"document": {"exit_code": 9, "stdout": mustJSON(t, map[string]any{"ok": false, "error": why}), "stderr": ""},
+		"stderr":   {"exit_code": 9, "stdout": "", "stderr": why},
+		"stderr, cut inside the token": {"exit_code": 9, "stdout": "",
+			"stderr": strings.Repeat("progress\n", 600) + token + strings.Repeat(" ", 3980) + "forge env deploy prod v1.3.9"},
+	} {
+		sent := sentByStep(t, "release-guard", "approved_rollback_refused_by_the_control_plane_says_who_and_how", func(sc *wfscenario.Scenario) {
+			for i := range sc.Events {
+				if sc.Events[i].Node == "rollback" {
+					sc.Events[i].Output = output
+				}
+			}
+			sc.Expect = &wfscenario.Expectation{Outcome: wfscenario.OutcomeFailed, Completed: []string{"rollback_failed"}}
+		})
+		got := strings.Join(sent["rollback_failed"], "\n")
+		assert.Contains(t, got, "forge env deploy prod v1.3.9", name)
+		assert.NotContains(t, got, "0aB1", name)
+	}
+}
+
 func mustJSON(t *testing.T, v any) string {
 	t.Helper()
 	b, err := json.Marshal(v)
