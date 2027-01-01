@@ -1,0 +1,6 @@
+{
+  "name": "fixture-eleventy",
+  "private": true,
+  "scripts": { "dev": "eleventy --serve", "build": "eleventy" },
+  "devDependencies": { "@11ty/eleventy": "^3.0.0" }
+}

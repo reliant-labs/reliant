@@ -1,0 +1,27 @@
+# Subflow: press Continue on the app's Sign in screen and get to the login
+# broker's sign-in page. iOS asks '"mobile" Wants to Use "<host>" to Sign In'
+# (ASWebAuthenticationSession) first: its Continue is the only Continue in the
+# hierarchy while it is up. Android opens a Custom Tab directly.
+appId: ${APP_ID}
+---
+- tapOn: "Continue"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible: ".*Wants to Use.*"
+          timeout: 30000
+      - tapOn: "Continue"
+# A fresh Android image's Chrome may open its first-run screen over the tab.
+- tapOn:
+    text: "Use without an account"
+    optional: true
+- tapOn:
+    text: "No thanks|Got it"
+    optional: true
+# The broker's sign-in form, or straight to consent when the browser session
+# is still live (check 3 asserts which one it is).
+- extendedWaitUntil:
+    visible: "Email|Not you.*"
+    timeout: 60000

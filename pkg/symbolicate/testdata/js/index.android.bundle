@@ -1,0 +1,2 @@
+var o=class{items=[];add(r){this.items.push(r)}checkout(r){let e=this.items.reduce((c,n)=>c+n,0);if(e<r)throw new Error("discount larger than the cart");return e-r}};function s(t){let r=new o;for(let e=0;e<3;e++)r.add(t);return r.checkout(t*100)}try{console.log(s(1))}catch(t){console.log(t.stack)}
+//# sourceMappingURL=index.android.bundle.map

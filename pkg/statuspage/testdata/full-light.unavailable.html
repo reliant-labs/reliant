@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;sha256-w6tshoVz/XVMwG9EJY2ES4VSVnxKta45VoeHQBv34jg=&#39;; img-src https:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#f7f7f8">
+<title>Acme status</title>
+<meta name="description" content="Acme status: status unavailable. Daily availability, incidents and maintenance as of the last update.">
+<link rel="canonical" href="https://status.acme.test/">
+<link rel="icon" href="https://acme.test/logo.svg">
+<link rel="alternate" type="application/atom+xml" title="Acme status" href="feed.atom">
+<link rel="alternate" type="application/json" title="Acme status (JSON)" href="status.json">
+<style>:root{color-scheme:light;--canvas:#f7f7f8;--panel:#ffffff;--line:#e4e4e9;--fg:#18181b;--body:#3f3f46;--muted:#5f5f6b;--ok:#067647;--warn:#a04d00;--bad:#c0262d;--maint:#0b5cc8;--ok-bar:#16a34a;--warn-bar:#c97a00;--bad-bar:#dc2626;--none-bar:#d4d4dc;--line-warn:#e9c46a;--line-bad:#f1a7a7;--line-maint:#9ec1ee;--focus:#0b5cc8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--canvas);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased;overflow-wrap:break-word}
+.wrap{max-width:48rem;margin:0 auto;padding:0 1.25rem}
+@media (min-width:40rem){.wrap{padding:0 1.5rem}}
+a{color:var(--fg);text-decoration-color:var(--muted);text-underline-offset:.2em}
+a:hover{text-decoration-color:var(--fg)}
+a:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:2px}
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem 1.5rem;padding-top:2.5rem;padding-bottom:2rem}
+h1{display:flex;align-items:center;gap:.625rem;margin:0;font-size:1.25rem;font-weight:600;line-height:1.3}
+.logo{display:block;height:1.5rem;width:auto}
+.links{display:flex;flex-wrap:wrap;gap:.25rem 1.25rem;list-style:none;margin:0;padding:0;font-size:.875rem}
+.links a,.foot a{color:var(--muted);text-decoration:none}
+.links a:hover,.foot a:hover{color:var(--fg);text-decoration:underline}
+.page{display:flex;flex-direction:column;gap:2.5rem;padding-bottom:4rem}
+h2{margin:0;font-size:1rem;font-weight:600;line-height:1.5}
+h3{margin:0;font-size:1rem;font-weight:600;text-wrap:balance}
+.section{display:flex;flex-direction:column;gap:.75rem}
+.s-operational{--tone:var(--ok)}.s-degraded{--tone:var(--warn)}.s-outage{--tone:var(--bad)}.s-maintenance{--tone:var(--maint)}.s-no_data{--tone:var(--muted)}
+.icon{flex:none;color:var(--tone)}
+.tone{color:var(--tone)}
+.banner{display:flex;align-items:flex-start;gap:.75rem;background:var(--panel);border:1px solid var(--line);border-radius:.75rem;padding:.25rem 1.25rem 1rem;animation:aged 1ms 120s forwards}
+.banner.s-degraded{border-color:var(--line-warn)}.banner.s-outage{border-color:var(--line-bad)}.banner.s-maintenance{border-color:var(--line-maint)}
+@keyframes aged{to{border-color:var(--line)}}
+.mark{display:grid;flex:none;margin-top:1.40625rem}
+.mark .icon{grid-area:1/1;width:1.125rem;height:1.125rem;animation:gone 1ms 120s forwards}
+.clock{grid-area:1/1;position:relative;width:1.125rem;height:1.125rem;border:2px solid;border-radius:50%;color:var(--muted);visibility:hidden;animation:shown 1ms 120s forwards}
+.clock::before{content:"";position:absolute;left:calc(50% - 1px);top:2px;width:2px;height:calc(50% - 2px);background:currentColor}
+.clock::after{content:"";position:absolute;left:calc(50% - 1px);top:calc(50% - 1px);width:calc(50% - 2px);height:2px;background:currentColor}
+.banner h2{font-size:1.125rem;line-height:1.5}
+.known{display:block;font-size:.75rem;font-weight:500;line-height:1.5;color:var(--fg);visibility:hidden;animation:shown 1ms 120s forwards}
+.said,.state,.state .icon,.measured .tone,.measured .tone .icon{animation:dim 1ms 120s forwards}
+@keyframes dim{to{color:var(--muted)}}
+.detail{margin:.25rem 0 0;font-size:.875rem;color:var(--body)}
+.detail a{color:var(--body)}
+.asof{margin:.25rem 0 0;font-size:.75rem;color:var(--muted)}
+.asof a{color:var(--body)}
+@keyframes shown{to{visibility:visible}}
+.banner.unavailable{padding:1rem 1.25rem;animation:none}
+.unavailable .mark{margin-top:.28125rem}
+.unavailable .clock{visibility:visible;animation:none}
+.reload{margin:.5rem 0 0;font-size:.875rem;color:var(--fg)}
+@keyframes gone{to{visibility:hidden}}
+.components{list-style:none;margin:0;padding:0;background:var(--panel);border:1px solid var(--line);border-radius:.75rem}
+.component{display:flex;flex-direction:column;gap:.75rem;padding:1rem 1.25rem}
+.component+.component{border-top:1px solid var(--line)}
+.row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:.25rem 1rem}
+.row>div{flex:1 1 8rem;min-width:0}
+.row h3{font-weight:500}
+.desc{margin:.125rem 0 0;font-size:.875rem;color:var(--muted)}
+.state{display:flex;flex-wrap:wrap;align-items:center;gap:0 .375rem;margin:0;font-size:.875rem;color:var(--tone)}
+.note{font-size:.75rem;color:var(--muted)}
+.bars{display:flex;gap:2px;list-style:none;margin:0;padding:0;height:2.25rem}
+@media (max-width:40rem){.bars{gap:1px}}
+.bar{flex:1;min-width:1px;border-radius:1.5px}
+.b-ok{background:var(--ok-bar)}
+.b-warn{background:var(--warn-bar);clip-path:polygon(0 0,50% 22%,100% 0,100% 100%,0 100%)}
+.b-bad{background:var(--bad-bar);clip-path:polygon(0 0,50% 45%,100% 0,100% 100%,0 100%)}
+.b-none{background:var(--none-bar)}
+.b-maint{box-shadow:inset 0 -.25rem 0 var(--maint),inset 0 -.375rem 0 var(--panel)}
+.summary{display:flex;justify-content:space-between;gap:.5rem;margin:0;font-size:.75rem;color:var(--muted)}
+.uptime{color:var(--body)}
+.legend{display:flex;flex-wrap:wrap;gap:.25rem 1rem;list-style:none;margin:0;padding:0;font-size:.75rem;color:var(--muted)}
+.legend li{display:flex;align-items:center;gap:.375rem}
+.swatch{display:block;width:.375rem;height:.875rem;border-radius:1.5px}
+.notice{display:flex;flex-direction:column;gap:.25rem;background:var(--panel);border:1px solid var(--line);border-radius:.75rem;padding:1rem 1.25rem}
+.meta{margin:0;font-size:.875rem;color:var(--muted)}
+.meta .icon{vertical-align:-2px;margin-right:.25rem}
+.i-minor{color:var(--warn)}.i-major,.i-critical{color:var(--bad)}.i-critical{font-weight:600}
+.updates{display:flex;flex-direction:column;gap:1rem;list-style:none;margin:.75rem 0 0;padding:0 0 0 1rem;border-left:1px solid var(--line)}
+.ustatus{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 .5rem;font-size:.875rem}
+.uword{font-weight:500}
+.u-investigating{color:var(--bad)}.u-identified{color:var(--warn)}.u-monitoring,.u-in_progress{color:var(--maint)}.u-resolved,.u-completed{color:var(--ok)}.u-scheduled{color:var(--fg)}
+.ustatus time{font-size:.75rem;color:var(--muted)}
+.updates p{margin:.25rem 0 0;font-size:.875rem;color:var(--body)}
+.empty{margin:0;font-size:.875rem;color:var(--muted)}
+.foot{border-top:1px solid var(--line)}
+.foot-in{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem 1.25rem;padding-top:1.5rem;padding-bottom:1.5rem;font-size:.875rem;color:var(--muted)}
+.foot p{margin:0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+:root{--accent:#5b21b6}
+body{border-top:3px solid var(--accent)}
+@media print{:root{color-scheme:light;--canvas:#f7f7f8;--panel:#ffffff;--line:#e4e4e9;--fg:#18181b;--body:#3f3f46;--muted:#5f5f6b;--ok:#067647;--warn:#a04d00;--bad:#c0262d;--maint:#0b5cc8;--ok-bar:#16a34a;--warn-bar:#c97a00;--bad-bar:#dc2626;--none-bar:#d4d4dc;--line-warn:#e9c46a;--line-bad:#f1a7a7;--line-maint:#9ec1ee;--focus:#0b5cc8;--canvas:#ffffff}.banner{animation:none;border-color:var(--line)}.mark .icon{animation:none;visibility:hidden}.clock,.known{animation:none;visibility:visible}.said,.state,.state .icon,.measured .tone,.measured .tone .icon{animation:none;color:var(--muted)}.again{display:none}.bar,.swatch{-webkit-print-color-adjust:exact;print-color-adjust:exact}.component,.notice{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header class="wrap top">
+<h1><img class="logo" src="https://acme.test/logo.svg" alt="" height="24"><span>Acme status</span></h1>
+<nav aria-label="Links"><ul class="links">
+<li><a href="https://acme.test/help" rel="noopener noreferrer">Support</a></li>
+<li><a href="https://acme.test" rel="noopener noreferrer">Acme</a></li>
+</ul></nav>
+</header>
+<main class="wrap page">
+<section class="banner unavailable" aria-labelledby="overall-h">
+<span class="mark" aria-hidden="true"><span class="clock"></span></span>
+<div>
+<h2 id="overall-h">Status unavailable</h2>
+<p class="detail">Last updated <time datetime="2026-11-25T13:05:00Z">Nov 25, 1:05 PM UTC</time>. Nothing newer has reached this page, so it can't say whether systems are up now.</p>
+<p class="reload"><a href="">Reload</a> to check for a newer update.</p>
+</div>
+</section>
+<section class="section" aria-labelledby="components-h">
+<h2 id="components-h" class="sr">Components</h2>
+<p class="empty">Each component's current state is unknown. The bars and uptime below are history up to the last update, <time datetime="2026-11-25T13:05:00Z">Nov 25, 1:05 PM UTC</time>.</p>
+<ul class="components">
+<li class="component">
+<div class="row">
+<div><h3>Website</h3></div>
+<p class="state s-no_data"><svg class="icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1Zm0 2.2a4.8 4.8 0 1 0 0 9.6 4.8 4.8 0 0 0 0-9.6Z"/></svg><span>No data</span></p>
+</div>
+<ol class="bars" aria-label="Website: daily availability, 90 days, oldest first">
+<li class="bar b-ok" title="Aug 28: 100% available"><span class="sr">Aug 28: 100% available</span></li>
+<li class="bar b-ok" title="Aug 29: 100% available"><span class="sr">Aug 29: 100% available</span></li>
+<li class="bar b-ok" title="Aug 30: 100% available"><span class="sr">Aug 30: 100% available</span></li>
+<li class="bar b-ok" title="Aug 31: 100% available"><span class="sr">Aug 31: 100% available</span></li>
+<li class="bar b-ok" title="Sep 1: 100% available"><span class="sr">Sep 1: 100% available</span></li>
+<li class="bar b-ok" title="Sep 2: 100% available"><span class="sr">Sep 2: 100% available</span></li>
+<li class="bar b-ok" title="Sep 3: 100% available"><span class="sr">Sep 3: 100% available</span></li>
+<li class="bar b-ok" title="Sep 4: 100% available"><span class="sr">Sep 4: 100% available</span></li>
+<li class="bar b-ok" title="Sep 5: 100% available"><span class="sr">Sep 5: 100% available</span></li>
+<li class="bar b-ok" title="Sep 6: 100% available"><span class="sr">Sep 6: 100% available</span></li>
+<li class="bar b-ok" title="Sep 7: 100% available"><span class="sr">Sep 7: 100% available</span></li>
+<li class="bar b-ok" title="Sep 8: 100% available"><span class="sr">Sep 8: 100% available</span></li>
+<li class="bar b-ok" title="Sep 9: 100% available"><span class="sr">Sep 9: 100% available</span></li>
+<li class="bar b-ok" title="Sep 10: 100% available"><span class="sr">Sep 10: 100% available</span></li>
+<li class="bar b-ok" title="Sep 11: 100% available"><span class="sr">Sep 11: 100% available</span></li>
+<li class="bar b-ok" title="Sep 12: 100% available"><span class="sr">Sep 12: 100% available</span></li>
+<li class="bar b-ok" title="Sep 13: 100% available"><span class="sr">Sep 13: 100% available</span></li>
+<li class="bar b-ok" title="Sep 14: 100% available"><span class="sr">Sep 14: 100% available</span></li>
+<li class="bar b-ok" title="Sep 15: 100% available"><span class="sr">Sep 15: 100% available</span></li>
+<li class="bar b-ok" title="Sep 16: 100% available"><span class="sr">Sep 16: 100% available</span></li>
+<li class="bar b-ok" title="Sep 17: 100% available"><span class="sr">Sep 17: 100% available</span></li>
+<li class="bar b-ok" title="Sep 18: 100% available"><span class="sr">Sep 18: 100% available</span></li>
+<li class="bar b-ok" title="Sep 19: 100% available"><span class="sr">Sep 19: 100% available</span></li>
+<li class="bar b-ok" title="Sep 20: 100% available"><span class="sr">Sep 20: 100% available</span></li>
+<li class="bar b-ok" title="Sep 21: 100% available"><span class="sr">Sep 21: 100% available</span></li>
+<li class="bar b-ok" title="Sep 22: 100% available"><span class="sr">Sep 22: 100% available</span></li>
+<li class="bar b-ok" title="Sep 23: 100% available"><span class="sr">Sep 23: 100% available</span></li>
+<li class="bar b-ok" title="Sep 24: 100% available"><span class="sr">Sep 24: 100% available</span></li>
+<li class="bar b-ok" title="Sep 25: 100% available"><span class="sr">Sep 25: 100% available</span></li>
+<li class="bar b-ok" title="Sep 26: 100% available"><span class="sr">Sep 26: 100% available</span></li>
+<li class="bar b-ok" title="Sep 27: 100% available"><span class="sr">Sep 27: 100% available</span></li>
+<li class="bar b-ok" title="Sep 28: 100% available"><span class="sr">Sep 28: 100% available</span></li>
+<li class="bar b-ok" title="Sep 29: 100% available"><span class="sr">Sep 29: 100% available</span></li>
+<li class="bar b-ok" title="Sep 30: 100% available"><span class="sr">Sep 30: 100% available</span></li>
+<li class="bar b-ok" title="Oct 1: 100% available"><span class="sr">Oct 1: 100% available</span></li>
+<li class="bar b-ok" title="Oct 2: 100% available"><span class="sr">Oct 2: 100% available</span></li>
+<li class="bar b-ok" title="Oct 3: 100% available"><span class="sr">Oct 3: 100% available</span></li>
+<li class="bar b-ok" title="Oct 4: 100% available"><span class="sr">Oct 4: 100% available</span></li>
+<li class="bar b-ok" title="Oct 5: 100% available"><span class="sr">Oct 5: 100% available</span></li>
+<li class="bar b-ok" title="Oct 6: 100% available"><span class="sr">Oct 6: 100% available</span></li>
+<li class="bar b-ok" title="Oct 7: 100% available"><span class="sr">Oct 7: 100% available</span></li>
+<li class="bar b-ok" title="Oct 8: 100% available"><span class="sr">Oct 8: 100% available</span></li>
+<li class="bar b-ok" title="Oct 9: 100% available"><span class="sr">Oct 9: 100% available</span></li>
+<li class="bar b-ok" title="Oct 10: 100% available"><span class="sr">Oct 10: 100% available</span></li>
+<li class="bar b-ok" title="Oct 11: 100% available"><span class="sr">Oct 11: 100% available</span></li>
+<li class="bar b-ok" title="Oct 12: 100% available"><span class="sr">Oct 12: 100% available</span></li>
+<li class="bar b-ok" title="Oct 13: 100% available"><span class="sr">Oct 13: 100% available</span></li>
+<li class="bar b-ok" title="Oct 14: 100% available"><span class="sr">Oct 14: 100% available</span></li>
+<li class="bar b-ok" title="Oct 15: 100% available"><span class="sr">Oct 15: 100% available</span></li>
+<li class="bar b-ok" title="Oct 16: 100% available"><span class="sr">Oct 16: 100% available</span></li>
+<li class="bar b-ok" title="Oct 17: 100% available"><span class="sr">Oct 17: 100% available</span></li>
+<li class="bar b-ok" title="Oct 18: 100% available"><span class="sr">Oct 18: 100% available</span></li>
+<li class="bar b-ok" title="Oct 19: 100% available"><span class="sr">Oct 19: 100% available</span></li>
+<li class="bar b-ok" title="Oct 20: 100% available"><span class="sr">Oct 20: 100% available</span></li>
+<li class="bar b-ok" title="Oct 21: 100% available"><span class="sr">Oct 21: 100% available</span></li>
+<li class="bar b-ok" title="Oct 22: 100% available"><span class="sr">Oct 22: 100% available</span></li>
+<li class="bar b-ok" title="Oct 23: 100% available"><span class="sr">Oct 23: 100% available</span></li>
+<li class="bar b-ok" title="Oct 24: 100% available"><span class="sr">Oct 24: 100% available</span></li>
+<li class="bar b-ok" title="Oct 25: 100% available"><span class="sr">Oct 25: 100% available</span></li>
+<li class="bar b-ok" title="Oct 26: 100% available"><span class="sr">Oct 26: 100% available</span></li>
+<li class="bar b-ok" title="Oct 27: 100% available"><span class="sr">Oct 27: 100% available</span></li>
+<li class="bar b-ok" title="Oct 28: 100% available"><span class="sr">Oct 28: 100% available</span></li>
+<li class="bar b-ok" title="Oct 29: 100% available"><span class="sr">Oct 29: 100% available</span></li>
+<li class="bar b-ok" title="Oct 30: 100% available"><span class="sr">Oct 30: 100% available</span></li>
+<li class="bar b-ok" title="Oct 31: 100% available"><span class="sr">Oct 31: 100% available</span></li>
+<li class="bar b-none" title="Nov 1: no data"><span class="sr">Nov 1: no data</span></li>
+<li class="bar b-ok" title="Nov 2: 100% available"><span class="sr">Nov 2: 100% available</span></li>
+<li class="bar b-ok" title="Nov 3: 100% available"><span class="sr">Nov 3: 100% available</span></li>
+<li class="bar b-ok" title="Nov 4: 100% available"><span class="sr">Nov 4: 100% available</span></li>
+<li class="bar b-ok" title="Nov 5: 100% available"><span class="sr">Nov 5: 100% available</span></li>
+<li class="bar b-ok" title="Nov 6: 100% available"><span class="sr">Nov 6: 100% available</span></li>
+<li class="bar b-ok" title="Nov 7: 100% available"><span class="sr">Nov 7: 100% available</span></li>
+<li class="bar b-ok" title="Nov 8: 100% available"><span class="sr">Nov 8: 100% available</span></li>
+<li class="bar b-ok" title="Nov 9: 100% available"><span class="sr">Nov 9: 100% available</span></li>
+<li class="bar b-ok" title="Nov 10: 100% available"><span class="sr">Nov 10: 100% available</span></li>
+<li class="bar b-ok" title="Nov 11: 100% available"><span class="sr">Nov 11: 100% available</span></li>
+<li class="bar b-ok" title="Nov 12: 100% available"><span class="sr">Nov 12: 100% available</span></li>
+<li class="bar b-ok" title="Nov 13: 100% available"><span class="sr">Nov 13: 100% available</span></li>
+<li class="bar b-ok" title="Nov 14: 100% available"><span class="sr">Nov 14: 100% available</span></li>
+<li class="bar b-ok" title="Nov 15: 100% available"><span class="sr">Nov 15: 100% available</span></li>
+<li class="bar b-ok b-maint" title="Nov 16: 100% available, maintenance"><span class="sr">Nov 16: 100% available, maintenance</span></li>
+<li class="bar b-ok" title="Nov 17: 100% available"><span class="sr">Nov 17: 100% available</span></li>
+<li class="bar b-ok" title="Nov 18: 100% available"><span class="sr">Nov 18: 100% available</span></li>
+<li class="bar b-ok" title="Nov 19: 100% available"><span class="sr">Nov 19: 100% available</span></li>
+<li class="bar b-bad" title="Nov 20: 95.83% available"><span class="sr">Nov 20: 95.83% available</span></li>
+<li class="bar b-ok" title="Nov 21: 100% available"><span class="sr">Nov 21: 100% available</span></li>
+<li class="bar b-ok" title="Nov 22: 100% available"><span class="sr">Nov 22: 100% available</span></li>
+<li class="bar b-ok" title="Nov 23: 100% available"><span class="sr">Nov 23: 100% available</span></li>
+<li class="bar b-ok" title="Nov 24: 100% available"><span class="sr">Nov 24: 100% available</span></li>
+<li class="bar b-ok" title="Nov 25: 100% available"><span class="sr">Nov 25: 100% available</span></li>
+</ol>
+<p class="summary"><span>Aug 28</span><span class="uptime">99.95% average daily uptime</span><span>Nov 25</span></p>
+</li>
+<li class="component">
+<div class="row">
+<div><h3>API</h3><p class="desc">REST and webhooks</p></div>
+<p class="state s-no_data"><svg class="icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1Zm0 2.2a4.8 4.8 0 1 0 0 9.6 4.8 4.8 0 0 0 0-9.6Z"/></svg><span>No data</span></p>
+</div>
+<ol class="bars" aria-label="API: daily availability, 90 days, oldest first">
+<li class="bar b-ok" title="Aug 28: 99.95% available"><span class="sr">Aug 28: 99.95% available</span></li>
+<li class="bar b-ok" title="Aug 29: 99.95% available"><span class="sr">Aug 29: 99.95% available</span></li>
+<li class="bar b-ok" title="Aug 30: 99.95% available"><span class="sr">Aug 30: 99.95% available</span></li>
+<li class="bar b-ok" title="Aug 31: 99.95% available"><span class="sr">Aug 31: 99.95% available</span></li>
+<li class="bar b-ok" title="Sep 1: 99.95% available"><span class="sr">Sep 1: 99.95% available</span></li>
+<li class="bar b-ok" title="Sep 2: 99.95% available"><span class="sr">Sep 2: 99.95% available</span></li>
+<li class="bar b-ok" title="Sep 3: 99.95% available"><span class="sr">Sep 3: 99.95% available</span></li>
+<li class="bar b-ok" title="Sep 4: 99.95% available"><span class="sr">Sep 4: 99.95% available</span></li>
+<li class="bar b-ok" title="Sep 5: 99.95% available"><span class="sr">Sep 5: 99.95% available</span></li>
+<li class="bar b-ok" title="Sep 6: 99.95% available"><span class="sr">Sep 6: 99.95% available</span></li>
+<li class="bar b-ok" title="Sep 7: 99.95% available"><span class="sr">Sep 7: 99.95% available</span></li>
+<li class="bar b-ok" title="Sep 8: 99.95% available"><span class="sr">Sep 8: 99.95% available</span></li>
+<li class="bar b-ok" title="Sep 9: 99.95% available"><span class="sr">Sep 9: 99.95% available</span></li>
+<li class="bar b-ok" title="Sep 10: 99.95% available"><span class="sr">Sep 10: 99.95% available</span></li>
+<li class="bar b-ok" title="Sep 11: 99.95% available"><span class="sr">Sep 11: 99.95% available</span></li>
+<li class="bar b-ok" title="Sep 12: 99.95% available"><span class="sr">Sep 12: 99.95% available</span></li>
+<li class="bar b-ok" title="Sep 13: 99.95% available"><span class="sr">Sep 13: 99.95% available</span></li>
+<li class="bar b-ok" title="Sep 14: 99.95% available"><span class="sr">Sep 14: 99.95% available</span></li>
+<li class="bar b-ok" title="Sep 15: 99.95% available"><span class="sr">Sep 15: 99.95% available</span></li>
+<li class="bar b-ok" title="Sep 16: 99.95% available"><span class="sr">Sep 16: 99.95% available</span></li>
+<li class="bar b-ok" title="Sep 17: 99.95% available"><span class="sr">Sep 17: 99.95% available</span></li>
+<li class="bar b-ok" title="Sep 18: 99.95% available"><span class="sr">Sep 18: 99.95% available</span></li>
+<li class="bar b-ok" title="Sep 19: 99.95% available"><span class="sr">Sep 19: 99.95% available</span></li>
+<li class="bar b-ok" title="Sep 20: 99.95% available"><span class="sr">Sep 20: 99.95% available</span></li>
+<li class="bar b-ok" title="Sep 21: 99.95% available"><span class="sr">Sep 21: 99.95% available</span></li>
+<li class="bar b-ok" title="Sep 22: 99.95% available"><span class="sr">Sep 22: 99.95% available</span></li>
+<li class="bar b-ok" title="Sep 23: 99.95% available"><span class="sr">Sep 23: 99.95% available</span></li>
+<li class="bar b-ok" title="Sep 24: 99.95% available"><span class="sr">Sep 24: 99.95% available</span></li>
+<li class="bar b-ok" title="Sep 25: 99.95% available"><span class="sr">Sep 25: 99.95% available</span></li>
+<li class="bar b-ok" title="Sep 26: 99.95% available"><span class="sr">Sep 26: 99.95% available</span></li>
+<li class="bar b-ok" title="Sep 27: 99.95% available"><span class="sr">Sep 27: 99.95% available</span></li>
+<li class="bar b-ok" title="Sep 28: 99.95% available"><span class="sr">Sep 28: 99.95% available</span></li>
+<li class="bar b-ok" title="Sep 29: 99.95% available"><span class="sr">Sep 29: 99.95% available</span></li>
+<li class="bar b-ok" title="Sep 30: 99.95% available"><span class="sr">Sep 30: 99.95% available</span></li>
+<li class="bar b-ok" title="Oct 1: 99.95% available"><span class="sr">Oct 1: 99.95% available</span></li>
+<li class="bar b-ok" title="Oct 2: 99.95% available"><span class="sr">Oct 2: 99.95% available</span></li>
+<li class="bar b-ok" title="Oct 3: 99.95% available"><span class="sr">Oct 3: 99.95% available</span></li>
+<li class="bar b-ok" title="Oct 4: 99.95% available"><span class="sr">Oct 4: 99.95% available</span></li>
+<li class="bar b-ok" title="Oct 5: 99.95% available"><span class="sr">Oct 5: 99.95% available</span></li>
+<li class="bar b-ok" title="Oct 6: 99.95% available"><span class="sr">Oct 6: 99.95% available</span></li>
+<li class="bar b-ok" title="Oct 7: 99.95% available"><span class="sr">Oct 7: 99.95% available</span></li>
+<li class="bar b-ok" title="Oct 8: 99.95% available"><span class="sr">Oct 8: 99.95% available</span></li>
+<li class="bar b-ok" title="Oct 9: 99.95% available"><span class="sr">Oct 9: 99.95% available</span></li>
+<li class="bar b-ok" title="Oct 10: 99.95% available"><span class="sr">Oct 10: 99.95% available</span></li>
+<li class="bar b-ok" title="Oct 11: 99.95% available"><span class="sr">Oct 11: 99.95% available</span></li>
+<li class="bar b-ok" title="Oct 12: 99.95% available"><span class="sr">Oct 12: 99.95% available</span></li>
+<li class="bar b-ok" title="Oct 13: 99.95% available"><span class="sr">Oct 13: 99.95% available</span></li>
+<li class="bar b-ok" title="Oct 14: 99.95% available"><span class="sr">Oct 14: 99.95% available</span></li>
+<li class="bar b-ok" title="Oct 15: 99.95% available"><span class="sr">Oct 15: 99.95% available</span></li>
+<li class="bar b-ok" title="Oct 16: 99.95% available"><span class="sr">Oct 16: 99.95% available</span></li>
+<li class="bar b-ok" title="Oct 17: 99.95% available"><span class="sr">Oct 17: 99.95% available</span></li>
+<li class="bar b-ok" title="Oct 18: 99.95% available"><span class="sr">Oct 18: 99.95% available</span></li>
+<li class="bar b-ok" title="Oct 19: 99.95% available"><span class="sr">Oct 19: 99.95% available</span></li>
+<li class="bar b-ok" title="Oct 20: 99.95% available"><span class="sr">Oct 20: 99.95% available</span></li>
+<li class="bar b-ok" title="Oct 21: 99.95% available"><span class="sr">Oct 21: 99.95% available</span></li>
+<li class="bar b-ok" title="Oct 22: 99.95% available"><span class="sr">Oct 22: 99.95% available</span></li>
+<li class="bar b-ok" title="Oct 23: 99.95% available"><span class="sr">Oct 23: 99.95% available</span></li>
+<li class="bar b-ok" title="Oct 24: 99.95% available"><span class="sr">Oct 24: 99.95% available</span></li>
+<li class="bar b-ok" title="Oct 25: 99.95% available"><span class="sr">Oct 25: 99.95% available</span></li>
+<li class="bar b-ok" title="Oct 26: 99.95% available"><span class="sr">Oct 26: 99.95% available</span></li>
+<li class="bar b-ok" title="Oct 27: 99.95% available"><span class="sr">Oct 27: 99.95% available</span></li>
+<li class="bar b-ok" title="Oct 28: 99.95% available"><span class="sr">Oct 28: 99.95% available</span></li>
+<li class="bar b-ok" title="Oct 29: 99.95% available"><span class="sr">Oct 29: 99.95% available</span></li>
+<li class="bar b-ok" title="Oct 30: 99.95% available"><span class="sr">Oct 30: 99.95% available</span></li>
+<li class="bar b-ok" title="Oct 31: 99.95% available"><span class="sr">Oct 31: 99.95% available</span></li>
+<li class="bar b-ok" title="Nov 1: 99.95% available"><span class="sr">Nov 1: 99.95% available</span></li>
+<li class="bar b-ok" title="Nov 2: 99.95% available"><span class="sr">Nov 2: 99.95% available</span></li>
+<li class="bar b-ok" title="Nov 3: 99.95% available"><span class="sr">Nov 3: 99.95% available</span></li>
+<li class="bar b-ok" title="Nov 4: 99.95% available"><span class="sr">Nov 4: 99.95% available</span></li>
+<li class="bar b-ok" title="Nov 5: 99.95% available"><span class="sr">Nov 5: 99.95% available</span></li>
+<li class="bar b-ok" title="Nov 6: 99.95% available"><span class="sr">Nov 6: 99.95% available</span></li>
+<li class="bar b-ok" title="Nov 7: 99.95% available"><span class="sr">Nov 7: 99.95% available</span></li>
+<li class="bar b-ok" title="Nov 8: 99.95% available"><span class="sr">Nov 8: 99.95% available</span></li>
+<li class="bar b-ok" title="Nov 9: 99.95% available"><span class="sr">Nov 9: 99.95% available</span></li>
+<li class="bar b-ok" title="Nov 10: 99.95% available"><span class="sr">Nov 10: 99.95% available</span></li>
+<li class="bar b-ok" title="Nov 11: 99.95% available"><span class="sr">Nov 11: 99.95% available</span></li>
+<li class="bar b-ok" title="Nov 12: 99.95% available"><span class="sr">Nov 12: 99.95% available</span></li>
+<li class="bar b-ok" title="Nov 13: 99.95% available"><span class="sr">Nov 13: 99.95% available</span></li>
+<li class="bar b-ok" title="Nov 14: 99.95% available"><span class="sr">Nov 14: 99.95% available</span></li>
+<li class="bar b-ok" title="Nov 15: 99.95% available"><span class="sr">Nov 15: 99.95% available</span></li>
+<li class="bar b-ok" title="Nov 16: 99.95% available"><span class="sr">Nov 16: 99.95% available</span></li>
+<li class="bar b-ok" title="Nov 17: 99.95% available"><span class="sr">Nov 17: 99.95% available</span></li>
+<li class="bar b-ok" title="Nov 18: 99.95% available"><span class="sr">Nov 18: 99.95% available</span></li>
+<li class="bar b-ok" title="Nov 19: 99.95% available"><span class="sr">Nov 19: 99.95% available</span></li>
+<li class="bar b-ok" title="Nov 20: 99.95% available"><span class="sr">Nov 20: 99.95% available</span></li>
+<li class="bar b-ok" title="Nov 21: 99.95% available"><span class="sr">Nov 21: 99.95% available</span></li>
+<li class="bar b-ok" title="Nov 22: 99.95% available"><span class="sr">Nov 22: 99.95% available</span></li>
+<li class="bar b-ok" title="Nov 23: 99.95% available"><span class="sr">Nov 23: 99.95% available</span></li>
+<li class="bar b-ok" title="Nov 24: 99.95% available"><span class="sr">Nov 24: 99.95% available</span></li>
+<li class="bar b-bad" title="Nov 25: 42.00% available"><span class="sr">Nov 25: 42.00% available</span></li>
+</ol>
+<p class="summary"><span>Aug 28</span><span class="uptime">99.94% uptime</span><span>Nov 25</span></p>
+</li>
+<li class="component">
+<div class="row">
+<div><h3>Checkout</h3></div>
+<p class="state s-no_data"><svg class="icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1Zm0 2.2a4.8 4.8 0 1 0 0 9.6 4.8 4.8 0 0 0 0-9.6Z"/></svg><span>No data</span></p>
+</div>
+<ol class="bars" aria-label="Checkout: daily availability, 3 days, oldest first">
+<li class="bar b-warn" title="Nov 23: 99.50% available"><span class="sr">Nov 23: 99.50% available</span></li>
+<li class="bar b-warn" title="Nov 24: 99.50% available"><span class="sr">Nov 24: 99.50% available</span></li>
+<li class="bar b-warn" title="Nov 25: 99.50% available"><span class="sr">Nov 25: 99.50% available</span></li>
+</ol>
+<p class="summary"><span>Nov 23</span><span class="uptime">99.50% average daily uptime</span><span>Nov 25</span></p>
+</li>
+<li class="component">
+<div class="row">
+<div><h3>Search</h3></div>
+<p class="state s-no_data"><svg class="icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1Zm0 2.2a4.8 4.8 0 1 0 0 9.6 4.8 4.8 0 0 0 0-9.6Z"/></svg><span>No data</span></p>
+</div>
+</li>
+</ul>
+<ul class="legend" aria-label="Daily bars: availability">
+<li><span class="swatch b-ok" aria-hidden="true"></span>≥ 99.9%</li>
+<li><span class="swatch b-warn" aria-hidden="true"></span>≥ 99%</li>
+<li><span class="swatch b-bad" aria-hidden="true"></span>&lt; 99%</li>
+<li><span class="swatch b-none" aria-hidden="true"></span>No data</li>
+<li><span class="swatch b-ok b-maint" aria-hidden="true"></span>Maintenance</li>
+</ul>
+</section>
+<p class="empty">The incidents and maintenance below are as of the last update, <time datetime="2026-11-25T13:05:00Z">Nov 25, 1:05 PM UTC</time>.</p>
+<section class="section" aria-labelledby="current-h">
+<h2 id="current-h">Open incidents at the last update</h2><article class="notice" id="incident-inc-2">
+<h3>API is unavailable</h3>
+<p class="meta"><span class="i-major">Major impact</span> · API, Checkout · Started Nov 25, 1:02 PM UTC, open at the last update</p>
+<ol class="updates">
+<li><div class="ustatus"><span class="uword u-identified">Identified</span><time datetime="2026-11-25T13:30:00Z">Nov 25, 1:30 PM UTC</time></div><p>A database migration locked the orders table.</p><p>We are rolling it back.</p></li>
+<li><div class="ustatus"><span class="uword u-investigating">Investigating</span><time datetime="2026-11-25T13:05:00Z">Nov 25, 1:05 PM UTC</time></div><p>API requests are failing.<br>We are looking into it.</p></li>
+</ol>
+</article>
+</section>
+<section class="section" aria-labelledby="scheduled-h">
+<h2 id="scheduled-h">Scheduled maintenance</h2><article class="notice" id="maintenance-m-2">
+<h3>Database upgrade</h3>
+<p class="meta"><span class="tone s-maintenance"><svg class="icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M10.6 1.2a4.2 4.2 0 0 0-4.1 5.3L1.7 11.3a2.1 2.1 0 0 0 3 3l4.8-4.8a4.2 4.2 0 0 0 5.3-4.1c0-.5-.1-.9-.2-1.3l-2.5 2.5-2.3-.6-.6-2.3 2.5-2.5c-.4-.1-.8-.2-1.3-.2Z"/></svg>Scheduled</span> · API · Nov 28, 2:00 – 3:00 AM UTC (1 hour)</p>
+<ol class="updates">
+<li><div class="ustatus"><span class="uword u-scheduled">Scheduled</span><time datetime="2026-11-24T09:00:00Z">Nov 24, 9:00 AM UTC</time></div><p>The API may be read-only for up to an hour.</p></li>
+</ol>
+</article>
+</section>
+<section class="section" aria-labelledby="history-h">
+<h2 id="history-h">Past incidents</h2><article class="notice" id="incident-inc-1">
+<h3>Slow page loads</h3>
+<p class="meta"><span class="i-minor">Minor impact</span> · Website · Nov 20, 2:00 – 3:10 PM UTC (1 hour 10 minutes)</p>
+<ol class="updates">
+<li><div class="ustatus"><span class="uword u-resolved">Resolved</span><time datetime="2026-11-20T15:10:00Z">Nov 20, 3:10 PM UTC</time></div><p>Fixed.</p></li>
+<li><div class="ustatus"><span class="uword u-investigating">Investigating</span><time datetime="2026-11-20T14:05:00Z">Nov 20, 2:05 PM UTC</time></div><p>Pages load slowly &lt;for some&gt; users &amp; we know.</p></li>
+</ol>
+</article>
+</section>
+<section class="section" aria-labelledby="completed-h">
+<h2 id="completed-h">Recent maintenance</h2><article class="notice" id="maintenance-m-1">
+<h3>Network work</h3>
+<p class="meta"><span class="tone s-maintenance"><svg class="icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M10.6 1.2a4.2 4.2 0 0 0-4.1 5.3L1.7 11.3a2.1 2.1 0 0 0 3 3l4.8-4.8a4.2 4.2 0 0 0 5.3-4.1c0-.5-.1-.9-.2-1.3l-2.5 2.5-2.3-.6-.6-2.3 2.5-2.5c-.4-.1-.8-.2-1.3-.2Z"/></svg>Completed</span> · Website · Nov 15, 2:00 – 2:30 AM UTC (30 minutes)</p>
+<ol class="updates">
+<li><div class="ustatus"><span class="uword u-completed">Completed</span><time datetime="2026-11-15T02:25:00Z">Nov 15, 2:25 AM UTC</time></div><p>Done.</p></li>
+<li><div class="ustatus"><span class="uword u-scheduled">Scheduled</span><time datetime="2026-11-10T09:00:00Z">Nov 10, 9:00 AM UTC</time></div><p>Brief interruptions.</p></li>
+</ol>
+</article>
+</section>
+</main>
+<footer class="foot">
+<div class="wrap foot-in">
+<p><a href="feed.atom">Atom feed</a> · <a href="status.json">status.json</a></p>
+<p>Updated <time datetime="2026-11-25T13:05:00Z">Nov 25, 1:05 PM UTC</time></p>
+</div>
+</footer>
+</body>
+</html>
+
+

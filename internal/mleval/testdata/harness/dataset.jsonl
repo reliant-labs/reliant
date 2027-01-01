@@ -1,0 +1,10 @@
+{"item_id": "cap-fr", "prompt": "The capital of France is", "answer": "Paris", "segments": ["geography"]}
+{"item_id": "cap-de", "prompt": "The capital of Germany is", "answer": "Berlin", "segments": ["geography"]}
+{"item_id": "cap-it", "prompt": "The capital of Italy is", "answer": "Rome", "segments": ["geography"]}
+{"item_id": "cap-jp", "prompt": "The capital of Japan is", "answer": "Tokyo", "segments": ["geography"]}
+{"item_id": "cap-es", "prompt": "The capital of Spain is", "answer": "Madrid", "segments": ["geography"]}
+{"item_id": "num-1", "prompt": "One, two, three, four,", "answer": "five", "segments": ["counting"]}
+{"item_id": "num-2", "prompt": "Monday, Tuesday,", "answer": "Wednesday", "segments": ["counting"]}
+{"item_id": "num-3", "prompt": "January, February,", "answer": "March", "segments": ["counting"]}
+{"item_id": "num-4", "prompt": "A, B, C,", "answer": "D", "segments": ["counting"]}
+{"item_id": "num-5", "prompt": "10, 20, 30,", "answer": "40", "segments": ["counting"]}

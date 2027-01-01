@@ -1,0 +1,44 @@
+# Says when Expo recommends newer versions than the mobile scaffold pins: one
+# issue, labelled `deps:expo-outdated`, that closes once the pins are current.
+#
+# main's gate checks the scaffold against its own pins and asks Expo nothing, so
+# an Expo release cannot turn main red (control-plane#5845). This is where the
+# release is noticed instead. It never fails because versions differ, only when
+# Expo's API could not be read, which scheduled-red.yml reports.
+# scripts/expo-versions.sh says what it compares.
+name: Expo versions
+
+on:
+  schedule:
+    # Before scheduled-red.yml's 10:47 pass.
+    - cron: "23 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: expo-versions
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Scaffold's Expo pins vs Expo's recommendation
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            internal/templates/frontend/react-native
+      - name: scripts/expo-versions.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: scripts/expo-versions.sh

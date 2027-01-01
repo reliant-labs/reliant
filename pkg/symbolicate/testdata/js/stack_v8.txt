@@ -1,0 +1,4 @@
+Error: discount larger than the cart
+    at o.checkout (index.android.bundle:1:111)
+    at s (index.android.bundle:1:231)
+    at Object.<anonymous> (index.android.bundle:1:263)

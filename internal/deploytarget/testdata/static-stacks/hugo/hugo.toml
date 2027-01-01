@@ -1,0 +1,3 @@
+baseURL = "https://example.org/"
+title = "forge fixture: hugo"
+disableKinds = ["taxonomy", "term", "RSS", "sitemap"]

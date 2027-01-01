@@ -1,0 +1,57 @@
+{{- define "ruby_dockerfile" -}}
+# syntax=docker/dockerfile:1
+# Maintained by forge for {{.Label}}. Edit it freely once it is in your repository.
+
+FROM ruby:{{.RubyVersion}}-slim AS build
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends build-essential git pkg-config{{range .BuildPackages}} {{.}}{{end}} \
+ && rm -rf /var/lib/apt/lists/*
+ENV BUNDLE_WITHOUT=development:test \
+    BUNDLE_PATH=/usr/local/bundle
+WORKDIR /app
+
+{{if .CopyAll -}}
+# A path or gemspec dependency reads the source, so the install runs on the
+# whole context (a source change reinstalls).
+COPY . .
+{{else -}}
+# Gem manifests first: the install layer is rebuilt only when they change.
+COPY {{.Manifest}} ./
+{{end -}}
+RUN --mount=type=cache,target=/usr/local/bundle/cache \
+    bundle install
+{{- if not .CopyAll}}
+
+COPY . .
+{{- end}}
+{{- if .Precompile}}
+
+RUN SECRET_KEY_BASE_DUMMY=1 RAILS_ENV=production bundle exec rails assets:precompile
+{{- end}}
+
+FROM ruby:{{.RubyVersion}}-slim AS runtime
+{{- if .RuntimePackages}}
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends{{range .RuntimePackages}} {{.}}{{end}} \
+ && rm -rf /var/lib/apt/lists/*
+{{- end}}
+ENV BUNDLE_WITHOUT=development:test \
+    BUNDLE_PATH=/usr/local/bundle \
+    PORT={{.Port}}{{range .Env}} \
+    {{.}}{{end}}
+RUN useradd --system --create-home --uid 10001 app
+WORKDIR /app
+COPY --from=build /usr/local/bundle /usr/local/bundle
+COPY --from=build --chown=app:app /app ./
+{{- if .WritableDirs}}
+RUN mkdir -p {{join .WritableDirs " "}} && chown -R app:app {{join .WritableDirs " "}}
+{{- end}}
+USER app
+
+EXPOSE {{.Port}}
+
+HEALTHCHECK --interval=30s --timeout=3s --start-period=30s --retries=3 \
+  CMD ruby -rsocket -e 'TCPSocket.new("127.0.0.1", ENV["PORT"].to_i).close' || exit 1
+
+CMD {{.Start}}
+{{- end -}}

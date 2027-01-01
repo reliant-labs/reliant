@@ -1,0 +1,47 @@
+syntax = "proto3";
+
+package services.orders.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "example.com/shop/gen/services/orders/v1;ordersv1";
+
+// One field of every kind the recorder tells apart.
+message PlaceOrderRequest {
+  string customer_id = 1;
+  string note = 2;
+  bytes receipt = 3;
+  int64 amount = 4;
+  uint32 quantity = 5;
+  double discount = 6;
+  bool gift = 7;
+  Status status = 8;
+  optional string coupon_id = 9;
+  optional Status previous_status = 10;
+  repeated Item items = 11;
+  repeated string tags = 12;
+  map<string, string> labels = 13;
+  Address address = 14;
+  google.protobuf.Timestamp deliver_at = 15;
+  oneof payment {
+    string card_id = 16;
+    int64 voucher_cents = 17;
+  }
+  string referrer_id = 18;
+}
+
+message Item {
+  string sku_id = 1;
+}
+
+message Address {
+  string street = 1;
+  int32 floor = 2;
+}
+
+enum Status {
+  STATUS_UNSPECIFIED = 0;
+  STATUS_CANCELLED = 1;
+}
+
+message PlaceOrderResponse {}

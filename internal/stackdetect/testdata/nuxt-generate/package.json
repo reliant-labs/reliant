@@ -1,0 +1,11 @@
+{
+  "name": "site",
+  "scripts": {
+    "dev": "nuxt dev",
+    "build": "nuxt generate"
+  },
+  "dependencies": {
+    "nuxt": "^3",
+    "vue": "^3"
+  }
+}

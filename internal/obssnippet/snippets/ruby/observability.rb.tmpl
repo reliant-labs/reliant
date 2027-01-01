@@ -1,0 +1,60 @@
+# frozen_string_literal: true
+
+# OpenTelemetry bootstrap for Reliant: traces and logs over OTLP.
+#
+# Require it once at boot (a Rails initializer, config.ru, the top of a worker).
+# Plain `logger.error(...)` lines are exported as ERROR log records with the
+# active trace_id. For a caught exception call Observability.record_exception
+# instead: it exports the record with the exception.type, exception.message,
+# exception.stacktrace and code.function.name that Reliant groups into issues.
+#
+# The endpoint and credentials come from the standard OTEL_EXPORTER_OTLP_*
+# variables that `forge obs init <env>` prints; nothing secret belongs here.
+require 'logger'
+require 'opentelemetry/sdk'
+require 'opentelemetry-logs-sdk'
+require 'opentelemetry/exporter/otlp'
+require 'opentelemetry/exporter/otlp_logs'
+require 'opentelemetry/instrumentation/logger'
+
+module Observability
+  module_function
+
+  def setup
+    ENV['OTEL_TRACES_EXPORTER'] ||= 'otlp'
+    ENV['OTEL_LOGS_EXPORTER'] ||= 'otlp'
+
+    attributes = {}
+    # What you deploy: a git SHA or release tag, set by CI. Release health and
+    # "first seen in" key on it.
+    version = ENV['SERVICE_VERSION'] || ENV['GIT_SHA'] || ENV['GITHUB_SHA']
+    attributes['service.version'] = version if version
+    # Must equal the forge env name given to `forge obs init`; when unset,
+    # OTEL_RESOURCE_ATTRIBUTES (printed by `forge obs init`) supplies it.
+    attributes['deployment.environment.name'] = ENV['DEPLOYMENT_ENVIRONMENT'] if ENV['DEPLOYMENT_ENVIRONMENT']
+
+    OpenTelemetry::SDK.configure do |c|
+      c.service_name = ENV['OTEL_SERVICE_NAME'] || '@@SERVICE@@'
+      c.resource = OpenTelemetry::SDK::Resources::Resource.create(attributes)
+      c.use 'OpenTelemetry::Instrumentation::Logger'
+      # c.use_all (opentelemetry-instrumentation-all) adds Rack, Rails, Net::HTTP...
+    end
+  end
+
+  def record_exception(error, message = nil, **attributes)
+    frame = error.backtrace_locations&.first
+    OpenTelemetry.logger_provider.logger(name: 'app').on_emit(
+      severity_text: 'ERROR',
+      severity_number: 17,
+      body: message || error.message,
+      attributes: {
+        'exception.type' => error.class.name,
+        'exception.message' => error.message,
+        'exception.stacktrace' => (error.backtrace || []).join("\n"),
+        'code.function.name' => frame ? "#{frame.path}:#{frame.label}" : 'unknown'
+      }.merge(attributes.transform_keys(&:to_s))
+    )
+  end
+end
+
+Observability.setup

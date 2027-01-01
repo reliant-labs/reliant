@@ -1,0 +1,67 @@
+// yours: scaffolded once, never touched again — forge will not overwrite this file
+package orders_test
+
+import (
+	"bytes"
+	"slices"
+	"strings"
+	"testing"
+
+	"connectrpc.com/connect"
+	ordersv1 "example.com/shop/gen/services/orders/v1"
+	"example.com/shop/internal/handlers/orders"
+	"github.com/reliant-labs/forge/pkg/tdd"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
+)
+
+// TestRegression_7f3a91c2 calls /services.orders.v1.OrdersService/PlaceOrder the way
+// production did when it raised issue 7f3a91c2-0000-4000-8000-000000000001. The failure recorded
+// there, as tdd.NoServerFault reports one ("-" is not recorded):
+//
+//	server fault: origin=- type=*pgconn.PgError sqlstate=23505
+//
+// weak match: another failure can print this line too, so compare the error itself with the issue's.
+//
+// Values with a comment are made up. To reproduce the failure, set up what
+// telemetry does not hold:
+//
+//   - what is in the inputs marked below: production did not record it
+//   - the rows and the dependencies' answers the call met
+//
+// Until the test has failed that way, a pass means the failure was not
+// reproduced, not that it is fixed. After the fix it passes once the call
+// answers with a result or a user error: then assert the right answer, or a fix
+// that swallows the error passes too.
+func TestRegression_7f3a91c2(t *testing.T) {
+	t.Parallel()
+
+	svc := orders.NewTestOrders(t)
+	ctx := orders.AuthedContext(t)
+
+	tdd.NoServerFault(t, func() error {
+		_, err := svc.PlaceOrder(ctx, connect.NewRequest(&ordersv1.PlaceOrderRequest{
+			CustomerId:     "00000000-0000-4000-8000-000000000001", // placeholder
+			Note:           strings.Repeat("x", 142),               // only its shape was recorded
+			Receipt:        bytes.Repeat([]byte("x"), 5),           // only its shape was recorded
+			Amount:         1000000000,                             // placeholder
+			Quantity:       4294967295,
+			Discount:       37.5, // placeholder
+			Gift:           true,
+			Status:         ordersv1.Status_STATUS_CANCELLED,
+			CouponId:       proto.String("id-2"), // placeholder
+			PreviousStatus: ordersv1.Status_STATUS_UNSPECIFIED.Enum(),
+			Items:          slices.Repeat([]*ordersv1.Item{{}}, 240),    // only its shape was recorded
+			Tags:           []string{""},                                // only its shape was recorded
+			Labels:         map[string]string{"key-1": "", "key-2": ""}, // only its shape was recorded
+			Address: &ordersv1.Address{
+				Street: "xxxxxxxxxxx", // only its shape was recorded
+				Floor:  -3,
+			},
+			DeliverAt:  &timestamppb.Timestamp{},                           // only its shape was recorded
+			Payment:    &ordersv1.PlaceOrderRequest_CardId{CardId: "id-3"}, // placeholder
+			ReferrerId: "00000000-0000-4000-8000-000000000001",             // placeholder
+		}))
+		return err
+	})
+}

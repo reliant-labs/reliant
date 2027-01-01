@@ -1,0 +1,67 @@
+// yours: scaffolded once, never touched again — forge will not overwrite this file
+package charge_test
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	ordersv1 "example.com/shop/gen/services/orders/v1"
+	"example.com/shop/internal/charge"
+	"example.com/shop/internal/gateway"
+	"github.com/reliant-labs/forge/pkg/tdd"
+	"github.com/reliant-labs/forge/pkg/testkit"
+)
+
+// TestRegression_c0ffee00 calls Service.Charge the way
+// production did when it raised issue c0ffee00-0000-4000-8000-000000000002. The failure recorded
+// there, as tdd.NoServerFault reports one ("-" is not recorded):
+//
+//	server fault: origin=example.com/shop/internal/charge.(*service).Charge type=runtime.errorString sqlstate=-
+//
+// strong match: a failure with this line has the recorded function and error.
+//
+// Values with a comment are made up. To reproduce the failure, set up what
+// telemetry does not hold:
+//
+//   - what is in the inputs marked below: production did not record it
+//   - more inputs: the call had more than were recorded
+//   - the rows and the dependencies' answers the call met
+//
+// Until the test has failed that way, a pass means the failure was not
+// reproduced, not that it is fixed. After the fix it passes once the call
+// answers with a result or a user error: then assert the right answer, or a fix
+// that swallows the error passes too.
+func TestRegression_c0ffee00(t *testing.T) {
+	t.Parallel()
+
+	svc, err := charge.New(charge.Deps{
+		Logger: testkit.Logger(t),
+		Gateway: &gateway.MockService{
+			PayFunc: func(context.Context, string, int64) (*gateway.Receipt, error) {
+				return nil, errors.New("made-up failure of a dependency")
+			},
+		},
+		Now: time.Now,
+	})
+	if err != nil {
+		t.Fatalf("not set up yet: construct the component: %v", err)
+	}
+	ctx := t.Context()
+
+	tdd.NoServerFault(t, func() error {
+		_, err := svc.Charge(
+			ctx,
+			"id-1", // placeholder
+			0,
+			time.Time{}, // only its shape was recorded
+			&ordersv1.PlaceOrderRequest{
+				Amount: 100000, // placeholder
+			},
+			slices.Repeat([]string{""}, 3)..., // only its shape was recorded
+		)
+		return err
+	})
+}

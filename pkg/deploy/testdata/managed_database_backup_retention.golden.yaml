@@ -1,0 +1,77 @@
+---
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: forge
+    app.kubernetes.io/name: orders
+    app.kubernetes.io/part-of: demo
+    forge.dev/env: prod
+  name: orders
+  namespace: demo-prod
+spec:
+  configuration:
+    data:
+      compression: gzip
+    destinationPath: gs://forge-db-backups/org-demo/prod/orders
+    googleCredentials:
+      gkeEnvironment: true
+    wal:
+      compression: gzip
+  retentionPolicy: 14d
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  annotations:
+    forge.dev/deletion-policy: retain
+  labels:
+    app.kubernetes.io/managed-by: forge
+    app.kubernetes.io/name: orders
+    app.kubernetes.io/part-of: demo
+    forge.dev/env: prod
+  name: orders
+  namespace: demo-prod
+spec:
+  bootstrap:
+    initdb:
+      database: orders
+      owner: orders_app
+  enableSuperuserAccess: false
+  instances: 3
+  managed:
+    roles:
+    - bypassrls: false
+      comment: 'forge read-only role: column grants only, no forge:secret column,
+        no write privilege'
+      connectionLimit: 10
+      createdb: false
+      createrole: false
+      ensure: present
+      inherit: false
+      login: true
+      name: forge_ro
+      passwordSecret:
+        name: orders-forge-ro
+      replication: false
+      superuser: false
+    - bypassrls: false
+      comment: 'forge dashboard role: OFF (cannot log in, no password); dashboards
+        are not enabled on this database'
+      createdb: false
+      createrole: false
+      disablePassword: true
+      ensure: present
+      inherit: false
+      login: false
+      name: forge_dash
+      replication: false
+      superuser: false
+  plugins:
+  - isWALArchiver: true
+    name: barman-cloud.cloudnative-pg.io
+    parameters:
+      barmanObjectName: orders
+      serverName: orders
+  storage:
+    size: 10Gi
