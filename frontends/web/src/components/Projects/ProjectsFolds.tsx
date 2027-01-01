@@ -9,23 +9,39 @@
  *                          saying which ("Select 42 not deployed"; the bulk
  *                          bar then deletes them through BulkDeleteDialog,
  *                          with all its confirmations).
- *   RecentlyDeletedSection the org's apps scheduled for deletion, folded:
- *                          each with the date it will be purged and a link to
- *                          its page, where Cancel deletion lives
+ *   RecentlyDeletedSection what was deleted and can still come back, folded:
+ *                          first the projects the server lets this person
+ *                          restore, each with the date it is deleted for good
+ *                          and a Restore button (RestoreProject decides again,
+ *                          and its refusal is shown as it says it); then the
+ *                          org's apps scheduled for deletion, each with the
+ *                          date it will be purged and a link to its page,
+ *                          where Cancel deletion lives
  *                          (Forge/Overview/AppDeletion.tsx). Only an org owner
- *                          or admin may cancel (control-plane roleDeleteApp),
- *                          so only they are shown it: the page passes no rows
- *                          to anyone else.
+ *                          or admin may cancel an app's deletion
+ *                          (control-plane roleDeleteApp), so only they are
+ *                          shown those: the page passes no app rows to anyone
+ *                          else.
  */
 
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { AppWindow, ChevronRight } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { AppWindow, ChevronRight, FolderGit2 } from "lucide-react";
 
+import { userMessage } from "@reliantlabs/forge-web-runtime";
+
+import Button from "@/components/forge-ui/button";
+import type { Project as DeletedProject } from "@/gen/reliant/v1/project_pb";
+import { invalidateAfterAppDeletionWrite } from "@/hooks/forge-app-deletion-queries";
+import { restoreProject } from "@/hooks/project-queries";
 import { appPath } from "@/lib/paths";
+import { collapseHomePath } from "@/lib/pathUtils";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/relativeTime";
 import { cn } from "@/lib/utils";
 import { formatDeletionTime } from "@/services/forge/appDeletion";
 import type { AppOnlyCatalogRow } from "@/services/projects/catalog";
+import { restoreReport, type RestoreReport } from "@/services/projects/restore";
 
 interface FoldHeadingProps {
   id: string;
@@ -76,33 +92,106 @@ export function SectionFoldHeading({ id, label, count, open, onToggle, controls,
 }
 
 interface RecentlyDeletedProps {
-  /** The scheduled apps to list (catalog listScheduled); none, nothing renders. */
+  /** The deleted projects the server lets this person restore (useDeletedProjects), listed first. */
+  projects: readonly DeletedProject[];
+  /** The scheduled apps to list (catalog listScheduled). With no project either, nothing renders. */
   rows: readonly AppOnlyCatalogRow[];
   open: boolean;
   onToggle: () => void;
+  /** A project came back: say what did and what didn't. */
+  onRestored: (report: RestoreReport) => void;
 }
 
-/** "Recently deleted": apps scheduled for deletion, each with its purge date and a way to its Cancel deletion. */
-export function RecentlyDeletedSection({ rows, open, onToggle }: RecentlyDeletedProps) {
-  if (rows.length === 0) return null;
+/**
+ * "Recently deleted": the projects that can still be restored, each with the
+ * date it is deleted for good and Restore; then the apps scheduled for
+ * deletion, each with its purge date and a way to its Cancel deletion.
+ */
+export function RecentlyDeletedSection({ projects, rows, open, onToggle, onRestored }: RecentlyDeletedProps) {
+  const count = projects.length + rows.length;
+  if (count === 0) return null;
   const headingId = "projects-section-recently_deleted";
   const listId = `${headingId}-list`;
+  const listClass = "divide-y divide-border-subtle overflow-hidden rounded-xl border border-border bg-card";
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2" data-testid={headingId} data-open={String(open)}>
-      <SectionFoldHeading id={headingId} label="Recently deleted" count={rows.length} open={open} onToggle={onToggle} controls={listId} />
+      <SectionFoldHeading id={headingId} label="Recently deleted" count={count} open={open} onToggle={onToggle} controls={listId} />
       {open && (
         <div id={listId} className="flex flex-col gap-2">
-          <p className="px-1 text-meta text-muted-foreground">
-            Stopped, and purged with their environments, data, domains and secrets after the date shown. Sign-in accounts of their users go too. Open one to cancel its deletion.
-          </p>
-          <ul className="divide-y divide-border-subtle overflow-hidden rounded-xl border border-border bg-card">
-            {rows.map((row) => (
-              <RecentlyDeletedRow key={row.key} row={row} />
-            ))}
-          </ul>
+          {projects.length > 0 && (
+            <>
+              <p className="px-1 text-meta text-muted-foreground">
+                Restoring a project brings back its chats and automations, and cancels the deletion of apps deleted with it.
+              </p>
+              <ul className={listClass}>
+                {projects.map((project) => (
+                  <DeletedProjectRow key={project.id} project={project} onRestored={onRestored} />
+                ))}
+              </ul>
+            </>
+          )}
+          {rows.length > 0 && (
+            <>
+              <p className="px-1 text-meta text-muted-foreground">
+                {projects.length > 0 ? "Apps are stopped" : "Stopped"}, and purged with their environments, data, domains and secrets after the date shown. Sign-in accounts of their users go too. Open one to cancel its deletion.
+              </p>
+              <ul className={listClass}>
+                {rows.map((row) => (
+                  <RecentlyDeletedRow key={row.key} row={row} />
+                ))}
+              </ul>
+            </>
+          )}
         </div>
       )}
     </section>
+  );
+}
+
+function DeletedProjectRow({ project, onRestored }: { project: DeletedProject; onRestored: (report: RestoreReport) => void }) {
+  const queryClient = useQueryClient();
+  const [restoring, setRestoring] = useState(false);
+  const [refusal, setRefusal] = useState("");
+  const deleteAfter = project.deleteAfter ?? "";
+  const date = formatDeletionTime(deleteAfter);
+  const relative = deleteAfter ? formatRelativeTime(deleteAfter) : "";
+  // Tells two projects of one name apart. A project with no checkout has no folder to show.
+  const folder = project.noCheckout ? "" : collapseHomePath(project.path);
+
+  const restore = async () => {
+    setRestoring(true);
+    setRefusal("");
+    try {
+      const response = await restoreProject(project.id);
+      invalidateAfterAppDeletionWrite(queryClient);
+      onRestored(restoreReport(project.name, response.triggersResumed, response.appDeletions));
+    } catch (error) {
+      setRefusal(userMessage(error, "The server did not answer."));
+    } finally {
+      setRestoring(false);
+    }
+  };
+
+  return (
+    <li className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 py-2.5 pl-4 pr-3" data-testid="projects-deleted-project" data-row-key={project.id}>
+      <FolderGit2 aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-ui font-medium text-foreground">{project.name}</span>
+        {/* Wraps: at phone width the date must not be cut off beside the button. */}
+        <span className="text-meta text-muted-foreground" title={deleteAfter ? formatAbsoluteTime(deleteAfter) : undefined} data-testid="projects-deleted-purge">
+          {date ? `Deleted for good after ${date}${relative ? ` (${relative})` : ""}` : "Scheduled for deletion"}
+        </span>
+        {folder && <span className="truncate text-meta text-muted-foreground" title={project.path}>{folder}</span>}
+      </span>
+      <Button variant="outline" size="sm" loading={restoring} onClick={() => void restore()} aria-label={`Restore ${project.name}`} data-testid="projects-restore">
+        Restore
+      </Button>
+      {refusal && (
+        <p role="alert" className="w-full pl-7 text-meta text-danger-ink" data-testid="projects-restore-error">
+          {refusal}
+        </p>
+      )}
+    </li>
   );
 }
 

@@ -90,7 +90,7 @@ describe("the remove dialog's consequences", () => {
     render(<RemoveProjectModal isOpen onClose={() => {}} onConfirm={() => {}} project={row.project} />);
     const words = screen.getByRole("dialog").textContent?.replace(/\s+/g, " ");
     expect(words).toContain(
-      "Reliant removes this project with its chats, automations, settings and what it remembers about the project. You can restore it for 7 days; after that they are deleted for good.",
+      "Reliant removes this project with its chats, automations, settings and what it remembers about the project. You can restore it for 7 days from Recently deleted on the Projects page; after that they are deleted for good.",
     );
     expect(words).toContain("Nothing on disk is deleted");
     // The folder is refused until the purge or a restore, so no promise to add it back.

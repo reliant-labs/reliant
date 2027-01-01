@@ -44,6 +44,11 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
     </a>
   ),
 }));
+// Restoring has its own tests, on the real hook (ProjectsPage.restore.test.tsx).
+vi.mock("@/hooks/project-queries", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/project-queries")>()),
+  useDeletedProjects: () => ({ projects: [], failed: false, refetch: vi.fn() }),
+}));
 vi.mock("@/hooks/project-catalog-queries", () => ({
   useProjectCatalog: () => ({ catalog: state.catalog, isLoading: state.isLoading, error: state.error, refetch: vi.fn() }),
 }));
@@ -378,6 +383,23 @@ describe("Select N not deployed", () => {
     expect(screen.getByTestId("projects-selected-count")).toHaveTextContent("3 selected");
     expect(screen.getByTestId("projects-bulk-delete")).toHaveTextContent("Delete 3");
     expect(deleteSelected()).toEqual(UNDEPLOYED);
+  });
+
+  it("keeps the bulk bar in sight while anything is selected, and says how many", () => {
+    render(<ProjectsBody />);
+    const bar = () => screen.getByTestId("projects-bulk-bar");
+    const said = () => screen.getByTestId("projects-selected-announcement");
+    expect(bar()).not.toHaveClass("sticky");
+    expect(said()).toBeEmptyDOMElement();
+    expect(said()).toHaveAttribute("role", "status");
+    fireEvent.click(selectUndeployed()!);
+    expect(bar()).toHaveClass("sticky", "top-0");
+    expect(said()).toHaveTextContent("3 rows selected");
+    // The count is not a different selection: the running apps stay unticked.
+    expect(selectedKeys()).toEqual(UNDEPLOYED);
+    fireEvent.click(screen.getByTestId("projects-select-clear"));
+    expect(bar()).not.toHaveClass("sticky");
+    expect(said()).toBeEmptyDOMElement();
   });
 
   it("drops a running app ticked by hand: the button's selection replaces it", () => {
