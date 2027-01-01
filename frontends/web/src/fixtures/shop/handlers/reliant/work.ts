@@ -22,12 +22,14 @@ import {
   WorkEventSchema,
   WorkGoalSchema,
   WorkLaneCategory,
+  WorkLaneSchema,
   WorkLinkKind,
   WorkLinkSchema,
   WorkPriority,
   WorkService,
   WorkSource,
   WorkTaskRefSchema,
+  WorkTagSchema,
   WorkTaskSchema,
   WorkWaitKind,
   WorkWaitSchema,
@@ -89,6 +91,39 @@ export function workHandlers(world: WorkWorld = workWorld()): MockHandlers {
     const found = world.lanes.find((l) => l.id === id);
     if (!found) throw notFound("lane");
     return found;
+  };
+  const tag = (id: string) => {
+    const found = world.tags.find((t) => t.id === id);
+    if (!found) throw notFound("tag");
+    return found;
+  };
+  const namedOnce = (rows: { id: string; name: string }[], name: string, taken: string, self = "") => {
+    if (!name.trim()) throw invalid("name: required");
+    if (rows.some((row) => row.id !== self && row.name.toLowerCase() === name.trim().toLowerCase())) throw new ConnectError(taken, Code.AlreadyExists);
+  };
+  const LANE_TAKEN = "a lane with that name exists";
+  const TAG_TAKEN = "a tag with that name is already there";
+  const CATEGORY_WORDS: Partial<Record<WorkLaneCategory, string>> = {
+    [WorkLaneCategory.TRIAGE]: "triage",
+    [WorkLaneCategory.READY]: "ready",
+    [WorkLaneCategory.DONE]: "done",
+    [WorkLaneCategory.DROPPED]: "dropped",
+  };
+  const MAX_TAG_DEPTH = 5;
+  /** Where a tag may sit: not under itself, and no deeper than the server allows. */
+  const mayNest = (tagId: string, parentId: string) => {
+    if (!parentId) return;
+    tag(parentId);
+    if (tagId && tagsUnder(tagId).has(parentId)) throw refused("a tag cannot sit under itself or its own descendant");
+    const depth = (id: string): number => (id ? 1 + depth(tag(id).parentTagId) : 0);
+    const height = (id: string): number => 1 + Math.max(0, ...world.tags.filter((t) => t.parentTagId === id).map((t) => height(t.id)));
+    if (depth(parentId) + (tagId ? height(tagId) : 1) > MAX_TAG_DEPTH) throw refused(`tags nest at most ${MAX_TAG_DEPTH} deep`);
+  };
+  const REQUIRED = [WorkLaneCategory.TRIAGE, WorkLaneCategory.READY, WorkLaneCategory.DONE, WorkLaneCategory.DROPPED];
+  const keepsRequired = (leaving: { id: string; category: WorkLaneCategory }) => {
+    if (REQUIRED.includes(leaving.category) && !world.lanes.some((l) => l.id !== leaving.id && l.category === leaving.category)) {
+      throw refused(`this is the only ${CATEGORY_WORDS[leaving.category]} lane, and every board needs one`);
+    }
   };
   const goal = (id: string) => {
     const found = world.goals.find((g) => g.id === id);
@@ -227,6 +262,71 @@ export function workHandlers(world: WorkWorld = workWorld()): MockHandlers {
 
     listWorkLanes: () => ({ lanes: [...world.lanes].sort((a, b) => a.position - b.position) }),
     listWorkTags: () => ({ tags: world.tags }),
+
+    createWorkLane: (req) => {
+      namedOnce(world.lanes, req.name, LANE_TAKEN);
+      const l = create(WorkLaneSchema, { id: newId("lane"), name: req.name.trim(), category: req.category, position: Math.max(...world.lanes.map((x) => x.position)) + 1 });
+      world.lanes.push(l);
+      return { lane: l };
+    },
+    updateWorkLane: (req) => {
+      const l = lane(req.laneId);
+      if (req.name !== undefined && req.name !== l.name) {
+        namedOnce(world.lanes, req.name, LANE_TAKEN, l.id);
+        l.name = req.name.trim();
+      }
+      if (req.category !== undefined && req.category !== l.category) {
+        keepsRequired(l);
+        l.category = req.category;
+        for (const t of world.tasks) if (t.laneId === l.id) t.category = l.category;
+      }
+      return { lane: l };
+    },
+    reorderWorkLanes: (req) => {
+      if (req.laneIds.length !== world.lanes.length || new Set(req.laneIds).size !== req.laneIds.length) throw invalid("lane_ids: every lane of the board, once");
+      req.laneIds.forEach((id, i) => (lane(id).position = i));
+      return { lanes: [...world.lanes].sort((a, b) => a.position - b.position) };
+    },
+    deleteWorkLane: (req) => {
+      const gone = lane(req.laneId);
+      keepsRequired(gone);
+      const held = world.tasks.filter((t) => t.laneId === gone.id);
+      if (held.length && !req.moveToLaneId) throw refused("the lane holds tasks; name a lane to move them to");
+      for (const t of held) {
+        laneChange(t, req.moveToLaneId);
+        touch(t);
+        if (finished(t.category)) {
+          for (const wait of world.waits.filter((w) => !w.clearedAt && w.onTask?.id === t.id)) wait.clearedAt = tsAgo(0);
+        }
+      }
+      world.lanes.splice(world.lanes.indexOf(gone), 1);
+      return {};
+    },
+
+    createWorkTag: (req) => {
+      mayNest("", req.parentTagId);
+      namedOnce(world.tags.filter((t) => t.parentTagId === req.parentTagId), req.name, TAG_TAKEN);
+      const t = create(WorkTagSchema, { id: newId("tag"), name: req.name.trim(), parentTagId: req.parentTagId, color: req.color });
+      world.tags.push(t);
+      return { tag: t };
+    },
+    updateWorkTag: (req) => {
+      const t = tag(req.tagId);
+      const parentId = req.parentTagId ?? t.parentTagId;
+      if (req.parentTagId !== undefined) mayNest(t.id, parentId);
+      namedOnce(world.tags.filter((other) => other.parentTagId === parentId), req.name ?? t.name, TAG_TAKEN, t.id);
+      if (req.name !== undefined) t.name = req.name.trim();
+      if (req.parentTagId !== undefined) t.parentTagId = req.parentTagId;
+      if (req.color !== undefined) t.color = req.color;
+      return { tag: t };
+    },
+    deleteWorkTag: (req) => {
+      const gone = tag(req.tagId);
+      if (world.tags.some((t) => t.parentTagId === gone.id)) throw refused("the tag has tags under it; move or delete those first");
+      world.tags.splice(world.tags.indexOf(gone), 1);
+      for (const held of [...world.tasks, ...world.goals]) held.tagIds = held.tagIds.filter((id) => id !== gone.id);
+      return {};
+    },
 
     listWorkGoals: (req) => {
       const tags = req.tagId ? tagsUnder(req.tagId) : null;

@@ -36,7 +36,8 @@ import { isHttpUrl } from "@/lib/url";
 import { cn } from "@/lib/utils";
 
 import { useReturnFocus } from "../shared/focus";
-import { parsePullRequestRef } from "../shared/model";
+import { ago, dateOf, parsePullRequestRef } from "../shared/model";
+import type { Who } from "../shared/people";
 import { FOCUS_RING, WriteError } from "../shared/ui";
 import { useWorkWrite } from "../shared/writes";
 import { useWorkOrgId } from "../shared/WorkShell";
@@ -99,19 +100,22 @@ function hrefOf(link: WorkLink): { href: string; external: boolean } | null {
   return external ? { href: external, external: true } : null;
 }
 
-function LinkRow({ link }: { link: WorkLink }) {
+function LinkRow({ link, who }: { link: WorkLink; who: Who }) {
   const { run, error, clearError, busy } = useWorkWrite();
   const orgId = useWorkOrgId();
   const kind = KINDS[link.kind] ?? KINDS[WorkLinkKind.UNSPECIFIED];
   const pr = link.kind === WorkLinkKind.PULL_REQUEST && !link.private ? parsePullRequestRef(link.ref) : null;
   const status = link.private ? undefined : PR_STATUS[link.status];
   const Icon = link.private ? Lock : (status?.icon ?? kind.icon);
-  // A chat, run or task link's ref is an id: with no title it is named by its kind.
+  // A chat, run or task link's ref is an id: with no title it is named by its
+  // kind, who linked it and when. A private one carries none of that.
   const byId = link.kind === WorkLinkKind.CHAT || link.kind === WorkLinkKind.RUN || link.kind === WorkLinkKind.TASK;
-  const unnamed = `${kind.one.charAt(0).toUpperCase()}${kind.one.slice(1)}`;
+  const untitled = byId && !link.private && !link.title;
+  const linker = who.authorName(link.createdBy);
+  const unnamed = `${kind.one.charAt(0).toUpperCase()}${kind.one.slice(1)} linked by ${linker === "You" ? "you" : linker}`;
   const name = link.private ? `Private ${kind.one}` : link.title || (byId ? unnamed : link.ref || link.url);
   const target = hrefOf(link);
-  const detail = [pr ? `#${pr.number}` : "", status?.word ?? ""].filter(Boolean).join(" · ");
+  const detail = [pr ? `#${pr.number}` : "", status?.word ?? "", untitled ? ago(dateOf(link.createdAt)) : ""].filter(Boolean).join(" · ");
 
   return (
     <li className="group flex items-start gap-2">
@@ -145,7 +149,7 @@ function LinkRow({ link }: { link: WorkLink }) {
 }
 
 /** The rows of one heading; pull requests sit under their repository's name. */
-export function LinkList({ links }: { links: WorkLink[] }) {
+export function LinkList({ links, who }: { links: WorkLink[]; who: Who }) {
   const repos = new Map<string, WorkLink[]>();
   for (const link of links) {
     const repo = link.kind === WorkLinkKind.PULL_REQUEST && !link.private ? (parsePullRequestRef(link.ref)?.repo ?? "") : "";
@@ -158,7 +162,7 @@ export function LinkList({ links }: { links: WorkLink[] }) {
           {repo && <p className="mb-1 text-meta text-muted-foreground">{repo}</p>}
           <ul className="space-y-1.5">
             {rows.map((link) => (
-              <LinkRow key={link.id} link={link} />
+              <LinkRow key={link.id} link={link} who={who} />
             ))}
           </ul>
         </div>

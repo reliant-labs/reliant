@@ -761,6 +761,7 @@
         "WaitScanner",
         "WebhookRelay",
         "WebhookoutSender",
+        "WorkClaimSweep",
         "WorkDomain",
         "WorkerCatalogSearch",
         "WorkerChat",
@@ -104995,6 +104996,18 @@
       ]
     },
     {
+      "id": "WorkClaimSweep",
+      "name": "WorkClaimSweep",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/app.WorkClaimSweep",
+      "source": {
+        "path": "internal/app/work_claim_sweep.go",
+        "symbol": "NewWorkClaimSweep"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "WorkDomain",
       "name": "WorkDomain",
       "kind": "provider",
@@ -113218,6 +113231,32 @@
       "candidates": [],
       "providers": [],
       "resolution": "unresolved"
+    },
+    {
+      "consumer": "WorkClaimSweep",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkClaimSweep",
+      "field": "Locks",
+      "interface": "github.com/reliant-labs/reliant/internal/dblock.Service",
+      "methods": [],
+      "candidates": [
+        "DBLocks"
+      ],
+      "providers": [
+        "DBLocks"
+      ],
+      "resolution": "composition_expression"
     },
     {
       "consumer": "WorkDomain",

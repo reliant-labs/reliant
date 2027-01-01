@@ -5,6 +5,7 @@ import { FAILED_SEND_PREFIX } from "@reliantlabs/sdk/client";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -23,10 +24,16 @@ import {
   type Chat,
 } from "../gen/reliant/v1/chat_pb";
 import { activityLabel, chatRecency } from "../lib/agent-history";
-import { chats, openConversation } from "../lib/chats";
+import { chats, openConversation, workflows } from "../lib/chats";
+import {
+  eligibleWorkflowScalars,
+  rootScalarInputs,
+  validWorkflowScalar,
+  type WorkflowScalarValue,
+} from "../lib/workflow-settings";
 import type { ReviewFocus } from "../lib/inbox-item";
 import { connectClient } from "../lib/connect";
-import { modelOverride } from "../lib/composer-options";
+import { modeInput, modelInputPath, modelOverride } from "../lib/composer-options";
 import { runControl } from "../lib/run-controls";
 import { usePalette } from "../lib/theme";
 import { groupTurnWork } from "../lib/turn-work";
@@ -175,7 +182,16 @@ function Transcript({
     workflow: string;
     params: Record<string, JsonValue>;
     presets: Record<string, string>;
+    presetDirty: boolean;
   } | null>(null);
+  const scalarRef = useRef<{ token: object; values: Record<string, WorkflowScalarValue> }>({
+    token: {},
+    values: {},
+  });
+  const [scalarState, setScalarState] = useState<{
+    token: object;
+    values: Record<string, WorkflowScalarValue>;
+  }>({ token: {}, values: {} });
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
   const sendInFlight = useRef(false);
@@ -255,6 +271,54 @@ function Transcript({
     (current.accessLevel === undefined ||
       current.accessLevel === ChatAccessLevel.UNSPECIFIED ||
       current.accessLevel === ChatAccessLevel.MANAGE);
+  const definition = useQuery({
+    queryKey: ["composer-workflow", current.projectId, current.worktreeId, workflowName],
+    enabled: canConfigure && !current.generalChat && !!current.projectId && !!workflowName,
+    queryFn: ({ signal }) =>
+      workflows.getWorkflow(
+        { projectId: current.projectId, worktreeId: current.worktreeId, name: workflowName },
+        { signal },
+      ),
+  });
+  const workflow =
+    canConfigure && !current.generalChat && !definition.isError && !definition.data?.parseError
+      ? definition.data?.workflow
+      : undefined;
+  const inputs = workflow?.inputs ?? {};
+  const scalarInputs = rootScalarInputs(
+    inputs,
+    modeInput(inputs)?.name,
+    modelInputPath(inputs)?.[0],
+  );
+  const fields = eligibleWorkflowScalars(scalarInputs);
+  const scalarScope = JSON.stringify([
+    chat.id,
+    current.orgId,
+    current.projectId,
+    current.worktreeId,
+    workflowName,
+    canConfigure,
+  ]);
+  const schemaKey = JSON.stringify(fields);
+  const scalarToken = useMemo(
+    () => ({ scope: scalarScope, schema: schemaKey }),
+    [scalarScope, schemaKey],
+  );
+  useLayoutEffect(() => {
+    const previousToken = scalarRef.current.token as { scope?: string };
+    const currentFields = JSON.parse(schemaKey) as typeof fields;
+    const values =
+      previousToken.scope === scalarScope
+        ? Object.fromEntries(
+            Object.entries(scalarRef.current.values).filter(
+              ([name, value]) =>
+                currentFields[name] && validWorkflowScalar(currentFields[name], value),
+            ),
+          )
+        : {};
+    scalarRef.current = { token: scalarToken, values };
+    setScalarState({ token: scalarToken, values });
+  }, [scalarToken, scalarScope, schemaKey]);
   const uploads = useAttachments(current.orgId);
   const hasDraft = !!text.trim() || uploads.attachmentIds.length > 0;
   const canSend =
@@ -545,7 +609,7 @@ function Transcript({
 
   async function send() {
     if (!canSend || sendInFlight.current || runInFlight.current) return;
-    if (!canConfigure && (activeModel || activeOptions)) return;
+    if (!pendingSend.current && !canConfigure && (activeModel || activeOptions)) return;
     cancelJump();
     cancelResize();
     userScrolling.current = false;
@@ -555,7 +619,11 @@ function Transcript({
     list.current?.scrollToEnd({ animated: false });
     const body = text.trim();
     const ids = uploads.attachmentIds;
-    const draftKey = JSON.stringify([body, ids, activeModel, activeOptions]);
+    const scalarDraft = scalarRef.current.token === scalarToken ? scalarRef.current.values : {};
+    // Only explicit composer edits retire a pending request. Metadata/schema
+    // refreshes may filter the editable draft, but cannot change a retry's payload.
+    // Text/settings callbacks clear pendingSend; attachment edits are detected here.
+    const draftKey = JSON.stringify([body, ids]);
     if (pendingSend.current?.draftKey !== draftKey) {
       const workflowParams = {
         ...activeOptions?.params,
@@ -565,13 +633,14 @@ function Transcript({
               ...activeOptions?.params,
             })
           : {}),
+        ...scalarDraft,
       };
       pendingSend.current = {
         draftKey,
         workflowParams: Object.keys(workflowParams).length
           ? JSON.parse(JSON.stringify(workflowParams))
           : undefined,
-        selectedPresets: activeOptions ? { ...activeOptions.presets } : undefined,
+        selectedPresets: activeOptions?.presetDirty ? { ...activeOptions.presets } : undefined,
       };
     }
     const { workflowParams, selectedPresets } = pendingSend.current;
@@ -590,6 +659,10 @@ function Transcript({
       setText("");
       setModel(null);
       setOptions(null);
+      if (scalarRef.current.token === scalarToken) {
+        scalarRef.current = { token: scalarToken, values: {} };
+        setScalarState({ token: scalarToken, values: {} });
+      }
       uploads.clear();
     } catch {
       setSendError(
@@ -874,10 +947,39 @@ function Transcript({
                 selected={activeModel}
                 params={activeOptions?.params ?? {}}
                 selectedPresets={activeOptions?.presets ?? current.selectedPresets}
-                onOptionsChange={(params, presets, replacesModel) => {
+                scalarInputs={scalarInputs}
+                scalarScopeKey={JSON.stringify([scalarScope, schemaKey])}
+                scalarDraft={scalarState.token === scalarToken ? scalarState.values : {}}
+                onScalarChange={(name, value) => {
+                  if (
+                    !canConfigure ||
+                    scalarRef.current.token !== scalarToken ||
+                    !fields[name] ||
+                    (value !== undefined && !validWorkflowScalar(fields[name], value))
+                  )
+                    return;
+                  const values = { ...scalarRef.current.values };
+                  if (value === undefined) delete values[name];
+                  else values[name] = value;
+                  scalarRef.current = { token: scalarToken, values };
+                  pendingSend.current = null;
+                  setScalarState({ token: scalarToken, values });
+                }}
+                onOptionsChange={(params, presets, replacesModel, presetKeys) => {
                   pendingSend.current = null;
                   if (replacesModel) setModel(null);
-                  setOptions({ workflow: workflowName, params, presets });
+                  if (presetKeys && scalarRef.current.token === scalarToken) {
+                    const values = { ...scalarRef.current.values };
+                    for (const key of presetKeys) delete values[key];
+                    scalarRef.current = { token: scalarToken, values };
+                    setScalarState({ token: scalarToken, values });
+                  }
+                  setOptions({
+                    workflow: workflowName,
+                    params,
+                    presets,
+                    presetDirty: !!presetKeys || !!activeOptions?.presetDirty,
+                  });
                 }}
                 onSelect={(selection) => {
                   pendingSend.current = null;
