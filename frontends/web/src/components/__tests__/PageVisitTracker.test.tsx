@@ -22,6 +22,7 @@ const consent = vi.hoisted(() => ({
 vi.mock("../../hooks/privacy-queries", () => ({
   privacyConsent: () => consent,
   privacyConsentKnown: () => consent.known,
+  subscribePrivacyConsentCleared: () => () => {},
   subscribePrivacyConsent: (listener: (c: { analyticsEnabled: boolean; crashReportingEnabled: boolean }) => void) => {
     consent.listeners.add(listener);
     return () => consent.listeners.delete(listener);
@@ -40,9 +41,17 @@ vi.mock("../../services/controlPlane/config", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../services/controlPlane/config")>()),
   hasControlPlane: true,
 }));
-vi.mock("@reliantlabs/forge-web-runtime", () => ({ track: vi.fn() }));
+vi.mock("@reliantlabs/forge-web-runtime", () => ({
+  track: vi.fn(),
+  analyticsOptedOut: () => false,
+  optOutOfAnalytics: vi.fn(),
+  setTelemetryUser: vi.fn(),
+}));
+vi.mock("@reliantlabs/forge-web-runtime/telemetry", () => ({ setTelemetryAttributes: vi.fn() }));
 
 import { track } from "@reliantlabs/forge-web-runtime";
+import { beginSessionTransition, resetSessionOwnerForTests, setSessionOwner } from "../../lib/auth/sessionOwner";
+import { nameTelemetryUser, resetAnalyticsGateForTests, startAnalyticsGate } from "../../lib/analyticsGate";
 import { PageVisitTracker } from "../PageVisitTracker";
 import { routeTemplate } from "../../lib/pageVisit";
 import { resetShellForTests } from "../../lib/shell";
@@ -205,6 +214,8 @@ describe("routeTemplate", () => {
 describe("PageVisitTracker at startup, before the saved privacy settings load", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetSessionOwnerForTests();
+    setSessionOwner("u_a");
     consent.known = false;
     consent.analyticsEnabled = true; // the default, until the settings load
     consent.crashReportingEnabled = true;
@@ -258,6 +269,42 @@ describe("PageVisitTracker at startup, before the saved privacy settings load", 
     await waitFor(() => expect(pageEvents()).toHaveLength(1));
     expect(pageEvents()[0]).toEqual(["product.page_visited", expect.anything(), { org: "org_1" }]);
     bindActiveOrgUser(null);
+  });
+
+  it.each(["replacement", "sign-out and return"])("drops held org visits after account %s with telemetry running", async (transition) => {
+    resetAnalyticsGateForTests();
+    try {
+      consent.known = true;
+      nameTelemetryUser("u_a");
+      startAnalyticsGate()(true);
+      consent.known = false; // this account's next settings load is still pending
+      bindActiveOrgUser("u_a");
+      setEffectiveOrg("org_1");
+      const router = makeRouter("/settings");
+      render(<RouterProvider router={router} />);
+      await act(() => router.load());
+      expect(pageEvents()).toHaveLength(0);
+
+      beginSessionTransition();
+      nameTelemetryUser(null);
+      const nextUser = transition === "replacement" ? "u_b" : "u_a";
+      setSessionOwner(nextUser);
+      bindActiveOrgUser(nextUser);
+      setEffectiveOrg("org_2");
+      nameTelemetryUser(nextUser);
+      await act(() => router.navigate({ to: "/claim" }));
+      act(() => settingsLoad(true, true));
+
+      expect(pageEvents()).toHaveLength(1);
+      expect(pageEvents()[0]).toEqual([
+        "product.page_visited",
+        expect.objectContaining({ page_name: "/claim" }),
+        { org: "org_2" },
+      ]);
+    } finally {
+      resetAnalyticsGateForTests();
+      bindActiveOrgUser(null);
+    }
   });
 
   it("names the org of the page just committed, never the one navigated from", async () => {

@@ -34,7 +34,7 @@ export function useTasks(
     ? filtered.projectIds.filter((id) => !scope.narrowed || scope.projectIds.includes(id))
     : scope.projectIds;
   // An empty RPC projectIds means all projects, not an empty intersection.
-  const noMatches = !!filtered.projectIds && !projectIds.length;
+  const noMatches = scope.ready && !!filtered.projectIds && !projectIds.length;
   const read = useListWorkTasksInfinite(
     { orgId, ...filtered, ...where, projectIds, pageSize },
     { ...LIVE, enabled: enabled && !!orgId && scope.ready && !noMatches },

@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { privacyConsentKnown, subscribePrivacyConsent } from "../hooks/privacy-queries";
 import { trackEvent } from "../lib/analytics";
+import { currentSessionOwner, type SessionOwner } from "../lib/auth/sessionOwner";
 import { demoLayerRequested } from "../lib/demoLayer";
 import { getConfirmedOrgId } from "../lib/orgScope";
 import { getBrandEntry, getShell } from "../lib/shell";
@@ -23,7 +24,8 @@ import { isSampleApp } from "./Forge/Sample/sampleApp";
  * replays events queued before telemetry starts, so a returning user who
  * opted out would be tracked. When the settings load, the held visits are
  * sent if analytics is enabled and dropped if not. Each keeps the org it was
- * made in, which may not be the one on screen by then.
+ * made in, which may not be the one on screen by then. Visits from a session
+ * that has since signed out or been replaced are discarded.
  *
  * A page of the forge tour's sample app (Forge/Sample/sampleApp.ts) carries
  * `sample: "true"`: its template is a real console page's, and a funnel must
@@ -59,7 +61,7 @@ export function PageVisitTracker({ firstVisitProps }: { firstVisitProps?: Record
     },
   });
   const previous = useRef<string | undefined>(undefined);
-  const held = useRef<{ props: Record<string, string>; org: string | null }[]>([]);
+  const held = useRef<{ props: Record<string, string>; org: string | null; owner: SessionOwner }[]>([]);
 
   useEffect(
     () =>
@@ -67,7 +69,11 @@ export function PageVisitTracker({ firstVisitProps }: { firstVisitProps?: Record
         const visits = held.current;
         held.current = [];
         if (!consent.analyticsEnabled) return;
-        for (const { props, org } of visits) trackEvent("page_visited", props, org);
+        for (const { props, org, owner } of visits) {
+          // Keep workspace snapshots only within the session that made them.
+          if (owner.epoch !== currentSessionOwner().epoch) continue;
+          trackEvent("page_visited", props, org);
+        }
       }),
     [],
   );
@@ -87,7 +93,7 @@ export function PageVisitTracker({ firstVisitProps }: { firstVisitProps?: Record
     if (demoLayerRequested() || privacyConsentKnown()) {
       trackEvent("page_visited", props);
     } else {
-      held.current.push({ props, org: getConfirmedOrgId() });
+      held.current.push({ props, org: getConfirmedOrgId(), owner: currentSessionOwner() });
       if (held.current.length > MAX_HELD_VISITS) held.current.shift();
     }
     // firstVisitProps is fixed for the page load; only a navigation is a visit.

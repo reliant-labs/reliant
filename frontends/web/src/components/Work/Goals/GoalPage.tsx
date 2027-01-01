@@ -188,7 +188,7 @@ function GoalAttributes({ orgId, goal, goals, links, who }: { orgId: string; goa
       </Row>
       {linkGroups(links).map((group) => (
         <Row key={group.heading} label={group.heading}>
-          <LinkList links={group.links} />
+          <LinkList links={group.links} who={who} />
         </Row>
       ))}
       <WriteError message={error} onDismiss={clearError} />

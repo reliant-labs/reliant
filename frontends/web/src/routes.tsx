@@ -257,6 +257,8 @@ const BoardPage = lazyRoute(
   () => import('./components/Work/Board/BoardPage'), 'BoardPage')
 const ListPage = lazyRoute(
   () => import('./components/Work/List/ListPage'), 'ListPage')
+const WorkSettingsPage = lazyRoute(
+  () => import('./components/Work/Settings/SettingsPage'), 'SettingsPage')
 const TaskPage = lazyRoute(
   () => import('./components/Work/Task/TaskPage'), 'TaskPage')
 const GoalsPage = lazyRoute(
@@ -1175,10 +1177,11 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
   const tasksRoute = createRoute({ getParentRoute: authParent, path: '/tasks', component: TasksNowPage })
   const tasksBoardRoute = createRoute({ getParentRoute: authParent, path: '/tasks/board', component: BoardPage })
   const tasksListRoute = createRoute({ getParentRoute: authParent, path: '/tasks/list', component: ListPage })
+  const tasksSettingsRoute = createRoute({ getParentRoute: authParent, path: '/tasks/settings', component: WorkSettingsPage })
   const goalsRoute = createRoute({ getParentRoute: authParent, path: '/tasks/goals', component: GoalsPage })
   const goalRoute = createRoute({ getParentRoute: authParent, path: '/tasks/goals/$goalId', component: GoalPage })
   const taskRoute = createRoute({ getParentRoute: authParent, path: '/tasks/$taskRef', component: TaskPage })
-  const workRoutes = [tasksRoute, tasksBoardRoute, tasksListRoute, goalsRoute, goalRoute, taskRoute] as const
+  const workRoutes = [tasksRoute, tasksBoardRoute, tasksListRoute, tasksSettingsRoute, goalsRoute, goalRoute, taskRoute] as const
 
   // Voice calls: start one, and every chat a call began.
   const phoneRoute = createRoute({ getParentRoute: authParent, path: '/phone', component: PhonePage })
