@@ -49,6 +49,7 @@ const PROD_OPTIONS: AuthOptions = {
   social: [
     { type: 'github', label: 'GitHub' },
     { type: 'google', label: 'Google' },
+    { type: 'apple', label: 'Apple' },
   ],
   mail: true,
 }
@@ -124,12 +125,13 @@ describe('ForgeSignIn — methods follow GET /auth/options', () => {
     await waitFor(() => expect(mocked.fetchAuthOptions).toHaveBeenCalled())
     expect(screen.queryByTestId('oauth-button-github')).toBeNull()
     expect(screen.queryByTestId('oauth-button-google')).toBeNull()
+    expect(screen.queryByTestId('oauth-button-apple')).toBeNull()
     expect(screen.queryByRole('button', { name: /email me a sign-in link/i })).toBeNull()
     expect(screen.queryByRole('button', { name: /continue with a passkey/i })).toBeNull()
     expect(screen.queryByRole('button', { name: /forgot password/i })).toBeNull()
   })
 
-  it('renders GitHub and Google from options.social and starts each with the way back', async () => {
+  it('renders GitHub, Google and Apple from options.social and starts each with the way back', async () => {
     mocked.fetchAuthOptions.mockResolvedValue(PROD_OPTIONS)
     mocked.socialStart.mockResolvedValue(undefined)
     render(<ForgeSignIn />)
@@ -137,11 +139,16 @@ describe('ForgeSignIn — methods follow GET /auth/options', () => {
     fireEvent.click(await screen.findByTestId('oauth-button-github'))
     await waitFor(() => expect(mocked.socialStart).toHaveBeenCalledWith('github', '/inbox'))
 
-    // Both buttons stay disabled until GitHub's start has returned.
+    // The others stay disabled until GitHub's start has returned.
     const google = screen.getByTestId('oauth-button-google')
     await waitFor(() => expect(google).toBeEnabled())
     fireEvent.click(google)
     await waitFor(() => expect(mocked.socialStart).toHaveBeenCalledWith('google', '/inbox'))
+
+    const apple = screen.getByTestId('oauth-button-apple')
+    await waitFor(() => expect(apple).toBeEnabled())
+    fireEvent.click(apple)
+    await waitFor(() => expect(mocked.socialStart).toHaveBeenCalledWith('apple', '/inbox'))
   })
 
   it('shows a failed provider round trip', async () => {
