@@ -544,6 +544,23 @@ export const transcriptRules: Array<{
     ],
   },
   {
+    rule: "the environment is not a flag's value, and may arrive as JSON input",
+    actual: () => [
+      deployedEnvOf("forge env deploy --release v1 prod"),
+      deployOfShellCall('{"command":"forge env deploy prod"}', { content: "" })
+        ?.env,
+    ],
+    expected: ["prod", "prod"],
+  },
+  {
+    rule: "a shared reader gets no row built from a call's arguments",
+    actual: () => {
+      const { question, machine, automation } = SHARED.surfaced;
+      return { question, machine, automation };
+    },
+    expected: { question: false, machine: false, automation: false },
+  },
+  {
     rule: "each tool adds to its own count",
     actual: () =>
       [
