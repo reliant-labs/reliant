@@ -494,7 +494,11 @@ func TestEnsureBatchWorkspace_ThreadBoundWorktree(t *testing.T) {
 	}
 	got = a.ensureBatchWorkspace(ctx, rtx, calls, runsAll, "")
 	assert.Empty(t, got.path, "the batch is not moved off the thread's workspace")
-	assert.Contains(t, got.note, `"feature-x"`)
-	assert.Contains(t, got.note, "no longer exists")
-	assert.NotContains(t, got.note, "ran in", "it must not claim the calls ran elsewhere")
+	assert.Empty(t, got.note)
+	// Refused, not run into the missing directory: a write would create it.
+	refusal := got.refusalFor(calls[0])
+	assert.Contains(t, refusal, "Nothing ran")
+	assert.Contains(t, refusal, `"feature-x"`)
+	assert.Contains(t, refusal, "no longer exists")
+	assert.Contains(t, refusal, "the agent that spawned you")
 }

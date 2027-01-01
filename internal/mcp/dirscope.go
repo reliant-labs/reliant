@@ -2,8 +2,10 @@
 package mcp
 
 import (
+	"fmt"
 	"strings"
 
+	"github.com/reliant-labs/reliant/internal/osutil"
 	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
@@ -64,6 +66,20 @@ func resolveServerDir(cfg projectconfig.MCPServer, projectPath string) string {
 		return d
 	}
 	return normalizeProjectPath(projectPath)
+}
+
+// projectFolderMissing refuses to start serverName for a project whose folder is
+// not on this machine. Its process would inherit the daemon's directory and
+// answer from whatever tree that is. An explicit Dir is the user's own choice of
+// tree and keeps the client's warning; a server reached by URL has no directory.
+func projectFolderMissing(serverName string, cfg projectconfig.MCPServer, projectPath string) error {
+	if cfg.Type != projectconfig.MCPStdio || strings.TrimSpace(cfg.Dir) != "" {
+		return nil
+	}
+	if err := osutil.ValidateWorkingDir(projectPath); err != nil {
+		return fmt.Errorf("MCP server %q was not started: the project's %w", serverName, err)
+	}
+	return nil
 }
 
 // projectPathPlaceholders are the spellings a config may use in `args` to mean
