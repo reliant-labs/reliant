@@ -189,15 +189,15 @@ func TestPurge_RemovesEveryChatKeyedTable(t *testing.T) {
 }
 
 // Deleting the account removes the launch events that outlived their chats and
-// name neither a chat nor an activation, with the checks and pool waiters that
-// hang on them, and nothing else.
+// name neither a chat nor an activation, also when their project is already
+// gone, with the checks and pool waiters that hang on them, and nothing else.
 func TestPurge_RemovesLaunchEventsThatOutlivedTheirChats(t *testing.T) {
 	repo, rawDB, cleanup := db.SetupTestDBWithRawDB(t)
 	defer cleanup()
 	ctx := context.Background()
 	const victim, bystander = "user-gone", "user-kept"
 	for _, user := range []string{victim, bystander} {
-		_, chat := seedChatOwner(t, rawDB, user)
+		project, chat := seedChatOwner(t, rawDB, user)
 		mustExec(t, rawDB, `INSERT INTO trigger_events (id, user_id, kind, dedupe_key, occurred_at, outcome, chat_id, payload, capacity_project_id, capacity_workflow_ref, capacity_order)
 			SELECT $1 || k, $1, k, $1 || k, $3, 'launched', $2, '{"parent_chat_id": "caller"}', CASE WHEN slot THEN 'p' END, CASE WHEN slot THEN 'wf' END,
 				CASE WHEN slot THEN nextval('trigger_capacity_order_seq') END
@@ -210,6 +210,9 @@ func TestPurge_RemovesLaunchEventsThatOutlivedTheirChats(t *testing.T) {
 			VALUES ($1 || '-pool', 'event:' || $1, $1, 'p', $1 || 'webhook')`, user)
 		if err := store.RemoveChat(ctx, repo.ORM(), chat); err != nil {
 			t.Fatalf("RemoveChat: %v", err)
+		}
+		if err := store.DeleteUserProject(ctx, repo.ORM(), project, user); err != nil {
+			t.Fatalf("DeleteUserProject: %v", err)
 		}
 	}
 	count := func(table, user string) int {

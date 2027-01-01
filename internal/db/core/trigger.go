@@ -924,8 +924,8 @@ type TriggerEventFilters struct {
 	Outcomes  []TriggerEventOutcome
 	After     *TriggerEventCursor
 	Limit     int
-	// Replayable leaves out the firings whose run's chat was deleted and
-	// their payload with it: there is nothing to run again.
+	// Replayable leaves out the firings whose run's chat was deleted: what
+	// they held of it is gone, so there is nothing to run again.
 	Replayable bool
 }
 

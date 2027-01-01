@@ -17,9 +17,6 @@ import (
 // "chat not found" — and errors.Is(err, ErrChatNotFound) still holds.
 var ErrChatNotFound = svcerr.NotFound("chat")
 
-// ErrChatDeleted refuses a new chat under the id of one deleted for good.
-var ErrChatDeleted = svcerr.AlreadyExists("chat was deleted")
-
 // ChatState represents the notification/lifecycle state of a chat.
 type ChatState = reliantv1.ChatState
 

@@ -94,7 +94,8 @@ func TestInboundDeliveryLaunchesOnceAndAdoptsTheReceiversRow(t *testing.T) {
 }
 
 // Once a delivery's chat is deleted for good, the same delivery, and a late
-// fire of it, start no second run: the event stays, without its payload.
+// fire of it, start no second run: the event stays, without its payload and
+// with the key it was recorded under.
 func TestInboundRedeliveryAfterItsChatIsDeletedStartsNothing(t *testing.T) {
 	for _, tc := range []struct {
 		name, key string
@@ -135,7 +136,7 @@ func assertRedeliveryStartsNothing(t *testing.T, kind core.TriggerEventKind, key
 	require.Len(t, events, 1)
 	assert.Empty(t, events[0].Event.Payload)
 	assert.Nil(t, events[0].Event.ChatID)
-	assert.NotContains(t, events[0].Event.DedupeKey, "Ada")
+	assert.Equal(t, ev.DedupeKey, events[0].Event.DedupeKey)
 }
 
 // An inbound launch — a webhook delivery or a provider event — gives its run

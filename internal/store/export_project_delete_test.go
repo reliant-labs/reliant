@@ -93,3 +93,6 @@ func SetProjectDeleteBeforeFinal(f func(ctx context.Context, projectID string)) 
 	prev := projectDeleteBeforeFinal.Swap(&f)
 	return func() { projectDeleteBeforeFinal.Store(prev) }
 }
+
+// DigestEventKey is the digest form of a trigger event's key.
+var DigestEventKey = digestEventKey

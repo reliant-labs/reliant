@@ -752,8 +752,11 @@ func TestLaunchOfADeletedChatStartsNothing(t *testing.T) {
 	assert.Len(t, starter.startedIDs(), started, "the repeat started a run")
 	_, err = store.GetChat(ctx, repo.ORM(), chatID)
 	require.ErrorIs(t, err, core.ErrChatNotFound)
-	_, err = store.GetTriggerEventByDedupe(ctx, repo.ORM(), ev.Kind, chatID)
-	require.ErrorIs(t, err, core.ErrTriggerEventNotFound, "the refused start left its event")
+	// The event stays, with the key the repeat was recognized by.
+	recorded, err := store.GetTriggerEventByDedupe(ctx, repo.ORM(), ev.Kind, chatID)
+	require.NoError(t, err)
+	assert.Empty(t, recorded.Payload)
+	assert.Nil(t, recorded.ChatID)
 }
 
 // lateLookups is the event store as launches see it that each looked for an

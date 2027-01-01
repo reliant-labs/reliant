@@ -29,7 +29,7 @@ const launchEventMarker = "text-of-the-chat"
 
 // deletedChatColumn is what deletedChatEventColumns says of a column
 // after its chat is deleted on its own: taken, and what is there instead, or
-// kept, and why it holds no text.
+// kept, and why. Only the keys that stay can hold text.
 type deletedChatColumn struct {
 	taken bool
 	why   string
@@ -43,18 +43,19 @@ func keptNoText(why string) deletedChatColumn {
 // deletedChatEventColumns is every column of trigger_events and of the tables
 // that hang on it, and what becomes of it when the event's chat is deleted on
 // its own (singleChatPurgeSteps). A column that stays holds no text of the
-// chat, for the reason given; some hold a name a person chose, and say so.
+// chat, for the reason given; some hold a name a person chose, and say so, and
+// the keys can hold what a caller put into them.
 var deletedChatEventColumns = map[string]map[string]deletedChatColumn{
 	"trigger_events": {
 		"id":                           keptNoText("an id"),
 		"trigger_id":                   keptNoText("an id"),
 		"user_id":                      keptNoText("an id"),
 		"kind":                         keptNoText("one of a fixed set"),
-		"dedupe_key":                   takenText("a digest for start_run, webhook and integration events; otherwise ids and times"),
-		"delivery_key":                 takenText("a digest: only webhook and integration events have one"),
+		"dedupe_key":                   keptNoText("the key a repeat is recognized by: ids and times, or what start_run's caller, a webhook's sender or an integration's source named the event"),
+		"delivery_key":                 keptNoText("the sender's key for the delivery, as dedupe_key"),
 		"occurred_at":                  keptNoText("a time"),
 		"created_at":                   keptNoText("a time"),
-		"payload":                      takenText("{}"),
+		"payload":                      takenText("{}, or for a start_run the calling chat's id alone"),
 		"outcome":                      keptNoText("one of a fixed set"),
 		"outcome_detail":               takenText("a fixed sentence, or which event superseded the run"),
 		"chat_id":                      keptNoText("an id, set to NULL"),
@@ -433,9 +434,9 @@ func TestAHeldSlotCountsTheSameAfterItsChatIsDeleted(t *testing.T) {
 	}
 }
 
-// Deleting a chat for good takes the text its launch event holds. The event of
-// an activation stays in the activation's history; one of no activation goes,
-// unless something still reads it.
+// Deleting a chat for good takes the text its launch event holds and keeps the
+// event, with the key a repeat is recognized by. The event of an automation
+// that has been deleted goes, unless something still reads it.
 func TestRemoveChatTakesWhatItsLaunchEventHolds(t *testing.T) {
 	t.Parallel()
 	const superseded = store.TriggerCapacitySupersededPrefix + "ev-newer"
@@ -454,11 +455,13 @@ func TestRemoveChatTakesWhatItsLaunchEventHolds(t *testing.T) {
 			sql: `UPDATE trigger_events SET outcome_detail = '', run_status = 'completed', run_outcome = 'succeeded' WHERE id = 'ev'`, stays: true},
 		{name: "of an activation, superseded", seed: launchEventSeed{kind: core.TriggerEventKindWebhook, trigger: "trg"},
 			sql: `UPDATE trigger_events SET outcome_detail = '` + superseded + `' WHERE id = 'ev'`, stays: true, want: superseded},
-		{name: "of no activation", seed: launchEventSeed{kind: core.TriggerEventKindChatStart}},
+		{name: "of a chat a person started", seed: launchEventSeed{kind: core.TriggerEventKindChatStart}, stays: true, want: store.TriggerEventDetailRemoved},
+		{name: "of a manual run", seed: launchEventSeed{kind: core.TriggerEventKindManualRun}, stays: true, want: store.TriggerEventDetailRemoved},
 		{name: "of an activation deleted since", seed: launchEventSeed{kind: core.TriggerEventKindWebhook, trigger: "trg"}, sql: `DELETE FROM triggers WHERE id = 'trg'`},
+		{name: "a schedule's, its activation deleted since", seed: launchEventSeed{kind: core.TriggerEventKindSchedule}},
 		{name: "of a start_run call", seed: launchEventSeed{kind: core.TriggerEventKindAgentStartRun}, stays: true, want: store.TriggerEventDetailRemoved},
 		{name: "of a run started through the API", seed: launchEventSeed{kind: core.TriggerEventKindAgentStartRun},
-			sql: `UPDATE trigger_events SET payload = payload - 'parent_chat_id' WHERE id = 'ev'`},
+			sql: `UPDATE trigger_events SET payload = payload - 'parent_chat_id' WHERE id = 'ev'`, stays: true, want: store.TriggerEventDetailRemoved},
 		{name: "holding a capacity slot", seed: launchEventSeed{kind: core.TriggerEventKindWebhook, slot: true}, stays: true, want: store.TriggerEventDetailRemoved},
 		{name: "its slot released", seed: launchEventSeed{kind: core.TriggerEventKindWebhook, slot: true},
 			sql: `UPDATE trigger_events SET capacity_released = true WHERE id = 'ev'`},
@@ -486,6 +489,12 @@ func TestRemoveChatTakesWhatItsLaunchEventHolds(t *testing.T) {
 				t.Error("another chat's event or check changed")
 			}
 			ev, err := store.GetTriggerEventByDedupe(ctx, env.ORM, tc.seed.kind, "ev:"+launchEventMarker)
+			withoutKeys := func() string {
+				t.Helper()
+				text := rowText(t, env, "trigger_events", "ev")
+				text = strings.ReplaceAll(text, "ev:"+launchEventMarker+":delivery", "")
+				return strings.ReplaceAll(text, "ev:"+launchEventMarker, "")
+			}
 			if !tc.stays {
 				if !errors.Is(err, core.ErrTriggerEventNotFound) || rowText(t, env, "trigger_events", "ev") != "" {
 					t.Fatalf("the event stayed: %+v, %v", ev, err)
@@ -495,8 +504,14 @@ func TestRemoveChatTakesWhatItsLaunchEventHolds(t *testing.T) {
 			if err != nil {
 				t.Fatalf("the event went: %v", err)
 			}
-			if text := rowText(t, env, "trigger_events", "ev"); strings.Contains(text, launchEventMarker) {
+			if text := withoutKeys(); strings.Contains(text, launchEventMarker) {
 				t.Errorf("the event still holds text of the chat: %s", text)
+			}
+			if ev.DedupeKey != "ev:"+launchEventMarker {
+				t.Errorf("the key changed to %q", ev.DedupeKey)
+			}
+			if parent, _ := ev.Payload["parent_chat_id"].(string); tc.seed.kind == core.TriggerEventKindAgentStartRun && tc.sql == "" && (parent != "caller" || len(ev.Payload) != 1) {
+				t.Errorf("payload = %v, want the calling chat's id alone", ev.Payload)
 			}
 			if ev.OutcomeDetail != tc.want || ev.ChatID != nil {
 				t.Errorf("detail %q, chat %v; want detail %q and no chat", ev.OutcomeDetail, ev.ChatID, tc.want)
@@ -517,7 +532,8 @@ func TestALaunchEventThatOutlivesItsChatHoldsNoText(t *testing.T) {
 		seed  launchEventSeed
 		stays bool
 	}{
-		{name: "ordinary chat", seed: launchEventSeed{kind: core.TriggerEventKindChatStart}},
+		{name: "ordinary chat", seed: launchEventSeed{kind: core.TriggerEventKindChatStart}, stays: true},
+		{name: "schedule of a deleted automation", seed: launchEventSeed{kind: core.TriggerEventKindSchedule}},
 		{name: "start_run", seed: launchEventSeed{kind: core.TriggerEventKindAgentStartRun}, stays: true},
 		{name: "held slot", seed: launchEventSeed{kind: core.TriggerEventKindWebhook, slot: true}, stays: true},
 		{name: "open check", seed: launchEventSeed{kind: core.TriggerEventKindWebhook, check: "open"}, stays: true},
@@ -543,7 +559,8 @@ func TestALaunchEventThatOutlivesItsChatHoldsNoText(t *testing.T) {
 			if (text != "") != tc.stays {
 				t.Fatalf("the event is there: %v, want %v", text != "", tc.stays)
 			}
-			if strings.Contains(text, launchEventMarker) {
+			kept := strings.ReplaceAll(strings.ReplaceAll(text, "ev:"+launchEventMarker+":delivery", ""), "ev:"+launchEventMarker, "")
+			if strings.Contains(kept, launchEventMarker) {
 				t.Errorf("the event holds text of the chat: %s", text)
 			}
 			if tc.seed.check == "" {
@@ -678,31 +695,116 @@ func TestAFailureReportedDuringTheChatsDeletionIsNotKept(t *testing.T) {
 }
 
 // A repeated delivery is the event already recorded, by either key, after its
-// chat is deleted too. The stored digest is not itself a key.
+// chat is deleted too: the keys are kept as they were recorded.
 func TestARepeatedDeliveryAfterItsChatIsDeletedIsTheRecordedEvent(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
-		name, key string
-		kind      core.TriggerEventKind
-	}{
-		{"webhook", "trg:key:call Ada back", core.TriggerEventKindWebhook},
-		{"alert", "trg:alert.firing:alert/prod/Ada's checkout is slow/f00d/firing/1700000000", core.TriggerEventKindIntegration},
-	} {
+	for _, tc := range repeatedDeliveries {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assertRepeatedDeliveryIsRecorded(t, tc.kind, tc.key)
+			env := storetest.New(t)
+			seedProjectWithChat(t, env, "proj", "chat")
+			seedStoreTrigger(t, env, "trg", "proj")
+			seedLaunchEvent(t, env, launchEventSeed{id: "ev", chat: "chat", kind: tc.kind, trigger: "trg", dedupe: tc.key})
+			removeChat(t, env, "chat")
+			assertRepeatedDeliveryIsRecorded(t, env, tc.kind, tc.key)
+			var dedupe, delivery string
+			if err := env.SQL.QueryRowContext(context.Background(), `SELECT dedupe_key, delivery_key FROM trigger_events WHERE id = 'ev'`).Scan(&dedupe, &delivery); err != nil {
+				t.Fatal(err)
+			}
+			if dedupe != tc.key || delivery != tc.key+":delivery" {
+				t.Errorf("keys %q and %q changed", dedupe, delivery)
+			}
 		})
 	}
 }
 
-func assertRepeatedDeliveryIsRecorded(t *testing.T, kind core.TriggerEventKind, key string) {
-	t.Helper()
+// An event that holds its keys as digests is found by the keys themselves, by
+// every lookup and insert. Nothing writes digests yet: a release that does
+// needs every server that is running, or rolled back to, to read them.
+func TestAnEventThatHoldsItsKeysAsDigestsIsFoundByThem(t *testing.T) {
+	t.Parallel()
+	for _, tc := range repeatedDeliveries {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			env := storetest.New(t)
+			ctx := context.Background()
+			seedProjectWithChat(t, env, "proj", "chat")
+			seedStoreTrigger(t, env, "trg", "proj")
+			seedLaunchEvent(t, env, launchEventSeed{id: "ev", chat: "chat", kind: tc.kind, trigger: "trg", dedupe: tc.key})
+			digest, deliveryDigest := store.DigestEventKey(tc.key), store.DigestEventKey(tc.key+":delivery")
+			execOrFatal(t, env, `UPDATE trigger_events SET dedupe_key = $1, delivery_key = $2 WHERE id = 'ev'`, digest, deliveryDigest)
+
+			assertRepeatedDeliveryIsRecorded(t, env, tc.kind, tc.key)
+
+			if ev, err := store.GetTriggerEventByDedupe(ctx, env.ORM, tc.kind, tc.key); err != nil || ev.ID != "ev" {
+				t.Errorf("GetTriggerEventByDedupe = %+v, %v; want the recorded event", ev, err)
+			}
+			created, err := store.InsertTriggerEventIfAbsent(ctx, env.ORM, &core.TriggerEvent{ID: "insert", UserID: "owner", Kind: tc.kind, DedupeKey: tc.key,
+				OccurredAt: projectDeleteWriterNow, CreatedAt: projectDeleteWriterNow, Outcome: core.TriggerEventPending, Payload: map[string]any{}})
+			if err != nil || created || rowText(t, env, "trigger_events", "insert") != "" {
+				t.Errorf("a repeated insert: created=%v, %v; want nothing recorded", created, err)
+			}
+			// A digest is not itself a key a caller can give.
+			for _, key := range []string{"trg:" + digest, "key:caller:" + digest} {
+				if ev, err := store.GetTriggerEventByDedupe(ctx, env.ORM, tc.kind, key); !errors.Is(err, core.ErrTriggerEventNotFound) {
+					t.Errorf("the key %q found %+v, %v", key, ev, err)
+				}
+			}
+		})
+	}
+}
+
+// Inserts that wait for a rewrite of the key to its digest succeed against the
+// constraint once it commits, and are taken back: the check after the insert
+// is its own statement, which sees the digest.
+func TestRepeatsDuringARewriteOfTheKeyRecordNothing(t *testing.T) {
+	t.Parallel()
 	env := storetest.New(t)
 	ctx := context.Background()
+	const key = "key:caller:nightly"
 	seedProjectWithChat(t, env, "proj", "chat")
-	seedStoreTrigger(t, env, "trg", "proj")
-	seedLaunchEvent(t, env, launchEventSeed{id: "ev", chat: "chat", kind: kind, trigger: "trg", dedupe: key})
-	removeChat(t, env, "chat")
+	seedLaunchEvent(t, env, launchEventSeed{id: "ev", chat: "chat", kind: core.TriggerEventKindAgentStartRun, dedupe: key})
+	holder := env.HoldLocks(t, `UPDATE trigger_events SET dedupe_key = '`+store.DigestEventKey(key)+`' WHERE id = 'ev'`)
+
+	type result struct {
+		created bool
+		err     error
+	}
+	results := make(chan result, 2)
+	for _, id := range []string{"again-1", "again-2"} {
+		go func() {
+			created, err := store.InsertTriggerEventIfAbsent(ctx, env.ORM, &core.TriggerEvent{ID: id, UserID: "owner", Kind: core.TriggerEventKindAgentStartRun, DedupeKey: key,
+				OccurredAt: projectDeleteWriterNow, CreatedAt: projectDeleteWriterNow, Outcome: core.TriggerEventLaunched, Payload: map[string]any{"parent_chat_id": "caller"}})
+			results <- result{created, err}
+		}()
+	}
+	testkit.Eventually(t, "both repeats wait", func() bool { return lockWaiters(t, env) == 2 })
+	holder.Commit()
+
+	for range 2 {
+		if r := testkit.Receive(t, "a repeat", results); r.err != nil || r.created {
+			t.Errorf("a repeat: created=%v, %v; want nothing recorded", r.created, r.err)
+		}
+	}
+	var events int
+	if err := env.SQL.QueryRowContext(ctx, `SELECT count(*) FROM trigger_events`).Scan(&events); err != nil || events != 1 {
+		t.Errorf("%d events, %v; want the one recorded", events, err)
+	}
+}
+
+var repeatedDeliveries = []struct {
+	name, key string
+	kind      core.TriggerEventKind
+}{
+	{"webhook", "trg:key:call Ada back", core.TriggerEventKindWebhook},
+	{"alert", "trg:alert.firing:alert/prod/Ada's checkout is slow/f00d/firing/1700000000", core.TriggerEventKindIntegration},
+}
+
+// assertRepeatedDeliveryIsRecorded admits the delivery of event "ev" again, by
+// each of its keys, and expects nothing to run.
+func assertRepeatedDeliveryIsRecorded(t *testing.T, env *storetest.Env, kind core.TriggerEventKind, key string) {
+	t.Helper()
+	ctx := context.Background()
 	trg := "trg"
 	for _, tc := range []struct {
 		name, dedupe string
@@ -722,41 +824,6 @@ func assertRepeatedDeliveryIsRecorded(t *testing.T, kind core.TriggerEventKind, 
 		if stored.ID != "ev" && (!created || stored.Outcome != core.TriggerEventSkipped) {
 			t.Errorf("%s: created=%v, event %s (%s); want the recorded event, or a skipped one", tc.name, created, stored.ID, stored.Outcome)
 		}
-	}
-	var digest string
-	if err := env.SQL.QueryRowContext(ctx, `SELECT dedupe_key FROM trigger_events WHERE id = 'ev'`).Scan(&digest); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.HasPrefix(digest, "sha256:") || len(digest) != len("sha256:")+64 {
-		t.Fatalf("dedupe_key = %q, want a digest", digest)
-	}
-	if text := rowText(t, env, "trigger_events", "ev"); strings.Contains(text, "Ada") {
-		t.Errorf("the event still holds its key's text: %s", text)
-	}
-	for _, key := range []string{"trg:" + digest, "key:caller:" + digest} {
-		if ev, err := store.GetTriggerEventByDedupe(ctx, env.ORM, kind, key); !errors.Is(err, core.ErrTriggerEventNotFound) {
-			t.Errorf("the key %q found %+v, %v", key, ev, err)
-		}
-	}
-}
-
-// A second event recorded under a key whose digest an earlier one holds does not
-// keep its own chat from being deleted. The key still finds the first event.
-func TestRemoveChatOfASecondEventUnderADigestedKey(t *testing.T) {
-	t.Parallel()
-	env := storetest.New(t)
-	const key = "key:caller:nightly"
-	for _, id := range []string{"1", "2"} {
-		seedProjectWithChat(t, env, "proj-"+id, "chat-"+id)
-		seedLaunchEvent(t, env, launchEventSeed{id: "ev-" + id, chat: "chat-" + id, kind: core.TriggerEventKindAgentStartRun, dedupe: key})
-		removeChat(t, env, "chat-"+id)
-		if text := rowText(t, env, "trigger_events", "ev-"+id); text == "" || strings.Contains(text, key) {
-			t.Errorf("event %s = %q, want it there without its key", id, text)
-		}
-	}
-	ev, err := store.GetTriggerEventByDedupe(context.Background(), env.ORM, core.TriggerEventKindAgentStartRun, key)
-	if err != nil || ev.ID != "ev-1" {
-		t.Errorf("the key finds %+v, %v; want the first event", ev, err)
 	}
 }
 
@@ -831,15 +898,34 @@ func assertRepeatsDuringDeletionRecordNothing(t *testing.T, seed launchEventSeed
 	}
 }
 
-// A repeat in a SERIALIZABLE transaction whose snapshot is older than the
-// deletion does not see what the deletion left: it fails with a serialization
-// error, runs again and records nothing.
-func TestARepeatWithASnapshotFromBeforeTheDeletionRecordsNothing(t *testing.T) {
+// A repeat in a SERIALIZABLE transaction whose snapshot is older than a
+// deletion of the event's chat, or than a rewrite of its key to the digest,
+// does not see what that left: it fails with a serialization error, runs again
+// and records nothing.
+func TestARepeatWithASnapshotFromBeforeTheChangeRecordsNothing(t *testing.T) {
 	t.Parallel()
+	const key = "key:caller:nightly"
+	for name, change := range map[string]func(ctx context.Context, env *storetest.Env) error{
+		"the chat's deletion": func(ctx context.Context, env *storetest.Env) error {
+			return store.RemoveChat(ctx, env.ORM, "chat")
+		},
+		"a rewrite of the key": func(ctx context.Context, env *storetest.Env) error {
+			_, err := env.SQL.ExecContext(ctx, `UPDATE trigger_events SET dedupe_key = $1 WHERE id = 'ev'`, store.DigestEventKey(key))
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			assertRepeatWithAnOlderSnapshotRecordsNothing(t, key, change)
+		})
+	}
+}
+
+func assertRepeatWithAnOlderSnapshotRecordsNothing(t *testing.T, key string, change func(ctx context.Context, env *storetest.Env) error) {
+	t.Helper()
 	env := storetest.New(t)
 	ctx := context.Background()
 	seedProjectWithChat(t, env, "proj", "chat")
-	const key = "key:caller:nightly"
 	seedLaunchEvent(t, env, launchEventSeed{id: "ev", chat: "chat", kind: core.TriggerEventKindAgentStartRun, dedupe: key})
 
 	attempts, created := 0, true
@@ -852,7 +938,7 @@ func TestARepeatWithASnapshotFromBeforeTheDeletionRecordsNothing(t *testing.T) {
 		}
 		if attempts == 1 {
 			// On its own connection, after the snapshot above.
-			if err := store.RemoveChat(ctx, env.ORM, "chat"); err != nil {
+			if err := change(ctx, env); err != nil {
 				return err
 			}
 		}
@@ -873,25 +959,6 @@ func TestARepeatWithASnapshotFromBeforeTheDeletionRecordsNothing(t *testing.T) {
 	}
 	if text := rowText(t, env, "trigger_events", "again"); text != "" {
 		t.Errorf("the repeat left its row: %s", text)
-	}
-}
-
-// The id of a chat deleted for good is not used again.
-func TestInsertChatRefusesTheIDOfADeletedChat(t *testing.T) {
-	t.Parallel()
-	env := storetest.New(t)
-	ctx := context.Background()
-	seedProjectWithChat(t, env, "proj", "chat")
-	chat, err := store.GetChat(ctx, env.ORM, "chat")
-	if err != nil {
-		t.Fatal(err)
-	}
-	removeChat(t, env, "chat")
-	if err := store.InsertChat(ctx, env.ORM, chat); !errors.Is(err, core.ErrChatDeleted) {
-		t.Fatalf("InsertChat = %v, want ErrChatDeleted", err)
-	}
-	if _, err := store.GetChat(ctx, env.ORM, "chat"); !errors.Is(err, core.ErrChatNotFound) {
-		t.Fatalf("GetChat = %v, want ErrChatNotFound: the refused insert left a row", err)
 	}
 }
 

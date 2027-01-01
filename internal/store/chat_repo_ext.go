@@ -166,16 +166,6 @@ func InsertChat(ctx context.Context, db orm.Context, chat *core.Chat) error {
 		if err := CreateChat(ctx, db, chatToRow(chat)); err != nil {
 			return fmt.Errorf("failed to create chat: %w", recoveryAdmissionError(err))
 		}
-		// A start its client named has the same chat id each time it is sent,
-		// so a late repeat names a chat that may be deleted for good. Read
-		// after the insert, which waits for a delete of that id in flight.
-		var deleted bool
-		if err := db.Bun().NewRaw(`SELECT EXISTS (SELECT 1 FROM purged_chats WHERE chat_id = ?)`, chat.ID).Scan(ctx, &deleted); err != nil {
-			return fmt.Errorf("failed to check for a deleted chat: %w", err)
-		}
-		if deleted {
-			return core.ErrChatDeleted
-		}
 		return StartChatInboxNote(ctx, db, chat.ID)
 	})
 }

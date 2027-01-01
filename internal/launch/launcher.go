@@ -768,10 +768,6 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 		if errors.Is(err, errEndUserDeleted) {
 			return nil, errEndUserDeleted
 		}
-		if errors.Is(err, core.ErrChatDeleted) {
-			// A repeat of a start whose chat has been deleted since.
-			return nil, &AlreadyLaunchedError{ChatID: chatID, ChatDeleted: true}
-		}
 		if errors.Is(err, db.ErrOrgChanged) {
 			return nil, &ValidationError{Kind: ValidationFailedPrecondition, Reason: "the project's organization changed while the chat was being started; try again"}
 		}

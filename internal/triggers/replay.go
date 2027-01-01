@@ -7,7 +7,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/triggers/triggerspec"
 )
@@ -172,11 +174,6 @@ func ParseReplayKind(kind string) (core.TriggerEventKind, error) {
 // ReplayFromProto reads a wire ReplayEvent and the original event's sender. An
 // empty kind stays empty: the caller resolves it from the declaration
 // (ReplayKind, or MapReplay).
-//
-// The payload is the client's copy: event_id is recorded, never read back. So
-// a recorded event sent without its payload is refused rather than run on
-// nothing. Every event a trigger receives has one until its run's chat is
-// deleted.
 func ReplayFromProto(r *reliantv1.ReplayEvent, sender *reliantv1.TriggerSender) (Replay, error) {
 	out := Replay{
 		TriggerName: strings.TrimSpace(r.GetTriggerName()),
@@ -200,9 +197,6 @@ func ReplayFromProto(r *reliantv1.ReplayEvent, sender *reliantv1.TriggerSender) 
 	if r.GetPayload() != nil {
 		out.Payload = r.GetPayload().AsMap()
 	}
-	if out.EventID != "" && len(out.Payload) == 0 {
-		return Replay{}, fmt.Errorf("the event %s came without its payload, so there is nothing to run again; to run on a payload of your own, do not name an event", out.EventID)
-	}
 	if sender != nil {
 		out.Sender = &core.TriggerSender{
 			Kind:        core.TriggerSenderKind(sender.GetKind()),
@@ -212,4 +206,31 @@ func ReplayFromProto(r *reliantv1.ReplayEvent, sender *reliantv1.TriggerSender) 
 		}
 	}
 	return out, nil
+}
+
+// ReplayedEvents reads whether a recorded event can be run again.
+type ReplayedEvents interface {
+	TriggerEventChatDeleted(ctx context.Context, userID, eventID string) (bool, error)
+}
+
+// ErrReplayedEventDeleted refuses a replay that names an event whose run's chat
+// was deleted. ListReplayEvents offers none of them; this is for a list read
+// before the deletion, and a client that names one by itself.
+var ErrReplayedEventDeleted = svcerr.FailedPrecondition("the chat of this event's run was deleted, so the event cannot be run again; to run on a payload of your own, do not name an event")
+
+// CheckReplayedEvent refuses a replay that names one of userID's events whose
+// run's chat was deleted, with ErrReplayedEventDeleted. The payload stays the
+// client's copy: event_id is recorded, and nothing else is read from it.
+func CheckReplayedEvent(ctx context.Context, events ReplayedEvents, userID string, replay Replay) error {
+	if replay.EventID == "" {
+		return nil
+	}
+	deleted, err := events.TriggerEventChatDeleted(ctx, userID, replay.EventID)
+	if err != nil {
+		return fmt.Errorf("read the replayed event: %w", err)
+	}
+	if deleted {
+		return ErrReplayedEventDeleted
+	}
+	return nil
 }
