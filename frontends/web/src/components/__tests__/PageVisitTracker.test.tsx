@@ -47,7 +47,10 @@ vi.mock("@reliantlabs/forge-web-runtime", () => ({
   optOutOfAnalytics: vi.fn(),
   setTelemetryUser: vi.fn(),
 }));
-vi.mock("@reliantlabs/forge-web-runtime/telemetry", () => ({ setTelemetryAttributes: vi.fn() }));
+vi.mock("@reliantlabs/forge-web-runtime/telemetry", () => ({
+  setCrashReportUser: vi.fn(),
+  setTelemetryAttributes: vi.fn(),
+}));
 
 import { track } from "@reliantlabs/forge-web-runtime";
 import { beginSessionTransition, resetSessionOwnerForTests, setSessionOwner } from "../../lib/auth/sessionOwner";
@@ -276,7 +279,7 @@ describe("PageVisitTracker at startup, before the saved privacy settings load", 
     try {
       consent.known = true;
       nameTelemetryUser("u_a");
-      startAnalyticsGate()(true);
+      startAnalyticsGate()();
       consent.known = false; // this account's next settings load is still pending
       bindActiveOrgUser("u_a");
       setEffectiveOrg("org_1");
@@ -305,6 +308,63 @@ describe("PageVisitTracker at startup, before the saved privacy settings load", 
       resetAnalyticsGateForTests();
       bindActiveOrgUser(null);
     }
+  });
+
+  it("sends a signed-out visit after the first sign-in, once, naming no org", async () => {
+    resetSessionOwnerForTests();
+    const router = makeRouter("/claim", { rid: "visitor_12345678", journey: "forge" });
+    render(<RouterProvider router={router} />);
+    await act(() => router.load());
+
+    setSessionOwner("u_new");
+    bindActiveOrgUser("u_new");
+    setEffectiveOrg("org_new");
+    act(() => settingsLoad(true, true));
+
+    expect(pageEvents()).toEqual([
+      ["product.page_visited", expect.objectContaining({ page_name: "/claim", rid: "visitor_12345678", journey: "forge" })],
+    ]);
+    bindActiveOrgUser(null);
+  });
+
+  // The tracker is above every auth guard, so it can see the first page before
+  // the saved session is restored.
+  it("keeps a returning person's first visit, made before their session was restored", async () => {
+    resetSessionOwnerForTests();
+    const router = makeRouter("/", { rid: "visitor_12345678" });
+    render(<RouterProvider router={router} />);
+    await act(() => router.load());
+
+    setSessionOwner("u_a");
+    bindActiveOrgUser("u_a");
+    setEffectiveOrg("org_1");
+    await act(() => router.navigate({ to: "/settings" }));
+    act(() => settingsLoad(true, true));
+
+    expect(pageEvents()).toEqual([
+      ["product.page_visited", expect.objectContaining({ page_name: "/", rid: "visitor_12345678" })],
+      ["product.page_visited", expect.objectContaining({ page_name: "/settings" }), { org: "org_1" }],
+    ]);
+    bindActiveOrgUser(null);
+  });
+
+  it("names no org on a visit made while the account is changing", async () => {
+    const router = makeRouter("/");
+    bindActiveOrgUser("u_a");
+    setEffectiveOrg("org_1");
+    render(<RouterProvider router={router} />);
+    await act(() => router.load());
+
+    // Nobody's page now, though the org store still holds A's org.
+    beginSessionTransition();
+    await act(() => router.navigate({ to: "/settings" }));
+    setSessionOwner("u_b");
+    bindActiveOrgUser("u_b");
+    act(() => settingsLoad(true, true));
+
+    // A's own first visit is gone with A.
+    expect(pageEvents()).toEqual([["product.page_visited", expect.objectContaining({ page_name: "/settings" })]]);
+    bindActiveOrgUser(null);
   });
 
   it("names the org of the page just committed, never the one navigated from", async () => {

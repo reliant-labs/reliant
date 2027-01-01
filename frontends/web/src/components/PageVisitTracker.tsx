@@ -24,8 +24,12 @@ import { isSampleApp } from "./Forge/Sample/sampleApp";
  * replays events queued before telemetry starts, so a returning user who
  * opted out would be tracked. When the settings load, the held visits are
  * sent if analytics is enabled and dropped if not. Each keeps the org it was
- * made in, which may not be the one on screen by then. Visits from a session
- * that has since signed out or been replaced are discarded.
+ * made in, which may not be the one on screen by then.
+ *
+ * A held visit made by an account that has since signed out or been replaced
+ * is discarded. One made as nobody (signed out, before the session is
+ * restored, or mid-change of account) is sent, naming no org: the org store
+ * may still hold the previous account's.
  *
  * A page of the forge tour's sample app (Forge/Sample/sampleApp.ts) carries
  * `sample: "true"`: its template is a real console page's, and a funnel must
@@ -70,8 +74,8 @@ export function PageVisitTracker({ firstVisitProps }: { firstVisitProps?: Record
         held.current = [];
         if (!consent.analyticsEnabled) return;
         for (const { props, org, owner } of visits) {
-          // Keep workspace snapshots only within the session that made them.
-          if (owner.epoch !== currentSessionOwner().epoch) continue;
+          // An account's visit is never sent under another's.
+          if (owner.userId !== null && owner.epoch !== currentSessionOwner().epoch) continue;
           trackEvent("page_visited", props, org);
         }
       }),
@@ -93,7 +97,8 @@ export function PageVisitTracker({ firstVisitProps }: { firstVisitProps?: Record
     if (demoLayerRequested() || privacyConsentKnown()) {
       trackEvent("page_visited", props);
     } else {
-      held.current.push({ props, org: getConfirmedOrgId(), owner: currentSessionOwner() });
+      const owner = currentSessionOwner();
+      held.current.push({ props, org: owner.userId === null ? null : getConfirmedOrgId(), owner });
       if (held.current.length > MAX_HELD_VISITS) held.current.shift();
     }
     // firstVisitProps is fixed for the page load; only a navigation is a visit.
