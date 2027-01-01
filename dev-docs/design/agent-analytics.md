@@ -445,8 +445,7 @@ The recommendation:
   processor, with a test that a content attribute never reaches the staff
   exporter. This is the single most important property of the feature: capture must
   not turn Reliant's own ClickStack into a store of customer prompts.
-- **Redacted and bounded.** The same secret patterns as `internal/telemetry/redact.go`
-  run first; a per-attribute size cap; truncation is flagged.
+- **Redacted and bounded.** The secret patterns of `forge/pkg/redact` run first; a per-attribute size cap; truncation is flagged.
 - **A disclosure.** Exported content bypasses the chat's sharing ACL, so the
   setting says that an org admin enabling it makes transcripts readable by whoever
   holds the destination.
