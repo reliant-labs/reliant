@@ -40,6 +40,9 @@ func keptNoText(why string) deletedChatColumn {
 	return deletedChatColumn{why: why}
 }
 
+// keptKey is a column that stays as it was recorded, text and all.
+func keptKey(why string) deletedChatColumn { return deletedChatColumn{why: why} }
+
 // deletedChatEventColumns is every column of trigger_events and of the tables
 // that hang on it, and what becomes of it when the event's chat is deleted on
 // its own (singleChatPurgeSteps). A column that stays holds no text of the
@@ -51,8 +54,8 @@ var deletedChatEventColumns = map[string]map[string]deletedChatColumn{
 		"trigger_id":                   keptNoText("an id"),
 		"user_id":                      keptNoText("an id"),
 		"kind":                         keptNoText("one of a fixed set"),
-		"dedupe_key":                   keptNoText("the key a repeat is recognized by: ids and times, or what start_run's caller, a webhook's sender or an integration's source named the event"),
-		"delivery_key":                 keptNoText("the sender's key for the delivery, as dedupe_key"),
+		"dedupe_key":                   keptKey("the key a repeat is recognized by: ids and times, or what start_run's caller, a webhook's sender or an integration's source named the event"),
+		"delivery_key":                 keptKey("the sender's key for the delivery, as dedupe_key"),
 		"occurred_at":                  keptNoText("a time"),
 		"created_at":                   keptNoText("a time"),
 		"payload":                      takenText("{}, or for a start_run the calling chat's id alone"),
@@ -691,6 +694,39 @@ func TestAFailureReportedDuringTheChatsDeletionIsNotKept(t *testing.T) {
 	ev, err := store.GetTriggerEventByDedupe(ctx, env.ORM, core.TriggerEventKindWebhook, "ev:"+launchEventMarker)
 	if err != nil || ev.OutcomeDetail != store.TriggerEventDetailRemoved {
 		t.Errorf("the event = %+v, %v; want the detail %q", ev, err, store.TriggerEventDetailRemoved)
+	}
+}
+
+// Previous-release inserts and delivery lookups must still recognize a retry
+// after this release deletes its chat, including after a rollback.
+func TestDeletedChatRetainsPreviousReleaseDedupeProtection(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []core.TriggerEventKind{core.TriggerEventKindAgentStartRun, core.TriggerEventKindWebhook, core.TriggerEventKindIntegration} {
+		t.Run(string(kind), func(t *testing.T) {
+			t.Parallel()
+			env := storetest.New(t)
+			ctx := context.Background()
+			seedProjectWithChat(t, env, "proj", "chat")
+			seedStoreTrigger(t, env, "trg", "proj")
+			const key = "key:caller:retry text"
+			seedLaunchEvent(t, env, launchEventSeed{id: "ev", chat: "chat", kind: kind, trigger: "trg", dedupe: key})
+			removeChat(t, env, "chat")
+			// Exactly the old insert's conflict target: no digest-aware check.
+			res, err := env.SQL.ExecContext(ctx, `INSERT INTO trigger_events
+				(id, user_id, kind, dedupe_key, occurred_at, payload, outcome)
+				VALUES ('old-retry', 'owner', $1, $2, $3, '{}', 'pending')
+				ON CONFLICT (kind, dedupe_key) DO NOTHING`, string(kind), key, projectDeleteWriterNow)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n, err := res.RowsAffected(); err != nil || n != 0 {
+				t.Fatalf("old insert created %d rows, %v; must not launch again", n, err)
+			}
+			var id string
+			if err := env.SQL.QueryRowContext(ctx, `SELECT id FROM trigger_events WHERE kind = $1 AND (delivery_key = $2 OR dedupe_key = $2)`, string(kind), key+":delivery").Scan(&id); err != nil || id != "ev" {
+				t.Fatalf("old delivery lookup = %q, %v; want ev", id, err)
+			}
+		})
 	}
 }
 

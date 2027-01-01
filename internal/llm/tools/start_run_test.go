@@ -467,4 +467,14 @@ func TestStartRun_RepeatAfterItsRunsChatIsDeleted(t *testing.T) {
 	require.True(t, again.IsError, again.Content)
 	assert.Equal(t, "Could not start the run: "+ErrStartedRunDeleted.Error(), again.Content)
 	assert.Len(t, starter.calls(), 1)
+
+	// The event keeps the key as it was recorded, which the release before this
+	// one finds a repeat by. The stored form is a key like any other to a caller.
+	var storedKey string
+	require.NoError(t, repo.DB().QueryRow(`SELECT dedupe_key FROM trigger_events WHERE kind = 'agent.start_run' AND chat_id IS NULL`).Scan(&storedKey))
+	assert.True(t, strings.HasSuffix(storedKey, ":"+params.DedupeKey), storedKey)
+	params.DedupeKey = storedKey
+	other := startRunCall(t, repo, starter, caller, "toolu_3", params)
+	require.False(t, other.IsError, other.Content)
+	assert.NotContains(t, other.Metadata, "already_started")
 }

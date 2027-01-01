@@ -250,6 +250,28 @@ func TestRunNow_ReplayOfADeletedChatsEventIsRefused(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// An empty object is a recorded or an edited payload like any other, also of
+// an event id that names nothing recorded.
+func TestRunNow_ReplayOfAnEventWithAnEmptyPayloadStarts(t *testing.T) {
+	t.Parallel()
+
+	f := newBuilderTestFixture(t)
+	f.saveWorkflow(t, "test-user", "triage", runNowDeclaringYAML)
+	resp, err := f.runNow(&reliantv1.RunNowRequest{
+		Workflow: "triage", Message: "Triage it.",
+		Replay: &reliantv1.ReplayEvent{TriggerName: "new-issue", EventId: "ev-1", Kind: "integration", Payload: &structpb.Struct{}},
+	})
+	require.NoError(t, err)
+	chatID := resp.Msg.GetChat().GetId()
+	require.NotEmpty(t, chatID)
+	event, err := store.GetTriggerEventByChatID(f.ctx, f.repo.ORM(), chatID)
+	require.NoError(t, err)
+	replay, ok := event.Payload["replay"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "ev-1", replay["event_id"])
+	assert.Contains(t, f.seedText(t, chatID), "Triage it.")
+}
+
 // Another user's workflow does not resolve for the caller: owner-only.
 func TestRunNow_IsOwnerOnly(t *testing.T) {
 	t.Parallel()
