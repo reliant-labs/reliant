@@ -1,5 +1,6 @@
 import { useState, useMemo, memo } from "react";
-import { ContentBlockType, MessageRole } from "../../gen/reliant/v1/chat_pb";
+import { COMPACTION_PREFIX } from "@reliantlabs/app-core/transcript-message";
+import { ContentBlockType } from "../../gen/reliant/v1/chat_pb";
 import { History } from "lucide-react";
 import { QuietRow } from "./QuietRow";
 import { MarkdownRenderer } from "./MarkdownRenderer";
@@ -11,9 +12,6 @@ interface CompactionMessageProps {
   chatId?: string | null;
 }
 
-// Prefix that identifies compaction messages
-const COMPACTION_PREFIX = "This session is being continued from a previous conversation";
-
 /**
  * Extract text content from a proto Message's contentBlocks
  */
@@ -23,14 +21,7 @@ function getTextContent(message: Message): string {
   return textBlock?.content || "";
 }
 
-/**
- * Checks if a message is a compaction/continuation message
- */
-export function isCompactionMessage(message: Message): boolean {
-  if (message.role !== MessageRole.SYSTEM) return false;
-  const textContent = getTextContent(message);
-  return textContent.startsWith(COMPACTION_PREFIX);
-}
+export { isCompactionMessage } from "@reliantlabs/app-core/transcript-message";
 
 /**
  * Extracts and processes the summary content from a compaction message.

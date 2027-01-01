@@ -64,7 +64,7 @@ func TestLoopBudget_SpawnSendOnAUsedUpBudget(t *testing.T) {
 	})
 	executor := toolexec.NewRemoteExecutor(nil)
 	executor.SetServerExecutor(toolexec.NewLocalToolExecutor(factory))
-	registerProduction(t, env, repo, budgetAgentYAML, &Activities{
+	registry := registerProduction(t, env, repo, budgetAgentYAML, &Activities{
 		ToolsFactory: factory,
 		ToolExecutor: workerTools{executor},
 		LLMUsage:     usage,
@@ -72,6 +72,11 @@ func TestLoopBudget_SpawnSendOnAUsedUpBudget(t *testing.T) {
 			return model, nil
 		},
 	}, map[string]bool{"LoadPresetParams": true})
+	// Completion is part of this test: the production terminal status write
+	// closes the child's mailbox. The grants harness normally stubs that write.
+	status, err := registry.Get("WorkflowStatus")
+	require.NoError(t, err)
+	env.RegisterActivityWithOptions(status, activity.RegisterOptions{Name: "WorkflowStatus", DisableAlreadyRegisteredCheck: true})
 	env.RegisterActivityWithOptions(func(context.Context, types.LoadPresetParamsInput) (map[string]interface{}, error) {
 		return map[string]interface{}{}, nil
 	}, activity.RegisterOptions{Name: "LoadPresetParams"})

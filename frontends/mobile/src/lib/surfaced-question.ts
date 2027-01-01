@@ -1,21 +1,12 @@
 import type { ChatState } from "@reliantlabs/sdk/client";
-import { ContentBlockType, ToolCallStatus } from "../gen/reliant/v1/chat_pb";
+import { ToolCallStatus } from "../gen/reliant/v1/chat_pb";
 import { parseQuestion } from "./chat-action-questions";
 import type { TranscriptMessage } from "./transcript-rows";
+import { heldMessages, toolCallOwners } from "./turn-work";
 
 /** Index once per state; only question updates authorize text, never tool bodies. */
 export function questionProjection(state: ChatState) {
-  const saved = new Set(state.messages.map((message) => message.id));
-  const owners = new Map<string, number>();
-  for (const message of [
-    ...state.messages,
-    ...Object.values(state.streaming).filter((m) => !saved.has(m.id)),
-  ]) {
-    for (const block of message.contentBlocks) {
-      if (block.type === ContentBlockType.TOOL_CALL && block.toolCallId)
-        owners.set(block.toolCallId, (owners.get(block.toolCallId) ?? 0) + 1);
-    }
-  }
+  const owners = toolCallOwners(heldMessages(state));
   const questions = new Map<string, ChatState["asyncQuestions"][number] | null>();
   for (const question of [...state.pendingQuestions, ...state.asyncQuestions]) {
     const id = question.tool_call_id;
@@ -26,7 +17,7 @@ export function questionProjection(state: ChatState) {
     if (!row.surfacedQuestion) return null;
     const block = row.contentBlocks[0];
     const id = block?.toolCallId;
-    const question = id && owners.get(id) === 1 ? questions.get(id) : undefined;
+    const question = id && owners.get(id)?.count === 1 ? questions.get(id) : undefined;
     const text = parseQuestion(question?.metadata)
       ?.items.map((item) => item.question)
       .join("\n\n");

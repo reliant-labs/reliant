@@ -22,3 +22,35 @@ export function timeoutLoadFactor(loadavg: readonly number[], cores: number, inG
   const floor = inGateLane ? GATE_LANE_MIN_FACTOR : 1;
   return Math.min(MAX_LOAD_FACTOR, Math.max(floor, byLoad));
 }
+
+export const BASE_TEST_TIMEOUT_MS = 5_000;
+
+/** What raising one test file's limits needs of vitest and Testing Library. */
+export interface FileTimeoutHost {
+  setConfig: (config: { testTimeout: number; hookTimeout: number }) => void;
+  setAsyncUtilTimeout: (ms: number) => void;
+  log: (line: string) => void;
+}
+
+/**
+ * The factor above is read once, when vitest loads its config, and a long run
+ * can meet far more load later (2027-01-01: a test took 11.6s against the 10s
+ * a run started with, as the load went from ~75 to ~150 on 48 cores). So
+ * src/test/setup.ts asks again before each test file, and raises that file's
+ * limits when the load now gives more than the run started with. It only
+ * raises, from the run's start value; vitest resets the config after each file.
+ * A raised limit is said, so a test that has become slow does not hide behind
+ * it. `startMs` 0 or NaN, or an explicit VITEST_TIMEOUT_MS: nothing changes.
+ */
+export function raiseFileTimeout(
+  env: { startMs: number; explicitTimeout: boolean; explicitAsyncUtil: boolean },
+  loadavg: readonly number[],
+  cores: number,
+  host: FileTimeoutHost,
+): void {
+  const ms = BASE_TEST_TIMEOUT_MS * timeoutLoadFactor(loadavg, cores, false);
+  if (env.explicitTimeout || !(env.startMs > 0) || ms <= env.startMs) return;
+  host.setConfig({ testTimeout: ms, hookTimeout: Math.max(10_000, ms * 2) });
+  if (!env.explicitAsyncUtil) host.setAsyncUtilTimeout(Math.round(ms / 2));
+  host.log(`test timeout raised to ${ms}ms for this file (run started at ${env.startMs}ms): load ${Math.round(Math.max(...loadavg))} on ${cores} CPUs`);
+}

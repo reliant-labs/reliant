@@ -361,6 +361,7 @@ func TestDaemonOfflinePauseMessageDoesNotClaimTheMachineStopped(t *testing.T) {
 	require.Contains(t, DaemonOfflinePauseMessage, "two minutes")
 	require.Contains(t, DaemonOfflinePauseMessage, "may still be reconnecting")
 	require.NotContains(t, DaemonOfflinePauseMessage, "Start your machine")
+	require.Contains(t, DaemonOfflinePauseMessage, "unless someone paused it")
 }
 
 // The production breaker waits DaemonOfflinePauseGrace; the e2e stories'

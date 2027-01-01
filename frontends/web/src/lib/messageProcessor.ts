@@ -10,6 +10,7 @@
  * Processing works directly with typed contentBlocks — no JSON parsing needed.
  */
 
+import { contentSegments } from "@reliantlabs/app-core/transcript-segments";
 import { ContentBlockType, ToolCallStatus } from "../gen/reliant/v1/chat_pb";
 import type { Attachment, Message } from "../types/chat";
 import type { Approval } from "../gen/reliant/v1/approval_pb";
@@ -140,22 +141,9 @@ export function processMessage(
     };
   }
 
-  const toolCallsById = new Map<string, ToolCallData>();
   const toolResultsById = new Map<string, ToolResultData>();
-  const approvalsById = new Map<string, Approval>();
-  const toolCallOrder: string[] = [];
   let text = "";
   let isStreaming = false;
-
-  // Ordered timeline of what appeared where, preserving text↔tool interleaving.
-  // Text entries carry their run of characters; call entries carry a tool-call
-  // id (resolved to a ToolExecution after the walk). Tool results attach to
-  // their call and never produce a timeline entry.
-  type TimelineEntry =
-    | { type: "text"; content: string }
-    | { type: "thinking"; content: string }
-    | { type: "call"; id: string };
-  const timeline: TimelineEntry[] = [];
 
   // Sort blocks by index for consistent ordering
   const sortedBlocks = [...blocks].sort((a, b) => {
@@ -164,60 +152,27 @@ export function processMessage(
     return indexA - indexB;
   });
 
+  const callIds = new Set<string>();
   for (const block of sortedBlocks) {
     if (block.type === ContentBlockType.TOOL_CALL) {
-      const callId = block.toolCallId || block.id || `streaming-tool-${block.index ?? toolCallOrder.length}`;
-
-      if (toolCallsById.has(callId)) continue;
-
-      // Input stays undefined until the block carries one. A tool call that is
-      // still streaming has no input yet, and the renderers key their pending
-      // state off `input === undefined` — substituting a placeholder here makes
-      // a half-arrived call indistinguishable from one that was invoked with no
-      // arguments.
-      let input: Record<string, unknown> | string | undefined;
-      if (block.input) {
-        try {
-          input = JSON.parse(block.input);
-        } catch {
-          input = block.input;
-        }
-      }
-
-      const call: ToolCallData = {
-        id: callId,
-        name: block.toolName || "",
-        input,
-        finished: block.input !== undefined,
-        content_block_id: block.id,
-        durableStatus: block.toolCallStatus,
-        durableStartedAt: block.startedAt,
-        durableCompletedAt: block.completedAt,
-        childWorkflowId: block.childWorkflowId,
-      };
-      if (block.bodyElided) {
-        call.inputElided = true;
-        if (block.bodySize !== undefined) call.inputSize = Number(block.bodySize);
-      }
+      const callId = block.toolCallId || block.id || `streaming-tool-${block.index ?? callIds.size}`;
+      if (callIds.has(callId)) continue;
+      callIds.add(callId);
 
       // Check for streaming state
-      if (!call.name || block.input === undefined) {
+      if (!block.toolName || block.input === undefined) {
         isStreaming = true;
       }
-
-      toolCallsById.set(callId, call);
-      toolCallOrder.push(callId);
-      timeline.push({ type: "call", id: callId });
 
       // Resolve this call's result by id from the results index the store
       // injects. Results arrive as their own TOOL messages and the server does
       // not copy them onto the call block, so the join by tool_call_id is the
       // only source. Name is the call id (no renderer reads result.name here).
-      const indexed = resultsByCallId[call.id];
+      const indexed = resultsByCallId[callId];
       if (indexed) {
-        toolResultsById.set(call.id, {
-          tool_call_id: call.id,
-          name: call.id,
+        toolResultsById.set(callId, {
+          tool_call_id: callId,
+          name: callId,
           content: indexed.content || "",
           is_error: Boolean(indexed.is_error),
           attachments: indexed.attachments,
@@ -242,95 +197,71 @@ export function processMessage(
 
       if (result.tool_call_id && !toolResultsById.has(result.tool_call_id)) {
         toolResultsById.set(result.tool_call_id, result);
-
-        // Create synthetic call for orphaned results
-        if (!toolCallsById.has(result.tool_call_id)) {
-          const syntheticCall: ToolCallData = {
-            id: result.tool_call_id,
-            name: result.name,
-            input: "{}",
-            finished: true,
-          };
-          toolCallsById.set(result.tool_call_id, syntheticCall);
-          toolCallOrder.push(result.tool_call_id);
-          timeline.push({ type: "call", id: result.tool_call_id });
-        }
+        // A result ahead of its call stands for it (as contentSegments has it).
+        callIds.add(result.tool_call_id);
       }
     } else if (block.type === ContentBlockType.TEXT) {
-      const textContent = block.content || "";
-      text += textContent;
-      timeline.push({ type: "text", content: textContent });
+      text += block.content || "";
 
       if (block.content === undefined || block.content === "") {
         isStreaming = true;
       }
-    } else if (block.type === ContentBlockType.THINKING) {
-      // Readable reasoning: kept for the "Thought" row, never folded into
-      // `text` (copy and search read that). REDACTED_THINKING falls through
-      // to nothing: its content is ciphertext and must never render.
-      const thought = block.content?.trim() ? block.content : "";
-      if (thought) timeline.push({ type: "thinking", content: thought });
     }
   }
 
-  // Resolve each renderable tool call once (dedup + skip nameless "still
-  // identifying" calls), keyed by id so both the flat list and the ordered
-  // segments draw from the same source of truth.
-  const executionById = new Map<string, ToolExecution>();
   const toolExecutions: ToolExecution[] = [];
-
-  for (const id of toolCallOrder) {
-    if (executionById.has(id)) continue;
-
-    const call = toolCallsById.get(id);
-    if (!call) continue;
-
-    // Filter out tool calls without a name — still being identified
-    if (!call.name) continue;
-
-    const result = toolResultsById.get(id);
-    const approval =
-      approvalsById.get(id) ||
-      approvals.find((a) => a.entityId === call.content_block_id);
-
-    const execution: ToolExecution = { call, result, approval };
-    executionById.set(id, execution);
-    toolExecutions.push(execution);
-  }
-
-  // Walk the timeline into ordered segments, coalescing consecutive entries of
-  // the same kind: a run of text blocks becomes one text segment, a run of
-  // tool calls becomes one tools segment. This is what keeps a tool call that
-  // occurred mid-message from rendering after all the prose.
-  const segments: MessageSegment[] = [];
-  for (const entry of timeline) {
-    if (entry.type === "text") {
-      if (entry.content === "") continue; // empty streaming placeholder text
-      const last = segments[segments.length - 1];
-      if (last?.kind === "text") {
-        last.text += entry.content;
-      } else {
-        segments.push({ kind: "text", text: entry.content });
-      }
-    } else if (entry.type === "thinking") {
-      const last = segments[segments.length - 1];
-      if (last?.kind === "thinking") {
-        last.text += `\n\n${entry.content}`;
-      } else {
-        segments.push({ kind: "thinking", text: entry.content });
-      }
+  const toExecution = (id: string, name: string, block: (typeof blocks)[number]): ToolExecution => {
+    let call: ToolCallData;
+    if (block.type !== ContentBlockType.TOOL_CALL) {
+      // A result whose call is not in this message: a synthetic call for it.
+      call = { id, name, input: "{}", finished: true };
     } else {
-      const execution = executionById.get(entry.id);
-      if (!execution) continue; // filtered (nameless) or already placed
-      const last = segments[segments.length - 1];
-      if (last?.kind === "tools") {
-        last.executions.push(execution);
-      } else {
-        segments.push({ kind: "tools", executions: [execution] });
+      // Input stays undefined until the block carries one. A tool call that is
+      // still streaming has no input yet, and the renderers key their pending
+      // state off `input === undefined` — substituting a placeholder here makes
+      // a half-arrived call indistinguishable from one that was invoked with no
+      // arguments.
+      let input: Record<string, unknown> | string | undefined;
+      if (block.input) {
+        try {
+          input = JSON.parse(block.input);
+        } catch {
+          input = block.input;
+        }
       }
-      executionById.delete(entry.id); // place each execution once
+      call = {
+        id,
+        name,
+        input,
+        finished: block.input !== undefined,
+        content_block_id: block.id,
+        durableStatus: block.toolCallStatus,
+        durableStartedAt: block.startedAt,
+        durableCompletedAt: block.completedAt,
+        childWorkflowId: block.childWorkflowId,
+      };
+      if (block.bodyElided) {
+        call.inputElided = true;
+        if (block.bodySize !== undefined) call.inputSize = Number(block.bodySize);
+      }
     }
-  }
+    const execution: ToolExecution = {
+      call,
+      result: toolResultsById.get(id),
+      approval: approvals.find((a) => a.entityId === call.content_block_id),
+    };
+    toolExecutions.push(execution);
+    return execution;
+  };
+
+  // The order of prose, thinking and calls is the rule web and native share.
+  // Tool results attach to their call and take no place of their own, and a
+  // call still being identified (no name) is left out.
+  const segments: MessageSegment[] = contentSegments(blocks).map((segment) =>
+    segment.kind === "tools"
+      ? { kind: "tools", executions: segment.calls.map(({ id, name, block }) => toExecution(id, name, block)) }
+      : { kind: segment.kind, text: segment.text },
+  );
 
   return {
     id: message.id,
