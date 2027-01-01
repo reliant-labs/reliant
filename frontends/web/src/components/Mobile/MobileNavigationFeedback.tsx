@@ -82,7 +82,7 @@ export function useMobileRouteWarmup() {
         // the router surfaces it if that screen is actually opened.
         void router
           .loadRouteChunk(route as Parameters<typeof router.loadRouteChunk>[0])
-          .catch(() => {});
+          ?.catch(() => {});
       }
     });
   }, [router, shellRouteId]);
