@@ -127,6 +127,7 @@ function staticGate(state: StepUpState, close: () => void): StepUpGate {
     hasPendingWrite: true,
     grantUntil: null,
     now: STEP_UP_NOW,
+    deletesEnvironment: false,
     run: (write) => write(),
     unlock: () => undefined,
     send: () => undefined,

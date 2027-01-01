@@ -142,8 +142,9 @@ func sameProvider(modelAtDriver, driver string) bool {
 // usage-limit waits' epoch (usageLimitWaiter.listen does that first): release a
 // self-pause armed on a provider-capacity failure, then resume every sub-agent
 // that stopped on one — or, with allStopped (the user pressed Resume), every
-// sub-agent that stopped on any failure — parents before children.
-func wakeBlockedThreads(ctx workflow.Context, pauser *pauseCoordinator, tracker *ChildWorkflowTracker, workflowID string, allStopped bool) {
+// sub-agent that stopped on any failure — parents before children. withinBudget
+// leaves those stopped whose budget is used up (ChildWorkflowTracker.wakeStopped).
+func wakeBlockedThreads(ctx workflow.Context, pauser *pauseCoordinator, tracker *ChildWorkflowTracker, workflowID string, allStopped, withinBudget bool) {
 	logger := workflow.GetLogger(ctx)
 	if pauser.releaseCapacityPause() && !workflow.IsReplaying(ctx) {
 		logger.Info("[CapacityWake] Released a pause the run took on a provider failure",
@@ -152,8 +153,12 @@ func wakeBlockedThreads(ctx workflow.Context, pauser *pauseCoordinator, tracker 
 	if tracker == nil || tracker.resumeStopped == nil {
 		return
 	}
+	resume := tracker.resumeStopped
+	if withinBudget && tracker.wakeStopped != nil {
+		resume = tracker.wakeStopped
+	}
 	for _, thread := range tracker.stoppedThreadsToWake(allStopped) {
-		if tracker.resumeStopped(ctx, thread) && !workflow.IsReplaying(ctx) {
+		if resume(ctx, thread) && !workflow.IsReplaying(ctx) {
 			logger.Info("[CapacityWake] Resumed a sub-agent that stopped on a provider failure",
 				"workflowID", workflowID, "thread", thread)
 		}

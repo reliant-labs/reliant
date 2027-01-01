@@ -30,7 +30,7 @@ import Status, { type StatusTone } from "@/components/forge-ui/status";
 import { cn } from "@/lib/utils";
 
 import { SiteInsightsHeader } from "./siteInsightsParts";
-import { AuditEmpty, AuditError, AuditHeaderCard, AuditSitePicker, AuditTargetNotice, ScoreCell } from "./siteAuditParts";
+import { AuditEmpty, AuditError, AuditHeaderCard, AuditSitePicker, AuditTargetNotice, MissingFilesNote, ScoreCell } from "./siteAuditParts";
 import type { AuditTarget, SiteAudit } from "./siteAuditModel";
 import { A11Y_GROUP_LABEL, a11yIssues, a11yRoutes, IMPACT_LABEL, IMPACTS, impactCounts, issuesByGroup, type A11yIssue, type A11yRouteRow, type Impact } from "./accessibilityInsightsModel";
 import { useAuditTarget, useSiteAudit } from "./useSiteAudit";
@@ -86,7 +86,7 @@ export function AccessibilityInsightsBody({ audit, target }: { audit: SiteAudit;
         </Card>
       ) : (
         <>
-          <RoutesTable rows={routes} selected={route} onSelect={(next) => setRoute(next === route ? null : next)} />
+          <RoutesTable audit={audit} rows={routes} selected={route} onSelect={(next) => setRoute(next === route ? null : next)} />
           <Issues issues={shown} route={route} onClearRoute={() => setRoute(null)} />
         </>
       )}
@@ -97,7 +97,7 @@ export function AccessibilityInsightsBody({ audit, target }: { audit: SiteAudit;
 const TH = "h-9 px-3 text-meta font-medium text-ink-muted whitespace-nowrap";
 const TD = "h-11 px-3 text-ui";
 
-function RoutesTable({ rows, selected, onSelect }: { rows: A11yRouteRow[]; selected: string | null; onSelect: (route: string) => void }) {
+function RoutesTable({ audit, rows, selected, onSelect }: { audit: SiteAudit; rows: A11yRouteRow[]; selected: string | null; onSelect: (route: string) => void }) {
   return (
     <section className="space-y-2" aria-labelledby="site-audit-a11y-routes-title">
       <h2 id="site-audit-a11y-routes-title" className="text-section text-ink">
@@ -142,6 +142,9 @@ function RoutesTable({ rows, selected, onSelect }: { rows: A11yRouteRow[]; selec
                       {row.route}
                     </button>
                     {!row.rendered && <span className="ml-2 text-meta text-ink-muted">not rendered</span>}
+                    <span className="ml-2">
+                      <MissingFilesNote audit={audit} route={row.route} />
+                    </span>
                   </td>
                   <td className={cn(TD, "text-right")}>
                     <ScoreCell score={row.score} />

@@ -478,6 +478,7 @@ function Agents({
   const recentChats = recent.data?.chats ?? [];
   const recentMachineFilter = useRecentMachineFilter({
     enabled: !readOnly,
+    subject,
     activeOrgId: orgId,
     defaultOrgId,
     multiOrg: organizations.length > 1,

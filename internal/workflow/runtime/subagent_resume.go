@@ -267,7 +267,7 @@ func stoppedAgentsAwaitingResume(ctx workflow.Context, chatID, rootThread string
 		if tracker.needsStoppedLookup(thread, rootThread) {
 			tracker.adoptStoppedSpawn(lookupStoppedSpawn(ctx, chatID, thread))
 		}
-		if rec := tracker.stoppedSpawnFor(thread); rec != nil {
+		if rec := tracker.stoppedSpawnFor(thread); rec != nil && !tracker.endsStoppedOnBudget(ctx, rec.handoff) {
 			stopped = append(stopped, rec.handoff)
 		}
 	}
@@ -522,6 +522,9 @@ type stoppedSpawnResumeDeps struct {
 	cancelledThreads    map[string]bool
 	makeThreadPauseCtrl func(string) *PauseController
 	makeThreadInterrupt func(string) *ThreadInterrupt
+	// withinBudget leaves the agent stopped when its budget is used up, unless
+	// someone other than the run's own agents wrote to it.
+	withinBudget bool
 }
 
 // resumeStoppedSpawn resumes the sub-agent on thread if it stopped on a
@@ -566,7 +569,11 @@ func resumeStoppedSpawn(ctx workflow.Context, thread string, deps stoppedSpawnRe
 	if workflow.GetVersion(ctx, resumeStoppedSubAgentChangeID, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
 		return false
 	}
+	if deps.withinBudget && tracker.budgetRefusesResume(ctx, h) {
+		return false
+	}
 
+	tracker.reuseSpawnBudgets(ctx, h.ToolCallID)
 	tracker.forgetStoppedSpawn(thread)
 	delete(tracker.notStopped, thread)
 	// The resumed run's first turn reads everything rung for it so far. Were
@@ -721,6 +728,10 @@ func stoppedMidStep(ctx workflow.Context, pauseCtrl *PauseController) bool {
 func retriesForUnreadMessage(ctx workflow.Context, tracker *ChildWorkflowTracker, exhaustion retryExhaustionError) bool {
 	thread := exhaustion.Thread
 	if tracker == nil || thread == "" || !tracker.wakeSinceLastTurn(thread) {
+		return false
+	}
+	// On a used-up budget the run's own agents buy no further turn.
+	if m, _ := firstUsedUp(budgetsOf(ctx), workflow.Now(ctx)); m != nil && tracker.unreadWakesFromOwnAgents(thread) && budgetHoldsForRestarts(ctx) {
 		return false
 	}
 	if workflow.GetVersion(ctx, resumeStoppedSubAgentChangeID, workflow.DefaultVersion, 1) == workflow.DefaultVersion {

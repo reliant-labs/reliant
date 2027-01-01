@@ -85,7 +85,7 @@ var forgeInputs = []string{
 	"sdk/go/gen/**",
 	".forge/hashes.json", ".forge/scaffolded.json", ".forge/disowned.json",
 	// generate.hooks: controlplane-client, sdk-ts-gen.
-	"proto-vendor/**", "buf.gen.controlplane.yaml", "scripts/proto-generate-atomic.sh",
+	"proto-vendor/**", "buf.gen.controlplane.yaml", "buf.gen.controlplane-mobile.yaml", "frontends/mobile/src/gen-controlplane/**", "scripts/proto-generate-atomic.sh",
 	"buf.gen.sdk-ts.yaml", "sdk/ts/src/gen/**",
 	// generate.hooks: sdk-engine-ts-gen, openapi-engine.
 	"buf.gen.sdk-engine-ts.yaml", "sdk/ts/engine/src/gen/**",
@@ -310,7 +310,7 @@ var rules = []rule{
 		// lane for it cost three merge-queue gates the whole web suite.
 		id: "global-config",
 		patterns: []string{
-			"buf.yaml", "buf.gen.yaml", "buf.gen.controlplane.yaml", "buf.gen.sdk-ts.yaml", "buf.gen.sdk-engine-ts.yaml", "buf.gen.sdk-go.yaml",
+			"buf.yaml", "buf.gen.yaml", "buf.gen.controlplane.yaml", "buf.gen.controlplane-mobile.yaml", "buf.gen.sdk-ts.yaml", "buf.gen.sdk-engine-ts.yaml", "buf.gen.sdk-go.yaml",
 		},
 		full:   []lane{laneForgeGen},
 		reason: "buf's generation configuration changed: the generated code must match it",

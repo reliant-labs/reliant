@@ -66998,6 +66998,11 @@
             {
               "name": "background_processes",
               "kind": "int32"
+            },
+            {
+              "name": "hosted_apps",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.ProjectOrgMoveCounts": [

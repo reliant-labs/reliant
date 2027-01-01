@@ -11,6 +11,7 @@
     "./daemon-retry": "./src/daemon-retry.ts",
     "./legacy-activity": "./src/legacy-activity.ts",
     "./machine-filter": "./src/machine-filter.ts",
+    "./machine-filter-preference": "./src/machine-filter-preference.ts",
     "./tool-action": "./src/tool-action.ts",
     "./tool-formatters": "./src/tool-formatters.ts",
     "./spawn-tool": "./src/spawn-tool.ts",
