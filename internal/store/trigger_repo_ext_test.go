@@ -191,10 +191,10 @@ func TestTriggerQueries(t *testing.T) {
 	// A pending token is staged beside the current one, only when none is
 	// pending; promoting it is conditional on it still being the pending
 	// one; and any SetTriggerWebhookTokenHash clears it.
-	if staged, err := store.StageTriggerWebhookPendingToken(ctx, env.ORM, "trg-b", []byte("next"), []byte("sealed-next")); err != nil || !staged {
+	if staged, err := store.StageTriggerWebhookPendingToken(ctx, env.ORM, "trg-b", []byte("next"), []byte("sealed-next"), false); err != nil || !staged {
 		t.Fatalf("StageTriggerWebhookPendingToken = %v, %v; want staged", staged, err)
 	}
-	if staged, err := store.StageTriggerWebhookPendingToken(ctx, env.ORM, "trg-b", []byte("other"), []byte("sealed-other")); err != nil || staged {
+	if staged, err := store.StageTriggerWebhookPendingToken(ctx, env.ORM, "trg-b", []byte("other"), []byte("sealed-other"), false); err != nil || staged {
 		t.Fatalf("StageTriggerWebhookPendingToken over a pending one = %v, %v; want not staged", staged, err)
 	}
 	if creds, _ := store.GetTriggerWebhookCredentials(ctx, env.ORM, "trg-b"); string(creds.TokenHash) != "hash" ||
@@ -214,7 +214,7 @@ func TestTriggerQueries(t *testing.T) {
 		creds.PendingTokenHash != nil || creds.PendingTokenSealed != nil {
 		t.Fatalf("after promoting = %+v, want hash next and pending NULL", creds)
 	}
-	if _, err := store.StageTriggerWebhookPendingToken(ctx, env.ORM, "trg-b", []byte("third"), []byte("s")); err != nil {
+	if _, err := store.StageTriggerWebhookPendingToken(ctx, env.ORM, "trg-b", []byte("third"), []byte("s"), false); err != nil {
 		t.Fatalf("StageTriggerWebhookPendingToken: %v", err)
 	}
 	if err := store.SetTriggerWebhookTokenHash(ctx, env.ORM, "trg-b", []byte("hash")); err != nil {
@@ -230,7 +230,7 @@ func TestTriggerQueries(t *testing.T) {
 	for _, write := range []func() error{
 		func() error { return store.SetTriggerWebhookTokenHash(ctx, env.ORM, "missing", []byte("h")) },
 		func() error {
-			_, err := store.StageTriggerWebhookPendingToken(ctx, env.ORM, "missing", []byte("h"), []byte("s"))
+			_, err := store.StageTriggerWebhookPendingToken(ctx, env.ORM, "missing", []byte("h"), []byte("s"), false)
 			return err
 		},
 		func() error { return store.SetTriggerWebhookSecret(ctx, env.ORM, "missing", nil) },

@@ -1747,7 +1747,7 @@ func (m *MockWorkflowStarter) ExecuteWorkflowCalls() []MockWorkflowStarterExecut
 var _ WorkflowStarter = (*MockWorkflowStarter)(nil)
 
 // forge:section MockAlertingStore
-// forge:hash=9bd889010b744e8277661645b84c1f53ba582339e683b339acbf90b3d9094b96
+// forge:hash=2d286bcdc219e9d7cb5a5c27a0acae35691b5a2e0116c86a4e22234d11fdf6f0
 
 // MockAlertingStore is a test mock for the AlertingStore interface.
 //
@@ -1758,7 +1758,7 @@ var _ WorkflowStarter = (*MockWorkflowStarter)(nil)
 // canonical "MockAlertingStore.<Method>Func not set" error.
 type MockAlertingStore struct {
 	contractkit.Recorder
-	StageTriggerWebhookPendingTokenFunc   func(context.Context, string, []byte, []byte) (bool, error)
+	StageTriggerWebhookPendingTokenFunc   func(context.Context, string, []byte, []byte, bool) (bool, error)
 	PromoteTriggerWebhookPendingTokenFunc func(context.Context, string, []byte) error
 	GetTriggerWebhookCredentialsFunc      func(context.Context, string) (*core.TriggerWebhookCredentials, error)
 	GetProjectFunc                        func(context.Context, string) (*core.Project, error)
@@ -1771,10 +1771,10 @@ type MockAlertingStore struct {
 }
 
 // StageTriggerWebhookPendingToken records the call and delegates to StageTriggerWebhookPendingTokenFunc when set.
-func (m *MockAlertingStore) StageTriggerWebhookPendingToken(ctx context.Context, id string, hash []byte, sealed []byte) (bool, error) {
-	m.Recorder.Record("StageTriggerWebhookPendingToken", ctx, id, hash, sealed)
+func (m *MockAlertingStore) StageTriggerWebhookPendingToken(ctx context.Context, id string, hash []byte, sealed []byte, keepPrevious bool) (bool, error) {
+	m.Recorder.Record("StageTriggerWebhookPendingToken", ctx, id, hash, sealed, keepPrevious)
 	if m.StageTriggerWebhookPendingTokenFunc != nil {
-		return m.StageTriggerWebhookPendingTokenFunc(ctx, id, hash, sealed)
+		return m.StageTriggerWebhookPendingTokenFunc(ctx, id, hash, sealed, keepPrevious)
 	}
 	return false, contractkit.MockNotSet("MockAlertingStore", "StageTriggerWebhookPendingToken")
 }
@@ -1863,10 +1863,11 @@ func (m *MockAlertingStore) ListFailedAlertConnections(ctx context.Context) ([]s
 // MockAlertingStoreStageTriggerWebhookPendingTokenCall is one recorded call of MockAlertingStore.StageTriggerWebhookPendingToken, one
 // field per parameter.
 type MockAlertingStoreStageTriggerWebhookPendingTokenCall struct {
-	Ctx    context.Context
-	ID     string
-	Hash   []byte
-	Sealed []byte
+	Ctx          context.Context
+	ID           string
+	Hash         []byte
+	Sealed       []byte
+	KeepPrevious bool
 }
 
 // StageTriggerWebhookPendingTokenCalls returns every recorded StageTriggerWebhookPendingToken call, oldest first, with
@@ -1879,6 +1880,7 @@ func (m *MockAlertingStore) StageTriggerWebhookPendingTokenCalls() []MockAlertin
 		r.ID, _ = c.Args[1].(string)
 		r.Hash, _ = c.Args[2].([]byte)
 		r.Sealed, _ = c.Args[3].([]byte)
+		r.KeepPrevious, _ = c.Args[4].(bool)
 		out = append(out, r)
 	}
 	return out
