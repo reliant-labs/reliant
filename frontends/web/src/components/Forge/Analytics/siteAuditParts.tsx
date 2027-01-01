@@ -71,7 +71,7 @@ export function MissingFilesNote({ audit, route }: { audit: SiteAudit | undefine
   if (files.length === 0 || (route !== undefined && !routes.has(route))) return null;
   const label = route !== undefined ? "A file didn't load" : files.length === 1 ? "1 script or stylesheet didn't load" : `${files.length} scripts or stylesheets didn't load`;
   return (
-    <span title={route === undefined ? files.join("\n") : undefined} data-testid="site-audit-missing-files">
+    <span className="text-meta" title={route === undefined ? files.join("\n") : undefined} data-testid="site-audit-missing-files">
       <Status tone="warning" label={label} size="sm" />
     </span>
   );
