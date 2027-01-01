@@ -204,6 +204,11 @@ type Item struct {
 	// one who has left, who counts as none; "" for none. Not content.
 	ReviewerUserID   string
 	ReviewerEnforced bool
+	// CreatedChatID and CreatedWorkflowID are the chat an agent created it
+	// in and the saved workflow that chat ran; "" for none. Not access
+	// checked: ItemDrafter says what a reader may see of them.
+	CreatedChatID     string
+	CreatedWorkflowID string
 	// ContactNote, on a save's result only (never stored), says why the
 	// save did not move the contact's campaign status (the contact is not
 	// one of the recipients); "" otherwise.

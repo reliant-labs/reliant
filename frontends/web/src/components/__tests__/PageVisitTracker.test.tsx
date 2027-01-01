@@ -22,6 +22,7 @@ const consent = vi.hoisted(() => ({
 vi.mock("../../hooks/privacy-queries", () => ({
   privacyConsent: () => consent,
   privacyConsentKnown: () => consent.known,
+  subscribePrivacyConsentCleared: () => () => {},
   subscribePrivacyConsent: (listener: (c: { analyticsEnabled: boolean; crashReportingEnabled: boolean }) => void) => {
     consent.listeners.add(listener);
     return () => consent.listeners.delete(listener);
@@ -35,12 +36,30 @@ const settingsLoad = (analyticsEnabled: boolean, crashReportingEnabled: boolean)
   for (const listener of consent.listeners) listener({ analyticsEnabled, crashReportingEnabled });
 };
 vi.mock("../../lib/constants", () => ({ isDev: false }));
-vi.mock("@reliantlabs/forge-web-runtime", () => ({ track: vi.fn() }));
+// With a control plane a tab has an org (lib/orgScope.ts).
+vi.mock("../../services/controlPlane/config", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../services/controlPlane/config")>()),
+  hasControlPlane: true,
+}));
+vi.mock("@reliantlabs/forge-web-runtime", () => ({
+  track: vi.fn(),
+  analyticsOptedOut: () => false,
+  optOutOfAnalytics: vi.fn(),
+  setTelemetryUser: vi.fn(),
+}));
+vi.mock("@reliantlabs/forge-web-runtime/telemetry", () => ({
+  setCrashReportUser: vi.fn(),
+  setTelemetryAttributes: vi.fn(),
+}));
 
 import { track } from "@reliantlabs/forge-web-runtime";
+import { beginSessionTransition, resetSessionOwnerForTests, setSessionOwner } from "../../lib/auth/sessionOwner";
+import { nameTelemetryUser, resetAnalyticsGateForTests, startAnalyticsGate } from "../../lib/analyticsGate";
 import { PageVisitTracker } from "../PageVisitTracker";
 import { routeTemplate } from "../../lib/pageVisit";
 import { resetShellForTests } from "../../lib/shell";
+import { currentRouteOrgEpoch, routeOrgScopeHooks } from "../../lib/routeOrg";
+import { bindActiveOrgUser, chooseActiveOrg, setEffectiveOrg } from "../../store/activeOrgStore";
 
 function makeRouter(initial: string, firstVisitProps?: Record<string, string>) {
   const root = createRootRoute({
@@ -198,6 +217,8 @@ describe("routeTemplate", () => {
 describe("PageVisitTracker at startup, before the saved privacy settings load", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetSessionOwnerForTests();
+    setSessionOwner("u_a");
     consent.known = false;
     consent.analyticsEnabled = true; // the default, until the settings load
     consent.crashReportingEnabled = true;
@@ -235,5 +256,154 @@ describe("PageVisitTracker at startup, before the saved privacy settings load", 
     act(() => settingsLoad(true, true));
     await waitFor(() => expect(pageEvents()).toHaveLength(1));
     expect(pageEvents()[0]![1]).toMatchObject({ page_name: "/settings" });
+  });
+
+  it("sends a held visit under the org it was made in, not the one switched to since", async () => {
+    consent.known = false;
+    bindActiveOrgUser("u_a");
+    setEffectiveOrg("org_1");
+    const router = makeRouter("/settings");
+    render(<RouterProvider router={router} />);
+    await waitFor(() => expect(router.state.status).toBe("idle"));
+
+    chooseActiveOrg("org_2");
+    act(() => settingsLoad(true, true));
+
+    await waitFor(() => expect(pageEvents()).toHaveLength(1));
+    expect(pageEvents()[0]).toEqual(["product.page_visited", expect.anything(), { org: "org_1" }]);
+    bindActiveOrgUser(null);
+  });
+
+  it.each(["replacement", "sign-out and return"])("drops held org visits after account %s with telemetry running", async (transition) => {
+    resetAnalyticsGateForTests();
+    try {
+      consent.known = true;
+      nameTelemetryUser("u_a");
+      startAnalyticsGate()();
+      consent.known = false; // this account's next settings load is still pending
+      bindActiveOrgUser("u_a");
+      setEffectiveOrg("org_1");
+      const router = makeRouter("/settings");
+      render(<RouterProvider router={router} />);
+      await act(() => router.load());
+      expect(pageEvents()).toHaveLength(0);
+
+      beginSessionTransition();
+      nameTelemetryUser(null);
+      const nextUser = transition === "replacement" ? "u_b" : "u_a";
+      setSessionOwner(nextUser);
+      bindActiveOrgUser(nextUser);
+      setEffectiveOrg("org_2");
+      nameTelemetryUser(nextUser);
+      await act(() => router.navigate({ to: "/claim" }));
+      act(() => settingsLoad(true, true));
+
+      expect(pageEvents()).toHaveLength(1);
+      expect(pageEvents()[0]).toEqual([
+        "product.page_visited",
+        expect.objectContaining({ page_name: "/claim" }),
+        { org: "org_2" },
+      ]);
+    } finally {
+      resetAnalyticsGateForTests();
+      bindActiveOrgUser(null);
+    }
+  });
+
+  it("sends a signed-out visit after the first sign-in, once, naming no org", async () => {
+    resetSessionOwnerForTests();
+    const router = makeRouter("/claim", { rid: "visitor_12345678", journey: "forge" });
+    render(<RouterProvider router={router} />);
+    await act(() => router.load());
+
+    setSessionOwner("u_new");
+    bindActiveOrgUser("u_new");
+    setEffectiveOrg("org_new");
+    act(() => settingsLoad(true, true));
+
+    expect(pageEvents()).toEqual([
+      ["product.page_visited", expect.objectContaining({ page_name: "/claim", rid: "visitor_12345678", journey: "forge" })],
+    ]);
+    bindActiveOrgUser(null);
+  });
+
+  // The tracker is above every auth guard, so it can see the first page before
+  // the saved session is restored.
+  it("keeps a returning person's first visit, made before their session was restored", async () => {
+    resetSessionOwnerForTests();
+    const router = makeRouter("/", { rid: "visitor_12345678" });
+    render(<RouterProvider router={router} />);
+    await act(() => router.load());
+
+    setSessionOwner("u_a");
+    bindActiveOrgUser("u_a");
+    setEffectiveOrg("org_1");
+    await act(() => router.navigate({ to: "/settings" }));
+    act(() => settingsLoad(true, true));
+
+    expect(pageEvents()).toEqual([
+      ["product.page_visited", expect.objectContaining({ page_name: "/", rid: "visitor_12345678" })],
+      ["product.page_visited", expect.objectContaining({ page_name: "/settings" }), { org: "org_1" }],
+    ]);
+    bindActiveOrgUser(null);
+  });
+
+  it("names no org on a visit made while the account is changing", async () => {
+    const router = makeRouter("/");
+    bindActiveOrgUser("u_a");
+    setEffectiveOrg("org_1");
+    render(<RouterProvider router={router} />);
+    await act(() => router.load());
+
+    // Nobody's page now, though the org store still holds A's org.
+    beginSessionTransition();
+    await act(() => router.navigate({ to: "/settings" }));
+    setSessionOwner("u_b");
+    bindActiveOrgUser("u_b");
+    act(() => settingsLoad(true, true));
+
+    // A's own first visit is gone with A.
+    expect(pageEvents()).toEqual([["product.page_visited", expect.objectContaining({ page_name: "/settings" })]]);
+    bindActiveOrgUser(null);
+  });
+
+  it("names the org of the page just committed, never the one navigated from", async () => {
+    consent.known = true;
+    bindActiveOrgUser("u_a");
+    const root = createRootRoute({
+      ...routeOrgScopeHooks,
+      component: () => (
+        <>
+          <PageVisitTracker />
+          <Outlet />
+        </>
+      ),
+    });
+    const orgLayout = createRoute({
+      getParentRoute: () => root,
+      path: "/o/$org",
+      beforeLoad: ({ params }) => ({
+        orgRoute: { kind: "member" as const, org: { id: params.org, slug: params.org } },
+        orgRouteEpoch: currentRouteOrgEpoch(),
+      }),
+      component: () => <Outlet />,
+    });
+    const projects = createRoute({ getParentRoute: () => orgLayout, path: "projects", component: () => null });
+    const runs = createRoute({ getParentRoute: () => orgLayout, path: "runs", component: () => null });
+    const router = createRouter({
+      routeTree: root.addChildren([orgLayout.addChildren([projects, runs])]),
+      history: createMemoryHistory({ initialEntries: ["/o/org_1/projects"] }),
+    });
+    const host = globalThis as { __RELIANT_ROUTER?: unknown };
+    host.__RELIANT_ROUTER = router;
+
+    render(<RouterProvider router={router} />);
+    await waitFor(() => expect(pageEvents()).toHaveLength(1));
+    await act(() => router.navigate({ to: "/o/$org/runs", params: { org: "org_2" } }));
+    await waitFor(() => expect(pageEvents()).toHaveLength(2));
+
+    expect(pageEvents().map((call) => call[2])).toEqual([{ org: "org_1" }, { org: "org_2" }]);
+    delete host.__RELIANT_ROUTER;
+    bindActiveOrgUser(null);
   });
 });

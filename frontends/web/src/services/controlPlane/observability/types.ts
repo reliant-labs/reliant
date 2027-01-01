@@ -897,7 +897,8 @@ export type WorkloadCause = "none" | "workload" | "platform" | "undetermined";
 /**
  * Why the workload's hosted deployment is stopped, from the deploy ledger
  * (control-plane's Workload.suspend_reason): "sleeping" is scale-to-zero,
- * "owner" the owner's stop. "unspecified" when it is not stopped, the ledger
+ * "owner" the owner's stop, "org_suspended" its organization's suspension.
+ * "unspecified" when it is not stopped, the ledger
  * names no reason, or the control plane predates the field: then read
  * `health` and `healthReason` instead.
  */
@@ -907,7 +908,8 @@ export type WorkloadSuspendReason =
   | "no_compute_plan"
   | "billing_lapsed"
   | "claimable_expired"
-  | "sleeping";
+  | "sleeping"
+  | "org_suspended";
 
 /**
  * How `releaseVersion` was established: "digest" — the observed image digest

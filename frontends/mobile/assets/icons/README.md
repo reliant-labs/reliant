@@ -22,7 +22,12 @@ magick -background none -density 144 frontends/web/public/favicon.svg \
   -trim +repage -resize 360x PNG32:frontends/mobile/assets/icons/reliant-mark.png
 ```
 
-The sign-in provider marks come from [Google Identity](https://developers.google.com/static/identity/images/g-logo.png)
+`apple-mark.png` is Apple's "Left-aligned, Black, Medium" Sign in with Apple logo
+from [Apple Design Resources](https://developer.apple.com/design/resources/), rendered
+at 3x for the 49pt button with its padding kept and its white backing left out.
+Apple licenses it only for a Sign in with Apple button; do not crop or redraw it.
+
+The other sign-in provider marks come from [Google Identity](https://developers.google.com/static/identity/images/g-logo.png)
 and [GitHub Primer Octicons](https://github.com/primer/octicons/blob/main/icons/mark-github-16.svg)
 (the latter under [MIT](https://github.com/primer/octicons/blob/main/LICENSE)).
 They are only used to identify the corresponding sign-in options.

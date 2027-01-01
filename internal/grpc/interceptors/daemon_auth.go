@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 	fat "github.com/reliant-labs/forge/pkg/accesstoken"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/reliant/internal/accesstokenclient"
 	"github.com/reliant-labs/reliant/internal/auth"
 )
 
@@ -68,8 +69,7 @@ func (i *DaemonAuthInterceptor) authenticate(ctx context.Context, header func(st
 		// discarding a good token. The daemon reads only the fixed text;
 		// the authority's own error stays server-side as the cause, which
 		// the "rpc failed" record logs.
-		return nil, svcerr.ToConnect(svcerr.WithCause(
-			svcerr.Unavailable("daemon credential verification unavailable"), err))
+		return nil, svcerr.ToConnect(authorityError("daemon credential verification unavailable", err))
 	}
 	if !p.Scopes.Permits(fat.ScopeDaemonConnect) || p.ActingUserID == "" {
 		return nil, svcerr.ToConnect(svcerr.Unauthenticated("token does not grant daemon:connect"))
@@ -95,6 +95,22 @@ func (i *DaemonAuthInterceptor) authenticate(ctx context.Context, header func(st
 		ctx = context.WithValue(ctx, auth.CredentialOrgContextKey, p.OrgID)
 	}
 	return ctx, nil
+}
+
+// authorityError is the Unavailable a caller gets while its credential cannot
+// be verified, with the authority's own error as the cause. The caller keeps
+// its credential either way, but only an authority that failed is our fault:
+// one that answered with a refusal the user must act on is counted and logged
+// as the user's, not as this server's errors. Only a refusal that carries a
+// reason is one: a bare resource_exhausted or failed_precondition is an
+// authority that is overloaded or limits our own calls.
+func authorityError(msg string, err error) error {
+	out := svcerr.WithCause(svcerr.Unavailable(msg), err)
+	var refusal *accesstokenclient.RPCError
+	if errors.As(err, &refusal) && refusal.Reason != "" && refusal.ErrorClass() == svcerr.ClassUser {
+		return svcerr.WithClass(out, svcerr.ClassUser)
+	}
+	return out
 }
 
 func (i *DaemonAuthInterceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {

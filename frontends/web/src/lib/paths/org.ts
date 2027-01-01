@@ -155,6 +155,9 @@ export function orgSwitchPath(pathname: string, segment: string): string {
   // A project is the old org's; adding one (`/projects/new…`) is not.
   if (path.startsWith("/projects/") && !/^\/projects\/new(\/|$)/.test(path)) return inOrg(segment, "/projects");
   if (path.startsWith(CONSOLE_PREFIX)) return inOrg(segment, "/apps");
+  // A goal and a task number are the old org's: the lists stay.
+  if (path.startsWith("/tasks/goals/")) return inOrg(segment, "/tasks/goals");
+  if (path.startsWith("/tasks/") && !["/tasks/goals", "/tasks/board", "/tasks/list", "/tasks/settings"].includes(path)) return inOrg(segment, "/tasks");
   if (path.startsWith("/workflows/runs/")) return inOrg(segment, "/workflows/runs");
   // A built-in's page belongs to no org: it stays. A saved workflow is the old org's.
   if (path.startsWith("/workflows/library/") && !isBuiltinSegment(path.slice("/workflows/library/".length))) return inOrg(segment, "/workflows/library");

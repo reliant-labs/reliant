@@ -29,7 +29,10 @@ type SpawnChild struct {
 	ChildWorkflowID   *string
 	WorkflowStatus    *WorkflowStatus
 	WorkflowCompleted *time.Time
-	ThreadTitle       *string
+	// WorkflowOutcome is the run's verdict (Workflow.Outcome), nil for none.
+	// "failure" on a completed agent: the model provider declined its last turn.
+	WorkflowOutcome *string
+	ThreadTitle     *string
 	// IssuingMessageOrdinal is the ordinal, in the issuing thread, of the
 	// assistant message that made this spawn call. Nil when the call was
 	// recorded before that message was finalized. It is what decides whether

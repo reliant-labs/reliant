@@ -233,6 +233,14 @@ func TestStartRun_AlreadyLaunchedAttachesInsteadOfFailing(t *testing.T) {
 	assert.True(t, started.AlreadyStarted)
 }
 
+func TestStartRun_OfADeletedRunIsRefused(t *testing.T) {
+	launcher := &fakeLauncher{err: &launch.AlreadyLaunchedError{ChatID: "gone", ChatDeleted: true}}
+	_, err := New(launcher, nil).StartRun(context.Background(), tools.StartRunRequest{
+		OwnerUserID: "o", ProjectID: "p", Workflow: "w", Message: "m", DedupeKey: "k",
+	})
+	require.ErrorIs(t, err, tools.ErrStartedRunDeleted)
+}
+
 func TestStartRun_PropagatesLaunchFailures(t *testing.T) {
 	boom := &launch.ValidationError{Reason: "workflow \"nope\" not found"}
 	_, err := New(&fakeLauncher{err: boom}, nil).StartRun(context.Background(), tools.StartRunRequest{
@@ -534,6 +542,12 @@ func TestStartRunThroughTheRealLauncherRecordsLineageAndIsIdempotent(t *testing.
 	live, err := store.CountLiveLaunchedRuns(ctx, repo.ORM(), owner, core.TriggerEventKindAgentStartRun)
 	require.NoError(t, err)
 	assert.Equal(t, 1, live)
+
+	// Once its chat is deleted for good, the same call starts nothing.
+	require.NoError(t, store.RemoveChat(ctx, repo.ORM(), first.ChatID))
+	_, err = runs.StartRun(ctx, req)
+	require.ErrorIs(t, err, tools.ErrStartedRunDeleted)
+	assert.Len(t, starter.calls, 1)
 }
 
 // An agent-started run launches in its calling chat's org, so it spends that

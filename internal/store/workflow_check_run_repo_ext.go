@@ -243,6 +243,10 @@ func ObserveWorkflowCheckRun(ctx context.Context, db orm.Context, triggerEventID
 	return obs, nil
 }
 
+// emptyCheckRunSQL removes what a finished check holds of its run: the output,
+// and the errors that can quote it.
+const emptyCheckRunSQL = `output = NULL, output_error = '', last_error = ''`
+
 // SaveWorkflowCheckRunSync writes a sync's result — what GitHub holds, the
 // queue fields, paused_since and finished_at — and releases the lease. It is
 // fenced: the write lands only while the row is still held by row.ClaimedBy at
@@ -251,6 +255,11 @@ func ObserveWorkflowCheckRun(ctx context.Context, db orm.Context, triggerEventID
 // expired and was retaken never overwrites the newer holder's state. The
 // run's own reports (started_at, ended_status and the output) are never
 // written here, so a report that lands during a sync is not lost.
+//
+// A check that finishes after its run's chat was deleted keeps nothing of the
+// run (emptyCheckRunSQL). That is a statement of its own, once the row is held:
+// a deletion takes the same lock (singleChatPurgeSteps), so whichever of the
+// two comes second sees the other.
 func SaveWorkflowCheckRunSync(ctx context.Context, db orm.Context, row *core.WorkflowCheckRun) error {
 	if row == nil || row.ID == "" {
 		return fmt.Errorf("workflow check run ID cannot be empty")
@@ -258,6 +267,23 @@ func SaveWorkflowCheckRunSync(ctx context.Context, db orm.Context, row *core.Wor
 	if row.ClaimedBy == "" {
 		return fmt.Errorf("failed to save workflow check run %s: it was not claimed", row.ID)
 	}
+	if row.FinishedAt == nil {
+		return saveWorkflowCheckRunSync(ctx, db, row)
+	}
+	return db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		if err := saveWorkflowCheckRunSync(ctx, db, row); err != nil {
+			return err
+		}
+		if _, err := db.Bun().NewRaw(`UPDATE workflow_check_runs SET `+emptyCheckRunSQL+`
+WHERE id = ?0 AND EXISTS (SELECT 1 FROM trigger_events e
+  WHERE e.id = workflow_check_runs.trigger_event_id AND e.outcome = 'launched' AND e.chat_id IS NULL)`, row.ID).Exec(ctx); err != nil {
+			return fmt.Errorf("failed to empty workflow check run %s: %w", row.ID, err)
+		}
+		return nil
+	})
+}
+
+func saveWorkflowCheckRunSync(ctx context.Context, db orm.Context, row *core.WorkflowCheckRun) error {
 	res, err := db.Bun().NewUpdate().
 		Model(&WorkflowCheckRun{
 			ID:               row.ID,
