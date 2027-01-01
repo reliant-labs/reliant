@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -244,6 +245,18 @@ func (l *Launcher) replayOfNamedStart(ctx context.Context, ev Event, spec Spec, 
 	return result, nil
 }
 
+// serversMarkOnly is ev without the end-user keys on a kind that does not carry
+// them, on a copy of its payload: only the server writes those keys, so on any
+// other kind they say nothing about the run.
+func serversMarkOnly(ev Event) Event {
+	if runevents.CarriesEndUserMark(ev.Kind) {
+		return ev
+	}
+	ev.Payload = maps.Clone(ev.Payload)
+	runevents.DropEndUserMark(ev.Payload)
+	return ev
+}
+
 func (l *Launcher) launch(ctx context.Context, ev Event, spec Spec) (*Result, error) {
 	userContent, systemMessages, hasUserContent := splitSeedMessages(spec.Messages)
 	seed := seedContent{userContent: userContent, systemMessages: systemMessages, hasUserContent: hasUserContent}
@@ -278,6 +291,8 @@ func (l *Launcher) launch(ctx context.Context, ev Event, spec Spec) (*Result, er
 		spec.NoMachine = true
 	}
 	// Nor does a run started from one's run, which its launch event records.
+	// Every read of that below, and the row written, is of what is left here.
+	ev = serversMarkOnly(ev)
 	if runevents.IsEndUserRun(ev.Payload) {
 		if spec.DaemonID != "" || spec.MachinePool != nil {
 			return nil, runevents.FixedText(&ValidationError{
@@ -1389,10 +1404,6 @@ func newEventRow(ev Event, userID, chatID, workflowName string, worktreeID *stri
 	payload := make(map[string]any, len(ev.Payload)+4)
 	for key, value := range ev.Payload {
 		payload[key] = value
-	}
-	// Only the server writes these, and only on the kinds that carry them.
-	if !runevents.CarriesEndUserMark(ev.Kind) {
-		runevents.DropEndUserMark(payload)
 	}
 	record.addTo(payload)
 	if isAttendedStartKind(ev.Kind) {
