@@ -68,6 +68,7 @@ import { signalState, useSignalsIndex, type SignalState } from "../Observability
 import { Ago, BUTTON_PRIMARY, BUTTON_SECONDARY, Facts, INK_LINK, Note, Panel, RowMenu, type MenuItem } from "../Releases/releaseParts";
 import { shortVersion } from "../Releases/releaseModel";
 import { usePromoterNames } from "../Releases/useReleaseData";
+import { useStartNeedsEmail } from "../orgAuthority";
 import { ORG_SUSPENDED_DETAIL, runStateOf } from "../runStateVocabulary";
 import { isAsleep } from "./health";
 import {
@@ -416,6 +417,7 @@ function WorkloadHeader({
   const [confirming, setConfirming] = useState<null | "restart" | RunStateRequest>(null);
   const [pending, setPending] = useState<null | "restart" | RunStateRequest>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const startNeedsEmail = useStartNeedsEmail();
   const observed = hosted?.workload ?? null;
   const latestRun = runs[0];
   const digest = digestOf(summary?.declared?.image ?? "") || observed?.observed_digest || "";
@@ -671,6 +673,7 @@ function WorkloadHeader({
         title={`Stop ${name} in ${env.name}?`}
         description={`Its compute turns off until you start it again: it stops serving. Data and URLs are kept. The rest of ${env.name} keeps running.`}
         detail={`Recorded in the audit trail as a stop of ${name} in ${env.name}.`}
+        warning={startNeedsEmail}
         confirmLabel={`Stop in ${env.name}`}
         pending={pending === "suspended"}
         testId="workload-stop-dialog"

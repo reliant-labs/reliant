@@ -9,6 +9,10 @@ A staging or demo environment you use a few hours a week doesn't need to run the
 
 Reliant Cloud never stops an idle environment for you. Stopping is something you do by hand, and [Stopping and deleting an environment](/hosting/overview#stopping-and-deleting-an-environment) compares it with `env delete`.
 
+<Warning>
+  **A long stop costs restore points.** The database keeps its data, but its [backup window](/hosting/managed-postgres#backups-and-point-in-time-restore) (7 days unless you set another) runs on while the environment is stopped. When you start it again, restore points older than the window are deleted. After a stop longer than the window, only the last full backup before the stop and the changes after it are left, usually less than a day. If you may need an earlier state, [restore it](/guides/hosting/restore-postgres-point-in-time) before you stop.
+</Warning>
+
 ## Before you begin
 
 - An environment on [Reliant Cloud](/hosting/overview). [Deploy a Go API with managed Postgres](/guides/hosting/deploy-go-api-managed-postgres) creates one.
