@@ -1,0 +1,81 @@
+description: With allow_public and publish pr, a public repository gets the health pull request.
+inputs:
+  repository: acme/shop
+  publish: pr
+  allow_public: true
+events:
+- node: digest
+  output:
+    exit_code: 0
+    stdout: '{"schema":"forge.obs.digest/v1","ok":true,"exit_code":0,"health":"healthy","new_issues":[],"regressed_issues":[],"open_issues":[]}'
+    stderr: ''
+- node: report
+  output:
+    exit_code: 0
+    stdout: '# Health: prod'
+    stderr: ''
+- node: find
+  output:
+    is_error: false
+    data:
+      items: []
+- node: repo_info
+  output:
+    is_error: false
+    data:
+      private: false
+      visibility: public
+      default_branch: main
+- node: wt
+  output:
+    path: /work/wt
+    branch: forge-obs-health-prod
+- node: wdir
+  output:
+    exit_code: 0
+    stdout: /work/wt
+    stderr: ''
+- node: write_health
+  output:
+    exit_code: 0
+    stdout: ''
+    stderr: ''
+- node: health_branch
+  output:
+    is_error: false
+    data:
+      exists: false
+- node: publish_health
+  output:
+    pushed: true
+    refused: false
+    branch: forge-obs/health-prod
+    sha: '1111111111111111111111111111111111111111'
+- node: health_pr_open
+  output:
+    is_error: false
+    data:
+      items: []
+- node: health_pr
+  output:
+    is_error: false
+    data:
+      number: 12
+      html_url: https://github.com/acme/shop/pull/12
+expect:
+  outcome: completed
+  completed:
+  - publish_health
+  - health_pr
+  - done
+  not_reached:
+  - update_digest
+  - create_digest
+  - not_filed
+  - regressed
+  - broken
+  node_outputs:
+    facts:
+      health_branch: forge-obs/health-prod
+    route:
+      unfiled: 0

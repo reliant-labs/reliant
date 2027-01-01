@@ -1,0 +1,106 @@
+{
+  "issue_id": "7f3a91c2-0000-4000-8000-000000000001",
+  "target": {
+    "kind": "rpc",
+    "package": "example.com/shop/internal/handlers/orders",
+    "function": "Service.PlaceOrder",
+    "procedure": "/services.orders.v1.OrdersService/PlaceOrder"
+  },
+  "failure": {
+    "type": "*pgconn.PgError",
+    "sqlstate": "23505",
+    "match": "weak"
+  },
+  "inputs": [
+    {
+      "name": "customer_id",
+      "value": "\"00000000-0000-4000-8000-000000000001\"",
+      "recorded": "placeholder"
+    },
+    {
+      "name": "note",
+      "value": "strings.Repeat(\"x\", 142)",
+      "recorded": "shape"
+    },
+    {
+      "name": "receipt",
+      "value": "bytes.Repeat([]byte(\"x\"), 5)",
+      "recorded": "shape"
+    },
+    {
+      "name": "amount",
+      "value": "1000000000",
+      "recorded": "placeholder"
+    },
+    {
+      "name": "quantity",
+      "value": "4294967295",
+      "recorded": "value"
+    },
+    {
+      "name": "discount",
+      "value": "37.5",
+      "recorded": "placeholder"
+    },
+    {
+      "name": "gift",
+      "value": "true",
+      "recorded": "value"
+    },
+    {
+      "name": "status",
+      "value": "ordersv1.Status_STATUS_CANCELLED",
+      "recorded": "value"
+    },
+    {
+      "name": "coupon_id",
+      "value": "\"id-2\"",
+      "recorded": "placeholder"
+    },
+    {
+      "name": "previous_status",
+      "value": "ordersv1.Status_STATUS_UNSPECIFIED",
+      "recorded": "value"
+    },
+    {
+      "name": "items",
+      "value": "slices.Repeat([]*ordersv1.Item{{}}, 240)",
+      "recorded": "shape"
+    },
+    {
+      "name": "tags",
+      "value": "[]string{\"\"}",
+      "recorded": "shape"
+    },
+    {
+      "name": "labels",
+      "value": "map[string]string{\"key-1\": \"\", \"key-2\": \"\"}",
+      "recorded": "shape"
+    },
+    {
+      "name": "address.street",
+      "value": "\"xxxxxxxxxxx\"",
+      "recorded": "shape"
+    },
+    {
+      "name": "address.floor",
+      "value": "-3",
+      "recorded": "value"
+    },
+    {
+      "name": "deliver_at",
+      "value": "\u0026timestamppb.Timestamp{}",
+      "recorded": "shape"
+    },
+    {
+      "name": "card_id",
+      "value": "\"id-3\"",
+      "recorded": "placeholder"
+    },
+    {
+      "name": "referrer_id",
+      "value": "\"00000000-0000-4000-8000-000000000001\"",
+      "recorded": "placeholder"
+    }
+  ]
+}

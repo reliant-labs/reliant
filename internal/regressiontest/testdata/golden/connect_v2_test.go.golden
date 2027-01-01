@@ -1,0 +1,53 @@
+// yours: scaffolded once, never touched again — forge will not overwrite this file
+package refunds_test
+
+import (
+	"context"
+	"testing"
+
+	ordersv1 "example.com/shop/gen/services/orders/v1"
+	"example.com/shop/internal/gateway"
+	"example.com/shop/internal/handlers/refunds"
+	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/forge/pkg/tdd"
+)
+
+// TestRegression_8b04d1f3 calls /services.refunds.v1.RefundsService/Refund the way
+// production did when it raised issue sfp1-8b04d1f39a77c012. The failure recorded
+// there, as tdd.NoServerFault reports one ("-" is not recorded):
+//
+//	server fault: origin=- type=- sqlstate=-
+//
+// no match possible: production recorded none of this, so compare the error itself with the issue's.
+//
+// Values with a comment are made up. To reproduce the failure, set up what
+// telemetry does not hold:
+//
+//   - Deps.Vault (*refunds.Vault), which forge has no test value for
+//   - what is in the inputs marked below: production did not record it
+//   - the rows and the dependencies' answers the call met
+//
+// Until the test has failed that way, a pass means the failure was not
+// reproduced, not that it is fixed. After the fix it passes once the call
+// answers with a result or a user error: then assert the right answer, or a fix
+// that swallows the error passes too.
+func TestRegression_8b04d1f3(t *testing.T) {
+	t.Parallel()
+
+	t.Fatal("not set up yet: supply Deps.Vault (*refunds.Vault), then delete this line")
+	svc := refunds.NewTestRefunds(t, refunds.WithRefundsDeps(refunds.Deps{
+		Gateway: &gateway.MockService{
+			PayFunc: func(context.Context, string, int64) (*gateway.Receipt, error) {
+				return nil, svcerr.FailedPrecondition("made-up refusal of a dependency")
+			},
+		},
+	}))
+	ctx := refunds.AuthedContext(t)
+
+	tdd.NoServerFault(t, func() error {
+		_, err := tdd.CallV2(ctx, svc.Refund, &ordersv1.PlaceOrderRequest{
+			// Not recorded: customer_id, note, receipt, amount, quantity, discount, gift, status, coupon_id, previous_status, items, tags, labels, address, deliver_at, card_id, voucher_cents, referrer_id.
+		}, nil)
+		return err
+	})
+}

@@ -1,0 +1,12 @@
+# Quarantined by the Tests flake sweep. Delete this file in the pull request
+# that deletes the test or rewrites it as a deterministic test.
+lang: go
+package: github.com/reliant-labs/forge/pkg/serverkit
+test: TestRun_AdminListenerDrainsInFlightCallOnShutdown
+issue: https://github.com/reliant-labs/forge/issues/4239
+reason: failed, then passed on the same tree
+signature: a62720d9ce304319
+quarantined_at: 2026-12-31T18:51:37Z
+expires_at: 2027-01-02T18:51:37Z
+commit: 9e82bde6f5435d2c8ab17e7a79d032cc719d731d
+run: tests-run-28842

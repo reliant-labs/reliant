@@ -1,0 +1,43 @@
+# syntax=docker/dockerfile:1
+# Maintained by forge for {{.Label}}. Edit it freely once it is in your repository.
+
+FROM rust:{{.RustVersion}}-slim-bookworm AS build
+{{- if .BuildPackages}}
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends{{range .BuildPackages}} {{.}}{{end}} \
+ && rm -rf /var/lib/apt/lists/*
+{{- end}}
+WORKDIR /src
+
+{{if .DependencyLayer -}}
+# Dependencies first, built against an empty program: this layer is rebuilt
+# only when Cargo.toml or Cargo.lock change.
+COPY Cargo.toml Cargo.lock* ./
+RUN mkdir src{{if .HasLib}} && echo "" > src/lib.rs{{end}} && echo "fn main() {}" > src/main.rs
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    cargo build --release{{if .Locked}} --locked{{end}}
+RUN rm -rf src
+
+{{end -}}
+COPY . .
+# cargo rebuilds by file time: make the real sources newer than the stand-in's build.
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    find src -type f -name '*.rs' -exec touch {} + \
+ && cargo build --release{{if .Locked}} --locked{{end}} \
+ && cp target/release/{{.Bin}} /out-server
+
+FROM {{.Runtime}} AS runtime
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates tzdata{{range .RuntimePackages}} {{.}}{{end}} \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --system --create-home --uid 10001 app
+WORKDIR /app
+COPY --from=build /out-server /usr/local/bin/server
+USER app
+
+ENV PORT={{.Port}}
+EXPOSE {{.Port}}
+
+CMD ["server"]
