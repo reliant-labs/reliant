@@ -259,7 +259,6 @@ function Transcript({
   const hasDraft = !!text.trim() || uploads.attachmentIds.length > 0;
   const canSend =
     canWrite && !sending && !runBusy && !uploads.isPending && !uploads.hasErrors && hasDraft;
-  const showSend = control !== "stop" || hasDraft || sending;
 
   useEffect(() => {
     mounted.current = true;
@@ -905,19 +904,17 @@ function Transcript({
                     hint={runBusy ? "Updating run" : undefined}
                     disabled={runBusy || sending || !canWrite}
                     onPress={() => void changeRun()}
-                    tone={showSend && canSend ? "quiet" : "primary"}
+                    tone={canSend ? "quiet" : "primary"}
                     size={15}
                   />
                 ) : null}
-                {showSend ? (
-                  <NativeIconButton
-                    name="arrow.up"
-                    label={running ? "Queue message for the agent’s next turn" : "Send message"}
-                    disabled={!canSend}
-                    onPress={() => void send()}
-                    tone="primary"
-                  />
-                ) : null}
+                <NativeIconButton
+                  name="arrow.up"
+                  label={running ? "Queue message for the agent’s next turn" : "Send message"}
+                  disabled={!canSend}
+                  onPress={() => void send()}
+                  tone="primary"
+                />
               </ComposerOptions>
             </View>
           </>
