@@ -108,3 +108,59 @@ func TestSubWorkflowOfARunStartedFromAnEndUsersRunIsLimited(t *testing.T) {
 	require.Len(t, turns, 1)
 	assert.True(t, turns[0].EndUserRun)
 }
+
+// A sub-agent keeps the limit when a message resumes it: one that stopped in
+// this execution, and one that stopped in an earlier one and is read back from
+// durable state.
+func TestResumedSubAgentOfARunStartedFromAnEndUsersRunIsLimited(t *testing.T) {
+	t.Parallel()
+	wf, err := wfyaml.ParseWorkflow([]byte(subAgentResumeYAML))
+	require.NoError(t, err)
+	wfJSON, err := protojson.Marshal(wf)
+	require.NoError(t, err)
+
+	for name, loaded := range map[string]LoadedWorkflow{
+		"started from an end user's run": {WorkflowJSON: wfJSON, EndUserInputs: types.EndUserInputsFromElsewhere},
+		"ordinary":                       {WorkflowJSON: wfJSON},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var suite temporaltest.WorkflowTestSuite
+			env := suite.NewTestWorkflowEnvironment()
+			e := newSubAgentResumeEnv(t, env, true)
+			var mu sync.Mutex
+			limited := map[string][]bool{}
+			env.RegisterActivityWithOptions(func(context.Context, types.LoadWorkflowInput) (LoadedWorkflow, error) {
+				return loaded, nil
+			}, activity.RegisterOptions{Name: "ActivityLoadWorkflow"})
+			env.RegisterActivityWithOptions(func(ctx context.Context, in types.ActivityInput) (map[string]interface{}, error) {
+				mu.Lock()
+				limited[in.Runtime.Thread] = append(limited[in.Runtime.Thread], in.Runtime.EndUserRun)
+				mu.Unlock()
+				return e.callLLM(ctx, in)
+			}, activity.RegisterOptions{Name: "CallLLM"})
+
+			const chatID, earlier = "chat-limit-resume", "agent-stopped-in-an-earlier-run"
+			e.durableStopped[earlier] = stoppedBefore(chatID, earlier, "tc-old", 1)
+			e.failingAgentWaitsFor[1] = milestoneParentTurnDelivered(2)
+			e.failTurns[1] = classifyError(stoppingFailureErr())
+			// The parent's turn that reacts to the failure messages both.
+			e.onParentTurn[3] = func(agent string) {
+				e.messageAgent(agent, "carry on")
+				e.messageAgent(earlier, "carry on")
+			}
+			e.bystanderWaitsFor = milestoneResumedAgentSettled
+
+			e.execute(chatID)
+
+			require.True(t, env.IsWorkflowCompleted())
+			require.NoError(t, env.GetWorkflowError())
+			here := e.agentThread("tc1")
+			mu.Lock()
+			defer mu.Unlock()
+			want := loaded.EndUserInputs != ""
+			assert.Equal(t, []bool{want, want}, limited[here], "stopped in this execution: the failed turn and the resumed one")
+			assert.Equal(t, []bool{want}, limited[earlier], "stopped in an earlier execution")
+		})
+	}
+}
