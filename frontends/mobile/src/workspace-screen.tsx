@@ -232,12 +232,13 @@ function Organizations({
   const switchOrg = (id: string, destination: Screen) => {
     if (id === orgId || !organizations.some((org) => org.id === id)) return;
     setSwitchDestination(destination === "conversation" ? "new" : destination);
-    if (!agentsVisible) {
-      // Navigating now would pull the person over to Agents.
-      if (route?.startsWith("chat:")) setRetiredRoute(route);
-    } else if (destination === "inbox" && route && route !== "inbox" && navigate) {
+    if (destination === "inbox" && route && route !== "inbox" && navigate) {
+      // An explicit Inbox intent wins over a chat held in the hidden Agents tab.
       setPendingRoute("inbox");
       navigate("/inbox");
+    } else if (!agentsVisible) {
+      // Navigating now would pull the person over to Agents.
+      if (route?.startsWith("chat:")) setRetiredRoute(route);
     } else if (route?.startsWith("chat:") && navigate) {
       setPendingRoute("chats");
       navigate("/");
