@@ -46,11 +46,11 @@ vi.mock("../../Analytics/useSiteSpeedSummary", () => ({
 
 // The audits' read (GetSiteAudit), answered by the shop pack's story (v1.8.2 audited: SEO 81, accessibility 88,
 // down from 94 and 97 on v1.8.1), by a site with no finished audit yet, or still loading.
-const audit = { mode: "story" as "story" | "none" | "loading" };
+const audit = { mode: "story" as "story" | "none" | "loading", missing: [] as string[] };
 const auditReads: unknown[] = [];
 vi.mock("@/hooks/controlplane/site-audit-service-hooks_gen", async (importOriginal) => {
   const { create } = await import("@bufbuild/protobuf");
-  const { GetSiteAuditRequestSchema, GetSiteAuditResponseSchema } = await import("@/gen/controlplane/services/siteaudit/v1/siteaudit_pb");
+  const { GetSiteAuditRequestSchema, GetSiteAuditResponseSchema, SiteAuditCategory, SiteAuditFindingSchema } = await import("@/gen/controlplane/services/siteaudit/v1/siteaudit_pb");
   const { shopSiteAudit } = await import("@/fixtures/shop/handlers/siteAudit");
   type Req = Parameters<typeof shopSiteAudit>[0];
   type Res = ReturnType<typeof shopSiteAudit>;
@@ -61,6 +61,7 @@ vi.mock("@/hooks/controlplane/site-audit-service-hooks_gen", async (importOrigin
       auditReads.push(req);
       if (audit.mode === "loading") return { data: undefined, isLoading: true, error: null };
       const res = audit.mode === "story" ? shopSiteAudit(create(GetSiteAuditRequestSchema, req as Req)) : create(GetSiteAuditResponseSchema, {});
+      for (const ref of audit.missing) res.findings.push(create(SiteAuditFindingSchema, { category: SiteAuditCategory.SEO, code: "resource_missing", severity: "warn", route: "/", ref }));
       return { data: options.select(res), isLoading: false, error: null };
     },
   };
@@ -172,6 +173,7 @@ beforeEach(() => {
   speed.score = 87;
   speedCalls.length = 0;
   audit.mode = "story";
+  audit.missing = [];
   auditReads.length = 0;
   setEnv.mockReset();
 });
@@ -226,6 +228,14 @@ describe("SiteDetail", () => {
     expect(auditReads).toContainEqual({ selector: { case: "latest", value: { environmentId: "env-prod", frontend: "shop-web" } }, orgId: "org-shop" });
     expect(within(screen.getByTestId("site-audit-summary-seo")).getByText("81")).toHaveClass("text-warning-ink");
     expect(within(screen.getByTestId("site-audit-summary-accessibility")).getByText("88")).toHaveClass("text-warning-ink");
+  });
+
+  it("Site insights: both scores say that files of the site did not load", () => {
+    audit.missing = ["https://shop.example/old.js", "https://shop.example/old.css"];
+    renderSite([{ envName: "prod", deployment: PROD }], "prod");
+    for (const category of ["seo", "accessibility"]) {
+      expect(screen.getByTestId(`site-audit-summary-${category}`)).toHaveTextContent("2 scripts or stylesheets didn't load");
+    }
   });
 
   it("Site insights: before the first audit, SEO and accessibility say when it runs", () => {

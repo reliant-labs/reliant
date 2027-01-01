@@ -118,7 +118,7 @@ vi.mock("../useSiteAudit", () => ({
         ? {
             audit: { id: "a", release: "v1", trigger: "promotion", status: "done", seo: target.frontend === "shop-web" ? 72 : 95, a11y: 80, pagesFetched: 1, pagesRendered: 1, error: "", queuedAtMs: null, finishedAtMs: null },
             pages: [{ route: target.frontend === "shop-web" ? "/cart" : "/posts", status: 200, rendered: true, seo: target.frontend === "shop-web" ? 60 : 90, a11y: 80, head: {}, thumbnailUrl: "" }],
-            findings: [],
+            findings: target.frontend === "shop-web" ? [{ category: "seo", code: "resource_missing", severity: "warn", route: "/cart", ref: "https://shop.example/old.js", evidence: {}, nodes: [], fix: "" }] : [],
             previous: null,
             inProgress: null,
             quota: null,
@@ -211,6 +211,10 @@ describe("SiteInsightsBlendedPage", () => {
     expect(within(sites).getByTestId("site-audit-site-blog")).toHaveTextContent("95");
     const pages = within(screen.getByTestId("site-audit-pages")).getAllByRole("row").slice(1);
     expect(pages.map((row) => row.getAttribute("data-testid"))).toEqual(["site-audit-page-shop-/cart", "site-audit-page-blog-/posts"]);
+    // A score taken while a file of the site did not load says so, on the site and on its page.
+    expect(within(sites).getByTestId("site-audit-site-shop")).toHaveTextContent("1 script or stylesheet didn't load");
+    expect(within(sites).getByTestId("site-audit-site-blog")).not.toHaveTextContent("didn't load");
+    expect(pages.map((row) => within(row).queryAllByTestId("site-audit-missing-files").length)).toEqual([1, 0]);
 
     cleanup();
     renderBlended(SiteInsightsBlendedPage, { kind: "site-insights", view: "seo" }, "/forge/p/shop/site-insights/seo?only=blog");

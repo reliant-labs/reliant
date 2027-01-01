@@ -12,7 +12,7 @@ import { create } from "@bufbuild/protobuf";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { GetSiteAuditRequestSchema } from "@/gen/controlplane/services/siteaudit/v1/siteaudit_pb";
+import { GetSiteAuditRequestSchema, SiteAuditCategory, SiteAuditFindingSchema } from "@/gen/controlplane/services/siteaudit/v1/siteaudit_pb";
 import { shopSiteAudit } from "@/fixtures/shop/handlers/siteAudit";
 import { resetDemoNowForTests } from "@/fixtures/shop/shopStory";
 import { renderWithQuery } from "@/test/renderWithQuery";
@@ -71,6 +71,22 @@ describe("AccessibilityInsightsBody", () => {
     expect(screen.getByTestId("site-audit-a11y-no-issues")).toHaveTextContent("no accessibility issue on this route");
     fireEvent.click(screen.getByTestId("site-audit-a11y-route-filter"));
     expect(screen.getAllByTestId("site-audit-a11y-issue")).toHaveLength(3);
+  });
+
+  it("says beside the scores which route's file did not load, though the finding is an SEO one", () => {
+    const res = storyResponse();
+    const { unmount } = renderWithQuery(<AccessibilityInsightsBody audit={siteAuditOf(res)} target={TARGET} />);
+    expect(screen.queryByTestId("site-audit-missing-files")).toBeNull();
+    unmount();
+
+    const file = "https://shop.example/old.js";
+    for (const route of ["/cart", "/search"]) res.findings.push(create(SiteAuditFindingSchema, { category: SiteAuditCategory.SEO, code: "resource_missing", severity: "warn", route, ref: file }));
+    renderWithQuery(<AccessibilityInsightsBody audit={siteAuditOf(res)} target={TARGET} />);
+    const header = within(screen.getByTestId("site-audit-accessibility-header")).getByTestId("site-audit-missing-files");
+    expect(header).toHaveTextContent("1 script or stylesheet didn't load");
+    expect(header).toHaveAttribute("title", file);
+    const noted = screen.getAllByTestId("site-audit-a11y-route").filter((row) => within(row).queryByTestId("site-audit-missing-files"));
+    expect(noted.map((row) => row.querySelector("button")!.textContent)).toEqual(["/cart", "/search"]);
   });
 
   it("says accessibility was not checked when the audit rendered no page", () => {

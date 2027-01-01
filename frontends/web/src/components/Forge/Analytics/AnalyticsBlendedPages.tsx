@@ -60,7 +60,7 @@ import {
 } from "./analyticsBlendModel";
 import { ANALYTICS_DASHBOARD_KEY } from "./AnalyticsPage";
 import { auditTargetOf, categoryScore, formatDelta, pageScore, scoreDelta, type AuditCategory, type AuditPage, type SiteAudit } from "./siteAuditModel";
-import { ScoreCell } from "./siteAuditParts";
+import { MissingFilesNote, ScoreCell } from "./siteAuditParts";
 import { RoutesTable, ScoreCard, VitalCard, hasSamples } from "./SpeedInsightsPage";
 import { chartMetricOf, DEFAULT_DEVICE, DEFAULT_PERCENTILE, deviceOf, PERCENTILES, percentileOf, speedPanel, VITALS, vitalsRows, type Device, type Percentile, type VitalsRow } from "./speedInsightsModel";
 import { useAuditSites, useSiteAudit } from "./useSiteAudit";
@@ -700,7 +700,8 @@ function AuditBlend({ category, scope, page }: { category: AuditCategory; scope:
                           </td>
                         )}
                         <td className={`${TD} text-ink`}>
-                          {result.frontend} <span className="text-meta text-ink-muted">{result.envName}</span>
+                          {result.frontend} <span className="text-meta text-ink-muted">{result.envName}</span>{" "}
+                          <MissingFilesNote audit={result.audit} />
                         </td>
                         <td className={`${TD} text-right`}>
                           {result.auditLoading ? <span className="text-ink-muted">…</span> : result.error ? <span className="text-meta text-ink-muted">unread</span> : <ScoreCell score={score} />}
@@ -743,8 +744,8 @@ function AuditBlend({ category, scope, page }: { category: AuditCategory; scope:
                           </td>
                         )}
                         <td className={`${TD} max-w-0 truncate font-mono text-code text-ink`}>{item.route || "/"}</td>
-                        <td className={`${TD} text-right`}>
-                          <ScoreCell score={pageScore(item, category)} />
+                        <td className={`${TD} whitespace-nowrap text-right`}>
+                          <MissingFilesNote audit={fan.results.get(app.app)?.audit} route={item.route || "/"} /> <ScoreCell score={pageScore(item, category)} />
                         </td>
                         <td className={`${TD} text-right text-ink-muted`}>{item.status || "—"}</td>
                       </tr>
