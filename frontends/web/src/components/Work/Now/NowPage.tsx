@@ -137,7 +137,6 @@ function Now() {
               orgId={orgId}
               who={who}
               tasks={claimed.tasks}
-              total={claimed.total}
               hasMore={claimed.q.hasNextPage}
               loadingMore={claimed.q.isFetchingNextPage}
               onMore={() => void claimed.q.fetchNextPage()}
@@ -176,7 +175,6 @@ function Claimed({
   orgId,
   who,
   tasks,
-  total,
   hasMore,
   loadingMore,
   onMore,
@@ -184,7 +182,6 @@ function Claimed({
   orgId: string;
   who: Who;
   tasks: WorkTask[];
-  total: number;
   hasMore: boolean;
   loadingMore: boolean;
   onMore: () => void;
@@ -192,7 +189,7 @@ function Claimed({
   const claims = tasks.flatMap((task) => task.activeClaims.map((claim) => ({ task, claim })));
   const going = claims.filter(({ claim }) => runState(claim) === "going");
   const held = claims.filter(({ claim }) => runState(claim) !== "going");
-  const heldOnly = tasks.filter((task) => task.activeClaims.every((claim) => runState(claim) !== "going")).length;
+  const hint = hasMore ? "Counts cover loaded tasks" : undefined;
   const rows = (list: typeof claims) => (
     <RowList>
       {list.map(({ task, claim }) => (
@@ -203,12 +200,12 @@ function Claimed({
   return (
     <>
       {held.length > 0 && (
-        <Section title="Stopped or waiting" count={new Set(held.map(({ task }) => task.id)).size} testId="work-held">
+        <Section title="Stopped or waiting" count={new Set(held.map(({ task }) => task.id)).size} hint={hint} testId="work-held">
           {rows(held)}
         </Section>
       )}
       {(going.length > 0 || hasMore) && (
-        <Section title="Being worked on" count={total - heldOnly} testId="work-claimed">
+        <Section title="Being worked on" count={new Set(going.map(({ task }) => task.id)).size} hint={hint} testId="work-claimed">
           {going.length > 0 && rows(going)}
           {hasMore && (
             <Button variant="ghost" size="sm" className="mt-2" onClick={onMore} loading={loadingMore}>

@@ -150,6 +150,44 @@ describe("the Now page", () => {
     expect(within(screen.getByTestId("work-waiting-mine")).getByRole("heading")).toHaveTextContent("Waiting on you2");
   });
 
+  it.each([239, 241])("counts only loaded tasks when paginating held runs like T-%i", async (number) => {
+    const user = userEvent.setup();
+    const template = task(number);
+    const claim = world.claims.find((c) => c.taskId === template.id)!;
+    world.tasks = Array.from({ length: 21 }, (_, i) => ({ ...template, id: `paged-task-${i}`, number: BigInt(1000 + i) }));
+    world.claims = world.tasks.map((t, i) => ({ ...claim, id: `paged-claim-${i}`, taskId: t.id }));
+    world.waits = [];
+    show();
+
+    const held = await screen.findByTestId("work-held");
+    expect(within(held).getByRole("heading")).toHaveTextContent("Stopped or waiting20");
+    expect(within(held).getByText("Counts cover loaded tasks")).toBeInTheDocument();
+    const working = screen.getByTestId("work-claimed");
+    expect(within(working).getByRole("heading")).toHaveTextContent("Being worked on0");
+    expect(within(working).queryByRole("listitem")).not.toBeInTheDocument();
+    expect(within(working).getByText("Counts cover loaded tasks")).toBeInTheDocument();
+    await user.click(within(working).getByRole("button", { name: "Show more" }));
+
+    await waitFor(() => expect(within(held).getByRole("heading")).toHaveTextContent("Stopped or waiting21"));
+    expect(screen.queryByTestId("work-claimed")).not.toBeInTheDocument();
+    expect(screen.queryByText("Counts cover loaded tasks")).not.toBeInTheDocument();
+  });
+
+  it("counts distinct tasks in each run-state section, including tasks with both states", async () => {
+    const t = task(239);
+    const held = world.claims.find((c) => c.taskId === t.id)!;
+    const working = world.claims.find((c) => c.taskId === "task-214")!;
+    world.tasks = [t];
+    world.waits = [];
+    world.claims = [held, { ...working, id: "working-one", taskId: t.id }, { ...working, id: "working-two", taskId: t.id }];
+    show();
+
+    const section = await screen.findByTestId("work-claimed");
+    expect(within(section).getByRole("heading")).toHaveTextContent("Being worked on1");
+    expect(within(section).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(screen.getByTestId("work-held")).getByRole("heading")).toHaveTextContent("Stopped or waiting1");
+  });
+
   it("releases a task from a stopped run where it is listed", async () => {
     const user = userEvent.setup();
     show();

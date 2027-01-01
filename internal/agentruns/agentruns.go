@@ -177,6 +177,9 @@ func (r *Runs) StartRun(ctx context.Context, req tools.StartRunRequest) (tools.S
 	}, spec)
 	if err != nil {
 		var already *launch.AlreadyLaunchedError
+		if errors.As(err, &already) && already.ChatDeleted {
+			return tools.StartedRun{}, tools.ErrStartedRunDeleted
+		}
 		if errors.As(err, &already) && already.ChatID != "" {
 			return tools.StartedRun{ChatID: already.ChatID, AlreadyStarted: true}, nil
 		}
