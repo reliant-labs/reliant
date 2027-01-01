@@ -278,7 +278,10 @@ type Chat struct {
 	GeneralChat         bool    `json:"general_chat,omitempty"`
 	// PhoneChat is a chat a voice call started (chats.phone_chat). Written only
 	// on insert; a branch, and a copy into a project, are text chats.
-	PhoneChat            bool    `json:"phone_chat,omitempty"`
+	PhoneChat bool `json:"phone_chat,omitempty"`
+	// HistoryUnattended is a branch whose inherited history comes from a run
+	// nobody watched (chats.history_unattended). Written only on insert.
+	HistoryUnattended    bool    `json:"history_unattended,omitempty"`
 	ID                   string  `json:"id"`
 	Title                string  `json:"title"`
 	ProjectID            string  `json:"project_id"`
@@ -391,6 +394,12 @@ type Chat struct {
 	// the store's by-id reads (store.GetChat, GetChatWithUserCheck); a list
 	// leaves such chats out instead. Read by internal/authz only.
 	ProjectDeleted bool `json:"-"`
+}
+
+// CarriesUnattendedHistory reports whether what this chat holds comes from a
+// run nobody watched: its own, or one it was branched from.
+func (c *Chat) CarriesUnattendedHistory() bool {
+	return c.HistoryUnattended || TriggerEventKind(c.LaunchKind).Unattended()
 }
 
 // MainThreadID returns the chat's root thread id, or "" if no root workflow
