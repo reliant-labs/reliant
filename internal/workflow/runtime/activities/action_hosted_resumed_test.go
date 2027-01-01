@@ -88,7 +88,7 @@ func hostedRig(t *testing.T, controller *holdingServer, method string) *msgRig {
 	source := strings.Replace(writeSource(writeAtTopLevel, "https://example.com", method), "uses: http/request@1\n", "uses: http/request@1\n      hosted_use: grant-test\n", 1)
 	r := newMsgRigWithAction(t, source, func(repo *db.TestDB) *handlers.ActionActivity {
 		hosted, err := hosteduse.New(hosteduse.Deps{Store: store.NewHostedHttpActionTicketExtStore(repo.ORM()),
-			Worker: &configv1.WorkerConfig{HostedActionsUrl: controller.URL}, Sign: func() (string, error) { return "internal-token", nil }})
+			Worker: &configv1.WorkerConfig{HostedActionsUrl: controller.URL}, Sign: func() (string, error) { return "internal-token", nil }, HTTPClient: nil})
 		require.NoError(t, err)
 		return handlers.NewActionActivityWith(catalog.MustBuiltin(), httpaction.NewRunner(netguard.New()), nil).
 			WithLedger(ledgerOver(repo)).WithHostedExecutor(hosted)
