@@ -7,14 +7,15 @@
  *
  * The update stream normally connects from ModernApp once chats have loaded.
  * A run opened cold — a pasted link, a notification, a refresh — never mounts
- * ModernApp, so this connects it, after the project selection has loaded
- * chats (connect() defers until it has). Connecting twice is a no-op.
+ * ModernApp, and nothing else on the way here reads the chat list, so this
+ * reads it and connects (goLive). Connecting twice is a no-op.
  */
 
 import { useEffect, useState, type ReactNode } from "react";
 import { Code, ConnectError } from "@connectrpc/connect";
 
 import type { Chat } from "@/api/client";
+import { useChatStore } from "@/store/chatStore";
 import { useGlobalUpdatesStore } from "@/store/globalUpdatesStore";
 import { loadRunContext, RunProjectUnavailableError } from "./loadRunContext";
 
@@ -23,6 +24,39 @@ export type RunLoadState =
   | { status: "ready"; chat: Chat }
   | { status: "not_found" }
   | { status: "error"; message: string; retry: () => void };
+
+const LIST_RETRY_MS = 2_000;
+const LIST_RETRY_MAX_MS = 30_000;
+
+/**
+ * The stream resumes from the chat list's sequence, so the list is read first.
+ * A failed read is retried, and the stream is held until it succeeds: a failed
+ * read still marks the list loaded, and connecting then would replay the
+ * person's whole history. Then the chat is read again: a run that isn't adopted
+ * is in no list, so nothing else says whether it is working (the Stop button).
+ */
+async function goLive(chatId: string, signal: AbortSignal): Promise<void> {
+  const resumable = () => useChatStore.getState().hasLoaded && useGlobalUpdatesStore.getState().lastSequence > 0;
+  if (!resumable()) {
+    const hold = (awaitingResumePoint: boolean) => useGlobalUpdatesStore.setState({ awaitingResumePoint });
+    // Leaving the page releases it: the next screen connects as it always did.
+    const release = () => hold(false);
+    signal.addEventListener("abort", release, { once: true });
+    hold(true);
+    for (let wait = LIST_RETRY_MS; ; wait = Math.min(wait * 2, LIST_RETRY_MAX_MS)) {
+      await useChatStore.getState().loadChats();
+      if (signal.aborted) return;
+      // No error and no sequence is an account with nothing to replay.
+      if (resumable() || !useChatStore.getState().error) break;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      if (signal.aborted) return;
+    }
+    signal.removeEventListener("abort", release);
+    release();
+  }
+  useGlobalUpdatesStore.getState().connect();
+  await useChatStore.getState().checkChatStatus(chatId);
+}
 
 export function useRunRoute(chatId: string): RunLoadState {
   const [attempt, setAttempt] = useState(0);
@@ -34,8 +68,8 @@ export function useRunRoute(chatId: string): RunLoadState {
     loadRunContext(chatId, controller.signal)
       .then((chat) => {
         if (controller.signal.aborted) return;
-        useGlobalUpdatesStore.getState().connect();
         setState({ status: "ready", chat });
+        void goLive(chat.id, controller.signal);
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;

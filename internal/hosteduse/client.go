@@ -201,16 +201,24 @@ func (c *Client) ExecuteAction(ctx context.Context, runID, nodeID, grantID strin
 const refusalHeader = "X-Hosted-Refusal"
 
 // SecretRefusedError is the controller's refusal because the grant's secret is
-// missing, empty or no longer readable by the workflow: the user's to fix by
-// re-saving it, so it is a user error, never a prod ERROR. Its text is
+// missing, empty or no longer readable by the workflow, which the user fixes
+// by re-saving it, or because the secret's organization is suspended or
+// closed. Either is a user error, never a prod ERROR. Its text is
 // app-authored from the closed refusal and the workflow's own grant id.
 type SecretRefusedError struct {
-	// Refusal is "secret_not_found" or "secret_denied".
+	// Refusal is "secret_not_found", "secret_denied", "org_suspended" or
+	// "org_closed".
 	Refusal string
 	GrantID string
 }
 
 func (e *SecretRefusedError) Error() string {
+	switch e.Refusal {
+	case "org_suspended":
+		return fmt.Sprintf("the organization of the workflow's hosted secret (grant %s) is suspended; the secret can be used again once the suspension has ended", e.GrantID)
+	case "org_closed":
+		return fmt.Sprintf("the organization of the workflow's hosted secret (grant %s) is closed", e.GrantID)
+	}
 	return fmt.Sprintf("the workflow's hosted secret (grant %s) is missing, empty or no longer granted; re-save it and run the workflow again", e.GrantID)
 }
 
@@ -228,7 +236,7 @@ func secretRefusal(response *http.Response, grantID string) error {
 		return nil
 	}
 	switch refusal := response.Header.Get(refusalHeader); refusal {
-	case "secret_not_found", "secret_denied":
+	case "secret_not_found", "secret_denied", "org_suspended", "org_closed":
 		return &SecretRefusedError{Refusal: refusal, GrantID: grantID}
 	}
 	return nil

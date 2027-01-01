@@ -32,6 +32,7 @@ vi.mock("@/hooks/worktree-queries", async (original) => ({
 }));
 vi.mock("@/lib/analytics", () => ({ trackEvent: vi.fn() }));
 
+import { useProjectFallback } from "@/hooks/useProjectFallback";
 import { useWorkspaceRestore } from "@/hooks/useWorkspaceRestore";
 import { useChatStore } from "@/store/chatStore";
 import { useProjectStore } from "@/store/projectStore";
@@ -40,7 +41,7 @@ import { useWorktreeStore } from "@/store/worktreeStore";
 
 const context = () => useProjectStore.getState().currentProject?.id;
 
-async function load() {
+async function load<T = ReturnType<typeof useWorkspaceRestore>>(page?: () => T) {
   const root = createRootRoute();
   const home = createRoute({ getParentRoute: () => root, path: "/" });
   const router = createRouter({
@@ -49,7 +50,7 @@ async function load() {
   });
   await router.load();
   (globalThis as { __RELIANT_ROUTER?: unknown }).__RELIANT_ROUTER = router;
-  return renderHook(() => useWorkspaceRestore());
+  return renderHook(page ?? (() => useWorkspaceRestore() as T));
 }
 
 beforeEach(() => {
@@ -99,5 +100,76 @@ describe("the project an ordinary page load works in", () => {
     expect(context()).toBe("picked");
     expect(useWorkspaceStateStore.getState().lastProjectId).toBe("picked");
     expect(useWorktreeStore.getState().currentWorktreeId).toBe("main-picked");
+  });
+});
+
+/**
+ * As the app shell wires them: the restore starts once the backend is ready,
+ * and the fallback fills a window that has no project after it.
+ */
+describe("the shell's fallback beside a restore that starts after mount", () => {
+  let backendReady: boolean;
+
+  let onRender: (restore: ReturnType<typeof useWorkspaceRestore>) => void;
+
+  function useShell() {
+    const restore = useWorkspaceRestore({ autoRestore: backendReady });
+    onRender(restore);
+    const currentProject = useProjectStore((s) => s.currentProject);
+    useProjectFallback({ ready: backendReady && !restore.isRestoring, currentProject, projects: server.projects as Project[] });
+    return restore;
+  }
+
+  async function startShell(rendered: typeof onRender = () => {}) {
+    onRender = rendered;
+    backendReady = false;
+    const shell = await load(useShell);
+    backendReady = true;
+    shell.rerender();
+    await waitFor(() => expect(shell.result.current.isComplete).toBe(true));
+    return shell;
+  }
+
+  beforeEach(() => {
+    // The list answers after the shell's effects have run, as it does over the wire.
+    server.fetchProjects.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve(server.projects), 0)));
+  });
+
+  it("opens the remembered project, not the most recently used, and leaves it remembered", async () => {
+    useWorkspaceStateStore.setState({ lastProjectId: "older" });
+
+    await startShell();
+
+    expect(context()).toBe("older");
+    expect(useWorkspaceStateStore.getState().lastProjectId).toBe("older");
+  });
+
+  it.each([[null], ["deleted"]])("opens the most recently used when the remembered one is %s", async (lastProjectId) => {
+    useWorkspaceStateStore.setState({ lastProjectId });
+
+    await startShell();
+
+    expect(context()).toBe("recent");
+  });
+
+  it("counts the restore as running from the render that turns it on", async () => {
+    const seen: [boolean, boolean][] = [];
+    await startShell((restore) => seen.push([backendReady, restore.isRestoring || restore.isComplete]));
+
+    expect(seen.filter(([ready, coming]) => ready && !coming)).toEqual([]);
+  });
+
+  // The fallback by itself: a window whose project went, or a restore that gave up.
+  it.each([
+    ["the remembered project", "older", "older"],
+    ["the most recently used, when the remembered one is gone", "deleted", "recent"],
+  ])("fills a window that has lost its project with %s, remembering no default", async (_which, lastProjectId, expected) => {
+    await startShell();
+    useWorkspaceStateStore.setState({ lastProjectId });
+
+    await act(async () => { useProjectStore.setState({ currentProject: null }); });
+
+    await waitFor(() => expect(context()).toBe(expected));
+    expect(useWorkspaceStateStore.getState().lastProjectId).not.toBe("recent");
   });
 });

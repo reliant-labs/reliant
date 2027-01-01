@@ -820,6 +820,14 @@ describe('coming back upgraded (same user id) → CompleteClaim → the apps', (
     await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/projects', search: { show: 'apps', claimed: 'storefront' }, replace: true }))
   })
 
+  it('a suspended organization is named, keeps the claim, and offers no retry', async () => {
+    arrive({ 'ClaimableService.CompleteClaim': { error: refused('org_suspended', Code.PermissionDenied) } })
+    expect(await screen.findByTestId('claim-finish-suspended')).toHaveTextContent(/once the suspension has ended/)
+    expect(screen.queryByTestId('claim-finish-declined')).toBeNull()
+    expect(screen.queryByRole('button', { name: /try again/i })).toBeNull()
+    expect(readPendingClaim()?.token).toBe(TOKEN)
+  })
+
   it('a PermissionDenied with no reason at all gets the same generic screen', async () => {
     arrive({ 'ClaimableService.CompleteClaim': { error: new ConnectError('no', Code.PermissionDenied) } })
     expect(await screen.findByTestId('claim-finish-declined')).toBeInTheDocument()

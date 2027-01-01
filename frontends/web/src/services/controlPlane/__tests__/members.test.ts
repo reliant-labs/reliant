@@ -165,6 +165,7 @@ describe("refusal copy", () => {
     ["already_member", /already a member/],
     ["invitation_expired", /expired/],
     ["invitation_revoked", /withdrawn/],
+    ["org_suspended", /is suspended, so its members can't be changed/],
   ])("%s has human words", (reason, words) => {
     const msg = memberErrorMessage(refusal(reason), "invite", "fallback");
     expect(msg).toMatch(words);
@@ -174,6 +175,7 @@ describe("refusal copy", () => {
   it("speaks to the invitee when they are the one accepting", () => {
     expect(memberErrorMessage(refusal("seat_limit_reached", Code.ResourceExhausted), "accept", "x")).toMatch(/no free seats/);
     expect(memberErrorMessage(refusal("already_member"), "accept", "x")).toMatch(/You're already a member/);
+    expect(memberErrorMessage(refusal("org_suspended", Code.PermissionDenied), "accept", "x")).toMatch(/nobody can join it/);
   });
 
   it("falls back for an error with no reason, never showing the server's prose", () => {
