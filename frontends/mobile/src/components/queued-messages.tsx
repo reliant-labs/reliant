@@ -256,7 +256,7 @@ const styles = StyleSheet.create({
   summary: {
     flexGrow: 1,
     flexShrink: 1,
-    flexBasis: 150,
+    flexBasis: 0,
     minWidth: 0,
     minHeight: 44,
     flexDirection: "row",
@@ -266,7 +266,9 @@ const styles = StyleSheet.create({
     paddingRight: 4,
   },
   // At large text sizes the buttons wrap under the message, not into its width.
-  summaryStacked: { flexBasis: "100%" },
+  // Yoga gives a row's only shrinking and growing child a basis of 0, which
+  // would never wrap, so this one does not shrink.
+  summaryStacked: { flexBasis: "100%", flexShrink: 0 },
   summaryText: { flexShrink: 1, fontSize: 14 },
   interrupt: { minHeight: 44, justifyContent: "center", paddingHorizontal: 8 },
   interruptText: { fontSize: 14, fontWeight: "600" },
