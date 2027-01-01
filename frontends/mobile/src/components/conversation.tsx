@@ -997,7 +997,8 @@ function Transcript({
                     hint={runBusy ? "Updating run" : undefined}
                     disabled={runBusy || sending || !canWrite}
                     onPress={() => void changeRun()}
-                    tone={canSend ? "quiet" : "primary"}
+                    // Always a filled circle; Send is the dark one once there is a draft.
+                    tone={canSend ? "default" : "primary"}
                     size={15}
                   />
                 ) : null}
