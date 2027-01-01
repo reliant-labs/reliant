@@ -197,9 +197,12 @@ func TestEveryOtherDecisionRefusesAnEndUserSession(t *testing.T) {
 		"RequireOrgAdmin":         func(ctx context.Context) bool { return RequireOrgAdmin(ctx, "svc", "acme") == nil },
 		"RequireOrgAdminRole":     func(ctx context.Context) bool { return RequireOrgAdminRole(ctx, "svc", "acme") == nil },
 		"RequireOrgScope":         func(ctx context.Context) bool { return RequireOrgScope(ctx, "svc", "acme", "billing:read") == nil },
-		"CanSeeProjectGroup":      func(ctx context.Context) bool { return CanSeeProjectGroup(ctx, "svc", privateGroup) },
-		"CanSeeProjectGroup(org)": func(ctx context.Context) bool { return CanSeeProjectGroup(ctx, "svc", orgGroup) },
-		"ProjectGroupEditDenial":  func(ctx context.Context) bool { return ProjectGroupEditDenial(ctx, "svc", privateGroup) == nil },
+		"CanSeeProjectGroup":      func(ctx context.Context) bool { return CanSeeProjectGroup(ctx, "svc", privateGroup, true) },
+		"CanSeeProjectGroup(org)": func(ctx context.Context) bool { return CanSeeProjectGroup(ctx, "svc", orgGroup, true) },
+		"ProjectGroupEditDenial":  func(ctx context.Context) bool { return ProjectGroupEditDenial(ctx, "svc", privateGroup, true) == nil },
+		"ProjectFolderChange": func(ctx context.Context) bool {
+			return ProjectFolderChange(ctx, "svc", project, true, ErrDenied) == nil
+		},
 		"ProjectGroupCreateDenial": func(ctx context.Context) bool {
 			return ProjectGroupCreateDenial(ctx, "svc", "acme", core.ProjectGroupPrivate) == nil
 		},

@@ -400,10 +400,11 @@ var purgeSteps = []step{
 	{"projects", `DELETE FROM projects WHERE user_id = $1`},
 	// A person's private project groups are theirs alone (their members
 	// went with the projects above, or are other people's projects, which
-	// a member row only names). An org group they created is the org's and
-	// stays.
+	// a member row only names). An org group they created holds other
+	// people's projects, is the org's and stays: one stored 'org', or stored
+	// private with is_folder.
 	{"project_groups", `
-		DELETE FROM project_groups WHERE created_by = $1 AND visibility <> 'org'`},
+		DELETE FROM project_groups WHERE created_by = $1 AND visibility <> 'org' AND NOT is_folder`},
 
 	// --- Depth 5: standalone user-owned rows, no ordering constraints. ---
 

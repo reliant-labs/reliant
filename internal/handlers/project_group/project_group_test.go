@@ -128,8 +128,14 @@ func TestProjectGroupMembersAreResolvedPerViewerAndNeverWiden(t *testing.T) {
 	_, err := e.create(f.Admin, explicit("Platform", orgWide, adminOwn, ownerPrivate))
 	assert.Equal(t, connect.CodeNotFound, svcerr.Code(err), "a member the creator cannot read is NOT_FOUND")
 
-	g, err := e.create(f.Admin, explicit("Platform", orgWide, adminOwn, f.ProjectID))
+	// Listing another's project, from when anyone who read one could.
+	id := e.stored(t, core.ProjectGroup{
+		CreatedBy: f.AdminID, Name: "Platform", Visibility: core.ProjectGroupOrg,
+		MemberIDs: []string{adminOwn, f.ProjectID},
+	})
+	first, err := e.get(f.Admin, id)
 	require.NoError(t, err)
+	g := first.Group
 	assert.Equal(t, []string{adminOwn, f.ProjectID}, g.GetMemberProjectIds())
 	assert.True(t, g.GetCanEdit())
 
@@ -149,7 +155,7 @@ func TestProjectGroupMembersAreResolvedPerViewerAndNeverWiden(t *testing.T) {
 			assert.Equal(t, int32(len(tc.want)), got.Group.GetMemberCount())
 			require.Len(t, got.Members, len(tc.want))
 			listed := e.list(t, tc.ctx)[g.GetId()]
-			require.NotNil(t, listed, "an org group lists for every member of the org")
+			require.NotNil(t, listed, "an org group lists for a member who reads a project in it")
 			assert.Equal(t, tc.want, listed.GetMemberProjectIds())
 		})
 	}
@@ -175,21 +181,22 @@ func TestProjectGroupTagRuleResolvesPerViewer(t *testing.T) {
 	_ = e.project(t, f.OwnerID, "website", "kind:site")
 	e.tag(t, f.ProjectID, "kind:expo")
 
-	rule := &pb.CreateProjectGroupRequest{
-		Name: "Mobile", Visibility: private,
-		Membership: pb.ProjectGroupMembership_PROJECT_GROUP_MEMBERSHIP_TAG_RULE,
-		TagRule:    []string{"Team:Mobile", "kind:expo"},
+	rule := func(owner string) string {
+		return e.stored(t, core.ProjectGroup{
+			CreatedBy: owner, Name: "Mobile", Visibility: core.ProjectGroupPrivate,
+			Membership: core.ProjectGroupTagRule, TagRule: []string{"kind:expo", "team:mobile"},
+		})
 	}
-	mine, err := e.create(f.Owner, rule)
+	first, err := e.get(f.Owner, rule(f.OwnerID))
 	require.NoError(t, err)
-	assert.Equal(t, []string{"kind:expo", "team:mobile"}, mine.GetTagRule(), "the rule is normalized")
+	mine := first.Group
 	assert.Equal(t, []string{f.ProjectID, mobile}, mine.GetMemberProjectIds(), "by name: Shared, taskapp")
 
 	// The viewer's own group with the same rule sees only what the viewer
 	// may read: the shared project, not the owner's private one.
-	theirs, err := e.create(f.Viewer, rule)
+	theirs, err := e.get(f.Viewer, rule(f.ViewerID))
 	require.NoError(t, err)
-	assert.Equal(t, []string{f.ProjectID}, theirs.GetMemberProjectIds())
+	assert.Equal(t, []string{f.ProjectID}, theirs.Group.GetMemberProjectIds())
 
 	// Kept up to date as tags change.
 	e.tag(t, mobile, "team:web")
@@ -211,13 +218,12 @@ func TestProjectGroupTagRulesIncludeAllCandidatesAndAreIndependent(t *testing.T)
 	require.NoError(t, err)
 	createRule := func(name, tag string) *pb.ProjectGroup {
 		t.Helper()
-		g, err := e.create(f.Owner, &pb.CreateProjectGroupRequest{
-			Name: name, Visibility: private,
-			Membership: pb.ProjectGroupMembership_PROJECT_GROUP_MEMBERSHIP_TAG_RULE,
-			TagRule:    []string{tag},
-		})
+		got, err := e.get(f.Owner, e.stored(t, core.ProjectGroup{
+			CreatedBy: f.OwnerID, Name: name, Visibility: core.ProjectGroupPrivate,
+			Membership: core.ProjectGroupTagRule, TagRule: []string{tag},
+		}))
 		require.NoError(t, err)
-		return g
+		return got.Group
 	}
 	g := createRule("Large", "team:large")
 	require.Len(t, g.GetMemberProjectIds(), 2001)
@@ -286,9 +292,9 @@ func TestProjectGroupExplicitOrderAndUnseenMembers(t *testing.T) {
 	assert.Equal(t, []string{f.ProjectID, ownerPrivate}, got.Group.GetMemberProjectIds(), "the owner still sees their project in it")
 }
 
-// Who may change a group: its creator for a private one, an org admin for an
-// org one. Who cannot see it is NOT_FOUND; who sees it but cannot change it
-// is PERMISSION_DENIED.
+// Who may rename or delete a group: its creator, and for an org group an org
+// admin who sees it. Who cannot see it is NOT_FOUND; who sees it but cannot
+// change it is PERMISSION_DENIED.
 func TestProjectGroupEditPermissions(t *testing.T) {
 	e := newGroupEnv(t)
 	f := e.f
@@ -311,24 +317,20 @@ func TestProjectGroupEditPermissions(t *testing.T) {
 			assert.Equal(t, connect.CodeNotFound, svcerr.Code(del(ctx, g.GetId())))
 		}
 		require.NoError(t, rename(f.Owner, g.GetId()))
-		// Sharing it with the org is creating an org group: an admin's act.
+		// Making it ORG is any member's, for their own.
 		_, err = e.svc.UpdateProjectGroup(f.Owner, connect.NewRequest(&pb.UpdateProjectGroupRequest{GroupId: g.GetId(), Visibility: ptr.Of(orgWide)}))
-		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err))
+		require.NoError(t, err)
 		require.NoError(t, del(f.Owner, g.GetId()))
 		_, err = e.get(f.Owner, g.GetId())
 		assert.Equal(t, connect.CodeNotFound, svcerr.Code(err))
 	})
 
-	t.Run("org: seen by members, changed by admins", func(t *testing.T) {
-		_, err := e.create(f.Owner, explicit("Team", orgWide, f.ProjectID))
-		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "a member cannot create an org group")
-
-		g, err := e.create(f.Admin, explicit("Team", orgWide, f.ProjectID))
+	t.Run("org: seen by members, changed by its creator and admins", func(t *testing.T) {
+		g, err := e.create(f.Owner, explicit("Team", orgWide, f.ProjectID))
 		require.NoError(t, err)
-		for _, ctx := range []context.Context{f.Owner, f.Viewer} {
-			assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(rename(ctx, g.GetId())))
-			assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(del(ctx, g.GetId())))
-		}
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(rename(f.Viewer, g.GetId())))
+		assert.Equal(t, connect.CodePermissionDenied, svcerr.Code(del(f.Viewer, g.GetId())))
+		require.NoError(t, rename(f.Owner, g.GetId()))
 		assert.Equal(t, connect.CodeNotFound, svcerr.Code(rename(f.Outsider, g.GetId())))
 		require.NoError(t, rename(f.Admin, g.GetId()))
 
@@ -370,8 +372,9 @@ func (groupAdmin) RoleFresh(context.Context, string, string) (string, bool, erro
 func TestProjectGroupDeleteRejectsConcurrentPrivatization(t *testing.T) {
 	e := newGroupEnv(t)
 	f := e.f
-	g, err := e.create(f.Admin, explicit("Team", orgWide, f.ProjectID))
-	require.NoError(t, err)
+	id := e.stored(t, core.ProjectGroup{
+		CreatedBy: f.AdminID, Name: "Team", Visibility: core.ProjectGroupOrg, MemberIDs: []string{f.ProjectID},
+	})
 
 	paused := pausedGroupTx{TxRunner: f.Repo.ORM(), entered: make(chan struct{}), resume: make(chan struct{})}
 	deleting := *e.svc
@@ -380,22 +383,22 @@ func TestProjectGroupDeleteRejectsConcurrentPrivatization(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		_, err := deleting.DeleteProjectGroup(ctx, connect.NewRequest(&pb.DeleteProjectGroupRequest{GroupId: g.GetId()}))
+		_, err := deleting.DeleteProjectGroup(ctx, connect.NewRequest(&pb.DeleteProjectGroupRequest{GroupId: id}))
 		done <- err
 	}()
 	testkit.Receive(t, "delete has authorized the org group", paused.entered)
 
 	// A second admin takes ownership while A's authorized delete is pending.
 	other := f.ContextWith(f.OwnerID, groupAdmin{f.Membership})
-	_, err = e.svc.UpdateProjectGroup(other, connect.NewRequest(&pb.UpdateProjectGroupRequest{
-		GroupId: g.GetId(), Visibility: ptr.Of(private),
+	_, err := e.svc.UpdateProjectGroup(other, connect.NewRequest(&pb.UpdateProjectGroupRequest{
+		GroupId: id, Visibility: ptr.Of(private),
 	}))
 	require.NoError(t, err)
 	close(paused.resume)
 	err = testkit.Receive(t, "pending delete finishes", done)
 	require.Error(t, err)
 	assert.Equal(t, connect.CodeNotFound, svcerr.Code(err))
-	kept, err := e.get(other, g.GetId())
+	kept, err := e.get(other, id)
 	require.NoError(t, err)
 	assert.Equal(t, f.OwnerID, kept.Group.GetCreatedByUserId())
 	assert.Equal(t, private, kept.Group.GetVisibility())
@@ -408,9 +411,6 @@ func TestProjectGroupValidation(t *testing.T) {
 		"no name":           explicit("  ", private),
 		"no visibility":     explicit("G", pb.ResourceVisibility_RESOURCE_VISIBILITY_UNSPECIFIED),
 		"no membership":     {Name: "G", Visibility: private},
-		"rule with members": {Name: "G", Visibility: private, Membership: pb.ProjectGroupMembership_PROJECT_GROUP_MEMBERSHIP_TAG_RULE, TagRule: []string{"a:b"}, MemberProjectIds: []string{f.ProjectID}},
-		"empty rule":        {Name: "G", Visibility: private, Membership: pb.ProjectGroupMembership_PROJECT_GROUP_MEMBERSHIP_TAG_RULE},
-		"malformed tag":     {Name: "G", Visibility: private, Membership: pb.ProjectGroupMembership_PROJECT_GROUP_MEMBERSHIP_TAG_RULE, TagRule: []string{"mobile"}},
 		"members with rule": {Name: "G", Visibility: private, Membership: pb.ProjectGroupMembership_PROJECT_GROUP_MEMBERSHIP_EXPLICIT, TagRule: []string{"a:b"}},
 	} {
 		t.Run(name, func(t *testing.T) {

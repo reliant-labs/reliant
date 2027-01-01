@@ -26,12 +26,16 @@ type Groups interface {
 	ListProjectGroupsVisibleTo(ctx context.Context, orgID, userID string) ([]*core.ProjectGroup, error)
 	ReplaceProjectGroup(ctx context.Context, g *core.ProjectGroup) error
 	RemoveProjectGroup(ctx context.Context, id string) error
+	// One group per project (folders.go), all inside an edit's transaction.
+	LockListedProjects(ctx context.Context, projectIDs []string) error
+	ListProjectGroupIDsListing(ctx context.Context, projectIDs []string) ([]string, error)
+	RemoveProjectsFromOtherGroups(ctx context.Context, projectIDs []string, keepGroupID string) error
 }
 
 // Members resolves a group's members for a caller, and decides which of a
 // list of projects a caller may read. projectgroups.Resolver satisfies it.
 type Members interface {
-	ResolveGroups(ctx context.Context, userID string, groups []*core.ProjectGroup) (map[string]projectgroups.Resolved, error)
+	Resolve(ctx context.Context, userID string, groups []*core.ProjectGroup) (map[string][]projectgroups.Member, error)
 	Readable(ctx context.Context, userID string, ids []string) (map[string]projectgroups.Member, error)
 }
 

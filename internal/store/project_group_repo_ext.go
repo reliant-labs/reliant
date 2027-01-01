@@ -84,6 +84,13 @@ import (
 // decides who sees and edits a group, and internal/projectgroups resolves its
 // members for one viewer. The visibility predicate of
 // ListProjectGroupsVisibleTo is a filter the caller confirms through authz.
+//
+// VISIBILITY AND is_folder. An ORG group is stored as visibility 'private'
+// with is_folder, so the release before folders, which shows an 'org' group to
+// the whole org, shows it to its creator alone. Rows written before that store
+// 'org' until saved. This file maps both to core.ProjectGroupOrg and back, and
+// never writes 'org'. A query that filters on the column counts is_folder as
+// 'org'.
 
 // ErrProjectGroupNotFound is a group that does not exist.
 var ErrProjectGroupNotFound = svcerr.NotFound("project group")
@@ -141,10 +148,11 @@ func getProjectGroup(ctx context.Context, db orm.Context, id string, lock bool) 
 }
 
 // ListProjectGroupsVisibleTo lists the groups userID may see in orgID, by
-// name: the org's 'org' groups and userID's own 'private' ones there. An
-// empty orgID (a deployment without orgs) lists userID's groups that have
-// no org. It is a visibility predicate; the caller confirms each group
-// through authz (a member who has left the org sees none of them).
+// name: the org's ORG groups and userID's own there. An empty orgID (a
+// deployment without orgs) lists userID's groups that have no org. It is a
+// visibility predicate; the caller confirms each group through authz (an ORG
+// group of another person is seen only by a live member who can read a
+// project in it, and a member who has left the org sees none).
 func ListProjectGroupsVisibleTo(ctx context.Context, db orm.Context, orgID, userID string) ([]*core.ProjectGroup, error) {
 	if userID == "" {
 		return []*core.ProjectGroup{}, nil
@@ -157,13 +165,65 @@ func ListProjectGroupsVisibleTo(ctx context.Context, db orm.Context, orgID, user
 		q = q.Where("org_id = ?", orgID).
 			WhereGroup(" AND ", func(sq *bun.SelectQuery) *bun.SelectQuery {
 				return sq.Where("visibility = ?", string(core.ProjectGroupOrg)).
-					WhereOr("(visibility = ? AND created_by = ?)", string(core.ProjectGroupPrivate), userID)
+					WhereOr("is_folder").
+					WhereOr("created_by = ?", userID)
 			})
 	}
 	if err := q.OrderExpr("lower(name), id").Scan(ctx); err != nil {
 		return nil, fmt.Errorf("list project groups: %w", err)
 	}
 	return withProjectGroupMembers(ctx, db, rows)
+}
+
+// LockListedProjects locks the rows of the projects a group change lists or
+// shares (FOR NO KEY UPDATE, in id order) for ctx's transaction, before it
+// locks any group. Two changes adding one project to two groups take turns on
+// it, so the second sees the first's row, and neither a merge nor a move of
+// the project runs in between. An id that names no project is ignored.
+func LockListedProjects(ctx context.Context, db orm.Context, projectIDs []string) error {
+	if !orm.InTx(ctx) {
+		return errors.New("LockListedProjects must run inside a transaction")
+	}
+	if len(projectIDs) == 0 {
+		return nil
+	}
+	var locked []string
+	err := db.Bun().NewRaw(`SELECT id FROM projects WHERE id IN (?) ORDER BY id FOR NO KEY UPDATE`, bun.List(projectIDs)).
+		Scan(ctx, &locked)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("lock the listed projects: %w", err)
+	}
+	return nil
+}
+
+// ListProjectGroupIDsListing lists, in id order, the groups that have a member
+// row for any of projectIDs.
+func ListProjectGroupIDsListing(ctx context.Context, db orm.Context, projectIDs []string) ([]string, error) {
+	if len(projectIDs) == 0 {
+		return nil, nil
+	}
+	var ids []string
+	err := db.Bun().NewRaw(`SELECT DISTINCT group_id FROM project_group_members WHERE project_id IN (?) ORDER BY group_id`, bun.List(projectIDs)).
+		Scan(ctx, &ids)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("list the groups of projects: %w", err)
+	}
+	return ids, nil
+}
+
+// RemoveProjectsFromOtherGroups takes projectIDs out of every group but
+// keepGroupID: a project is in at most one.
+func RemoveProjectsFromOtherGroups(ctx context.Context, db orm.Context, projectIDs []string, keepGroupID string) error {
+	if len(projectIDs) == 0 {
+		return nil
+	}
+	if _, err := db.Bun().NewDelete().Model((*ProjectGroupMember)(nil)).
+		Where("project_id IN (?)", bun.List(projectIDs)).
+		Where("group_id <> ?", keepGroupID).
+		Exec(ctx); err != nil {
+		return fmt.Errorf("take projects out of their other groups: %w", err)
+	}
+	return nil
 }
 
 // ReplaceProjectGroup writes g's name, visibility, membership, tag rule,
@@ -174,7 +234,7 @@ func ReplaceProjectGroup(ctx context.Context, db orm.Context, g *core.ProjectGro
 	return db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
 		g.UpdatedAt = time.Now().UTC()
 		res, err := db.Bun().NewUpdate().Model(projectGroupFromCore(g)).
-			Column(ProjectGroupFieldName, ProjectGroupFieldVisibility, ProjectGroupFieldMembership,
+			Column(ProjectGroupFieldName, ProjectGroupFieldVisibility, ProjectGroupFieldIsFolder, ProjectGroupFieldMembership,
 				ProjectGroupFieldTagRule, ProjectGroupFieldCreatedBy, ProjectGroupFieldShareAddedProjects,
 				ProjectGroupFieldUpdatedAt).
 			WherePK().
@@ -249,7 +309,11 @@ func withProjectGroupMembers(ctx context.Context, db orm.Context, rows []*Projec
 }
 
 func projectGroupFromCore(g *core.ProjectGroup) *ProjectGroup {
-	visibility := string(g.Visibility)
+	// Never a stored 'org' (VISIBILITY AND is_folder, above).
+	visibility, isFolder := string(g.Visibility), g.Visibility == core.ProjectGroupOrg
+	if isFolder {
+		visibility = string(core.ProjectGroupPrivate)
+	}
 	tags := g.TagRule
 	if tags == nil {
 		tags = []string{}
@@ -260,6 +324,7 @@ func projectGroupFromCore(g *core.ProjectGroup) *ProjectGroup {
 		CreatedBy:  g.CreatedBy,
 		Name:       g.Name,
 		Visibility: &visibility,
+		IsFolder:   isFolder,
 		Membership: string(g.Membership),
 		TagRule:    tags,
 		CreatedAt:  g.CreatedAt,
@@ -285,6 +350,9 @@ func projectGroupToCore(row *ProjectGroup) *core.ProjectGroup {
 	}
 	if row.Visibility != nil {
 		g.Visibility = core.ProjectGroupVisibility(*row.Visibility)
+	}
+	if row.IsFolder {
+		g.Visibility = core.ProjectGroupOrg
 	}
 	return g
 }

@@ -47,12 +47,16 @@ func (s *Service) startOnGroup(ctx context.Context, userID string, msg *reliantv
 	if err != nil && !errors.Is(err, store.ErrProjectGroupNotFound) {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to read the project group"))
 	}
-	if !authz.CanSeeProjectGroup(ctx, userID, group) {
+	if group == nil {
 		return nil, svcerr.NotFound("project group")
 	}
 	resolved, err := s.deps.GroupMembers.Resolve(ctx, userID, []*core.ProjectGroup{group})
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to resolve the project group"))
+	}
+	// The same rule as GetProjectGroup: one the caller cannot see is NOT_FOUND.
+	if !authz.CanSeeProjectGroup(ctx, userID, group, len(resolved[group.ID]) > 0) {
+		return nil, svcerr.NotFound("project group")
 	}
 	var members []string
 	for _, m := range resolved[group.ID] {

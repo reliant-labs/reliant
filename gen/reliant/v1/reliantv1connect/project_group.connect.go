@@ -55,39 +55,45 @@ const (
 // ProjectGroupServiceClient is a client for the reliant.v1.ProjectGroupService service.
 type ProjectGroupServiceClient interface {
 	// ListProjectGroups lists the groups the caller sees in an organization:
-	// their own PRIVATE groups and the organization's ORG groups, by name.
+	// their own, and the ORG groups holding a project they can read, by name.
 	// Each carries its members resolved for the caller.
-	// forge:custom — the caller's private groups plus the org's, each resolved for the caller
+	// forge:custom — the caller's groups plus the org's they can read into, each resolved for the caller
 	ListProjectGroups(context.Context, *connect.Request[v1.ListProjectGroupsRequest]) (*connect.Response[v1.ListProjectGroupsResponse], error)
 	// GetProjectGroup returns one group with its members resolved for the
 	// caller, in group order, each as the caller reads the project (a shared
 	// project in the viewer's shape, without path).
 	// forge:custom — resolves the group's members for the caller
 	GetProjectGroup(context.Context, *connect.Request[v1.GetProjectGroupRequest]) (*connect.Response[v1.GetProjectGroupResponse], error)
-	// CreateProjectGroup creates a group in an organization. An ORG group may
-	// be created only by an owner or admin of the organization (acting as a
-	// person); a PRIVATE one by any live member. Every listed member must be a
-	// project of the organization the caller may read (NOT_FOUND otherwise).
+	// CreateProjectGroup creates a group in an organization, ORG or PRIVATE,
+	// for any live member of it. Every listed member must be a project of the
+	// organization the caller may read (NOT_FOUND otherwise) and owns
+	// (PERMISSION_DENIED otherwise). A TAG_RULE group is FAILED_PRECONDITION.
 	// An ORG group can share the caller's own members with the organization
 	// as it is created (share_project_ids).
-	// forge:custom — validates the members against what the caller may read and decides who may create an org group
+	// forge:custom — validates the members against what the caller may read and owns, and moves them from other groups
 	CreateProjectGroup(context.Context, *connect.Request[v1.CreateProjectGroupRequest]) (*connect.Response[v1.CreateProjectGroupResponse], error)
 	// UpdateProjectGroup changes a group. Unset fields are left alone; a set
 	// members or tag_rule replaces the whole list. A listed member the caller
 	// cannot read is NOT_FOUND. Members someone else added that the caller
-	// cannot read are kept, after the caller's list, so an editor never drops
-	// what they cannot see. Making an ORG group PRIVATE is its creator's alone
-	// (it becomes theirs); making a PRIVATE group ORG needs an owner or admin.
+	// cannot read are kept, so an editor never drops what they cannot see.
+	//
+	// Whoever may rename the group may send any field. Anyone else who sees it
+	// may send only members (and move_members), and only to add or take out
+	// projects they own: the rest of the list stays as stored. An owner or
+	// admin making another person's ORG group PRIVATE takes it as their own.
+	// Switching a group to TAG_RULE is FAILED_PRECONDITION.
+	//
 	// An ORG group's change can share the caller's own member projects with
-	// the organization in the same transaction (share_project_ids), and while
-	// the group's share_added_projects is set each member the caller adds that
-	// they own is shared too; only a project's owner ever shares it.
-	// forge:custom — replaces lists while keeping members the editor cannot see; decides who may edit
+	// the organization in the same transaction (share_project_ids). While the
+	// group's share_added_projects is set, each project the caller adds that
+	// they own is shared too, when they may rename the group and the request
+	// does not set move_members. Only a project's owner ever shares it.
+	// forge:custom — replaces lists while keeping members the editor cannot see; decides who may change what
 	UpdateProjectGroup(context.Context, *connect.Request[v1.UpdateProjectGroupRequest]) (*connect.Response[v1.UpdateProjectGroupResponse], error)
 	// DeleteProjectGroup deletes a group. Chats started on it keep their
 	// projects (they were snapshotted at the start) and their
 	// Chat.project_group_id, which then names no group.
-	// forge:custom — decides who may delete (creator, or an org admin for an org group)
+	// forge:custom — decides who may delete (creator, or an org admin who sees an org group)
 	DeleteProjectGroup(context.Context, *connect.Request[v1.DeleteProjectGroupRequest]) (*connect.Response[v1.DeleteProjectGroupResponse], error)
 }
 
@@ -174,39 +180,45 @@ func (c *projectGroupServiceClient) DeleteProjectGroup(ctx context.Context, req 
 // ProjectGroupServiceHandler is an implementation of the reliant.v1.ProjectGroupService service.
 type ProjectGroupServiceHandler interface {
 	// ListProjectGroups lists the groups the caller sees in an organization:
-	// their own PRIVATE groups and the organization's ORG groups, by name.
+	// their own, and the ORG groups holding a project they can read, by name.
 	// Each carries its members resolved for the caller.
-	// forge:custom — the caller's private groups plus the org's, each resolved for the caller
+	// forge:custom — the caller's groups plus the org's they can read into, each resolved for the caller
 	ListProjectGroups(context.Context, *connect.Request[v1.ListProjectGroupsRequest]) (*connect.Response[v1.ListProjectGroupsResponse], error)
 	// GetProjectGroup returns one group with its members resolved for the
 	// caller, in group order, each as the caller reads the project (a shared
 	// project in the viewer's shape, without path).
 	// forge:custom — resolves the group's members for the caller
 	GetProjectGroup(context.Context, *connect.Request[v1.GetProjectGroupRequest]) (*connect.Response[v1.GetProjectGroupResponse], error)
-	// CreateProjectGroup creates a group in an organization. An ORG group may
-	// be created only by an owner or admin of the organization (acting as a
-	// person); a PRIVATE one by any live member. Every listed member must be a
-	// project of the organization the caller may read (NOT_FOUND otherwise).
+	// CreateProjectGroup creates a group in an organization, ORG or PRIVATE,
+	// for any live member of it. Every listed member must be a project of the
+	// organization the caller may read (NOT_FOUND otherwise) and owns
+	// (PERMISSION_DENIED otherwise). A TAG_RULE group is FAILED_PRECONDITION.
 	// An ORG group can share the caller's own members with the organization
 	// as it is created (share_project_ids).
-	// forge:custom — validates the members against what the caller may read and decides who may create an org group
+	// forge:custom — validates the members against what the caller may read and owns, and moves them from other groups
 	CreateProjectGroup(context.Context, *connect.Request[v1.CreateProjectGroupRequest]) (*connect.Response[v1.CreateProjectGroupResponse], error)
 	// UpdateProjectGroup changes a group. Unset fields are left alone; a set
 	// members or tag_rule replaces the whole list. A listed member the caller
 	// cannot read is NOT_FOUND. Members someone else added that the caller
-	// cannot read are kept, after the caller's list, so an editor never drops
-	// what they cannot see. Making an ORG group PRIVATE is its creator's alone
-	// (it becomes theirs); making a PRIVATE group ORG needs an owner or admin.
+	// cannot read are kept, so an editor never drops what they cannot see.
+	//
+	// Whoever may rename the group may send any field. Anyone else who sees it
+	// may send only members (and move_members), and only to add or take out
+	// projects they own: the rest of the list stays as stored. An owner or
+	// admin making another person's ORG group PRIVATE takes it as their own.
+	// Switching a group to TAG_RULE is FAILED_PRECONDITION.
+	//
 	// An ORG group's change can share the caller's own member projects with
-	// the organization in the same transaction (share_project_ids), and while
-	// the group's share_added_projects is set each member the caller adds that
-	// they own is shared too; only a project's owner ever shares it.
-	// forge:custom — replaces lists while keeping members the editor cannot see; decides who may edit
+	// the organization in the same transaction (share_project_ids). While the
+	// group's share_added_projects is set, each project the caller adds that
+	// they own is shared too, when they may rename the group and the request
+	// does not set move_members. Only a project's owner ever shares it.
+	// forge:custom — replaces lists while keeping members the editor cannot see; decides who may change what
 	UpdateProjectGroup(context.Context, *connect.Request[v1.UpdateProjectGroupRequest]) (*connect.Response[v1.UpdateProjectGroupResponse], error)
 	// DeleteProjectGroup deletes a group. Chats started on it keep their
 	// projects (they were snapshotted at the start) and their
 	// Chat.project_group_id, which then names no group.
-	// forge:custom — decides who may delete (creator, or an org admin for an org group)
+	// forge:custom — decides who may delete (creator, or an org admin who sees an org group)
 	DeleteProjectGroup(context.Context, *connect.Request[v1.DeleteProjectGroupRequest]) (*connect.Response[v1.DeleteProjectGroupResponse], error)
 }
 

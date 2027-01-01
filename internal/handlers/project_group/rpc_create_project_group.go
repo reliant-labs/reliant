@@ -15,10 +15,10 @@ import (
 	"github.com/reliant-labs/reliant/internal/ptr"
 )
 
-// CreateProjectGroup creates a group in the org the request acts in. An org
-// group is an owner's or admin's to create; a private one any member's. An
-// org group can share the caller's own members with the org as it is created
-// (share.go), in the transaction that creates it.
+// CreateProjectGroup creates a group in the org the request acts in, for any
+// live member of it. Its members are the caller's own projects (folders.go).
+// An org group can share them with the org as it is created (share.go), in
+// the transaction that creates it.
 func (s *Service) CreateProjectGroup(
 	ctx context.Context,
 	req *connect.Request[pb.CreateProjectGroupRequest],
@@ -37,12 +37,18 @@ func (s *Service) CreateProjectGroup(
 	if err != nil {
 		return nil, err
 	}
+	if membership == core.ProjectGroupTagRule {
+		return nil, errTagRule()
+	}
+	if len(msg.GetTagRule()) > 0 {
+		return nil, svcerr.InvalidArgument("an explicit group has no tag rule: leave tag_rule empty")
+	}
 	org, err := s.actingOrg(ctx, userID, msg.OrgId)
 	if err != nil {
 		return nil, err
 	}
 	if visibility == core.ProjectGroupOrg && org == "" {
-		return nil, svcerr.FailedPrecondition("you belong to no organization, so there is no one to share a group with; make it private")
+		return nil, svcerr.FailedPrecondition("you belong to no organization, so there is no one to share a folder with; make it private")
 	}
 	if err := authz.ProjectGroupCreateDenial(ctx, userID, org, visibility); err != nil {
 		return nil, createRefusal(ctx, err)
@@ -57,31 +63,38 @@ func (s *Service) CreateProjectGroup(
 	if org != "" {
 		g.OrgID = &org
 	}
-	switch membership {
-	case core.ProjectGroupTagRule:
-		if len(msg.GetMemberProjectIds()) > 0 {
-			return nil, svcerr.InvalidArgument("a tag-rule group lists no projects: leave member_project_ids empty")
-		}
-		if g.TagRule, err = tagRule(msg.GetTagRule()); err != nil {
-			return nil, err
-		}
-		if len(g.TagRule) == 0 {
-			return nil, svcerr.InvalidArgument("a tag-rule group needs at least one tag")
-		}
-	default:
-		if len(msg.GetTagRule()) > 0 {
-			return nil, svcerr.InvalidArgument("an explicit group has no tag rule: leave tag_rule empty")
-		}
-		if g.MemberIDs, err = s.memberList(ctx, userID, org, msg.GetMemberProjectIds()); err != nil {
-			return nil, err
-		}
-	}
 	if err := shareAddedFlag(g, ptr.Of(msg.GetShareAddedProjects())); err != nil {
 		return nil, err
 	}
+	listed, asked := uniqueIDs(msg.GetMemberProjectIds()), uniqueIDs(msg.GetShareProjectIds())
+	if err := boundedIDs(listed, asked); err != nil {
+		return nil, err
+	}
 	var shared []string
-	// One transaction: the group and the shares it asks for land together.
+	// One transaction: the group, the projects it takes from other groups and
+	// the shares it asks for land together.
 	err = s.deps.Tx.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		locked, err := s.lockGroups(ctx, "", uniqueIDs(listed, asked), listed)
+		if err != nil {
+			return err
+		}
+		readable, err := s.memberList(ctx, userID, org, listed)
+		if err != nil {
+			return err
+		}
+		if err := addable(ctx, userID, listed, readable); err != nil {
+			return err
+		}
+		if !msg.GetMoveMembers() {
+			if err := s.alreadyElsewhere(ctx, userID, g, listed, readable, locked); err != nil {
+				return err
+			}
+		}
+		g.MemberIDs = listed
+		// Out of their other groups first: a project is in one at a time.
+		if err := s.deps.Groups.RemoveProjectsFromOtherGroups(ctx, listed, g.ID); err != nil {
+			return svcerr.WrapOr(err, svcerr.Internal("failed to move the projects"))
+		}
 		if err := s.deps.Groups.InsertProjectGroup(ctx, g); err != nil {
 			return svcerr.WrapOr(err, svcerr.Internal("failed to create the project group"))
 		}
@@ -95,12 +108,12 @@ func (s *Service) CreateProjectGroup(
 	if err != nil {
 		return nil, err
 	}
-	resolved, err := s.resolveOne(ctx, userID, g)
+	members, err := s.resolveOne(ctx, userID, g)
 	if err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&pb.CreateProjectGroupResponse{
-		Group:            groupProto(ctx, userID, g, resolved),
+		Group:            groupProto(ctx, userID, g, members),
 		SharedProjectIds: nonNil(shared),
 	}), nil
 }

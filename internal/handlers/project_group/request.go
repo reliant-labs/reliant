@@ -12,3 +12,11 @@ func requestedVisibility(msg *pb.UpdateProjectGroupRequest) (pb.ResourceVisibili
 	}
 	return *msg.Visibility, true
 }
+
+// needsEditRight reports whether msg asks for anything but a member change: a
+// name, who sees the group, how its members are chosen, or sharing. An empty
+// update asks for the edit right too.
+func needsEditRight(msg *pb.UpdateProjectGroupRequest) bool {
+	return msg.Members == nil || msg.Name != nil || msg.Visibility != nil || msg.Membership != nil ||
+		msg.TagRule != nil || msg.ShareAddedProjects != nil || len(msg.GetShareProjectIds()) > 0
+}

@@ -923,7 +923,8 @@ func TestPurge_RemovesInsightsMemberRowsKeepsTeamTotals(t *testing.T) {
 }
 
 // A purged person's private project groups go; an org group they created is
-// the org's and stays.
+// the org's and stays, one stored with is_folder too: it can hold other
+// people's projects.
 func TestPurge_RemovesPrivateProjectGroupsOnly(t *testing.T) {
 	repo, rawDB, cleanup := db.SetupTestDBWithRawDB(t)
 	purger := purgetest.New(t, repo)
@@ -934,6 +935,12 @@ func TestPurge_RemovesPrivateProjectGroupsOnly(t *testing.T) {
 		('private-group', 'acme', $1, 'Mine', 'private'),
 		('org-group', 'acme', $1, 'Team', 'org'),
 		('someone-elses', 'acme', 'other-user', 'Theirs', 'private')`, userID)
+	mustExec(t, rawDB, `INSERT INTO project_groups (id, org_id, created_by, name, visibility, is_folder) VALUES
+		('folder', 'acme', $1, 'Shop', 'private', true)`, userID)
+	mustExec(t, rawDB, `INSERT INTO projects (id, user_id, name, path, org_id) VALUES
+		('others-project', 'other-user', 'web', '/home/other/web', 'acme')`)
+	mustExec(t, rawDB, `INSERT INTO project_group_members (group_id, project_id, position) VALUES
+		('folder', 'others-project', 0)`)
 	if _, err := purger.Purge(context.Background(), userID); err != nil {
 		t.Fatalf("Purge: %v", err)
 	}
@@ -953,8 +960,15 @@ func TestPurge_RemovesPrivateProjectGroupsOnly(t *testing.T) {
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(left, ",") != "org-group,someone-elses" {
-		t.Fatalf("project groups left after the purge: %v, want org-group and someone-elses", left)
+	if strings.Join(left, ",") != "folder,org-group,someone-elses" {
+		t.Fatalf("project groups left after the purge: %v, want folder, org-group and someone-elses", left)
+	}
+	var members int
+	if err := rawDB.QueryRow(`SELECT count(*) FROM project_group_members WHERE group_id = 'folder'`).Scan(&members); err != nil {
+		t.Fatal(err)
+	}
+	if members != 1 {
+		t.Fatalf("the folder kept %d of another person's projects, want 1", members)
 	}
 }
 

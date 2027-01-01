@@ -16,16 +16,12 @@ func (s *Service) GetProjectGroup(
 	req *connect.Request[pb.GetProjectGroupRequest],
 ) (*connect.Response[pb.GetProjectGroupResponse], error) {
 	userID := auth.MustGetUserID(ctx)
-	g, err := s.visibleGroup(ctx, userID, req.Msg.GetGroupId(), s.deps.Groups.GetProjectGroup)
-	if err != nil {
-		return nil, err
-	}
-	resolved, err := s.resolveOne(ctx, userID, g)
+	g, members, err := s.visibleGroup(ctx, userID, req.Msg.GetGroupId(), s.deps.Groups.GetProjectGroup)
 	if err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&pb.GetProjectGroupResponse{
-		Group:   groupProto(ctx, userID, g, resolved),
-		Members: memberProtos(resolved.Members),
+		Group:   groupProto(ctx, userID, g, members),
+		Members: memberProtos(members),
 	}), nil
 }

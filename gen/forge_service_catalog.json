@@ -62467,7 +62467,7 @@
               "Declared": true,
               "None": "read-only: lists groups and their members as the caller sees them"
             },
-            "Description": "ListProjectGroups lists the groups the caller sees in an organization:\ntheir own PRIVATE groups and the organization's ORG groups, by name.\nEach carries its members resolved for the caller."
+            "Description": "ListProjectGroups lists the groups the caller sees in an organization:\ntheir own, and the ORG groups holding a project they can read, by name.\nEach carries its members resolved for the caller."
           },
           {
             "Name": "GetProjectGroup",
@@ -62516,7 +62516,7 @@
               "TargetKind": "project_group",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "CreateProjectGroup creates a group in an organization. An ORG group may\nbe created only by an owner or admin of the organization (acting as a\nperson); a PRIVATE one by any live member. Every listed member must be a\nproject of the organization the caller may read (NOT_FOUND otherwise).\nAn ORG group can share the caller's own members with the organization\nas it is created (share_project_ids)."
+            "Description": "CreateProjectGroup creates a group in an organization, ORG or PRIVATE,\nfor any live member of it. Every listed member must be a project of the\norganization the caller may read (NOT_FOUND otherwise) and owns\n(PERMISSION_DENIED otherwise). A TAG_RULE group is FAILED_PRECONDITION.\nAn ORG group can share the caller's own members with the organization\nas it is created (share_project_ids)."
           },
           {
             "Name": "UpdateProjectGroup",
@@ -62541,7 +62541,7 @@
               "TargetKind": "project_group",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "UpdateProjectGroup changes a group. Unset fields are left alone; a set\nmembers or tag_rule replaces the whole list. A listed member the caller\ncannot read is NOT_FOUND. Members someone else added that the caller\ncannot read are kept, after the caller's list, so an editor never drops\nwhat they cannot see. Making an ORG group PRIVATE is its creator's alone\n(it becomes theirs); making a PRIVATE group ORG needs an owner or admin.\nAn ORG group's change can share the caller's own member projects with\nthe organization in the same transaction (share_project_ids), and while\nthe group's share_added_projects is set each member the caller adds that\nthey own is shared too; only a project's owner ever shares it."
+            "Description": "UpdateProjectGroup changes a group. Unset fields are left alone; a set\nmembers or tag_rule replaces the whole list. A listed member the caller\ncannot read is NOT_FOUND. Members someone else added that the caller\ncannot read are kept, so an editor never drops what they cannot see.\n\nWhoever may rename the group may send any field. Anyone else who sees it\nmay send only members (and move_members), and only to add or take out\nprojects they own: the rest of the list stays as stored. An owner or\nadmin making another person's ORG group PRIVATE takes it as their own.\nSwitching a group to TAG_RULE is FAILED_PRECONDITION.\n\nAn ORG group's change can share the caller's own member projects with\nthe organization in the same transaction (share_project_ids). While the\ngroup's share_added_projects is set, each project the caller adds that\nthey own is shared too, when they may rename the group and the request\ndoes not set move_members. Only a project's owner ever shares it."
           },
           {
             "Name": "DeleteProjectGroup",
@@ -62610,6 +62610,11 @@
             },
             {
               "Name": "share_added_projects",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "move_members",
               "ProtoType": "bool",
               "IsOptional": false
             }
@@ -62718,6 +62723,11 @@
               "Name": "keep_private_project_ids",
               "ProtoType": "[]string",
               "IsOptional": false
+            },
+            {
+              "Name": "move_members",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "UpdateProjectGroupResponse": [
@@ -62777,6 +62787,10 @@
             },
             {
               "name": "share_added_projects",
+              "kind": "bool"
+            },
+            {
+              "name": "move_members",
               "kind": "bool"
             }
           ],
@@ -63079,6 +63093,10 @@
               "name": "keep_private_project_ids",
               "kind": "string",
               "repeated": true
+            },
+            {
+              "name": "move_members",
+              "kind": "bool"
             }
           ],
           "reliant.v1.UpdateProjectGroupResponse": [
