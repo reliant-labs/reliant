@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AppState, ScrollView, StyleSheet, Text, View } from "react-native";
+import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { AgentMessageKind } from "../gen/reliant/v1/chat_pb";
 import { chats } from "../lib/chats";
 import { usePalette } from "../lib/theme";
 import { Action } from "./action";
+import { NativeIcon } from "./native-icon";
+
+type QueuedMessage = Awaited<ReturnType<typeof chats.listQueuedAgentMessages>>["messages"][number];
 
 /** The mailbox is authoritative: queued messages are not transcript entries yet. */
 export function QueuedMessages({
@@ -74,6 +77,34 @@ export function QueuedMessages({
       setBusy("");
     }
   }
+  const interrupt = () =>
+    void act("interrupt", async () => {
+      const result = await chats.interruptThread({ chatId, threadId }, { timeoutMs: 15_000 });
+      if (result.undeliverableToolCalls.length) {
+        setError(
+          "The agent was interrupted, but some tool calls could not be stopped. Check the run status.",
+        );
+      }
+    });
+  const cancel = (messageId: string) =>
+    void act(messageId, async () => {
+      const result = await chats.cancelQueuedAgentMessage(
+        { chatId, messageId },
+        { timeoutMs: 15_000 },
+      );
+      if (result.success) {
+        client.setQueryData(
+          key,
+          (previous: typeof query.data) =>
+            previous && {
+              ...previous,
+              messages: previous.messages.filter((m) => m.id !== messageId),
+            },
+        );
+      } else {
+        setError(result.message || "Already delivered to the agent — too late to cancel.");
+      }
+    });
   const pending = enabled
     ? (query.data?.messages ?? []).filter((m) => m.senderKind === AgentMessageKind.HUMAN_MESSAGE)
     : [];
@@ -93,79 +124,121 @@ export function QueuedMessages({
           {error}
         </Text>
       ) : null}
-      {pending.length > 0 && running ? (
-        <View>
-          <Text style={{ color: colors.quiet }}>
-            Stop the agent’s current work so it reads all queued messages now.
-          </Text>
-          <Action
-            label={busy === "interrupt" ? "Interrupting…" : "Interrupt & send now"}
-            colors={colors}
-            disabled={!!busy}
-            onPress={() =>
-              void act("interrupt", async () => {
-                const result = await chats.interruptThread(
-                  { chatId, threadId },
-                  { timeoutMs: 15_000 },
-                );
-                if (result.undeliverableToolCalls.length) {
-                  setError(
-                    "The agent was interrupted, but some tool calls could not be stopped. Check the run status.",
-                  );
-                }
-              })
-            }
-          />
-        </View>
-      ) : null}
       {pending.length > 0 ? (
+        <QueueStrip
+          pending={pending}
+          busy={busy}
+          onInterrupt={running ? interrupt : undefined}
+          onCancel={cancel}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function attachmentCount({ attachments }: QueuedMessage) {
+  const count = attachments.length;
+  return count ? `${count} attachment${count === 1 ? "" : "s"}` : "";
+}
+
+function messageText(message: QueuedMessage) {
+  const author = message.authorUserId ? `${message.authorName || "A member"}: ` : "";
+  return `${author}${message.body || attachmentCount(message)}`;
+}
+
+/**
+ * One line above the message box, whatever is queued: the transcript keeps the
+ * screen. Tapping it opens the full messages. Mounted only while something is
+ * queued, so each new queue starts folded.
+ */
+function QueueStrip({
+  pending,
+  busy,
+  onInterrupt,
+  onCancel,
+}: {
+  pending: readonly QueuedMessage[];
+  busy: string;
+  /** Undefined while the agent is idle: there is no work to stop. */
+  onInterrupt?: () => void;
+  onCancel: (messageId: string) => void;
+}) {
+  const c = usePalette();
+  const [open, setOpen] = useState(false);
+  const first = pending[0];
+  const many = pending.length > 1;
+  const count = `${pending.length} queued`;
+  const summary = open ? count : many ? `${count} · ${messageText(first)}` : messageText(first);
+  const cancelButton = (message: QueuedMessage) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Cancel queued message: ${messageText(message)}`}
+      accessibilityState={{ disabled: !!busy }}
+      disabled={!!busy}
+      onPress={() => onCancel(message.id)}
+      style={({ pressed }) => [styles.cancel, { opacity: busy ? 0.5 : pressed ? 0.6 : 1 }]}
+    >
+      <NativeIcon name="xmark" size={13} color={c.quiet} />
+    </Pressable>
+  );
+  return (
+    <View testID="queued-messages" style={[styles.strip, { borderColor: c.border }]}>
+      <View style={styles.bar}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            many ? `${pending.length} messages queued` : `Queued: ${messageText(first)}`
+          }
+          accessibilityHint={open ? "Folds the queue" : "Shows the full text"}
+          accessibilityState={{ expanded: open }}
+          onPress={() => setOpen((value) => !value)}
+          style={styles.summary}
+        >
+          <NativeIcon name="clock" size={14} color={c.quiet} />
+          <Text numberOfLines={1} style={[styles.summaryText, { color: c.ink }]}>
+            {summary}
+          </Text>
+          {!open && first.body && pending.some((message) => message.attachments.length) ? (
+            <NativeIcon name="paperclip" size={13} color={c.quiet} />
+          ) : null}
+          <NativeIcon name={open ? "chevron.down" : "chevron.right"} size={11} color={c.quiet} />
+        </Pressable>
+        {onInterrupt ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Interrupt and send now"
+            accessibilityHint="Stops the agent’s current work so it reads all queued messages now"
+            accessibilityState={{ disabled: !!busy }}
+            disabled={!!busy}
+            onPress={onInterrupt}
+            style={({ pressed }) => [styles.interrupt, { opacity: busy ? 0.5 : pressed ? 0.6 : 1 }]}
+          >
+            <Text style={[styles.interruptText, { color: c.action }]}>
+              {busy === "interrupt" ? "Interrupting…" : "Interrupt"}
+            </Text>
+          </Pressable>
+        ) : null}
+        {!many && !open ? cancelButton(first) : null}
+      </View>
+      {open ? (
         <ScrollView style={styles.list}>
           {pending.map((message) => (
-            <View key={message.id} style={[styles.row, { borderColor: colors.border }]}>
+            <View key={message.id} style={[styles.row, { borderColor: c.border }]}>
               <View style={styles.body}>
-                <Text numberOfLines={3} style={{ color: colors.ink }}>
-                  {message.authorUserId ? `${message.authorName || "A member"}: ` : ""}
-                  {message.body}
-                </Text>
-                <Text style={{ color: colors.quiet }}>
-                  Queued for the agent
-                  {message.attachments.length
-                    ? ` · ${message.attachments.length} attachment(s)`
-                    : ""}
-                </Text>
+                <Text style={[styles.summaryText, { color: c.ink }]}>{messageText(message)}</Text>
+                {message.body && message.attachments.length ? (
+                  <Text style={[styles.note, { color: c.quiet }]}>{attachmentCount(message)}</Text>
+                ) : null}
               </View>
-              <Action
-                label="Cancel"
-                colors={colors}
-                disabled={!!busy}
-                onPress={() =>
-                  void act(message.id, async () => {
-                    const result = await chats.cancelQueuedAgentMessage(
-                      {
-                        chatId,
-                        messageId: message.id,
-                      },
-                      { timeoutMs: 15_000 },
-                    );
-                    if (result.success) {
-                      client.setQueryData(
-                        key,
-                        (previous: typeof query.data) =>
-                          previous && {
-                            ...previous,
-                            messages: previous.messages.filter((m) => m.id !== message.id),
-                          },
-                      );
-                    } else {
-                      setError(
-                        result.message || "Already delivered to the agent — too late to cancel.",
-                      );
-                    }
-                  })
-                }
-              />
+              {cancelButton(message)}
             </View>
           ))}
+          {onInterrupt ? (
+            <Text style={[styles.note, styles.explanation, { color: c.quiet }]}>
+              The agent reads these on its next step. Interrupt stops its current work so it reads
+              them now.
+            </Text>
+          ) : null}
         </ScrollView>
       ) : null}
     </View>
@@ -174,15 +247,33 @@ export function QueuedMessages({
 
 const styles = StyleSheet.create({
   container: { width: "100%", maxWidth: 720, alignSelf: "center" },
+  strip: { borderWidth: 1, borderStyle: "dashed", borderRadius: 12, marginBottom: 4 },
+  // At the largest text sizes Interrupt takes a second line, not the message's width.
+  bar: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end" },
+  summary: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 150,
+    minWidth: 0,
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingLeft: 12,
+    paddingRight: 4,
+  },
+  summaryText: { flexShrink: 1, fontSize: 14 },
+  interrupt: { minHeight: 44, justifyContent: "center", paddingHorizontal: 8 },
+  interruptText: { fontSize: 14, fontWeight: "600" },
+  cancel: { width: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
   list: { maxHeight: 180 },
   row: {
     flexDirection: "row",
-    alignItems: "center",
-    borderWidth: 1,
-    borderStyle: "dashed",
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    marginBottom: 4,
+    alignItems: "flex-start",
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingLeft: 12,
   },
-  body: { flex: 1, gap: 3, paddingVertical: 8 },
+  body: { flex: 1, gap: 2, paddingVertical: 12 },
+  note: { fontSize: 13 },
+  explanation: { paddingHorizontal: 12, paddingBottom: 10 },
 });
