@@ -37,7 +37,6 @@ export type Shell = {
   session: ShellSession | null;
   publish: (session: ShellSession | null) => void;
   revealAgents: () => void;
-  openObservability: () => void;
 };
 
 export const ShellContext = createContext<Shell | null>(null);

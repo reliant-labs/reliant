@@ -146,7 +146,6 @@ it("builds native's navigation from the shared definition", async () => {
     },
     publish: () => {},
     revealAgents: () => {},
-    openObservability: () => {},
   };
   const insights = await render(
     <ShellContext.Provider value={shell}>

@@ -36,7 +36,6 @@ export function TabShell() {
   }, [pathname]);
   const [session, setSession] = useState<ShellSession | null>(null);
   const revealAgents = useCallback(() => router.navigate(agentsPath.current as Href), [router]);
-  const openObservability = useCallback(() => router.navigate("/observe" as Href), [router]);
   const select = useCallback(
     (id: TopLevelDestination) => {
       if (id === selected) return;
@@ -54,9 +53,8 @@ export function TabShell() {
       session,
       publish: setSession,
       revealAgents,
-      openObservability,
     }),
-    [selected, rail, session, revealAgents, openObservability],
+    [selected, rail, session, revealAgents],
   );
   // The tabs keep one place in the tree in every posture, so folding or
   // rotating between the system bar and a rail never remounts them.

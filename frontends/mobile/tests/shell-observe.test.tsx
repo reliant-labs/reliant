@@ -88,7 +88,6 @@ function shell(organization: typeof acme, selected: Shell["selected"] = "observe
     },
     publish: () => {},
     revealAgents: () => {},
-    openObservability: () => {},
   };
 }
 

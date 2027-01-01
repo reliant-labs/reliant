@@ -165,7 +165,7 @@ function Health({
   const at = alerts.checkedAt && issues.checkedAt ? issues.checkedAt : undefined;
   const detail = [
     unchecked.length && !checking ? `Couldn’t check ${unchecked.join(" or ")}.` : "",
-    `Current ${ALERTS.toLowerCase()} and the last hour of ${ISSUES.toLowerCase()}, all environments.`,
+    `Current ${ALERTS.toLowerCase()} and the last 24 hours of ${ISSUES.toLowerCase()}, all environments.`,
     at ? `Checked ${clockTime(at)}.` : "",
   ]
     .filter(Boolean)
@@ -272,10 +272,10 @@ function Issues({ org, read }: { org: Organization; read: ScopedRead<IssuePage> 
     ? `${WEB}${formatDestination({ kind: "issues", orgSegment: org.id })}`
     : undefined;
   return (
-    <Section title={ISSUES} detail="All environments · Last hour" scope={org.name || org.id}>
+    <Section title={ISSUES} detail="All environments · Last 24 hours" scope={org.name || org.id}>
       <State read={read} subject={ISSUES.toLowerCase()} />
       {read.data && !read.data.issues.length && !read.data.hasMore && !read.error ? (
-        <Row title="No open issues seen in the last hour" />
+        <Row title="No open issues seen in the last 24 hours" />
       ) : null}
       {read.data?.issues.map((issue) => {
         const urgent = issue.status === "new" || issue.status === "regressed";

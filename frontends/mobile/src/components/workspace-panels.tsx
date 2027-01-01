@@ -1,4 +1,3 @@
-import { topLevelNavigation } from "@reliantlabs/app-core/navigation";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -6,7 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { Project } from "../gen/reliant/v1/project_pb";
 import { RunDisplayState, RunOutcome } from "../gen/reliant/v1/run_pb";
 import { runs } from "../lib/chats";
-import { usePollInterval, useShell } from "../shell/context";
+import { usePollInterval } from "../shell/context";
 import { usePalette } from "../lib/theme";
 import { Action } from "./action";
 import { LibraryFooter } from "./library-footer";
@@ -172,25 +171,21 @@ export function WorkspaceSettings({
   organization?: Organization;
 }) {
   const c = usePalette();
-  const shell = useShell();
-  // With the tab shell, the console panels live on the Observability tab.
-  const panels = shell ? undefined : organization;
   return (
     <PanelBody>
       <Text accessibilityRole="header" style={[styles.heading, { color: c.ink }]}>
         Account
       </Text>
       <Text style={{ color: c.quiet }}>{email || "Signed in to Reliant"}</Text>
-      {panels ? <ForgeSelector key={`forge:${panels.id}`} org={panels} /> : null}
-      {panels ? <OrganizationAlerts key={`alerts:${panels.id}`} org={panels} /> : null}
-      {panels ? <OrganizationIssues key={`issues:${panels.id}`} org={panels} /> : null}
-      {panels ? <OrganizationPromotions key={`promotions:${panels.id}`} org={panels} /> : null}
-      {shell ? (
-        <PanelRow
-          title={`Open ${topLevelNavigation.observe.label}`}
-          subtitle="Alerts, issues, promotions and environments moved there"
-          onPress={shell.openObservability}
-        />
+      {organization ? <ForgeSelector key={`forge:${organization.id}`} org={organization} /> : null}
+      {organization ? (
+        <OrganizationAlerts key={`alerts:${organization.id}`} org={organization} />
+      ) : null}
+      {organization ? (
+        <OrganizationIssues key={`issues:${organization.id}`} org={organization} />
+      ) : null}
+      {organization ? (
+        <OrganizationPromotions key={`promotions:${organization.id}`} org={organization} />
       ) : null}
       <LibraryFooter logout={logout} />
     </PanelBody>

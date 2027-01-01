@@ -860,7 +860,8 @@ function Agents({
           onInbox={readOnly ? undefined : () => showScreen("inbox")}
           unreadCount={attentionCount}
           onRuns={readOnly ? undefined : () => showScreen("runs")}
-          onSettings={() => showScreen("settings")}
+          // The More tab holds the account, settings and sign out.
+          onSettings={shell ? undefined : () => showScreen("settings")}
           onRetry={() => void recent.refetch()}
         />
       </View>
