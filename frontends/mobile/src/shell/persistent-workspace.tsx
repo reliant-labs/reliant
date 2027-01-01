@@ -2,7 +2,6 @@ import { Slot, usePathname, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { View } from "react-native";
 import HomeScreen from "../workspace-screen";
-import { useShell } from "./context";
 import { isAgentsPath } from "./tabs";
 
 // One screen owns the visible workspace and its native header. The Slot only
@@ -10,10 +9,9 @@ import { isAgentsPath } from "./tabs";
 export function PersistentWorkspace() {
   const current = usePathname();
   const router = useRouter();
-  const tabbed = useShell() !== null;
   // Another tab's pathname is not a move within Agents. Holding the last one
   // keeps the open screen, draft and stream as they were while it is away.
-  const own = !tabbed || isAgentsPath(current);
+  const own = isAgentsPath(current);
   const [held, setHeld] = useState(own ? current : "/");
   if (own && held !== current) setHeld(current);
   const pathname = own ? current : held;
