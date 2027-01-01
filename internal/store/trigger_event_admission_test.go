@@ -240,10 +240,12 @@ func TestAdmitTriggerEventAfterAMove(t *testing.T) {
 		skipped      bool
 	}{
 		{"its connection was cleared", plain, &moved, nil, core.TriggerEventSource{OrgID: &org, ConnectionID: &conn}, true},
-		{"it listens through the old org's installation", through, &moved, nil, core.TriggerEventSource{OrgID: &org}, true},
-		{"it had no org", through, &moved, nil, core.TriggerEventSource{}, true},
+		{"it listens through the old org's installation", through, &moved, nil, core.TriggerEventSource{OrgID: &org, InstallationBacked: true}, true},
+		{"its installation was cleared after moving", plain, &moved, nil, core.TriggerEventSource{OrgID: &org, InstallationBacked: true}, true},
+		{"it had no org", through, &moved, nil, core.TriggerEventSource{InstallationBacked: true}, true},
 		{"its own connection stayed", plain, &moved, &conn, core.TriggerEventSource{OrgID: &org, ConnectionID: &conn}, false},
-		{"it did not move", through, &org, nil, core.TriggerEventSource{OrgID: &org}, false},
+		{"it did not move", through, &org, nil, core.TriggerEventSource{OrgID: &org, InstallationBacked: true}, false},
+		{"its installation was cleared in the same org", plain, &org, nil, core.TriggerEventSource{OrgID: &org, InstallationBacked: true}, false},
 		{"its connection was changed in the same org", plain, &org, nil, core.TriggerEventSource{OrgID: &org, ConnectionID: &conn}, false},
 	} {
 		exec(`UPDATE triggers SET org_id = $1, connection_id = $2, config = $3::jsonb WHERE id = 'trg-src'`, tc.org, tc.conn, tc.config)

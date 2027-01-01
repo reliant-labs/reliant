@@ -59,7 +59,7 @@ export async function controlPlaneRead(read: Read, signal: AbortSignal): Promise
   ) {
     method = "controlplane.v1.IssuesService/ListIssues";
     requestBody = JSON.stringify({
-      scope: { orgId: read.issuesForOrg, timeRange: { relative: { last: "3600s" } } },
+      scope: { orgId: read.issuesForOrg, timeRange: { relative: { last: "86400s" } } },
       sort: "ISSUE_SORT_LAST_SEEN_DESC",
       pageSize: 50,
     });

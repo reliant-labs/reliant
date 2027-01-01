@@ -149,9 +149,9 @@ export function ComposerOptions({
   const modeValue = mode?.choices.includes(String(currentMode))
     ? modeLabel(String(currentMode))
     : "Default";
-  const openPage = (target: Page) => {
+  const openMenu = () => {
     Keyboard.dismiss();
-    setPage(target);
+    setPage("root");
     setOpen(true);
   };
   const close = () => {
@@ -231,41 +231,13 @@ export function ComposerOptions({
           accessibilityLabel="Chat options"
           accessibilityState={{ disabled, expanded: open }}
           disabled={disabled}
-          onPress={() => openPage("root")}
+          onPress={openMenu}
           style={styles.button}
         >
           <NativeIcon name="plus" size={20} color={colors.quiet} />
         </Pressable>
         {children}
       </View>
-      {canConfigure && (mode || path) ? (
-        <View style={styles.quickSettings}>
-          {mode ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Mode: ${modeValue}`}
-              accessibilityState={{ disabled }}
-              disabled={disabled}
-              onPress={() => openPage("mode")}
-              style={[styles.quickSetting, { borderColor: colors.border }]}
-            >
-              <Text style={[styles.quickText, { color: colors.quiet }]}>Mode: {modeValue}</Text>
-            </Pressable>
-          ) : null}
-          {path ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Model: ${modelValue}`}
-              accessibilityState={{ disabled }}
-              disabled={disabled}
-              onPress={() => openPage("model")}
-              style={[styles.quickSetting, { borderColor: colors.border }]}
-            >
-              <Text style={[styles.quickText, { color: colors.quiet }]}>Model: {modelValue}</Text>
-            </Pressable>
-          ) : null}
-        </View>
-      ) : null}
       <ChatSheet
         visible={open && !disabled}
         onClose={close}
@@ -422,17 +394,6 @@ export function ComposerOptions({
 
 const styles = StyleSheet.create({
   composerRow: { flexDirection: "row", alignItems: "flex-end", gap: 2 },
-  quickSettings: { flexDirection: "row", flexWrap: "wrap", paddingHorizontal: 4, gap: 4 },
-  quickSetting: {
-    minHeight: 44,
-    minWidth: 44,
-    maxWidth: "100%",
-    justifyContent: "center",
-    paddingHorizontal: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 12,
-  },
-  quickText: { fontSize: 13 },
   button: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
   root: { gap: 12 },
   attachments: { flexDirection: "row", flexWrap: "wrap", gap: 10 },

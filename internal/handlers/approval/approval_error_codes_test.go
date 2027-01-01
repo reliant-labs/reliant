@@ -68,7 +68,7 @@ func TestApprovalRPCs_RepositoryFailureCodes(t *testing.T) {
 			t.Parallel()
 			svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{ApprovalWrites: &approval.MockApprovalWriter{}, Approvals: &approval.MockApprovals{GetApprovalFunc: pending}, Repo: &approval.MockRepository{RunTxFunc: func(context.Context, orm.TxPolicy, func(context.Context) error) error {
 				return tc.err
-			}}, Chats: &approval.MockChats{GetChatRowFunc: own}}))
+			}}, Chats: &approval.MockChats{GetChatRowFunc: own}, Signals: freeChat()}))
 			_, err := svc.Deny(approval.AuthedContext(t), connect.NewRequest(&pb.DenyRequest{RequestId: "a-1"}))
 			requireClientReads(t, err, tc.want)
 		})

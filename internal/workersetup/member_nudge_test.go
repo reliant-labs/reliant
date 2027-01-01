@@ -46,16 +46,18 @@ func TestSweepMemberNudges(t *testing.T) {
 		{UserID: "cy", OrgID: "o", Unread: 2},
 		{UserID: "dee", OrgID: "o", Unread: 1},
 		{UserID: "eve", OrgID: "o", Unread: 1},
+		{UserID: "fay", OrgID: "o", Unread: 1},
 	}}
 	nudger := &fakeNudger{
-		answers: map[string]controlplane.MemberUnreadAnswer{"ada": {Sent: true}, "bob": {OptedOut: true}, "cy": {Deduplicated: true}},
+		answers: map[string]controlplane.MemberUnreadAnswer{"ada": {Sent: true}, "bob": {OptedOut: true}, "cy": {Deduplicated: true}, "fay": {Suppressed: true}},
 		errs:    map[string]error{"dee": errors.New("unavailable"), "eve": controlplane.ErrOrgNotifyUnsupported},
 	}
 	asked := sweepMemberNudges(context.Background(), ledger, nudger, now)
-	assert.Equal(t, 4, asked, "every answer but the outage is recorded")
+	assert.Equal(t, 5, asked, "every answer but the outage is recorded")
 	assert.Equal(t, map[string]string{
 		"ada@o@2030-01-02": "sent", "bob@o@2030-01-02": "opted_out", "cy@o@2030-01-02": "deduplicated", "eve@o@2030-01-02": "unsupported",
+		"fay@o@2030-01-02": "suppressed",
 	}, ledger.recorded, "an outage is not recorded, so the next sweep asks again")
-	assert.Len(t, nudger.asked, 5)
+	assert.Len(t, nudger.asked, 6)
 	assert.Equal(t, controlplane.MemberUnreadNotice{OrgID: "o", UserID: "ada", Unread: 3, Day: time.Date(2030, 1, 2, 0, 0, 0, 0, time.UTC)}, nudger.asked[0], "the day is the UTC day")
 }

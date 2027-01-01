@@ -697,8 +697,8 @@ WHERE user_id = ? AND trigger_id = ? AND created_at >= ? AND operation IN (?, ?)
 func triggerLeftSource(tx context.Context, db orm.Context, id string, src core.TriggerEventSource) (bool, error) {
 	var left bool
 	err := db.Bun().NewRaw(`SELECT org_id IS DISTINCT FROM ?1::text
-	AND (connection_id IS DISTINCT FROM ?2::text OR COALESCE(config ->> ?3, '') <> '')
-FROM triggers WHERE id = ?0 FOR SHARE`, id, src.OrgID, src.ConnectionID, core.ActivationInstallationKey).Scan(tx, &left)
+	AND (connection_id IS DISTINCT FROM ?2::text OR ?3::boolean)
+FROM triggers WHERE id = ?0 FOR SHARE`, id, src.OrgID, src.ConnectionID, src.InstallationBacked).Scan(tx, &left)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return false, fmt.Errorf("check where a trigger listens: %w", err)
 	}

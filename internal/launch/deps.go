@@ -76,10 +76,11 @@ type Deps struct {
 }
 
 // WorkflowLoader reads a launch's root workflow row by id; inside the launch
-// transaction it joins it (the ctx carries the tx). store.WorkflowExtStore
-// satisfies it.
+// transaction it joins it (the ctx carries the tx). It also reads what an
+// existing chat is held for. store.WorkflowExtStore satisfies it.
 type WorkflowLoader interface {
 	LoadWorkflow(ctx context.Context, id string) (*db.Workflow, error)
+	ListChatHolds(ctx context.Context, chatID string) ([]core.ChatHold, error)
 }
 
 // WorktreeReader reads the worktree a chat runs in by id.

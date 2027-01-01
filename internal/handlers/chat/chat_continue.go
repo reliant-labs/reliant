@@ -8,6 +8,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/chathold"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -56,6 +57,9 @@ func (s *Service) ContinueQueued(ctx context.Context, chatID string) (bool, erro
 		return false, fmt.Errorf("load chat %s: %w", chatID, err)
 	}
 	// Before anything is claimed: the message stays owed, for the next pass.
+	if err := s.refuseWhileHeld(ctx, chatID); err != nil {
+		return false, heldStartsNothing(ctx, "[ContinueQueued]", chatID, err)
+	}
 	if err := s.settleCompaction(ctx, chat); err != nil {
 		return false, err
 	}
@@ -173,6 +177,16 @@ func (s *Service) ContinueQueued(ctx context.Context, chatID string) (bool, erro
 	return true, nil
 }
 
+// heldStartsNothing is what a caller nobody asked returns in a held chat:
+// nothing was started, which is no failure. That it could not be told is one.
+func heldStartsNothing(ctx context.Context, where, chatID string, err error) error {
+	if !chathold.Held(err) {
+		return err
+	}
+	logging.InfoContext(ctx, where+" The chat is held; started nothing", "chatID", chatID, "why", err.Error())
+	return nil
+}
+
 // machineBackNote is what the agent is told when its chat is resumed because
 // its machine came back. It sits in the thread, so the resumed run reads it on
 // its next turn: the tool results just above it are the failures of the outage.
@@ -201,6 +215,10 @@ func (s *Service) ResumePausedForMachine(ctx context.Context, chatID string) (bo
 	chat, err := s.chatViews().GetChat(ctx, chatID)
 	if err != nil || chat == nil {
 		return false, fmt.Errorf("load chat %s: %w", chatID, err)
+	}
+	// Before the claim, so the mark stays.
+	if err := s.refuseWhileHeld(ctx, chatID); err != nil {
+		return false, heldStartsNothing(ctx, "[ResumePausedForMachine]", chatID, err)
 	}
 	if err := s.settleCompaction(ctx, chat); err != nil {
 		return false, err

@@ -41,10 +41,12 @@ type TriggerEventAdmission struct {
 	Source *TriggerEventSource
 }
 
-// TriggerEventSource is the org and connection of a trigger as its event's
-// accept read them.
+// TriggerEventSource is the binding of a trigger as its event's accept read it.
 type TriggerEventSource struct {
 	OrgID, ConnectionID *string
+	// InstallationBacked stays true even if the installation is cleared before
+	// admission: the event still came through the source org's installation.
+	InstallationBacked bool
 }
 
 // Active reports whether the admission checks anything beyond the plain

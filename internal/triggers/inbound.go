@@ -234,7 +234,11 @@ func (in *Intake) Accept(ctx context.Context, trigger *core.Trigger, ev InboundE
 		adm.DeliveryKey = ev.DedupeKey
 	}
 	if outcome == core.TriggerEventPending && listensThroughOrg(trigger) {
-		adm.Source = &core.TriggerEventSource{OrgID: trigger.OrgID, ConnectionID: trigger.ConnectionID}
+		cfg, _ := IntegrationConfigFor(trigger)
+		adm.Source = &core.TriggerEventSource{
+			OrgID: trigger.OrgID, ConnectionID: trigger.ConnectionID,
+			InstallationBacked: cfg.Installation != "",
+		}
 	}
 	var created bool
 	if opts.Receipt != nil {
