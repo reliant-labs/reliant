@@ -342,6 +342,9 @@ func (s *Service) moveDestination(ctx context.Context, userID string, chat *db.C
 // no-machine chat or a project installed nowhere; else the project's default.
 func (s *Service) moveMachine(ctx context.Context, userID string, chat *db.Chat, project *db.Project, requested *string) (*string, error) {
 	if requested != nil && *requested != "" {
+		if chat.EndUserID != nil {
+			return nil, svcerr.Wrap(core.ErrEndUserChatNoMachine)
+		}
 		if err := daemonchoice.Validate(ctx, s.deps.Repo, userID, project.ID, *requested); err != nil {
 			return nil, err
 		}

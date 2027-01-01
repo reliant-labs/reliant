@@ -26,6 +26,7 @@
         "Background",
         "CallerControlPlane",
         "Catalog",
+        "ChangeAttribution",
         "Chat",
         "ChatTrace",
         "ChatUpdateHeadsBackfill",
@@ -262,6 +263,13 @@
         {
           "component": "Catalog",
           "service": "reliant.v1.CatalogService",
+          "route_set": "UserRoutes",
+          "audience": "user",
+          "resolution": "declared_route_set"
+        },
+        {
+          "component": "ChangeAttribution",
+          "service": "reliant.v1.ChangeAttributionService",
           "route_set": "UserRoutes",
           "audience": "user",
           "resolution": "declared_route_set"
@@ -753,6 +761,7 @@
         "WaitScanner",
         "WebhookRelay",
         "WebhookoutSender",
+        "WorkDomain",
         "WorkerCatalogSearch",
         "WorkerChat",
         "WorkerDaemonRouter",
@@ -10080,6 +10089,206 @@
           "reliant.v1.InputOptionsConnectionState": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "InputOptionsConnectionState"
+          }
+        }
+      }
+    },
+    {
+      "name": "reliant.v1.ChangeAttributionService",
+      "proto_file": "reliant/v1/change_attribution.proto",
+      "methods": [
+        {
+          "id": "reliant.v1.ChangeAttributionService/ListChangeContributions",
+          "name": "ListChangeContributions",
+          "input": "reliant.v1.ListChangeContributionsRequest",
+          "output": "reliant.v1.ListChangeContributionsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        }
+      ],
+      "descriptor": {
+        "Name": "ChangeAttributionService",
+        "Package": "reliant.v1",
+        "GoPackage": "github.com/reliant-labs/reliant/gen/reliant/v1",
+        "PkgName": "reliantv1",
+        "Methods": [
+          {
+            "Name": "ListChangeContributions",
+            "InputType": "ListChangeContributionsRequest",
+            "OutputType": "ListChangeContributionsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListChangeContributionsRequest",
+            "OutputTypeFQ": "reliant.v1.ListChangeContributionsResponse",
+            "InputProtoFile": "reliant/v1/change_attribution.proto",
+            "OutputProtoFile": "reliant/v1/change_attribution.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only: which pull requests were made with Reliant; changes nothing"
+            },
+            "Description": "ListChangeContributions returns the chats that made the named pull\nrequests of one repository. A pull request with nothing the caller may\nsee is absent from the answer.\n\nErrors:\n  - INVALID_ARGUMENT: a repository that is not owner/name, no pull request\n    number, more than 100, or one that is not positive.\n  - PERMISSION_DENIED: org_id names an organization the caller is not a\n    member of."
+          }
+        ],
+        "ProtoFile": "reliant/v1/change_attribution.proto",
+        "ModulePath": "github.com/reliant-labs/reliant",
+        "Messages": {
+          "ListChangeContributionsRequest": [
+            {
+              "Name": "repository",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "pull_request_numbers",
+              "ProtoType": "[]int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            }
+          ],
+          "ListChangeContributionsResponse": [
+            {
+              "Name": "contributions",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ChangeContribution"
+            },
+            {
+              "Name": "team",
+              "ProtoType": "enum",
+              "IsOptional": false
+            }
+          ]
+        },
+        "Audience": "user",
+        "Schemas": {
+          "reliant.v1.ChangeContribution": [
+            {
+              "name": "pull_request_number",
+              "kind": "int32"
+            },
+            {
+              "name": "workflow",
+              "kind": "string"
+            },
+            {
+              "name": "models",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "chat_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "cost",
+              "kind": "message",
+              "type_name": "reliant.v1.ChangeCost"
+            },
+            {
+              "name": "unconfirmed",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.ChangeCost": [
+            {
+              "name": "usd_nanos",
+              "kind": "int64",
+              "optional": true
+            },
+            {
+              "name": "calls_without_price",
+              "kind": "int64"
+            },
+            {
+              "name": "partial",
+              "kind": "bool"
+            },
+            {
+              "name": "shared",
+              "kind": "bool"
+            },
+            {
+              "name": "org_paid_only",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.ListChangeContributionsRequest": [
+            {
+              "name": "repository",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "pull_request_numbers",
+              "kind": "int32",
+              "repeated": true
+            },
+            {
+              "name": "org_id",
+              "kind": "string",
+              "optional": true
+            }
+          ],
+          "reliant.v1.ListChangeContributionsResponse": [
+            {
+              "name": "contributions",
+              "kind": "message",
+              "type_name": "reliant.v1.ChangeContribution",
+              "repeated": true
+            },
+            {
+              "name": "team",
+              "kind": "enum",
+              "type_name": "reliant.v1.TeamContributions"
+            }
+          ]
+        },
+        "SchemaFiles": {
+          "reliant.v1.ChangeContribution": "reliant/v1/change_attribution.proto",
+          "reliant.v1.ChangeCost": "reliant/v1/change_attribution.proto",
+          "reliant.v1.ListChangeContributionsRequest": "reliant/v1/change_attribution.proto",
+          "reliant.v1.ListChangeContributionsResponse": "reliant/v1/change_attribution.proto"
+        },
+        "Enums": {
+          "reliant.v1.TeamContributions": [
+            "TEAM_CONTRIBUTIONS_UNSPECIFIED",
+            "TEAM_CONTRIBUTIONS_INCLUDED",
+            "TEAM_CONTRIBUTIONS_NOT_REQUESTED",
+            "TEAM_CONTRIBUTIONS_NO_REPOSITORY_ACCESS",
+            "TEAM_CONTRIBUTIONS_GITHUB_NOT_CONNECTED",
+            "TEAM_CONTRIBUTIONS_CHECK_FAILED"
+          ]
+        },
+        "EnumNumbers": {
+          "reliant.v1.TeamContributions": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        "EnumGoRefs": {
+          "reliant.v1.TeamContributions": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "TeamContributions"
           }
         }
       }
@@ -101813,6 +102022,18 @@
       "implementation_candidates": []
     },
     {
+      "id": "ChangeAttribution",
+      "name": "ChangeAttribution",
+      "kind": "component",
+      "type": "*github.com/reliant-labs/reliant/internal/handlers/change_attribution.Service",
+      "source": {
+        "path": "internal/handlers/change_attribution/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "ChangeController",
       "name": "ChangeController",
       "kind": "provider",
@@ -105721,6 +105942,41 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "ChangeAttribution",
+      "field": "Changes",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/change_attribution.Changes",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "ChangeAttribution",
+      "field": "GitHub",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/change_attribution.GitHub",
+      "methods": [],
+      "candidates": [
+        "GitHubAccess"
+      ],
+      "providers": [
+        "GitHubAccess"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "ChangeAttribution",
+      "field": "Grants",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/change_attribution.Grants",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "ChangeController",
       "field": "DB",
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
@@ -107176,6 +107432,19 @@
       ],
       "providers": [
         "InternalControlPlane"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "FeatureGate",
+      "field": "Authority",
+      "interface": "github.com/reliant-labs/reliant/internal/tokenauthority.Authority",
+      "methods": [],
+      "candidates": [
+        "TokenAuthority"
+      ],
+      "providers": [
+        "TokenAuthority"
       ],
       "resolution": "composition_expression"
     },

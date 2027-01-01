@@ -5,7 +5,7 @@
  * deep rather than wide.
  *
  *   Find · switcher (the shell draws them above)
- *   Overview · Inbox (count) · Agents › ·
+ *   Overview · Inbox (count) · Tasks ▾ (Goals; count, org-gated) · Agents › ·
  *   Services ▾ (Releases, Environments, Previews) ·
  *   Observability ▾ (Dashboards, Logs, Traces, Errors, Alerts, Runbooks, More views ▾) ·
  *   Tests ▾ · Data ▾ (Databases, Storage, Auth, Admin actions behind ADMIN_ACTIONS_UI) ·
@@ -27,14 +27,14 @@
  * the phone's drawer all draw this one config.
  */
 
-import { agentsArea, configureGroup, dataGroup, footer, gtmArea, inbox, insightsGroup, observabilityGroup, overview, securityGroup, servicesGroup } from "./items";
+import { agentsArea, configureGroup, dataGroup, footer, gtmArea, inbox, insightsGroup, observabilityGroup, overview, securityGroup, servicesGroup, tasksGroup } from "./items";
 // The one importer of Settings' sections: they are the app's (settings.tsx).
 import { settingsSections } from "./settings";
 import { testsGroup } from "./tests";
 import type { NavConfig } from "./types";
 
 export const hybridNav: NavConfig = {
-  items: [overview, inbox, agentsArea, servicesGroup, observabilityGroup, testsGroup, dataGroup, insightsGroup, securityGroup, gtmArea, configureGroup],
+  items: [overview, inbox, tasksGroup, agentsArea, servicesGroup, observabilityGroup, testsGroup, dataGroup, insightsGroup, securityGroup, gtmArea, configureGroup],
   footer,
   sectionPages: [settingsSections],
 };

@@ -188,7 +188,7 @@ func TestFeatureGated_EntitlementsRoundTripTheWire(t *testing.T) {
 func TestReachedGatedFeatures(t *testing.T) {
 	gateForTest(t)
 
-	assert.Equal(t, []featuregate.Feature{featuregate.GTM, featuregate.Wait}, ReachedGatedFeatures(ResolveToolAccess(nil, []string{LoadableWildcard}, nil)))
+	assert.Equal(t, []featuregate.Feature{featuregate.GTM, featuregate.Wait, featuregate.Work}, ReachedGatedFeatures(ResolveToolAccess(nil, []string{LoadableWildcard}, nil)))
 	assert.Equal(t, []featuregate.Feature{featuregate.GTM}, ReachedGatedFeatures(ResolveToolAccess([]string{gatedTool}, []string{ToolView}, nil)))
 	assert.Equal(t, []featuregate.Feature{featuregate.GTM}, ReachedGatedFeatures(ResolveToolAccess(nil, []string{"tag:web"}, nil)))
 	assert.Empty(t, ReachedGatedFeatures(ResolveToolAccess([]string{ToolView}, []string{ToolEdit}, nil)))
@@ -253,6 +253,8 @@ var nodeExposedGatedTools = map[string]bool{
 	ToolClaimGtmWork: true, ToolFinishGtmWork: true, ToolFilterNewGtmProspects: true,
 	// The blog publisher's step (node_exposure.go).
 	ToolRecordGtmPublishPR: true,
+	// A workflow's claim and its finally, and the reads (node_exposure.go).
+	ToolClaimWorkTask: true, ToolFinishWorkClaim: true, ToolListWork: true, ToolGetWorkTask: true, ToolListWorkGoals: true,
 }
 
 // A node-exposed gated tool runs only behind the gate check: an invoke_tool
@@ -322,7 +324,7 @@ func TestGTMTag_IsExactlyTheGTMGatedTools(t *testing.T) {
 		}
 	}
 	assert.Contains(t, gated, ToolReadProductAnalytics)
-	assert.Equal(t, []string{string(TagGTM)}, FeatureGatedTags())
+	assert.Equal(t, []string{string(TagGTM), string(TagWork)}, FeatureGatedTags())
 }
 
 // An entitled caller's tag:gtm loads every GTM tool, and a search for gtm
@@ -356,7 +358,8 @@ func TestGTMTag_NotEntitledIsAnUnknownTag(t *testing.T) {
 	t.Parallel()
 	var withoutGTM []string
 	for tag := range TagDescriptions {
-		if tag != TagGTM {
+		// These callers are not entitled to work either.
+		if tag != TagGTM && tag != TagWork {
 			withoutGTM = append(withoutGTM, string(tag))
 		}
 	}
