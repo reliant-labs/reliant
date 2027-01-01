@@ -762,7 +762,10 @@ func (s *Service) state(ctx context.Context, workflowID, runID string) (RunState
 		status = db.Completed()
 	}
 
-	return RunState{Exists: true, Status: status, RunID: runID, IsRunning: isRunning}, nil
+	return RunState{
+		Exists: true, Status: status, RunID: runID, IsRunning: isRunning,
+		CancelRequested: desc.GetWorkflowExtendedInfo().GetCancelRequested(),
+	}, nil
 }
 
 // RecordRun writes the workflow and run ids back onto the chat.

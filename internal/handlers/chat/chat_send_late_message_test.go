@@ -63,6 +63,10 @@ type closingRunTemporalClient struct {
 	// runs a start replaced (TERMINATE_EXISTING).
 	runID      string
 	terminated []string
+	// stopping marks the open run as asked to cancel: it takes signals until it
+	// has exited. describeErr fails every DescribeWorkflowExecution.
+	stopping    bool
+	describeErr error
 }
 
 func (c *closingRunTemporalClient) currentRunID() string {
@@ -82,6 +86,9 @@ func (c *closingRunTemporalClient) DescribeWorkflowExecution(
 ) (*workflowservice.DescribeWorkflowExecutionResponse, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.describeErr != nil {
+		return nil, c.describeErr
+	}
 	status := enums.WORKFLOW_EXECUTION_STATUS_RUNNING
 	if c.closed {
 		status = enums.WORKFLOW_EXECUTION_STATUS_COMPLETED
@@ -91,6 +98,7 @@ func (c *closingRunTemporalClient) DescribeWorkflowExecution(
 			Status:    status,
 			Execution: &commonpb.WorkflowExecution{WorkflowId: workflowID, RunId: c.currentRunID()},
 		},
+		WorkflowExtendedInfo: &workflowpb.WorkflowExecutionExtendedInfo{CancelRequested: c.stopping},
 	}, nil
 }
 
@@ -502,25 +510,37 @@ func (l *overtakenLock) LockChatRunControl(ctx context.Context, chatID string) (
 // and waits for the run-control lock, while the other starts one. Starting a
 // second run would terminate that one (TERMINATE_EXISTING) with its work half
 // done, so the queued message wakes it instead. A run that is over by then
-// reads nothing more, so one is started, as for any ended run.
+// reads nothing more, so one is started, as for any ended run. So is one for a
+// run that was stopped and is exiting, which only Temporal can say: until a run
+// has written its own status, its row holds how the run before it ended.
 func TestSendAgentMessage_ARunStartedMeanwhileIsNotReplaced(t *testing.T) {
 	t.Parallel()
 
 	const otherRun, message = "run-of-the-other-message", "and this too"
 	for _, tc := range []struct {
-		name        string
-		ended       db.WorkflowStatus
-		otherOver   bool
-		otherStatus db.WorkflowStatus
+		name      string
+		ended     db.WorkflowStatus
+		otherOver bool
+		// otherStatus is what the row says of the other run, zero when that
+		// run has not written it yet.
+		otherStatus   db.WorkflowStatus
+		otherStopping bool
+		describeErr   error
 	}{
+		{name: "after a completed run, its row not written yet", ended: db.Completed()},
+		{name: "after a run the user stopped, its row not written yet", ended: db.Cancelled()},
 		{name: "after a completed run", ended: db.Completed(), otherStatus: db.Active()},
 		{name: "after a run the user stopped", ended: db.Cancelled(), otherStatus: db.Active()},
 		{name: "after a completed run, and it is over too", ended: db.Completed(), otherOver: true, otherStatus: db.Completed()},
 		{name: "after a run the user stopped, and it is over too", ended: db.Cancelled(), otherOver: true, otherStatus: db.Completed()},
 		{name: "intervening run paused", ended: db.Completed(), otherStatus: db.Paused()},
 		{name: "intervening run paused after cancellation", ended: db.Cancelled(), otherStatus: db.Paused()},
-		{name: "intervening run cancelled while still open", ended: db.Completed(), otherStatus: db.Cancelled()},
-		{name: "intervening run cancelled after cancellation", ended: db.Cancelled(), otherStatus: db.Cancelled()},
+		{name: "intervening run cancelled while still open", ended: db.Completed(), otherStatus: db.Cancelled(), otherStopping: true},
+		{name: "intervening run cancelled after cancellation", ended: db.Cancelled(), otherStatus: db.Cancelled(), otherStopping: true},
+		{name: "intervening run exiting, its row not written yet", ended: db.Completed(), otherStopping: true},
+		{name: "intervening run exiting, its row active", ended: db.Cancelled(), otherStatus: db.Active(), otherStopping: true},
+		{name: "intervening run paused, then exiting", ended: db.Completed(), otherStatus: db.Paused(), otherStopping: true},
+		{name: "Temporal cannot say whether it is exiting", ended: db.Cancelled(), describeErr: errors.New("temporal unavailable")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -541,10 +561,13 @@ func TestSendAgentMessage_ARunStartedMeanwhileIsNotReplaced(t *testing.T) {
 			lock.overtake = func() {
 				temporal.mu.Lock()
 				temporal.runID, temporal.closed = otherRun, tc.otherOver
+				temporal.stopping, temporal.describeErr = tc.otherStopping, tc.describeErr
 				wakesBefore = temporal.wakes
 				temporal.mu.Unlock()
 				svc.runs.RecordRun(ctx, fx.chatID, fx.chatID, otherRun)
-				require.NoError(t, rowreads.StatusesOf(repo).UpdateWorkflowStatus(ctx, fx.rootThreadID, tc.otherStatus))
+				if tc.otherStatus != (db.WorkflowStatus{}) {
+					require.NoError(t, rowreads.StatusesOf(repo).UpdateWorkflowStatus(ctx, fx.rootThreadID, tc.otherStatus))
+				}
 			}
 
 			resp, err := svc.SendAgentMessage(ctx, connect.NewRequest(&reliantv1.SendAgentMessageRequest{
@@ -553,18 +576,18 @@ func TestSendAgentMessage_ARunStartedMeanwhileIsNotReplaced(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, startsTheRun, lock.taken, "the other run started just before the last lock")
 			require.True(t, resp.Msg.Success, resp.Msg.Message)
-			if tc.otherStatus == db.Cancelled() {
+			if tc.otherStopping {
 				require.Equal(t, []string{otherRun}, temporal.terminated, "the cancelled run cannot read a doorbell and needs a successor")
 			} else {
 				require.Empty(t, temporal.terminated, "the run the other message started was terminated at its work")
 			}
-			if tc.otherOver || tc.otherStatus == db.Cancelled() {
+			if tc.otherOver || tc.otherStopping {
 				require.Len(t, temporal.runsStarted(), 1, "nothing would read the message")
 			} else {
 				require.Empty(t, temporal.runsStarted())
 				require.Equal(t, wakesBefore+1, temporal.wakes, "the other run is told about this message")
 			}
-			if tc.otherStatus == db.Paused() {
+			if tc.otherStatus == db.Paused() && !tc.otherStopping {
 				require.Equal(t, []string{fx.rootThreadID}, pause.resumed, "the doorbell cannot open the pause gate")
 				root, err := store.LoadWorkflow(ctx, repo.ORM(), fx.rootThreadID)
 				require.NoError(t, err)
