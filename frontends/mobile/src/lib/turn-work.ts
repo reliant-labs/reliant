@@ -1,11 +1,12 @@
-import type { ChatState } from "@reliantlabs/sdk/client";
-import { turnWorkTimes } from "@reliantlabs/app-core/turn-work";
+import { sortMessagesForDisplay, type ChatState } from "@reliantlabs/sdk/client";
+import { mergeStreamingMessages } from "@reliantlabs/app-core/transcript-message";
+import { toolStepState, turnWorkTimes, type ToolStepState } from "@reliantlabs/app-core/turn-work";
+import type { TurnWork as FoldedRun } from "@reliantlabs/app-core/transcript-timeline";
 
 import { ContentBlockType, DisplayStyle, MessageRole, ToolCallStatus } from "../gen/reliant/v1/chat_pb";
 import { activityStepLabels } from "./activity-step-label";
-import { transcriptKind } from "./transcript-visibility";
-import { isRoutineAgentMail, transcriptMessages } from "./transcript-rows";
 
+/** What a native work fold draws: one shared run of work, joined to its state. */
 export interface TurnWork {
   id: string;
   tools: readonly ToolStep[];
@@ -20,6 +21,8 @@ type ToolStep = {
   id: string;
   name: string;
   status: string;
+  /** Set when `status` alone does not say: a call with no news yet is running. */
+  state?: ToolStepState;
   label?: string;
   liveLabel?: string;
   detail?: {
@@ -44,99 +47,47 @@ const durableStatus: Partial<Record<ToolCallStatus, string>> = {
   [ToolCallStatus.BACKGROUNDED]: "backgrounded",
 };
 
-/** Group visible work in transcript order. Body descriptors are owner-only opt-in. */
-export function groupTurnWork(
-  state: ChatState,
-  messages = transcriptMessages(state),
-  includeDetails = false,
-): { byMessage: ReadonlyMap<string, TurnWork>; foldedReports: ReadonlySet<string> } {
-  const foldedReports = new Set<string>();
-  const threadKey = (message: Message) =>
-    !message.thread || message.thread === "0" ? state.chatId : message.thread;
-  type Turn = {
-    anchor: string;
-    partTimes: (string | undefined)[];
-    eventTimes: (string | undefined)[];
-    blocks: Block[];
-    reports: { id: string; text: string; afterTools: number }[];
-  };
-  let open: { key: string; turn: Turn } | undefined;
-  const completed: Turn[] = [];
-  const finish = () => {
-    if (open) completed.push(open.turn);
-    open = undefined;
-  };
-  const turnFor = (key: string, anchor: string): Turn => {
-    if (!open) open = { key, turn: { anchor, partTimes: [], eventTimes: [], blocks: [], reports: [] } };
-    return open.turn;
-  };
-  for (const message of messages) {
-    const key = threadKey(message);
-    const kind = transcriptKind(message);
-    if (message.role === MessageRole.TOOL) continue;
-    const report = isRoutineAgentMail(message)
-      ? message.contentBlocks.filter(({ type }) => type === ContentBlockType.TEXT)
-          .map(({ content }) => content ?? "").join("\n\n").trim()
-      : "";
-    // Routine mail is classified before generic hidden rows, as on web.
-    if (!report && kind === "hidden") continue;
-    // Empty rows and filtered spawn bodies cannot split another thread.
-    const hasContent = message.contentBlocks.some(
-      (block) => block.content || block.toolName || block.toolCallId || block.input,
-    );
-    if (open && open.key !== key && (report || message.role !== MessageRole.ASSISTANT || message.displayStyle || message.attachments.length || hasContent)) finish();
-    if (
-      ("surfacedSpawn" in message && message.surfacedSpawn) ||
-      ("surfacedQuestion" in message && message.surfacedQuestion) ||
-      ("surfacedWait" in message && message.surfacedWait)
-    ) {
-      finish();
-      continue;
-    }
-    if (report) {
-      const turn = turnFor(key, message.id);
-      turn.eventTimes.push(message.createdAt);
-      turn.reports.push({ id: message.id, text: report, afterTools: turn.blocks.length });
-      continue;
-    }
-    if (message.role !== MessageRole.ASSISTANT || kind !== "message") {
-      finish();
-      continue;
-    }
-    const visible =
-      message.contentBlocks.some((b) => b.type === ContentBlockType.TEXT && !!b.content?.trim()) ||
-      message.attachments.length > 0;
-    const calls = message.contentBlocks.filter(
-      (b) => b.type === ContentBlockType.TOOL_CALL && !!b.toolCallId,
-    );
-    if (visible) finish();
-    if (calls.length) {
-      const turn = turnFor(key, message.id);
-      turn.partTimes.push(message.createdAt);
-      turn.blocks.push(...calls);
-    }
-    if (visible) finish();
+export function durableToolStatus(block: Pick<Block, "toolCallStatus">): string | undefined {
+  return block.toolCallStatus === undefined ? undefined : durableStatus[block.toolCallStatus];
+}
+
+/** Every held message before filtering, with the visible streaming copy winning. */
+export function heldMessages(state: Pick<ChatState, "chatId" | "messages" | "streaming">): Message[] {
+  // The SDK keeps saved messages in display order; in-flight ones follow them.
+  const live = Object.values(state.streaming);
+  return mergeStreamingMessages(
+    state.messages,
+    live.length > 1 ? sortMessagesForDisplay(live, state.chatId) : live,
+  );
+}
+
+/** Calls by id. An id held by more than one call is never joined to keyed state. */
+export function toolCallOwners(messages: readonly Message[]): ReadonlyMap<string, { message: Message; count: number }> {
+  const owners = new Map<string, { message: Message; count: number }>();
+  for (const message of messages) for (const block of message.contentBlocks) {
+    if (block.type !== ContentBlockType.TOOL_CALL || !block.toolCallId) continue;
+    owners.set(block.toolCallId, { message, count: (owners.get(block.toolCallId)?.count ?? 0) + 1 });
   }
-  finish();
+  return owners;
+}
+
+/**
+ * Join the shared pass's runs of work to this chat's state. Body descriptors and
+ * argument labels are owner-only opt-in.
+ */
+export function createWorkProjection(state: ChatState, includeDetails: boolean) {
+  const held = heldMessages(state);
+  const owners = toolCallOwners(held);
   // The SDK's result index is chat-wide, including messages outside this
   // presentation. Never resolve a reused call ID through that global index.
-  const owners = new Map<string, { message: Message; count: number }>();
   const results = new Map<string, { message: Message; block: Block }[]>();
-  const saved = new Set(state.messages.map(({ id }) => id));
-  for (const message of [
-    ...state.messages,
-    ...Object.values(state.streaming).filter(({ id }) => !saved.has(id)),
-  ]) {
+  for (const message of held) {
+    if (message.role !== MessageRole.TOOL) continue;
     for (const block of message.contentBlocks) {
-      if (block.type === ContentBlockType.TOOL_CALL && block.toolCallId) {
-        const previous = owners.get(block.toolCallId);
-        owners.set(block.toolCallId, { message, count: (previous?.count ?? 0) + 1 });
-      }
-      if (message.role === MessageRole.TOOL && block.type === ContentBlockType.TOOL_RESULT && block.toolCallId) {
-        const entries = results.get(block.toolCallId) ?? [];
-        entries.push({ message, block });
-        results.set(block.toolCallId, entries);
-      }
+      if (block.type !== ContentBlockType.TOOL_RESULT || !block.toolCallId) continue;
+      const entries = results.get(block.toolCallId) ?? [];
+      entries.push({ message, block });
+      results.set(block.toolCallId, entries);
     }
   }
   // Root threads are relative to the source chat, including inherited history.
@@ -169,18 +120,15 @@ export function groupTurnWork(
       threadsBySpawn.set(thread.spawned_by_tool_call_id, thread);
     }
   }
-  const byMessage = new Map<string, TurnWork>();
-  for (const turn of completed) {
-    // As on web, a lone report stays visible, but two or more form a fold
-    // even when there were no tool calls between them.
-    if (!turn.blocks.length && turn.reports.length < 2) continue;
-    const anchor = turn.anchor;
-    for (const report of turn.reports) foldedReports.add(report.id);
+
+  /** `partCalls`: the calls each of the run's parts holds, in order. */
+  return (run: FoldedRun<Message>, partCalls: readonly (readonly Block[])[]): TurnWork => {
+    const blocks = partCalls.flat();
     const tools: ToolStep[] = [];
     const agents: { id: string; name: string; status: string }[] = [];
     const seen = new Set<string>();
-    for (const block of turn.blocks) {
-      const id = block.toolCallId!;
+    for (const block of blocks) {
+      const id = block.toolCallId || block.id;
       if (seen.has(id)) continue;
       seen.add(id);
       const owner = owners.get(id);
@@ -188,11 +136,10 @@ export function groupTurnWork(
       const live = unambiguous ? state.toolCalls.get(id) : undefined;
       const result = unambiguous ? state.toolResults[id] : undefined;
       const detailOutput = includeDetails && unambiguous ? detailResult(id, owner.message) : undefined;
-      const status =
+      const known =
         live?.status ??
         (result ? (result.is_error ? "failed" : "completed") : undefined) ??
-        (block.toolCallStatus === undefined ? undefined : durableStatus[block.toolCallStatus]) ??
-        "unknown";
+        durableToolStatus(block);
       const detail =
         includeDetails && unambiguous && (block.id || block.input || detailOutput)
           ? {
@@ -207,7 +154,15 @@ export function groupTurnWork(
           : undefined;
       const name = block.toolName || live?.toolName || "Tool";
       const labels = includeDetails ? activityStepLabels(name, block.input) : undefined;
-      tools.push({ id, name, status, ...labels, ...(detail ? { detail } : {}) });
+      tools.push({
+        id,
+        name,
+        status: known ?? "unknown",
+        // A reused id's status cannot be told; a call with no news yet is running.
+        state: toolStepState({ name, status: unambiguous ? known : "unknown", result }),
+        ...labels,
+        ...(detail ? { detail } : {}),
+      });
       const childId = block.childWorkflowId || live?.childWorkflowId;
       const thread = unambiguous
         ? childId
@@ -228,23 +183,26 @@ export function groupTurnWork(
         });
       }
     }
-    // A reply may move the row; the first tool-bearing message keeps its identity.
-    // Unlike tool call IDs, message IDs cannot be reused by different turns.
+    const reports = (run.events ?? []).map(({ message, afterPart }) => ({
+      id: message.id,
+      text: message.contentBlocks.filter(({ type }) => type === ContentBlockType.TEXT)
+        .map(({ content }) => content ?? "").join("\n\n").trim(),
+      afterTools: partCalls.slice(0, afterPart).reduce((count, calls) => count + calls.length, 0),
+    }));
     const { startMs, endMs } = turnWorkTimes(
-      turn.partTimes,
-      turn.eventTimes,
-      turn.blocks.map((block) => block.completedAt),
+      run.parts.map((part) => part.message.createdAt),
+      (run.events ?? []).map((event) => event.message.createdAt),
+      blocks.map((block) => block.completedAt),
     );
     const startedAt = startMs === null ? undefined : new Date(startMs).toISOString();
     const completedAt = endMs === null ? undefined : new Date(endMs).toISOString();
-    byMessage.set(anchor, {
-      id: anchor,
+    return {
+      id: run.key,
       tools,
       agents,
-      ...(turn.reports.length ? { reports: turn.reports } : {}),
+      ...(reports.length ? { reports } : {}),
       ...(startedAt ? { startedAt } : {}),
       ...(completedAt ? { completedAt } : {}),
-    });
-  }
-  return { byMessage, foldedReports };
+    };
+  };
 }

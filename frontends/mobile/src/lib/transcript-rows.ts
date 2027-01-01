@@ -1,130 +1,175 @@
-import { isLegacySpawnCompletion } from "@reliantlabs/app-core/legacy-activity";
-import { isSpawnTool } from "@reliantlabs/app-core/spawn-tool";
-import { isFoldableAgentMail } from "@reliantlabs/app-core/turn-work";
+import { surfacedKind, type SurfacedKind } from "@reliantlabs/app-core/surfaced-tools";
+import { transcriptEntries } from "@reliantlabs/app-core/transcript-entries";
+import { messageKind } from "@reliantlabs/app-core/transcript-message";
+import { mobileTranscriptPolicy } from "@reliantlabs/app-core/transcript-policy";
+import { contentSegments } from "@reliantlabs/app-core/transcript-segments";
+import { buildTranscriptTimeline, createFoldKeys, type FoldKeys, type TimelineSegment } from "@reliantlabs/app-core/transcript-timeline";
 import type { ChatState } from "@reliantlabs/sdk/client";
 
-import {
-  ContentBlockType,
-  DisplayStyle,
-  MessageRole,
-  ToolCallStatus,
-} from "../gen/reliant/v1/chat_pb";
-import { transcriptKind } from "./transcript-visibility";
+import { ContentBlockType, ToolCallStatus } from "../gen/reliant/v1/chat_pb";
+import { createWorkProjection, durableToolStatus, heldMessages, toolCallOwners, type TurnWork } from "./turn-work";
 
 type Message = ChatState["messages"][number];
+type Block = Message["contentBlocks"][number];
+
+/** One row of the native transcript: a slice of a message, or a fold of work. */
 export type TranscriptMessage = Message & {
-  continuation?: boolean;
-  surfacedSpawn?: boolean;
-  surfacedQuestion?: boolean;
-  surfacedWait?: boolean;
+  body: string;
+  kind: "message" | "notice" | "compaction";
+  /** An earlier slice of a message: its time and attachments are on a later row. */
+  continuation: boolean;
+  surfaced?: SurfacedKind;
+  surfacedSpawn: boolean;
+  surfacedQuestion: boolean;
+  surfacedWait: boolean;
+  work?: TurnWork;
 };
 
-/** The default simplified transcript keeps sibling/inherited history, not spawn bodies. */
-export function transcriptMessages(state: ChatState, includeQuestions = false): TranscriptMessage[] {
-  const saved = new Set(state.messages.map(({ id }) => id));
+type Execution = { call: { id: string; name: string }; block: Block };
+const segmentCache = new WeakMap<Message, readonly NativeSegment[]>();
+type NativeSegment = TimelineSegment<Execution> & { blocks?: Block[] };
+
+function segmentsOf(message: Message): readonly NativeSegment[] {
+  let segments = segmentCache.get(message);
+  if (!segments) {
+    segments = contentSegments(message.contentBlocks).map((segment): NativeSegment =>
+      segment.kind === "tools"
+        ? { kind: "tools", executions: segment.calls.map(({ id, name, block }) => ({ call: { id, name }, block })) }
+        : segment,
+    );
+    segmentCache.set(message, segments);
+  }
+  return segments;
+}
+
+const textOf = (segments: readonly NativeSegment[]) =>
+  segments.flatMap((segment) => (segment.kind === "text" && segment.text.trim() ? [segment.text] : [])).join("\n\n");
+
+export interface TranscriptOptions {
+  /** This person may read tool arguments: never a shared viewer or an unverified chat. */
+  ownerDetails?: boolean;
+  /** A shared chat: no work folds. */
+  viewer?: boolean;
+  /** Fold keys from earlier builds, so a fold keeps its row as history arrives. */
+  foldKeys?: FoldKeys;
+}
+
+/**
+ * The native transcript: which messages are listed, how runs of work fold and
+ * which calls stay on screen are the rules web runs (app-core), under the
+ * native policy.
+ */
+export function transcriptRows(
+  state: ChatState,
+  { ownerDetails = false, viewer = false, foldKeys = createFoldKeys() }: TranscriptOptions = {},
+): TranscriptMessage[] {
+  const policy = mobileTranscriptPolicy({ ownerDetails: ownerDetails && !viewer, viewer });
+  const messages = heldMessages(state);
   const spawned = new Set(
     state.threads
       .filter((thread) => thread.chat_id === state.chatId && thread.origin === "spawn")
       .flatMap((thread) => [thread.thread, thread.workflow_id].filter(Boolean)),
   );
-  const messages = [...state.messages, ...Object.values(state.streaming).filter(({ id }) => !saved.has(id))];
-  const counts = new Map<string, number>();
-  for (const message of messages) for (const block of message.contentBlocks) {
-    if (block.type === ContentBlockType.TOOL_CALL && block.toolCallId)
-      counts.set(block.toolCallId, (counts.get(block.toolCallId) ?? 0) + 1);
-  }
-  const isWait = (block: Message["contentBlocks"][number]) =>
-    block.toolName === "wait_for" && !!block.toolCallId &&
-    counts.get(block.toolCallId) === 1 && !state.toolResults[block.toolCallId]?.is_error &&
-    block.toolCallStatus !== ToolCallStatus.FAILED && block.toolCallStatus !== ToolCallStatus.CANCELLED &&
-    !["failed", "denied", "cancelled"].includes(state.toolCalls.get(block.toolCallId)?.status ?? "");
-  return messages
-    .filter((message) => !spawned.has(message.thread))
-    .flatMap((message) => splitAroundTools(message, includeQuestions, isWait));
-}
-
-/** Match web's prose / Activity / prose without adding or rewriting SDK state. */
-function splitAroundTools(message: Message, includeQuestions: boolean, isWait: (block: Message["contentBlocks"][number]) => boolean): TranscriptMessage[] {
-  if (message.role !== MessageRole.ASSISTANT || transcriptKind(message) !== "message")
-    return [message];
-  const { contentBlocks } = message;
-  const hasSurfaced = contentBlocks.some(
-    (block) =>
-      block.type === ContentBlockType.TOOL_CALL &&
-      !!block.toolCallId &&
-      (isSpawnTool(block.toolName || "") || isWait(block) || (includeQuestions && block.toolName === "ask_user")),
-  );
-  const hasCalls = contentBlocks.some(
-    ({ type, toolCallId }) => type === ContentBlockType.TOOL_CALL && toolCallId,
-  );
-  const hasText = contentBlocks.some(
-    ({ type, content }) => type === ContentBlockType.TEXT && content?.trim(),
-  );
-  if (!hasCalls || (!hasText && !hasSurfaced)) return [message];
-
-  const slices: {
-    kind: "work" | "spawn" | "question" | "wait" | "text";
-    first: number;
-    blocks: Message["contentBlocks"];
-  }[] = [];
-  contentBlocks.forEach((block, index) => {
-    const work = block.type === ContentBlockType.TOOL_CALL && !!block.toolCallId;
-    const prose = block.type === ContentBlockType.TEXT && !!block.content?.trim();
-    if (!work && !prose) return;
-    const kind = work
-      ? isSpawnTool(block.toolName || "")
-        ? "spawn"
-        : isWait(block)
-          ? "wait"
-          : includeQuestions && block.toolName === "ask_user"
-            ? "question"
-            : "work"
-      : "text";
-    const last = slices.at(-1);
-    if (last?.kind === kind && kind !== "spawn" && kind !== "question" && kind !== "wait") last.blocks.push(block);
-    else slices.push({ kind, first: index, blocks: [block] });
+  // Root threads have three spellings; folds must see one.
+  const threadKey = (thread: string) => (thread === "0" ? state.chatId : thread);
+  const entries = transcriptEntries(messages, {
+    chatId: state.chatId,
+    policy,
+    threadOf: (thread) => (spawned.has(thread) ? { isMain: false, isSpawn: true } : undefined),
+    collapseSpawns: true,
+    message: (message: Message, thread) => ({ type: "message" as const, message, workflow: { thread: threadKey(thread) } }),
   });
-  let firstProse = true;
-  let lastProse = slices.length - 1;
-  while (lastProse >= 0 && slices[lastProse].kind !== "text") lastProse--;
-  const attachmentSlice = lastProse >= 0 ? lastProse : slices.length - 1;
-  return slices.map((slice, index) => {
-    // Keep the existing text row key when tools arrive in a streaming message.
-    const id =
-      slice.kind === "text" && firstProse
-        ? message.id
-        : `${message.id}:${slice.kind}:${slice.first}`;
-    if (slice.kind === "text") firstProse = false;
-    return {
-      ...message,
-      id,
-      contentBlocks: slice.blocks,
-      surfacedSpawn: slice.kind === "spawn",
-      surfacedQuestion: slice.kind === "question",
-      surfacedWait: slice.kind === "wait",
-      continuation: index !== lastProse,
-      attachments: index === attachmentSlice ? message.attachments : [],
-    };
-  });
-}
 
-/** Web folds routine agent reports beside work, not warnings, failures or media. */
-export function isRoutineAgentMail(message: Message): boolean {
-  if (
-    message.displayStyle === DisplayStyle.WARNING ||
-    message.displayStyle === DisplayStyle.HIDDEN ||
-    message.attachments.length > 0
-  )
-    return false;
-  if (message.sender?.threadId) {
-    return isFoldableAgentMail(message.sender, false, false);
-  }
-  const [block] = message.contentBlocks;
-  return (
-    message.role === MessageRole.SYSTEM &&
-    message.displayStyle === DisplayStyle.INFO &&
-    message.contentBlocks.length === 1 &&
-    block?.type === ContentBlockType.TEXT &&
-    isLegacySpawnCompletion(block.content ?? "")
-  );
+  const owners = toolCallOwners(messages);
+  const isSurfaced = ({ call, block }: Execution) => {
+    const id = block.toolCallId;
+    if (!id) return null;
+    const refused = block.toolCallStatus === ToolCallStatus.FAILED || block.toolCallStatus === ToolCallStatus.CANCELLED;
+    return surfacedKind(
+      {
+        call,
+        // The result index is chat-wide: never read a reused id through it.
+        result: owners.get(id)?.count === 1 ? state.toolResults[id] : undefined,
+        status: refused ? durableToolStatus(block) : state.toolCalls.get(id)?.status,
+        ambiguous: owners.get(id)?.count !== 1,
+      },
+      policy.surfaced,
+    );
+  };
+
+  const timeline = buildTranscriptTimeline(entries, {
+    policy,
+    segmentsOf,
+    workflowOf: (item) => item.workflow,
+    isSurfaced: (execution: Execution) => isSurfaced(execution) !== null,
+    foldKeys,
+  });
+
+  const project = createWorkProjection(state, ownerDetails && !viewer);
+  const row = (message: Message, over: Partial<TranscriptMessage>): TranscriptMessage => ({
+    ...message,
+    body: "",
+    kind: "message",
+    continuation: false,
+    surfacedSpawn: false,
+    surfacedQuestion: false,
+    surfacedWait: false,
+    ...over,
+  });
+
+  return timeline.flatMap((item): TranscriptMessage[] => {
+    if (item.type === "work") {
+      const { work } = item;
+      const partCalls = work.parts.map(({ message, segmentIndexes, callIds }) => {
+        const segments = segmentsOf(message);
+        return segmentIndexes.flatMap((index) => {
+          const segment = segments[index];
+          if (segment?.kind !== "tools") return [];
+          return segment.executions.filter(({ call }) => !callIds || callIds.includes(call.id)).map(({ block }) => block);
+        });
+      });
+      const first = work.events?.[0]?.message ?? work.parts[0].message;
+      return [row(first, {
+        id: work.key,
+        attachments: [],
+        contentBlocks: partCalls.flat(),
+        work: project(work, partCalls),
+      })];
+    }
+    const { message, slice } = item;
+    const key = item.key ?? message.id;
+    const segments = segmentsOf(message);
+    if (slice?.role === "surfaced") {
+      const segment = segments[slice.segmentIndexes[0]];
+      const execution = segment?.kind === "tools"
+        ? segment.executions.find(({ call }) => call.id === slice.callIds?.[0])
+        : undefined;
+      if (!execution) return [];
+      const surfaced = isSurfaced(execution) ?? undefined;
+      return [row(message, {
+        id: key,
+        attachments: [],
+        contentBlocks: [execution.block],
+        continuation: true,
+        surfaced,
+        surfacedSpawn: surfaced === "spawn",
+        surfacedQuestion: surfaced === "question",
+        surfacedWait: surfaced === "wait",
+      })];
+    }
+    const shown = slice ? slice.segmentIndexes.map((index) => segments[index]) : segments;
+    const kind = messageKind(message);
+    if (kind === "hidden") return [];
+    const chrome = !slice || !!slice.chrome;
+    return [row(message, {
+      id: key,
+      kind,
+      body: textOf(shown),
+      attachments: chrome ? message.attachments : [],
+      contentBlocks: slice
+        ? shown.flatMap((segment) => segment.blocks ?? [])
+        : message.contentBlocks.filter(({ type }) => type === ContentBlockType.TEXT),
+      continuation: !chrome,
+    })];
+  });
 }
