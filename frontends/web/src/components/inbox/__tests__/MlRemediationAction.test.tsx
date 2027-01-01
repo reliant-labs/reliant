@@ -21,7 +21,7 @@ const flag = vi.hoisted(() => ({ on: false }));
 vi.mock("@/lib/orgRoutesFlag", async (orig) => ({ ...(await orig<object>()), orgLinksEnabled: () => flag.on }));
 
 const now = Date.parse("2026-11-20T08:10:00Z");
-const proposal = () =>
+const proposal = (over: { mode?: string; action?: string; rule?: string; reason?: string } = {}) =>
   create(InboxMlRemediationSchema, {
     orgId: "acme",
     actionId: "act-1",
@@ -38,13 +38,14 @@ const proposal = () =>
     expiresAt: "2026-11-20T08:30:00Z",
     state: "proposed",
     mode: "recommend",
+    ...over,
   });
 
-function renderAction() {
+function renderAction(item = proposal()) {
   const client = new QueryClient();
   return render(
     <QueryClientProvider client={client}>
-      <MlRemediationAction itemId="ml_remediation:acme:act-1" proposal={proposal()} />
+      <MlRemediationAction itemId="ml_remediation:acme:act-1" proposal={item} />
     </QueryClientProvider>,
   );
 }
@@ -95,6 +96,22 @@ describe("MlRemediationAction", () => {
     expect(api.remove).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(api.remove).toHaveBeenCalledWith(["ml_remediation:acme:act-1"], expect.anything());
+  });
+
+  it.each([
+    ["act", /the cluster's executor can carry this out in your cluster/, /executor can carry this out now, unless its policy allows no actions or it is halted/],
+    ["", /isn't known whether approving runs something/, /isn't known whether something now runs/],
+    ["later", /isn't known whether approving runs something/, /isn't known whether something now runs/],
+  ])("in mode %j never says that nothing runs, nor that something will", async (mode, before, after) => {
+    api.approve.mockResolvedValue({ commands: [] });
+    renderAction(proposal({ mode, action: "rewind", rule: "loss_spike", reason: "No commands are shown for a rewind." }));
+    expect(screen.getByText("No commands are shown for a rewind.")).toBeTruthy();
+    expect(screen.getByText(before)).toBeTruthy();
+    expect(screen.queryByText(/nothing runs/i)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(await screen.findByText(after)).toBeTruthy();
+    expect(screen.getByText("The control plane returned no commands.")).toBeTruthy();
+    expect(screen.queryByText(/nothing runs|run these yourself/i)).toBeNull();
   });
 
   it("asks for a reason before it declines", async () => {

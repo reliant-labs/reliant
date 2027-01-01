@@ -260,6 +260,10 @@ type Config struct {
 
 	// Task queue configuration
 	TaskQueueSuffix string // Optional suffix for test isolation
+
+	// recordRegistrations wraps the worker before anything is registered on
+	// it, so a test sees every activity this process runs.
+	recordRegistrations func(worker.Worker) worker.Worker
 }
 
 // defaultWorkflowTaskPollers is the workflow-task poller count when the
@@ -421,6 +425,9 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 
 	onFatalError, fatal := fatalErrorSink()
 	w := worker.New(sdkClient(cfg.TemporalClient), cfg.taskQueueName(), workerOptions(cfg, onFatalError, runtime.GOMAXPROCS(0)))
+	if cfg.recordRegistrations != nil {
+		w = cfg.recordRegistrations(w)
+	}
 
 	// Register activities with worker
 	registry.RegisterWithWorker(w)
@@ -710,6 +717,7 @@ func workerOptions(cfg *Config, onFatalError func(error), gomaxprocs int) worker
 		Interceptors: append([]interceptor.WorkerInterceptor{
 			temporalobs.NewMetricsWorkerInterceptor(),
 			temporalobs.NewRunScopeWorkerInterceptor(chatOwners(cfg)),
+			&machineFence{},
 			newActivityRelease(),
 			&inboxBudgets{},
 		}, cfg.WorkflowInterceptors...),

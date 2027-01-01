@@ -349,7 +349,7 @@ func PruneLLMCallUsage(ctx context.Context, db orm.Context, cutoff time.Time, ba
 			JOIN chat_pr_links l ON l.chat_id = g.chat_id
 			LEFT JOIN change_contributions cc ON cc.link_id = l.id
 			WHERE (cc.cost_frozen_through IS NULL OR cc.cost_frozen_through < g.created_at)
-				AND (cc.root_run_id = g.ai_root_run_id OR (cc.root_run_id IS NULL AND g.created_at <= l.created_at))
+				AND (cc.root_run_id = g.ai_root_run_id OR (cc.root_run_id IS NULL AND g.created_at <= coalesce(l.run_linked_at, l.created_at)))
 			GROUP BY cc.id
 		), held AS (
 			SELECT id FROM change_contributions WHERE id IN (SELECT id FROM missed) FOR UPDATE SKIP LOCKED

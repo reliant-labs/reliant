@@ -225,6 +225,71 @@ func TestContributionFollowsItsLink(t *testing.T) {
 	requireLines(t, "after stronger links", f.column(evidence), []string{"7 worktree_pr opened run-1 6", "8 integration opened run-1 6"})
 }
 
+// Learning a workflow is a different event from first linking the PR. Both
+// step lookup and the last-call fallback must use that event, even after
+// further writes to the link.
+func TestContributionUsesTheWriteThatFirstNamesTheRun(t *testing.T) {
+	t.Parallel()
+	for _, steps := range []bool{false, true} {
+		t.Run(map[bool]string{false: "last-call", true: "step"}[steps], func(t *testing.T) {
+			t.Parallel()
+			f := newContributionFixture(t)
+			f.call("a", "alice", "run-a", "", -5, costing(100, "reported"))
+			f.call("b", "alice", "run-b", "", 15, costing(200, "reported"))
+			f.call("c", "alice", "run-c", "", 35, costing(300, "reported"))
+			if steps {
+				for i, run := range []string{"run-a", "run-b", "run-c"} {
+					execOrFatal(t, f.env, `INSERT INTO step_executions (id, workflow_id, step_id, activity_name, run_id, duration_ms, created_at)
+						VALUES ($1, 'chat-alice', 'open', 'Action', $1, 5000, $2)`, run, linkAt.Add(time.Duration(i*20)*time.Minute+time.Second))
+				}
+			}
+			f.write(7, core.ChatPRLinkWorktreePR, "", "chat-alice")
+			f.freeze(10)
+			writeAt := func(minutes int) {
+				t.Helper()
+				if _, err := store.WriteChatPRLinks(f.ctx, f.env.ORM, core.ChatPRLinkWrite{
+					PRRef:   core.PRRef{Provider: core.ChatPRLinkGitHub, Repository: "acme/widgets", Number: 7},
+					ChatIDs: []string{"chat-alice"}, RunID: "chat-alice", Source: core.ChatPRLinkIntegration,
+					At: linkAt.Add(time.Duration(minutes) * time.Minute),
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			writeAt(20)
+			writeAt(40)
+			f.freeze(50)
+			requireLines(t, "contribution", f.contributions(), []string{"chat-alice org-alice run-b worktree_pr 0"})
+			requireLines(t, "only B's cost", f.frozen("chat-alice"), f.direct("run-b", "org-alice"))
+			requireLines(t, "original creation and first run event survive later writes", f.column(`SELECT
+				(created_at = ?0)::text || ' ' || (run_linked_at = ?1)::text FROM chat_pr_links`, linkAt, linkAt.Add(20*time.Minute)), []string{"true true"})
+		})
+	}
+}
+
+// Child steps carry the root run ID, not the acting child's ID. The acting
+// run comes from usage while all calls in the parent's chain are frozen.
+func TestChildStepContributionFreezesTheRootChain(t *testing.T) {
+	t.Parallel()
+	f := newContributionFixture(t)
+	execOrFatal(t, f.env, `INSERT INTO workflows (id, chat_id, workflow_name, thread, parent_id, created_at)
+		VALUES ('child', 'chat-alice', 'agent', 'child', 'chat-alice', $1)`, linkAt)
+	f.call("parent", "alice", "root", "", -5, costing(100, "reported"))
+	f.call("child-call", "alice", "root", "child", -1, costing(200, "reported"))
+	f.call("sibling-call", "alice", "root", "sibling", 5, costing(300, "reported"))
+	execOrFatal(t, f.env, `INSERT INTO step_executions (id, workflow_id, step_id, activity_name, run_id, duration_ms, created_at)
+		VALUES ('child-step', 'child', 'open', 'Action', 'root', 5000, $1)`, linkAt.Add(time.Second))
+	f.write(7, core.ChatPRLinkIntegration, "child", "chat-alice")
+	f.freeze(10)
+	requireLines(t, "acting and root runs", f.column(`SELECT run_id || ' ' || root_run_id FROM change_contributions`), []string{"child root"})
+	want := f.direct("root", "org-alice")
+	requireLines(t, "root chain", f.frozen("chat-alice"), want)
+	if _, err := f.ledger.PruneLLMCallUsage(f.ctx, linkAt.Add(llmusage.Retention+time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	requireLines(t, "calls pruned", f.column(`SELECT id FROM llm_call_usage`), nil)
+	requireLines(t, "frozen cost survives pruning", f.frozen("chat-alice"), want)
+}
+
 // Two orgs' chats linked to one pull request each hold their own cost.
 func TestContributionsOfTwoOrgsStaySeparate(t *testing.T) {
 	t.Parallel()

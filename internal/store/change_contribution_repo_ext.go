@@ -37,9 +37,9 @@ func ListPRLinksToRecord(ctx context.Context, db orm.Context, settled time.Time,
 // nothing.
 //
 // A link names a workflows row, which every run of a chat shares, so the run
-// is the one whose step was executing when the link was written. Steps are
-// pruned, so failing that it is the run of the workflow's last model call
-// before the link. A background command's link is written when the command
+// is the one whose step was executing when the link first named that workflow
+// (run_linked_at). Steps are pruned, so failing that it is the run of the
+// workflow's last model call before that event. A background command's link is written when the command
 // ends, which can be in a later run than the one that started it.
 func RecordChangeContribution(ctx context.Context, db orm.Context, linkID string) error {
 	err := db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
@@ -77,17 +77,17 @@ func RecordChangeContribution(ctx context.Context, db orm.Context, linkID string
 			SELECT gen_random_uuid()::text, l.id, coalesce(c.org_id, ''),
 				coalesce(u.ai_run_id, CASE WHEN w.parent_id IS NULL THEN s.run_id ELSE w.id END, l.run_id),
 				coalesce(s.run_id, u.ai_root_run_id), u.thread_id, u.workflow_name, u.preset, `+contributionRole+`, l.source
-			FROM chat_pr_links l
+			FROM (SELECT id, chat_id, run_id, source, coalesce(run_linked_at, created_at) AS attributed_at FROM chat_pr_links) l
 			JOIN chats c ON c.id = l.chat_id
 			LEFT JOIN workflows w ON w.id = l.run_id
 			LEFT JOIN LATERAL (SELECT se.run_id FROM step_executions se
 				WHERE se.workflow_id = l.run_id AND se.run_id IS NOT NULL
-					AND se.created_at >= l.created_at AND se.created_at < l.created_at + interval '1 day'
-					AND se.created_at - coalesce(se.duration_ms, 0) * interval '1 millisecond' <= l.created_at
+					AND se.created_at >= l.attributed_at AND se.created_at < l.attributed_at + interval '1 day'
+					AND se.created_at - coalesce(se.duration_ms, 0) * interval '1 millisecond' <= l.attributed_at
 				ORDER BY se.created_at LIMIT 1) s ON true
 			LEFT JOIN LATERAL (SELECT x.ai_run_id, x.ai_root_run_id, x.thread_id, x.workflow_name, x.preset FROM llm_call_usage x
 				WHERE x.chat_id = l.chat_id AND x.workflow_id = l.run_id AND x.ai_root_run_id IS NOT NULL
-					AND (s.run_id IS NULL OR x.ai_root_run_id = s.run_id) AND x.created_at <= l.created_at
+					AND (s.run_id IS NULL OR x.ai_root_run_id = s.run_id) AND x.created_at <= l.attributed_at
 				ORDER BY x.created_at DESC LIMIT 1) u ON true
 			WHERE l.id = ?0`, linkID).Exec(ctx)
 		return err
@@ -135,7 +135,7 @@ func FreezeContributionCost(ctx context.Context, db orm.Context, id string, thro
 		}
 		// SKIP LOCKED: another replica is on it.
 		if err := db.Bun().NewRaw(`SELECT l.chat_id, cc.org_id, coalesce(cc.root_run_id, '') AS root_run_id,
-				l.created_at AS linked_at, cc.cost_frozen_through
+				coalesce(l.run_linked_at, l.created_at) AS linked_at, cc.cost_frozen_through
 			FROM change_contributions cc JOIN chat_pr_links l ON l.id = cc.link_id
 			WHERE cc.id = ?0 AND (cc.cost_frozen_through IS NULL OR cc.cost_frozen_through < ?1)
 			FOR UPDATE OF cc SKIP LOCKED`, id, through).Scan(ctx, &rows); err != nil {

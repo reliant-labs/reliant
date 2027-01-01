@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/daemonchoice"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -43,6 +44,10 @@ func (s *Service) SetChatDaemon(
 
 	if chat.GeneralChat && req.Msg.DaemonId != "" {
 		return nil, svcerr.FailedPrecondition("general chats cannot connect to a machine")
+	}
+
+	if chat.EndUserID != nil && req.Msg.DaemonId != "" {
+		return nil, svcerr.Wrap(core.ErrEndUserChatNoMachine)
 	}
 
 	// Set or clear the active daemon. A daemon must be one the caller owns and,

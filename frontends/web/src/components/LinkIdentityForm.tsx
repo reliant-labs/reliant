@@ -428,6 +428,12 @@ export function LinkIdentityForm({
             loading={pendingProvider === 'google'}
             disabled={submitting}
           />
+          <OAuthButton
+            provider="apple"
+            onClick={() => void handleLink('apple')}
+            loading={pendingProvider === 'apple'}
+            disabled={submitting}
+          />
         </div>
 
         {offerSignIn && (
