@@ -425,7 +425,7 @@ function WorkloadHeader({
   // Asleep (scale-to-zero) is not a stop: nothing to Start (the next request
   // wakes it), and the owner may still Stop it.
   const asleep = runState ? runState.kind === "asleep" : !!summary && isAsleep(summary);
-  const suspended = !asleep && (summary?.health === "suspended" || runState?.kind === "stopped" || runState?.kind === "billing" || runState?.kind === "expired");
+  const suspended = !asleep && (summary?.health === "suspended" || runState?.kind === "stopped" || runState?.kind === "billing" || runState?.kind === "expired" || runState?.kind === "org-suspended");
   const deploymentId = observed?.deployment_id || "";
   const canRunState = !actions.unavailableReason && !!deploymentId && !isJob;
   const restartBlocked =
