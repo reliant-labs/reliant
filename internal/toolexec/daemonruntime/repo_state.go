@@ -4,7 +4,12 @@ package daemonruntime
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -13,6 +18,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/gitutil"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 )
@@ -49,9 +55,9 @@ type repoHead struct {
 	commit        string
 	defaultBranch string
 	err           string
-	// dirtyInputs fingerprints what `git status -- .reliant` reads in this
+	// dirtyInputs is a hash of what `git status -- .reliant` reads in this
 	// repo: the index's, its ignore rules' and each .reliant file's size and
-	// mtime.
+	// mtime. A hash, because the tree has no size limit.
 	dirtyInputs string
 }
 
@@ -96,10 +102,11 @@ const repoStateDirtyTimeout = 5 * time.Second
 
 // readRepoHeads reads the git HEAD of the project root and of each nested
 // repo (repos, project-relative) that has a .reliant directory, root first.
-// A directory that is not a git checkout is left out.
-func readRepoHeads(projectPath string, repos []string) []repoHead {
+// A directory that is not a git checkout is left out. Once ctx is done the
+// heads are incomplete: the caller checks ctx before using them.
+func readRepoHeads(ctx context.Context, projectPath string, repos []string) []repoHead {
 	var heads []repoHead
-	if h, ok := readRepoHead(projectPath, ""); ok {
+	if h, ok := readRepoHead(ctx, projectPath, ""); ok {
 		heads = append(heads, h)
 	}
 	sorted := append([]string(nil), repos...)
@@ -113,7 +120,7 @@ func readRepoHeads(projectPath string, repos []string) []repoHead {
 		if fi, err := os.Stat(filepath.Join(dir, ".reliant")); err != nil || !fi.IsDir() {
 			continue
 		}
-		if h, ok := readRepoHead(dir, rel); ok {
+		if h, ok := readRepoHead(ctx, dir, rel); ok {
 			heads = append(heads, h)
 		}
 	}
@@ -160,34 +167,63 @@ func globalIgnoreInputs() string {
 	return b.String()
 }
 
-// statInput writes name's size and mtime to b, or nothing when p is absent.
-func statInput(b *strings.Builder, name, p string) {
+// statInput writes name's size and mtime to w, or nothing when p is absent.
+func statInput(w io.Writer, name, p string) {
 	if fi, err := os.Stat(p); err == nil {
-		fmt.Fprintf(b, "%s:%d:%d;", name, fi.Size(), fi.ModTime().UnixNano())
+		fmt.Fprintf(w, "%s:%d:%d;", name, fi.Size(), fi.ModTime().UnixNano())
 	}
 }
 
 // dirtyInputs fingerprints the git index, the repo's ignore rules and the
 // files under dir/.reliant (its own .gitignore files among them) by size and
-// mtime: stats only, no reads.
-func dirtyInputs(dir, gitDir, commonDir string) string {
-	var b strings.Builder
-	statInput(&b, "index", filepath.Join(gitDir, "index"))
-	statInput(&b, "gitignore", filepath.Join(dir, ".gitignore"))
-	statInput(&b, "exclude", filepath.Join(commonDir, "info", "exclude"))
-	statInput(&b, "config", filepath.Join(commonDir, "config"))
+// mtime: stats only, no reads, hashed as they are read.
+//
+// Reliant's own data is not walked: the user config directory (~/.reliant,
+// which is a project's .reliant when the home directory is one) and
+// .reliant/worktrees hold whole checkouts, millions of files. A change there
+// is caught by the revalidation instead.
+func dirtyInputs(ctx context.Context, dir, gitDir, commonDir string) string {
+	b := sha256.New()
+	statInput(b, "index", filepath.Join(gitDir, "index"))
+	statInput(b, "gitignore", filepath.Join(dir, ".gitignore"))
+	statInput(b, "exclude", filepath.Join(commonDir, "info", "exclude"))
+	statInput(b, "config", filepath.Join(commonDir, "config"))
 	root := filepath.Join(dir, ".reliant")
+	if sameDir(root, projectconfig.GetUserConfigDir()) {
+		return hex.EncodeToString(b.Sum(nil))
+	}
+	worktrees := filepath.Join(root, "worktrees")
 	_ = filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+		if ctx.Err() != nil {
+			return filepath.SkipAll
+		}
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			if p == worktrees {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 		if fi, err := d.Info(); err == nil {
 			rel, _ := filepath.Rel(root, p)
-			fmt.Fprintf(&b, "%s:%d:%d;", rel, fi.Size(), fi.ModTime().UnixNano())
+			fmt.Fprintf(b, "%s:%d:%d;", rel, fi.Size(), fi.ModTime().UnixNano())
 		}
 		return nil
 	})
-	return b.String()
+	return hex.EncodeToString(b.Sum(nil))
+}
+
+// sameDir reports whether a and b are one existing directory, whatever
+// symlinks or letter case name it.
+func sameDir(a, b string) bool {
+	fa, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	fb, err := os.Stat(b)
+	return err == nil && os.SameFile(fa, fb)
 }
 
 // repoStates completes heads with each repo's dirty flag, computing it only
@@ -252,11 +288,13 @@ func repoStates(ctx context.Context, projectPath string, heads []repoHead) []*re
 
 // reliantDirDirty reports whether dir's .reliant directory has uncommitted
 // changes. GIT_OPTIONAL_LOCKS=0 keeps it from taking index.lock, which an
-// agent's git command in the same checkout would otherwise trip over.
+// agent's git command in the same checkout would otherwise trip over. An
+// untracked directory is listed as one line, not file by file: only whether
+// there is any output matters, and a directory can hold millions of files.
 func reliantDirDirty(ctx context.Context, dir string) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, repoStateDirtyTimeout)
 	defer cancel()
-	cmd := gitutil.Command(ctx, "", "-C", dir, "status", "--porcelain", "--untracked-files=all", "--", ".reliant")
+	cmd := gitutil.Command(ctx, "", "-C", dir, "status", "--porcelain", "--untracked-files=normal", "--", ".reliant")
 	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0") //nolint:forbidigo // passes this process environment to a git child; not configuration
 	out, err := cmd.Output()
 	if err != nil {
@@ -267,12 +305,12 @@ func reliantDirDirty(ctx context.Context, dir string) (bool, error) {
 
 // readRepoHead reads dir's HEAD from its git directory, without running git.
 // ok is false when dir is not a git checkout.
-func readRepoHead(dir, repo string) (repoHead, bool) {
+func readRepoHead(ctx context.Context, dir, repo string) (repoHead, bool) {
 	gitDir, commonDir, ok := gitDirs(dir)
 	if !ok {
 		return repoHead{}, false
 	}
-	h := repoHead{repo: repo, dir: dir, dirtyInputs: dirtyInputs(dir, gitDir, commonDir)}
+	h := repoHead{repo: repo, dir: dir, dirtyInputs: dirtyInputs(ctx, dir, gitDir, commonDir)}
 	head, err := os.ReadFile(filepath.Join(gitDir, "HEAD"))
 	if err != nil {
 		h.err = fmt.Sprintf("read HEAD: %v", err)
@@ -295,7 +333,9 @@ func readRepoHead(dir, repo string) (repoHead, bool) {
 
 // gitDirs is dir's git directory and the common directory its refs live in:
 // .git itself for a clone, or the worktree's own directory and the main
-// repository's for a linked worktree (a .git FILE naming its gitdir).
+// repository's for a linked worktree (a .git FILE naming its gitdir). Without
+// a HEAD it is no repository to git either: a file watcher can leave a .git
+// directory holding only its own files.
 func gitDirs(dir string) (gitDir, commonDir string, ok bool) {
 	dotGit := filepath.Join(dir, ".git")
 	fi, err := os.Stat(dotGit)
@@ -316,6 +356,9 @@ func gitDirs(dir string) (gitDir, commonDir string, ok bool) {
 			target = filepath.Join(dir, target)
 		}
 		gitDir = target
+	}
+	if _, err := os.Lstat(filepath.Join(gitDir, "HEAD")); errors.Is(err, fs.ErrNotExist) {
+		return "", "", false
 	}
 	commonDir = gitDir
 	if data, err := os.ReadFile(filepath.Join(gitDir, "commondir")); err == nil {
