@@ -235,42 +235,13 @@ func newGrantsWorker(t *testing.T, env *testsuite.TestWorkflowEnvironment, repo 
 	// The production data converter: activities return protos, which the
 	// workflow decodes into maps.
 	env.SetDataConverter(rtemporal.NewFlexibleDataConverter())
-	wf, err := wfyaml.ParseWorkflow([]byte(grantsAgentYAML))
-	require.NoError(t, err)
-	wfJSON, err := protojson.Marshal(wf)
-	require.NoError(t, err)
-
-	deps := &Activities{
-		Repo:           repo.ORM(),
-		CatalogPins:    catalogpintest.New(t, repo),
-		Threads:        threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}),
-		ToolsFactory:   tools.NewToolsFactory(&tools.ToolsOptions{Repo: repo.ORM()}),
-		ToolExecutor:   executor,
-		ConfigProvider: emptyConfigProvider{},
+	registry := registerProduction(t, env, repo, grantsAgentYAML, &Activities{
+		ToolsFactory: tools.NewToolsFactory(&tools.ToolsOptions{Repo: repo.ORM()}),
+		ToolExecutor: executor,
 		DriverResolver: func(context.Context, string, models.Preferences, ...llm.DriverOption) (llm.Driver, error) {
 			return model, nil
 		},
-	}
-	registry := v2.NewActivityRegistry(v2.ActivityRegistryDeps{Store: rowreads.WithRepo(repo), Workflows: store.NewWorkflowExtStore(repo.ORM())})
-	RegisterAll(registry, deps)
-
-	stubbed := map[string]bool{"ActivityLoadWorkflow": true, "WorkflowStatus": true, "CallLLM": callLLMTurns > 0}
-	for _, name := range registry.List() {
-		if stubbed[name] {
-			continue
-		}
-		fn, err := registry.Get(name)
-		require.NoError(t, err)
-		env.RegisterActivityWithOptions(fn, activity.RegisterOptions{Name: name})
-	}
-	env.RegisterActivityWithOptions(func(context.Context, types.LoadWorkflowInput) (v2.LoadedWorkflow, error) {
-		return v2.LoadedWorkflow{WorkflowJSON: wfJSON}, nil
-	}, activity.RegisterOptions{Name: "ActivityLoadWorkflow"})
-	env.RegisterActivityWithOptions(func(context.Context, map[string]interface{}) (map[string]interface{}, error) {
-		return map[string]interface{}{"success": true}, nil
-	}, activity.RegisterOptions{Name: "WorkflowStatus"})
-	env.RegisterActivityWithOptions(func(context.Context, map[string]interface{}) (interface{}, error) { return nil, nil },
-		activity.RegisterOptions{Name: "EmitThreadEvent"})
+	}, map[string]bool{"CallLLM": callLLMTurns > 0})
 
 	if callLLMTurns > 0 {
 		fn, err := registry.Get("CallLLM")
@@ -290,6 +261,43 @@ func newGrantsWorker(t *testing.T, env *testsuite.TestWorkflowEnvironment, repo 
 			return callLLM(ctx, input)
 		}, activity.RegisterOptions{Name: "CallLLM"})
 	}
+}
+
+// registerProduction registers the production activities on env, built from
+// deps, whose database-backed parts it fills in. Those named in stubbed are left
+// to the caller; the workflow definition and the run-status write are always
+// stubbed (newGrantsWorker).
+func registerProduction(t *testing.T, env *testsuite.TestWorkflowEnvironment, repo *db.TestDB, workflowYAML string, deps *Activities, stubbed map[string]bool) *v2.ActivityRegistry {
+	t.Helper()
+	wf, err := wfyaml.ParseWorkflow([]byte(workflowYAML))
+	require.NoError(t, err)
+	wfJSON, err := protojson.Marshal(wf)
+	require.NoError(t, err)
+
+	deps.Repo = repo.ORM()
+	deps.CatalogPins = catalogpintest.New(t, repo)
+	deps.Threads = threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())})
+	deps.ConfigProvider = emptyConfigProvider{}
+	registry := v2.NewActivityRegistry(v2.ActivityRegistryDeps{Store: rowreads.WithRepo(repo), Workflows: store.NewWorkflowExtStore(repo.ORM())})
+	RegisterAll(registry, deps)
+
+	for _, name := range registry.List() {
+		if stubbed[name] || name == "ActivityLoadWorkflow" || name == "WorkflowStatus" {
+			continue
+		}
+		fn, err := registry.Get(name)
+		require.NoError(t, err)
+		env.RegisterActivityWithOptions(fn, activity.RegisterOptions{Name: name})
+	}
+	env.RegisterActivityWithOptions(func(context.Context, types.LoadWorkflowInput) (v2.LoadedWorkflow, error) {
+		return v2.LoadedWorkflow{WorkflowJSON: wfJSON}, nil
+	}, activity.RegisterOptions{Name: "ActivityLoadWorkflow"})
+	env.RegisterActivityWithOptions(func(context.Context, map[string]interface{}) (map[string]interface{}, error) {
+		return map[string]interface{}{"success": true}, nil
+	}, activity.RegisterOptions{Name: "WorkflowStatus"})
+	env.RegisterActivityWithOptions(func(context.Context, map[string]interface{}) (interface{}, error) { return nil, nil },
+		activity.RegisterOptions{Name: "EmitThreadEvent"})
+	return registry
 }
 
 type emptyConfigProvider struct{}

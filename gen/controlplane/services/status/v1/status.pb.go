@@ -35,12 +35,17 @@
 //     unpublished; once published (its words and times are public), what
 //     publishing needs (below).
 //   - PublishStatusUpdate, SetComponentOverride, HideStatusUpdate:
-//     status:publish (which implies status:write), AND a person's browser
-//     session of the console or the Reliant app. A CLI login, any token (a
-//     person's token held by an agent included), a reliant identity bearer
-//     token and a request carrying `Reliant-Acting-For-User` are refused:
-//     PermissionDenied, reason "console_session_required". Public words are
-//     published only by a person (owner decision 4).
+//     status:publish (which implies status:write), AND either a person's
+//     browser session of the console or the Reliant app, or a personal access
+//     token that person created there with status:publish, for an agent to
+//     publish with. The person must still hold status:publish. An org
+//     automation token, a CLI login, a reliant identity bearer token, a
+//     request carrying `Reliant-Acting-For-User` and a personal token that
+//     was not created to publish are refused: PermissionDenied, reason
+//     "console_session_required" ("scope_missing" for a personal token
+//     without the scope).
+//   - PublishStatusPage, UnpublishStatusPage: status:publish AND a person's
+//     browser session. No token.
 //
 // LIFECYCLE. CreateStatusIncident makes a draft incident with its first update
 // as a draft; nothing is public. Publishing an incident's first update makes
@@ -71,7 +76,7 @@
 //
 // MAINTENANCE WINDOWS. A window is planned downtime of some components, from
 // starts_at to ends_at. ScheduleMaintenance makes it with a DRAFT first update
-// (step SCHEDULED); nothing is public until a person publishes that update
+// (step SCHEDULED); nothing is public until that update is published
 // (PublishStatusUpdate with maintenance_id), which publishes the window.
 // Its updates are drafted, discarded, published and hidden by the same rpcs
 // as an incident's, naming maintenance_id instead of incident_id (exactly one
@@ -91,8 +96,8 @@
 // console's view (GetStatusPage) and PreviewStatusPage, the exact files the
 // publisher would write. Making it public is live state a person changes,
 // never declared, so a rollback never flips it: PublishStatusPage and
-// UnpublishStatusPage, status:publish AND a person's browser session (as
-// publishing words), each naming expected_revision (0 for a page never
+// UnpublishStatusPage, status:publish AND a person's browser session (no
+// token), each naming expected_revision (0 for a page never
 // published). Publishing needs the environment to declare a page now, the
 // org's billing past its one free public page (FailedPrecondition, reason
 // "status_page_limit", the billing link in x-forge-error-action-url and the
@@ -1360,8 +1365,8 @@ type GetStatusPageResponse struct {
 	Components []*StatusPageComponent `protobuf:"bytes,3,rep,name=components,proto3" json:"components,omitempty"`
 	// The incidents not resolved, newest started first, drafts included.
 	OpenIncidents []*StatusIncident `protobuf:"bytes,4,rep,name=open_incidents,json=openIncidents,proto3" json:"open_incidents,omitempty"`
-	// Whether the caller may draft (status:write) and publish (status:publish
-	// and a browser session) here, so a client shows only what will work.
+	// Whether the caller may draft (status:write) and publish an update here,
+	// so a client shows only what will work.
 	CanDraft   bool `protobuf:"varint,5,opt,name=can_draft,json=canDraft,proto3" json:"can_draft,omitempty"`
 	CanPublish bool `protobuf:"varint,6,opt,name=can_publish,json=canPublish,proto3" json:"can_publish,omitempty"`
 	// The maintenance windows not cancelled and not completed more than 7

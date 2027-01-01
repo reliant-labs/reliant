@@ -217,9 +217,11 @@ This docs site is hosted by Mintlify, which may collect usage analytics about it
 
 ### The forge command-line tool
 
-The standalone `forge` command-line tool has its own usage telemetry, separate from the switches in Settings → Privacy. It is **on by default** and tells you so once on stderr. It sends a few usage events, about new installs and no-account deploys it refuses, with a random install ID that carries no account, email or name, and details such as forge's version, your operating system, the kind of app and which coding agent is running it. Our servers add an approximate location, as for other telemetry. It never sends code, paths, error messages or names.
+The standalone `forge` command-line tool has its own usage telemetry, separate from the switches in Settings → Privacy. It is **on by default** and tells you so once on stderr. It sends a few usage events, about new installs and no-account deploys it refuses, with a random install ID and details such as forge's version, your operating system, the kind of app and which coding agent is running it. Our servers add an approximate location, as for other telemetry. It never sends code, paths, error messages or names.
 
-Telemetry is off when `DO_NOT_TRACK=1` or `FORGE_TELEMETRY=off` is set, after you run `forge telemetry off`, and always on a CI runner. Development builds never send anything, and neither does the `forge` that ships inside the Reliant CLI (`reliant forge`). `forge telemetry status` says whether events are being sent and why.
+Telemetry is off when `DO_NOT_TRACK=1` or `FORGE_TELEMETRY=off` is set, after you run `forge telemetry off`, and always on a CI runner. Development builds never send usage events, and neither does the `forge` that ships inside the Reliant CLI (`reliant forge`). `forge telemetry status` says whether events are being sent and why.
+
+Whenever forge talks to our servers, for example to sign in or deploy, it also tells them a little about itself, such as its version, your operating system, which coding agent is running it and whether it runs on a CI server. While forge telemetry is on, it adds the install ID and where the install came from. When you sign in, we link the install ID to your account. Turning forge telemetry off leaves the install ID and its origin out; the rest is still sent.
 
 #### No-account (`--claimable`) deploys
 

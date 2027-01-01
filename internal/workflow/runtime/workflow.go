@@ -495,6 +495,14 @@ type ChildWorkflowTracker struct {
 	// (loop_budget.go), and no turn began there since.
 	rootBudgetUsedUp bool
 
+	// usedUpBudgets are the loops of the run, by LoopBudgetState.Key, that
+	// ended with their budget used up.
+	usedUpBudgets map[string]bool
+
+	// budgetRefusedResumes are the stopped sub-agents a message from the run's
+	// own agents did not resume because the budget was used up.
+	budgetRefusedResumes map[string]bool
+
 	// continuationWakes counts the wakes the run itself must act on
 	// (ThreadWakeSignal.ContinuesRun), a subset of threadWakes, and
 	// turnStartContinuationWakes is that count when the thread last began a
@@ -570,6 +578,10 @@ type ChildWorkflowTracker struct {
 	// and reports whether it did. Set by DynamicWorkflow, which holds what a
 	// relaunch needs; nil in tests that build a bare tracker.
 	resumeStopped func(ctx workflow.Context, thread string) bool
+	// wakeStopped is resumeStopped for a message, or provider capacity that
+	// came back: on a used-up budget only a message to this sub-agent from
+	// someone other than the run's own agents resumes it (loop_budget.go).
+	wakeStopped func(ctx workflow.Context, thread string) bool
 	// stoppedLookups is every thread whose doorbell is being answered by a
 	// durable lookup (LookupStoppedSubAgent) that has not returned yet.
 	stoppedLookups map[string]bool
@@ -2101,8 +2113,8 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	childTracker.retryWaits = func() { usageLimitWaiter.retryEpoch++ }
 	childTracker.resumeWholeChat = func(wakeCtx workflow.Context) {
 		usageLimitWaiter.retryEpoch++
-		wakeBlockedThreads(wakeCtx, pauser, childTracker, workflowID, true)
-		childTracker.reviveDurableStoppedAsync(wakeCtx, input.ChatID, resumeAsker{})
+		wakeBlockedThreads(wakeCtx, pauser, childTracker, workflowID, true, true)
+		childTracker.reviveDurableStoppedAsync(wakeCtx, input.ChatID, resumeAsker{withinBudget: true})
 	}
 	// A binding change also drops every fallback lease: a stay on another
 	// provider is exactly what the switched (or unbound) chat replaces.
@@ -2122,7 +2134,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// listen only from their first usage-limit wait.
 	if workflow.GetVersion(ctx, capacityWakeChangeID, workflow.DefaultVersion, 1) != workflow.DefaultVersion {
 		usageLimitWaiter.listenFromStart(func(wakeCtx workflow.Context, sig CapacityWakeSignal) {
-			wakeBlockedThreads(wakeCtx, pauser, childTracker, workflowID, sig.AllStopped)
+			wakeBlockedThreads(wakeCtx, pauser, childTracker, workflowID, sig.AllStopped, !sig.AllStopped)
 			if sig.AllStopped {
 				childTracker.reviveDurableStoppedAsync(wakeCtx, input.ChatID, resumeAsker{run: sig.KeepsRunIdentity, ownerPresent: sig.OwnerPresent})
 			}
@@ -2265,17 +2277,23 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 
 	// A message to a sub-agent that stopped on a failure resumes it, in this
 	// execution, under the parent it reports to (subagent_resume.go).
+	resumeDeps := stoppedSpawnResumeDeps{
+		rootThread:          execCtx.Thread,
+		chatID:              input.ChatID,
+		projectPath:         execCtx.ProjectPath,
+		workflowInputs:      input.Inputs,
+		childTracker:        childTracker,
+		cancelledThreads:    cancelledThreads,
+		makeThreadPauseCtrl: makeThreadPauseCtrl,
+		makeThreadInterrupt: makeThreadInterrupt,
+	}
 	childTracker.resumeStopped = func(resumeCtx workflow.Context, stoppedThread string) bool {
-		return resumeStoppedSubAgent(resumeCtx, stoppedThread, stoppedSpawnResumeDeps{
-			rootThread:          execCtx.Thread,
-			chatID:              input.ChatID,
-			projectPath:         execCtx.ProjectPath,
-			workflowInputs:      input.Inputs,
-			childTracker:        childTracker,
-			cancelledThreads:    cancelledThreads,
-			makeThreadPauseCtrl: makeThreadPauseCtrl,
-			makeThreadInterrupt: makeThreadInterrupt,
-		})
+		return resumeStoppedSubAgent(resumeCtx, stoppedThread, resumeDeps)
+	}
+	wakeDeps := resumeDeps
+	wakeDeps.withinBudget = true
+	childTracker.wakeStopped = func(resumeCtx workflow.Context, stoppedThread string) bool {
+		return resumeStoppedSubAgent(resumeCtx, stoppedThread, wakeDeps)
 	}
 
 	// Receive mailbox doorbells so a thread parked on its background spawns
@@ -3782,8 +3800,8 @@ func setupThreadWakeHandler(ctx workflow.Context, childTracker *ChildWorkflowTra
 			// The doorbell of a sub-agent that stopped on a failure has no
 			// parked gate behind it: the agent's loop has exited. What it
 			// rang for is a message to that agent, and a message resumes it.
-			if childTracker.resumeStopped != nil {
-				childTracker.resumeStopped(gCtx, sig.Thread)
+			if childTracker.wakeStopped != nil {
+				childTracker.wakeStopped(gCtx, sig.Thread)
 			}
 		}
 	})
@@ -4683,6 +4701,7 @@ func runSpawnInlineChild(
 	deferTerminalStatus bool,
 ) *spawnInlineResult {
 	logger := workflow.GetLogger(ctx)
+	ctx = withBudgetSpawn(ctx, config.toolCallID)
 	targetWorkflow := prep.targetWorkflow
 	spawnNode := prep.spawnNode
 	evalResult := prep.evalResult
@@ -4748,6 +4767,7 @@ func runSpawnInlineChild(
 
 		var outputs map[string]interface{}
 		outputs, execErr = inlineExecutor.Execute()
+		childTracker.keepSpawnBudgets(config.toolCallID)
 		if execErr == nil {
 			end = childTracker.agentEnded(ctx, outputs)
 			if !deferTerminalStatus {
@@ -4758,13 +4778,14 @@ func runSpawnInlineChild(
 			result = fetchSpawnResult(ctx, chatID, config.childThread, config.toolCallID, end)
 			// A message that reached the agent after its loop-exit gate is
 			// owed a turn before the agent completes.
-			if subAgentOwesLateMessageTurn(ctx, childTracker, config.childThread, pauseCtrl) {
+			if subAgentOwesLateMessageTurn(ctx, childTracker, config.toolCallID, config.childThread, pauseCtrl) {
 				logger.Info("[SpawnInline] Message reached the sub-agent after its last turn; taking one more turn before completing",
 					"toolCallID", config.toolCallID,
 					"childThread", config.childThread,
 				)
 				result = nil
 				backoff = time.Second
+				childTracker.reuseSpawnBudgets(ctx, config.toolCallID)
 				continue
 			}
 			break // Success
@@ -4813,7 +4834,14 @@ func runSpawnInlineChild(
 		// Transient errors (worker restart, heartbeat timeout) — retry with backoff.
 		// Spawn tool calls must survive any number of worker restarts. The thread's
 		// persisted messages ensure the agent resumes from where it left off.
+		//
+		// Not on a used-up budget, which ends the attempts.
 		if isTransientSpawnExecutionError(execErr) {
+			if usedUp := childTracker.usedUpForSpawn(ctx, config.toolCallID); usedUp != "" {
+				execErr = fmt.Errorf("%w (not tried again, its budget is used up: %s)", execErr, usedUp)
+				break
+			}
+			childTracker.reuseSpawnBudgets(ctx, config.toolCallID)
 			logger.Info("[SpawnInline] Transient error, retrying spawn execution",
 				"toolCallID", config.toolCallID,
 				"childWorkflowID", config.childWorkflowID,
@@ -4916,6 +4944,9 @@ func dispatchSpawnBackground(
 	// The slot admitSpawns reserved is held until this returns: by then the
 	// spawn is registered live, or it never started (spawn_limits.go).
 	defer childTracker.settleSpawnReservation(config.toolCallID)
+	if refusal := refuseSpawnOnUsedUpBudget(ctx, config); refusal != nil {
+		return refusal
+	}
 	if config.isResumption && workflow.GetVersion(ctx, "claim-spawn-resumption-thread", workflow.DefaultVersion, 1) != workflow.DefaultVersion {
 		if childTracker.resumingThreads[config.childThread] {
 			return &spawnInlineResult{
@@ -4947,6 +4978,9 @@ func dispatchSpawnBackground(
 	// The parent resumed it, so it is no longer a stopped agent waiting for
 	// a message.
 	if config.isResumption {
+		if stopped := childTracker.stoppedSpawnFor(config.childThread); stopped != nil {
+			childTracker.dropSpawnBudgets(stopped.ToolCallID)
+		}
 		childTracker.forgetStoppedSpawn(config.childThread)
 	}
 
@@ -5149,6 +5183,7 @@ func runDetachedSpawnChild(
 		}
 		childTracker.notStopped[config.childThread] = true
 		childTracker.forgetLastThreadInputs(config.childThread)
+		childTracker.dropSpawnBudgets(config.toolCallID)
 	}
 	childTracker.completeDetachedSpawn(config.toolCallID, parentThread)
 
@@ -5156,8 +5191,8 @@ func runDetachedSpawnChild(
 	// rang a doorbell nothing acted on: the agent was still registered live,
 	// so the doorbell only counted. Nothing will read that message unless the
 	// agent resumes for it now.
-	if stopped && childTracker.wakeSinceLastTurn(config.childThread) && childTracker.resumeStopped != nil {
-		childTracker.resumeStopped(gCtx, config.childThread)
+	if stopped && childTracker.wakeSinceLastTurn(config.childThread) && childTracker.wakeStopped != nil {
+		childTracker.wakeStopped(gCtx, config.childThread)
 	}
 }
 

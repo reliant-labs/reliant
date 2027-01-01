@@ -24,6 +24,7 @@ import (
 
 	ulid "github.com/oklog/ulid/v2"
 
+	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/chatactivity"
 	"github.com/reliant-labs/reliant/internal/chatprlinks"
 	"github.com/reliant-labs/reliant/internal/cliupdate"
@@ -1046,10 +1047,12 @@ func (g *Graph) newHTTPRoutes() (*grpcserver.APIHTTPRoutes, error) {
 		DB:           g.ORM(),
 		Membership:   g.OrgResolver(),
 		GtmAssets:    g.GtmAssets(),
-		Gate:         g.FeatureGate(),
-		Temporal:     g.TemporalClient(),
-		Publisher:    g.UpdatePublisher(),
-		Schedules:    g.ScheduleSyncer(),
+
+		InternalServiceKeys: g.InternalServiceKeys(),
+		Gate:                g.FeatureGate(),
+		Temporal:            g.TemporalClient(),
+		Publisher:           g.UpdatePublisher(),
+		Schedules:           g.ScheduleSyncer(),
 
 		TriggerSources: g.ApiServerConfig.GetControlPlaneTriggerSources(),
 
@@ -1074,10 +1077,17 @@ func (g *Graph) newAPIListener() (*grpcserver.APIListener, error) {
 		Policies:       g.OrgPolicyResolver(),
 		ClientVersions: g.ServerProcessConfig.GetClientVersions(),
 		// Native sign-in (/auth/*), only with a configured identity.
-		SignIn:       g.SignInSessions(),
-		Accounts:     g.ControlPlaneAccounts(),
-		SignedIn:     g.SignedIn(),
-		Auth:         g.UserAuth(),
+		SignIn:   g.SignInSessions(),
+		Accounts: g.ControlPlaneAccounts(),
+		SignedIn: g.SignedIn(),
+		Auth:     g.UserAuth(),
+
+		InternalServiceKeys: g.InternalServiceKeys(),
+	})
+}
+
+func (g *Graph) newInternalServiceKeys() (*auth.InternalServiceKeys, error) {
+	return NewInternalServiceKeys(InternalServiceKeysDeps{
 		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
 	})
 }
