@@ -1,6 +1,7 @@
 import { expect, it, jest } from "@jest/globals";
 import { fetch } from "expo/fetch";
 import { listAlerts, alertsBrowserUrl } from "../src/lib/alerts";
+import { AlertingService } from "../src/gen-controlplane/services/alerting/v1/alerting_pb";
 import { getIdentityEpoch, getSessionToken } from "../src/lib/auth/session-token";
 import { emitAuthExpired } from "../src/lib/events";
 
@@ -19,12 +20,13 @@ const failure = (status: number, code = "", reason = "") =>
   ({ ok: false, status, headers: { get: () => reason }, json: async () => ({ code }) }) as never;
 
 it("sends only an org-scoped fixed-origin read and validates responses", async () => {
+  expect(Object.keys(AlertingService.method)).toEqual(["listAlerts"]);
   token.mockReturnValue("person");
   epoch.mockReturnValue(1);
   request.mockResolvedValueOnce(
     success({
       alerts: [
-        { rule: "CPU", fingerprint: "fp", state: "pending" },
+        { rule: "CPU", fingerprint: "fp", state: "pending", lastValue: 0 },
         { rule: "Memory", fingerprint: "fp2", state: "firing", envId: "env" },
       ],
     }),
@@ -37,6 +39,11 @@ it("sends only an org-scoped fixed-origin read and validates responses", async (
     "https://admin.reliantapi.com/controlplane.v1.AlertingService/ListAlerts",
     expect.objectContaining({
       method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Connect-Protocol-Version": "1",
+        Authorization: "Bearer person",
+      },
       body: '{"orgId":"org-a"}',
       credentials: "omit",
       redirect: "error",
