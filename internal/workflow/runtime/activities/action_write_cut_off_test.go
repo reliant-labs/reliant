@@ -204,6 +204,23 @@ func TestAWriteOutOfTimeEndsAnUnattendedRun(t *testing.T) {
 	require.EqualValues(t, 1, srv.got.Load())
 }
 
+// A timeout that Temporal itself reports can start the next attempt while the
+// one before has not returned. The write still goes out at most once. On a busy
+// machine no attempt may get that far.
+func TestAWriteWhoseTimeoutTemporalReportsIsSentAtMostOnce(t *testing.T) {
+	testkit.Slow(t, "runs a Temporal dev server")
+	srv := newSlowReceiver(t)
+	r := actionRig(t, sendSource(srv, "POST", "    timeout: 2s\n"))
+	run := r.startUnattended()
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
+	defer cancel()
+
+	err := run.Get(ctx, nil)
+
+	require.NoError(t, ctx.Err(), "the run did not end: %v", err)
+	require.LessOrEqual(t, srv.got.Load(), int32(1))
+}
+
 // A PUT leaves the same whether it is made once or twice, so the step's
 // retries make it again. Here the step's own timeout runs out.
 func TestAPutOutOfTimeIsMadeAgain(t *testing.T) {
