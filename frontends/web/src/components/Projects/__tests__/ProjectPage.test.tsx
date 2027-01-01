@@ -125,6 +125,19 @@ beforeEach(() => {
 });
 
 describe("a project's page", () => {
+  it("offers to move an app the project holds, from Overview and from Settings", () => {
+    const row = state.catalog!.rows.find((r) => r.key === "shop");
+    if (row?.kind !== "project") throw new Error("no shop project");
+    row.apps[0].owns = true;
+    const view = render(<ProjectPageBody tab="overview" />);
+    expect(within(screen.getByTestId("project-apps")).getByRole("button", { name: "Actions for shop" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Actions for docs" })).not.toBeInTheDocument();
+    view.unmount();
+
+    render(<ProjectPageBody tab="settings" />);
+    expect(within(screen.getByTestId("project-settings-apps")).getByRole("button", { name: "Actions for shop" })).toBeInTheDocument();
+  });
+
   it("shows its apps, its code and where it is checked out", () => {
     render(<ProjectPageBody tab="overview" />);
     expect(screen.getByTestId("project-page-name")).toHaveTextContent("shop");
