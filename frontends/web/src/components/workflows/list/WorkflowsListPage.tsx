@@ -55,8 +55,9 @@ import Modal from "../../forge-ui/modal";
 import Button from "@/components/forge-ui/button";
 import { openAutomationDialog } from "../../Automations/dialog/openAutomationDialog";
 import { RunNowDialog } from "../../workflow/run/RunNowDialog";
-import { ShareWorkflowDialog } from "../../Sharing/ShareWorkflowDialog";
-import { shareableWorkflow, type ShareableWorkflow } from "../../Sharing/shareTargets";
+import { shareErrorMessage } from "../../Sharing/shareErrors";
+import { sharedWorkflowDraftId } from "../../Sharing/shareTargets";
+import { useUnshareWorkflowDraft } from "@/hooks/sharing-queries";
 import { workflowDisplayName } from "../../../lib/workflowDisplayName";
 import { splitFindings } from "../../workflow/workflowDraftStatus";
 import { FilterSearch, SelectFilter } from "../FilterMenu";
@@ -87,6 +88,12 @@ const SHOW_LABEL: Record<ShowChoice, string> = {
   yours: "Yours",
   failed: "Failed to load",
 };
+
+/**
+ * How a saved workflow reaches teammates: the app shares none itself, so the
+ * file is committed to a repository. Shown over the Export that makes it.
+ */
+const SHARE_BY_EXPORTING = "To share it, export it and commit the file to .reliant/workflows/";
 
 const SORT_OPTIONS: Array<{ value: LibrarySortKey; label: string }> = [
   { value: "name", label: "Name" },
@@ -395,8 +402,7 @@ function WorkflowsBody() {
   const { switchTriggers, isPending: switching } = useSwitchTriggers();
   // Run… and the definition actions work in a project: the row's own, or the current one.
   const [running, setRunning] = useState<{ ref: string; projectId: string } | null>(null);
-  // The saved workflow whose share toggle is open.
-  const [sharingWorkflow, setSharingWorkflow] = useState<ShareableWorkflow | null>(null);
+  const { unshare: unshareWorkflow } = useUnshareWorkflowDraft();
   // The workflow whose Delete is being confirmed.
   const [deleting, setDeleting] = useState<{ workflow: WorkflowResponse; projectId: string } | null>(null);
 
@@ -529,21 +535,24 @@ function WorkflowsBody() {
         }
       },
     });
-    // Only the owner's saved workflows are listed with a sharing state, so
-    // only their owner is offered it (shareableWorkflow).
-    const shareable = shareableWorkflow(workflow, displayName);
-    if (shareable) {
+    // A saved workflow still shared from before can be made private.
+    const sharedDraftId = sharedWorkflowDraftId(workflow);
+    if (sharedDraftId) {
       actions.push({
-        label: shareable.shared ? "Stop sharing workflow…" : "Share workflow…",
-        onSelect: () => setSharingWorkflow(shareable),
+        label: "Stop sharing workflow",
+        onSelect: () =>
+          void unshareWorkflow(sharedDraftId)
+            .then(() => toast.success(`Stopped sharing “${displayName}”`))
+            .catch((error: unknown) => toast.error(shareErrorMessage(error, "Could not stop sharing this workflow"))),
       });
     }
     if (workflow.source === "user") {
       actions.push({
         label: "Export",
+        note: SHARE_BY_EXPORTING,
         onSelect: () =>
           void downloadWorkflow(projectId, workflow.filename)
-            .then(() => toast.success("Exported successfully"))
+            .then(() => toast.success("Exported. To share it, commit the file to .reliant/workflows/"))
             .catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Failed to export")),
       });
       actions.push({
@@ -708,8 +717,6 @@ function WorkflowsBody() {
           });
         }}
       />
-
-      <ShareWorkflowDialog workflow={sharingWorkflow} onClose={() => setSharingWorkflow(null)} />
 
       <RunNowDialog
         open={running !== null}

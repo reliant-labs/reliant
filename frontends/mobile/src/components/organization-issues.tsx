@@ -14,6 +14,7 @@ export function OrganizationIssues({ org }: { org: Organization }) {
   const [open, setOpen] = useState(false);
   const [initialEpoch] = useState(getIdentityEpoch);
   const epoch = useSyncExternalStore(onSessionTokenChange, getIdentityEpoch, getIdentityEpoch);
+  const scope = `All environments · Last hour · ${org.name || org.id}`;
   // A new identity must receive a newly membership-resolved organization from the owner.
   if (epoch !== initialEpoch) return null;
   const title = `Organization ${navigation.issues.records}`;
@@ -22,6 +23,7 @@ export function OrganizationIssues({ org }: { org: Organization }) {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={title}
+        accessibilityValue={{ text: scope }}
         accessibilityState={{ expanded: open }}
         style={styles.trigger}
         onPress={() => setOpen((value) => !value)}
@@ -29,7 +31,7 @@ export function OrganizationIssues({ org }: { org: Organization }) {
         <Text style={[styles.heading, { color: c.ink }]}>
           {title} {open ? "−" : "+"}
         </Text>
-        <Text style={{ color: c.quiet }}>All environments · {org.name || org.id}</Text>
+        <Text style={{ color: c.quiet }}>{scope}</Text>
       </Pressable>
       {open ? <IssueList key={org.id} org={org} /> : null}
     </View>
@@ -86,7 +88,7 @@ function IssueList({ org }: { org: Organization }) {
         <Text style={{ color: c.quiet }}>Last known results · May be out of date</Text>
       ) : null}
       {page && page.issues.length === 0 && !page.hasMore && !error && !loading ? (
-        <Text style={{ color: c.quiet }}>No open issues returned for this organization.</Text>
+        <Text style={{ color: c.quiet }}>No open issues seen in the last hour.</Text>
       ) : null}
       {page?.issues.map((issue) => (
         <View key={issue.id} style={[styles.row, { borderColor: c.border }]}>

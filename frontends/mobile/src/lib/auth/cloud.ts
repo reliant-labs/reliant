@@ -2,8 +2,14 @@ import { HandoffError, type HandoffDeps, type SessionIdentity } from "./handoff"
 
 // forge:lint-disable-next-line forgeconv-frontend-process-env: Preview auth is an explicit native build opt-in; it never follows a configurable issuer.
 export const CLOUD_PREVIEW = process.env.EXPO_PUBLIC_RELIANT_CLOUD_AUTH === "true";
-export const CLOUD_API = "https://api.reliantapi.com";
-export const CLOUD_ISSUER = "https://admin.reliantapi.com";
+// Test only: a Debug bundle may stand a server on this machine in for production.
+// A release bundle has __DEV__ false, so the variable is never read there.
+// forge:lint-disable-next-line forgeconv-frontend-process-env: Build-time test switch; it accepts a loopback origin only.
+const TEST_ORIGIN = __DEV__ ? process.env.EXPO_PUBLIC_RELIANT_TEST_LOOPBACK : undefined;
+export const LOOPBACK =
+  TEST_ORIGIN && /^http:\/\/127\.0\.0\.1:[0-9]{1,5}$/.test(TEST_ORIGIN) ? TEST_ORIGIN : undefined;
+export const CLOUD_API = LOOPBACK ?? "https://api.reliantapi.com";
+export const CLOUD_ISSUER = LOOPBACK ?? "https://admin.reliantapi.com";
 export const MOBILE_REDIRECT = "com.reliant.mobile:/auth/oauth/callback";
 export const MOBILE_SCOPE = "reliant:mobile:read";
 const MOBILE_CLIENT = "reliant-mobile";

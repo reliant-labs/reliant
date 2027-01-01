@@ -139,6 +139,8 @@ type Graph struct {
 	DBTests map[string]bool
 	// Web is the import graph of frontends/web/ (nil when frontends/web/ is absent).
 	Web *WebGraph
+	// Mobile is what the native app and its Jest tests import (mobilegraph.go).
+	Mobile *MobileGraph
 	// ElectronText holds the source of electron tests that name files outside
 	// electron/src (repo-relative path -> text).
 	ElectronText map[string]string
