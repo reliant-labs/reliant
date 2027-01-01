@@ -1625,8 +1625,8 @@ export const router = createRouter({
 // starts it (lib/routedChatOpen). Subscribed here, with the router, so the
 // app's first navigation (a reload, a deep link) is seen too.
 watchRoutedChatOpens(router, (pathname) => {
-  const { foundRoute, routeParams } = router.getMatchedRoutes(pathname)
-  return foundRoute?.id === mobileChatRoute.id ? routeParams.chatId : undefined
+  const [, rawParams, foundRoute] = router.getMatchedRoutes(pathname)
+  return foundRoute?.id === mobileChatRoute.id ? rawParams.chatId : undefined
 })
 
 // The desktop app's `reliant://open?url=` links (a chat, from the web's "Open
