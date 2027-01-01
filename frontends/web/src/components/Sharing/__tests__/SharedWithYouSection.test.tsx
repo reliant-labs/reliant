@@ -33,7 +33,7 @@ const invited = (id: string, title: string, accessLevel: ChatAccessLevel, userId
 });
 
 function show(answer: () => unknown) {
-  const asked = vi.fn(answer);
+  const asked = vi.fn((_request: unknown) => answer());
   setTransport(mockTransport({ "SharingService.ListChatsGrantedToMe": asked }));
   const client = new QueryClient();
   const view = render(
@@ -60,7 +60,7 @@ describe("SharedWithYouSection", () => {
     expect(screen.getByTestId("shared-chat-c1")).toHaveTextContent("Shared by Dana · Can reply");
     expect(screen.getByTestId("shared-chat-c2")).toHaveTextContent("Shared by Dana · Read only");
     expect(screen.getByTestId("shared-chat-c3")).toHaveTextContent("Shared by a member · Can reply");
-    expect(asked).toHaveBeenCalledWith(expect.objectContaining({ orgId: "acme" }), expect.anything());
+    expect(asked).toHaveBeenCalledWith(expect.objectContaining({ orgId: "acme" }));
 
     fireEvent.click(screen.getByTestId("shared-chat-c1"));
     expect(mocks.openSharedChat).toHaveBeenCalledWith(expect.objectContaining({ id: "c1" }));
