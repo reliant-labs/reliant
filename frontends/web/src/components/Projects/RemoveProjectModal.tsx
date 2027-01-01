@@ -1,6 +1,7 @@
 import Modal from "../forge-ui/modal";
 import Button from "@/components/forge-ui/button";
 import { useProjectCatalog } from "@/hooks/project-catalog-queries";
+import { PROJECT_RESTORE_DAYS } from "@/services/projects/bulkDelete";
 import { ownAppsOf, type ProjectCatalog } from "@/services/projects/catalog";
 import { collapseHomePath } from "../../lib/pathUtils";
 import type { Project } from "../../store/projectStore";
@@ -63,11 +64,14 @@ export function RemoveProjectModal({
     <Modal open={isOpen} onClose={onClose} title={`Remove ${project.name}?`} size="sm">
       <div className="flex flex-col gap-4">
         <p className="text-sm leading-relaxed text-muted-foreground text-pretty">
-          {/* Accurate to the schema: project_configs, plans and triggers
-              cascade on project delete; nothing touches the filesystem. */}
-          Reliant removes this project, along with its project settings and automations.{" "}
-          <span className="font-medium text-foreground">Nothing on disk is deleted</span> — your
-          files and git history stay where they are, and you can add the folder back at any time.
+          {/* DeleteProject hides the project now and purges it after the
+              restore window: chats, automations, settings and its project
+              and repo memory. The app never asks to remove files, and the
+              folder cannot be added again until the purge or a restore. */}
+          Reliant removes this project with its chats, automations, settings and what it remembers
+          about the project. You can restore it for {PROJECT_RESTORE_DAYS} days; after that they are
+          deleted for good. <span className="font-medium text-foreground">Nothing on disk is deleted</span> —
+          your files and git history stay where they are.
         </p>
 
         <div className="rounded-md border border-border/60 bg-background px-3 py-2.5">

@@ -124,7 +124,7 @@ export function GroupSharePrompt({ orgName, becomesShared, added = false, candid
       ) : null}
 
       <p className="text-meta text-muted-foreground" data-testid="group-share-disclosure">
-        Members see each project read-only: its name, git remote, repositories and apps. Your chats stay private until you share each one.
+        Members see each project read-only: its name, git remote, repositories, apps and team memory. Your chats stay private until you share each one.
       </p>
     </div>
   );
