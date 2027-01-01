@@ -145,7 +145,14 @@ jest.mock("../src/components/inbox", () => ({
 jest.mock("../src/components/new-chat", () => ({
   NewChat: ({ ref }: { ref: React.Ref<NewChatHandle> }) => {
     const { useImperativeHandle } = jest.requireActual<typeof import("react")>("react");
-    useImperativeHandle(ref, () => ({ changeProject: (_id, accept) => accept?.(), changeGroup: (_id, accept) => accept?.() }), []);
+    useImperativeHandle(
+      ref,
+      () => ({
+        changeProject: (_id, accept) => accept?.(),
+        changeGroup: (_id, accept) => accept?.(),
+      }),
+      [],
+    );
     return null;
   },
 }));

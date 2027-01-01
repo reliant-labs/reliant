@@ -182,11 +182,7 @@ function Section({
         accessibilityState={onToggle ? { expanded: !folded } : undefined}
         disabled={!onToggle}
         onPress={onToggle}
-        style={({ pressed }) => [
-          styles.heading,
-          nested && styles.headingNested,
-          pressed && { backgroundColor: c.surface },
-        ]}
+        style={({ pressed }) => [styles.heading, pressed && { backgroundColor: c.surface }]}
       >
         {onToggle ? (
           <View style={styles.chevron}>
@@ -475,7 +471,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 10,
   },
-  headingNested: { paddingLeft: 18 },
   chevron: { width: 12, alignItems: "center" },
   title: { flex: 1, fontSize: 15, fontWeight: "600" },
   nestedTitle: { flex: 1, fontSize: 13 },

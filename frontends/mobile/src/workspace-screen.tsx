@@ -1386,6 +1386,8 @@ function Agents({
         <Drawer
           width={Math.min(342, Math.round(usableWidth * 0.9)) + (nativeHeader ? left : 0)}
           chromeTop={chromeTop}
+          // With the toolbar in the side gutter, nothing above needs to stay undimmed.
+          scrimTop={useSystemGutter ? 0 : chromeTop}
           safeLeft={nativeHeader ? left : 0}
           safeRight={nativeHeader ? right : 0}
           safeBottom={nativeHeader ? bottom : 0}
@@ -1401,6 +1403,7 @@ function Agents({
 function Drawer({
   width,
   chromeTop,
+  scrimTop,
   safeLeft,
   safeRight,
   safeBottom,
@@ -1409,6 +1412,7 @@ function Drawer({
 }: {
   width: number;
   chromeTop: number;
+  scrimTop: number;
   safeLeft: number;
   safeRight: number;
   safeBottom: number;
@@ -1447,7 +1451,7 @@ function Drawer({
         accessibilityRole="button"
         accessibilityLabel="Dismiss sidebar"
         onPress={onClose}
-        style={[styles.scrim, { top: chromeTop, right: safeRight }]}
+        style={[styles.scrim, { top: scrimTop, right: safeRight }]}
       />
       <Animated.View
         style={[
