@@ -38,6 +38,11 @@ func (r *fileScopeRecorder) ExecuteTool(_ context.Context, req *toolexec.ToolReq
 // other agent has none.
 func TestFileScope_FollowsTheShellBinding(t *testing.T) {
 	f := setupNoMachineFixture(t, false)
+	// On a machine that applies `files: own`: any other refuses such a call
+	// (TestOwnFilesNeedsNewerMachine).
+	capabilities := `["` + daemonpolicy.CapabilityScopeOwnFiles + `"]`
+	require.NoError(t, rowreads.Of(f.h.Repo()).UpsertDaemon(context.Background(),
+		&db.Daemon{ID: testMachine, UserID: f.chat.UserID, Capabilities: &capabilities}))
 	bound := map[string]any{"credentials": "none", "writable_checkouts": []any{"/cache/run-1/wt"}}
 	limited := &daemonpolicy.FileScope{ChatID: f.chat.ID, WritableCheckouts: []string{"/cache/run-1/wt"}}
 	both := []string{tools.ShellToolName, tools.ToolView}
@@ -72,8 +77,8 @@ func TestFileScope_FollowsTheShellBinding(t *testing.T) {
 			recorded := throughHistory(t, f.turn(t, cfg, nil).GetCapabilities())
 			rec := &fileScopeRecorder{scopes: map[string]*daemonpolicy.FileScope{}}
 			id := "view-" + uuid.NewString()
-			f.execute(t, rec, recorded, message.ToolCall{ID: id, Name: tools.ToolView, Input: `{"file_path":"/a"}`})
-			require.Contains(t, rec.scopes, id, "the call was dispatched")
+			out := f.execute(t, rec, recorded, message.ToolCall{ID: id, Name: tools.ToolView, Input: `{"file_path":"/a"}`})
+			require.Contains(t, rec.scopes, id, "the call was not dispatched: %s", resultsByID(out.GetToolResults())[id].GetContent())
 			assert.Equal(t, c.want, rec.scopes[id])
 		})
 	}

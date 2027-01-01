@@ -102,7 +102,9 @@ func TestFileScope_ProjectAnalyzer(t *testing.T) {
 	own := &daemonpolicy.FileScope{Dir: f.worktree, ChatID: "chat-1", ThreadID: "agent-1", OwnFiles: true}
 	no, why = analyze(f.worktree, own)
 	assert.False(t, no, why)
-	for _, path := range []string{f.other, f.home, filepath.Dir(f.home), "/"} {
+	notes := filepath.Join(f.home, "notes")
+	require.NoError(t, os.MkdirAll(notes, 0o755))
+	for _, path := range []string{notes, f.home, filepath.Dir(f.home), "/"} {
 		no, why = analyze(path, own)
 		assert.True(t, no, path)
 		assert.Contains(t, why, "credentials: none", path)
