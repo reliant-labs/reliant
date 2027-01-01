@@ -66,28 +66,29 @@ type ProjectGroupServiceClient interface {
 	GetProjectGroup(context.Context, *connect.Request[v1.GetProjectGroupRequest]) (*connect.Response[v1.GetProjectGroupResponse], error)
 	// CreateProjectGroup creates a group in an organization, ORG or PRIVATE,
 	// for any live member of it. Every listed member must be a project of the
-	// organization the caller may read (NOT_FOUND otherwise) and owns
-	// (PERMISSION_DENIED otherwise). A TAG_RULE group is FAILED_PRECONDITION.
-	// An ORG group can share the caller's own members with the organization
-	// as it is created (share_project_ids).
-	// forge:custom — validates the members against what the caller may read and owns, and moves them from other groups
+	// organization the caller may read (NOT_FOUND otherwise). With
+	// folder_rules the caller must also own each one (PERMISSION_DENIED
+	// otherwise), and TAG_RULE is FAILED_PRECONDITION. An ORG group can share
+	// the caller's own members with the organization as it is created
+	// (share_project_ids).
+	// forge:custom — validates the members against what the caller may read (and, with folder_rules, owns)
 	CreateProjectGroup(context.Context, *connect.Request[v1.CreateProjectGroupRequest]) (*connect.Response[v1.CreateProjectGroupResponse], error)
 	// UpdateProjectGroup changes a group. Unset fields are left alone; a set
 	// members or tag_rule replaces the whole list. A listed member the caller
 	// cannot read is NOT_FOUND. Members someone else added that the caller
 	// cannot read are kept, so an editor never drops what they cannot see.
 	//
-	// Whoever may rename the group may send any field. Anyone else who sees it
-	// may send only members (and move_members), and only to add or take out
-	// projects they own: the rest of the list stays as stored. An owner or
-	// admin making another person's ORG group PRIVATE takes it as their own.
-	// Switching a group to TAG_RULE is FAILED_PRECONDITION.
+	// Whoever may rename the group may send any field; an owner or admin making
+	// another person's ORG group PRIVATE takes it as their own. With
+	// folder_rules, anyone else who sees the group may send only members, and
+	// only to add or take out projects they own: the rest of the list stays as
+	// stored.
 	//
 	// An ORG group's change can share the caller's own member projects with
 	// the organization in the same transaction (share_project_ids). While the
 	// group's share_added_projects is set, each project the caller adds that
-	// they own is shared too, when they may rename the group and the request
-	// does not set move_members. Only a project's owner ever shares it.
+	// they own is shared too, unless the request sets folder_rules. Only a
+	// project's owner ever shares it.
 	// forge:custom — replaces lists while keeping members the editor cannot see; decides who may change what
 	UpdateProjectGroup(context.Context, *connect.Request[v1.UpdateProjectGroupRequest]) (*connect.Response[v1.UpdateProjectGroupResponse], error)
 	// DeleteProjectGroup deletes a group. Chats started on it keep their
@@ -191,28 +192,29 @@ type ProjectGroupServiceHandler interface {
 	GetProjectGroup(context.Context, *connect.Request[v1.GetProjectGroupRequest]) (*connect.Response[v1.GetProjectGroupResponse], error)
 	// CreateProjectGroup creates a group in an organization, ORG or PRIVATE,
 	// for any live member of it. Every listed member must be a project of the
-	// organization the caller may read (NOT_FOUND otherwise) and owns
-	// (PERMISSION_DENIED otherwise). A TAG_RULE group is FAILED_PRECONDITION.
-	// An ORG group can share the caller's own members with the organization
-	// as it is created (share_project_ids).
-	// forge:custom — validates the members against what the caller may read and owns, and moves them from other groups
+	// organization the caller may read (NOT_FOUND otherwise). With
+	// folder_rules the caller must also own each one (PERMISSION_DENIED
+	// otherwise), and TAG_RULE is FAILED_PRECONDITION. An ORG group can share
+	// the caller's own members with the organization as it is created
+	// (share_project_ids).
+	// forge:custom — validates the members against what the caller may read (and, with folder_rules, owns)
 	CreateProjectGroup(context.Context, *connect.Request[v1.CreateProjectGroupRequest]) (*connect.Response[v1.CreateProjectGroupResponse], error)
 	// UpdateProjectGroup changes a group. Unset fields are left alone; a set
 	// members or tag_rule replaces the whole list. A listed member the caller
 	// cannot read is NOT_FOUND. Members someone else added that the caller
 	// cannot read are kept, so an editor never drops what they cannot see.
 	//
-	// Whoever may rename the group may send any field. Anyone else who sees it
-	// may send only members (and move_members), and only to add or take out
-	// projects they own: the rest of the list stays as stored. An owner or
-	// admin making another person's ORG group PRIVATE takes it as their own.
-	// Switching a group to TAG_RULE is FAILED_PRECONDITION.
+	// Whoever may rename the group may send any field; an owner or admin making
+	// another person's ORG group PRIVATE takes it as their own. With
+	// folder_rules, anyone else who sees the group may send only members, and
+	// only to add or take out projects they own: the rest of the list stays as
+	// stored.
 	//
 	// An ORG group's change can share the caller's own member projects with
 	// the organization in the same transaction (share_project_ids). While the
 	// group's share_added_projects is set, each project the caller adds that
-	// they own is shared too, when they may rename the group and the request
-	// does not set move_members. Only a project's owner ever shares it.
+	// they own is shared too, unless the request sets folder_rules. Only a
+	// project's owner ever shares it.
 	// forge:custom — replaces lists while keeping members the editor cannot see; decides who may change what
 	UpdateProjectGroup(context.Context, *connect.Request[v1.UpdateProjectGroupRequest]) (*connect.Response[v1.UpdateProjectGroupResponse], error)
 	// DeleteProjectGroup deletes a group. Chats started on it keep their

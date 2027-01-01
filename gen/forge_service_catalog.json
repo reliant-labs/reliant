@@ -62521,7 +62521,7 @@
               "TargetKind": "project_group",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "CreateProjectGroup creates a group in an organization, ORG or PRIVATE,\nfor any live member of it. Every listed member must be a project of the\norganization the caller may read (NOT_FOUND otherwise) and owns\n(PERMISSION_DENIED otherwise). A TAG_RULE group is FAILED_PRECONDITION.\nAn ORG group can share the caller's own members with the organization\nas it is created (share_project_ids)."
+            "Description": "CreateProjectGroup creates a group in an organization, ORG or PRIVATE,\nfor any live member of it. Every listed member must be a project of the\norganization the caller may read (NOT_FOUND otherwise). With\nfolder_rules the caller must also own each one (PERMISSION_DENIED\notherwise), and TAG_RULE is FAILED_PRECONDITION. An ORG group can share\nthe caller's own members with the organization as it is created\n(share_project_ids)."
           },
           {
             "Name": "UpdateProjectGroup",
@@ -62546,7 +62546,7 @@
               "TargetKind": "project_group",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "UpdateProjectGroup changes a group. Unset fields are left alone; a set\nmembers or tag_rule replaces the whole list. A listed member the caller\ncannot read is NOT_FOUND. Members someone else added that the caller\ncannot read are kept, so an editor never drops what they cannot see.\n\nWhoever may rename the group may send any field. Anyone else who sees it\nmay send only members (and move_members), and only to add or take out\nprojects they own: the rest of the list stays as stored. An owner or\nadmin making another person's ORG group PRIVATE takes it as their own.\nSwitching a group to TAG_RULE is FAILED_PRECONDITION.\n\nAn ORG group's change can share the caller's own member projects with\nthe organization in the same transaction (share_project_ids). While the\ngroup's share_added_projects is set, each project the caller adds that\nthey own is shared too, when they may rename the group and the request\ndoes not set move_members. Only a project's owner ever shares it."
+            "Description": "UpdateProjectGroup changes a group. Unset fields are left alone; a set\nmembers or tag_rule replaces the whole list. A listed member the caller\ncannot read is NOT_FOUND. Members someone else added that the caller\ncannot read are kept, so an editor never drops what they cannot see.\n\nWhoever may rename the group may send any field; an owner or admin making\nanother person's ORG group PRIVATE takes it as their own. With\nfolder_rules, anyone else who sees the group may send only members, and\nonly to add or take out projects they own: the rest of the list stays as\nstored.\n\nAn ORG group's change can share the caller's own member projects with\nthe organization in the same transaction (share_project_ids). While the\ngroup's share_added_projects is set, each project the caller adds that\nthey own is shared too, unless the request sets folder_rules. Only a\nproject's owner ever shares it."
           },
           {
             "Name": "DeleteProjectGroup",
@@ -62619,7 +62619,7 @@
               "IsOptional": false
             },
             {
-              "Name": "move_members",
+              "Name": "folder_rules",
               "ProtoType": "bool",
               "IsOptional": false
             }
@@ -62730,7 +62730,7 @@
               "IsOptional": false
             },
             {
-              "Name": "move_members",
+              "Name": "folder_rules",
               "ProtoType": "bool",
               "IsOptional": false
             }
@@ -62795,7 +62795,7 @@
               "kind": "bool"
             },
             {
-              "name": "move_members",
+              "name": "folder_rules",
               "kind": "bool"
             }
           ],
@@ -63100,7 +63100,7 @@
               "repeated": true
             },
             {
-              "name": "move_members",
+              "name": "folder_rules",
               "kind": "bool"
             }
           ],
