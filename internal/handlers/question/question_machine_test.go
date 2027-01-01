@@ -40,7 +40,7 @@ func newPendingQuestionFixture(t *testing.T) *pendingQuestionFixture {
 				TemporalWorkflowID: "chat-1", Status: db.QuestionStatusPending}, nil
 		}},
 		resolver: &question.MockResolver{ResolveQuestionFunc: func(context.Context, string, *string) error { return nil }},
-		signals: &question.MockSignaler{SignalWithRecoveryFunc: func(context.Context, string, string, interface{}, map[string]interface{}) error {
+		signals: &question.MockSignaler{RefuseWhileHeldFunc: func(context.Context, string) error { return nil }, SignalWithRecoveryFunc: func(context.Context, string, string, interface{}, map[string]interface{}) error {
 			return nil
 		}},
 	}

@@ -95,6 +95,11 @@ func (s *Service) resolvePending(
 	question *db.Question,
 	userID, action, response string,
 ) (*connect.Response[reliantv1.ResolveQuestionResponse], error) {
+	// Nothing is saved in a held chat: the question stays open.
+	if err := s.deps.Signals.RefuseWhileHeld(ctx, chat.ID); err != nil {
+		return nil, err
+	}
+
 	// A member's answer is recorded as theirs: the question's answered_by,
 	// and the author of any message it saves (chat-collaboration.md §6.1).
 	// Only collaboration lets a member this far (mayAnswer). Unable to

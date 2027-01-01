@@ -14,6 +14,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
+	"github.com/reliant-labs/reliant/internal/chathold"
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -82,6 +83,29 @@ func (s *Service) BranchChat(
 	// A chat for an end user has no machine, and neither does a branch of it.
 	if sourceChat.EndUserID != nil && (requestedWorktree || req.Msg.WorkspaceContext != nil) {
 		return nil, svcerr.Wrap(core.ErrEndUserChatNoMachine)
+	}
+
+	// Determine worktree ID - use provided one or inherit from the requesting chat
+	worktreeID := sourceChat.WorktreeID
+	// The chat the user branched from: the source chat, unless the branch
+	// point is a message it inherited from an earlier chat.
+	fromChat := sourceChat
+	// If the requesting chat differs from the source chat (branching from an inherited message),
+	// use the requesting chat's worktree as the default instead of the message's original chat's worktree.
+	if req.Msg.ChatId != "" && req.Msg.ChatId != sourceChatID {
+		requestingChat, err := s.chatViews().GetChat(ctx, req.Msg.ChatId)
+		if err == nil && authz.CanOwnChat(ctx, userID, requestingChat) {
+			worktreeID = requestingChat.WorktreeID
+			fromChat = requestingChat
+		}
+	}
+
+	// Nothing of a held chat goes on in another. Before the repair below, which
+	// writes to the source chat.
+	for _, from := range []*db.Chat{sourceChat, fromChat} {
+		if err := chathold.CheckCopy(ctx, s.deps.Workflows, from.ID, chathold.Branched); err != nil {
+			return nil, err
+		}
 	}
 
 	// Get messages for context (for tool call adjustment and snapshot building)
@@ -159,21 +183,6 @@ func (s *Service) BranchChat(
 	}
 	if title == "" {
 		title = fmt.Sprintf("%s (branch)", sourceChat.Title)
-	}
-
-	// Determine worktree ID - use provided one or inherit from the requesting chat
-	worktreeID := sourceChat.WorktreeID
-	// The chat the user branched from: the source chat, unless the branch
-	// point is a message it inherited from an earlier chat.
-	fromChat := sourceChat
-	// If the requesting chat differs from the source chat (branching from an inherited message),
-	// use the requesting chat's worktree as the default instead of the message's original chat's worktree.
-	if req.Msg.ChatId != "" && req.Msg.ChatId != sourceChatID {
-		requestingChat, err := s.chatViews().GetChat(ctx, req.Msg.ChatId)
-		if err == nil && authz.CanOwnChat(ctx, userID, requestingChat) {
-			worktreeID = requestingChat.WorktreeID
-			fromChat = requestingChat
-		}
 	}
 
 	// "Continue without machine" is a request to carry on, not only to fork:

@@ -23,6 +23,11 @@ import (
 	approval "github.com/reliant-labs/reliant/internal/handlers/approval"
 )
 
+// freeChat is the signaler of a chat nothing holds.
+func freeChat() *approval.MockSignaler {
+	return &approval.MockSignaler{RefuseWhileHeldFunc: func(context.Context, string) error { return nil }}
+}
+
 // personRepo is a repository holding one pending approval in a chat the
 // test user owns, recording what the handler reads and writes.
 func personApprovals() *approval.MockApprovals {
@@ -144,7 +149,7 @@ func TestDecisionsAcceptAPerson(t *testing.T) {
 			t.Run(d.name+" with "+cred.String(), func(t *testing.T) {
 				t.Parallel()
 				repo, approvals, writes := personRepo(), personApprovals(), personWrites()
-				svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{Repo: repo, ApprovalWrites: writes, Approvals: approvals, Chats: personChats()}))
+				svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{Repo: repo, ApprovalWrites: writes, Approvals: approvals, Chats: personChats(), Signals: freeChat()}))
 
 				require.NoError(t, d.call(svc, asCaller(cred)))
 				require.NotZero(t, writes.CallCount("DecideApproval"))
@@ -202,7 +207,7 @@ func TestDecisionsCredentialMatrix(t *testing.T) {
 			t.Run(tc.name+"/"+d.name, func(t *testing.T) {
 				t.Parallel()
 				repo, approvals, writes := personRepo(), personApprovals(), personWrites()
-				svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{Repo: repo, ApprovalWrites: writes, Approvals: approvals, Chats: personChats()}))
+				svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{Repo: repo, ApprovalWrites: writes, Approvals: approvals, Chats: personChats(), Signals: freeChat()}))
 
 				err := d.call(svc, tc.ctx)
 

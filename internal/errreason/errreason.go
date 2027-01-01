@@ -44,6 +44,10 @@ const (
 	// ChatNotStarted: SendMessage on a chat whose root run has not started.
 	// FailedPrecondition; the client calls StartChat.
 	ChatNotStarted = "chat_not_started"
+	// ChatHeld: the chat is held for a reason the message names, and starts or
+	// continues no run (internal/chathold). FailedPrecondition; nothing was
+	// saved.
+	ChatHeld = "chat_held"
 	// RunNoListeningAgent: input to a live run in which no agent is running
 	// right now (a workflow between its agent steps). FailedPrecondition;
 	// nothing was queued. SignalRun reports it as delivered=false with this

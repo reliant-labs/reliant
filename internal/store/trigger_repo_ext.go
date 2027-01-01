@@ -42,6 +42,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -312,15 +313,27 @@ func PauseTrigger(ctx context.Context, db orm.Context, id, reason string) error 
 
 // SetTriggerWebhookTokenHash rotates a webhook trigger's token hash. The hash
 // has its own write path: no definition update can touch it, and rotating it
-// is one statement. It clears any pending token: the token it stores is the
-// trigger's only one. A missing trigger is core.ErrTriggerNotFound.
+// is one statement. It clears any pending and previous token: the token it
+// stores is the trigger's only one. A missing trigger is core.ErrTriggerNotFound.
 func SetTriggerWebhookTokenHash(ctx context.Context, db orm.Context, id string, hash []byte) error {
 	if id == "" {
 		return fmt.Errorf("trigger ID cannot be empty")
 	}
 	return writeTrigger(ctx, db, &Trigger{ID: id, WebhookTokenHash: hash}, "webhook token",
-		TriggerFieldWebhookTokenHash, TriggerFieldWebhookTokenPendingHash, TriggerFieldWebhookTokenPendingSealed)
+		append([]string{TriggerFieldWebhookTokenHash, TriggerFieldWebhookTokenPendingHash, TriggerFieldWebhookTokenPendingSealed,
+			TriggerFieldWebhookTokenPendingKeepsPrevious}, triggerPreviousTokenColumns...)...)
 }
+
+// triggerPreviousTokenColumns hold the token an alerting webhook's sender may
+// still use for WebhookPreviousTokenGrace after it was renewed.
+var triggerPreviousTokenColumns = []string{TriggerFieldWebhookTokenPreviousHash, TriggerFieldWebhookTokenPreviousUntil}
+
+// WebhookPreviousTokenGrace is how long a renewed token's predecessor still
+// opens the trigger. The sender takes up a new token within about two minutes
+// (the control plane's sync and the file reaching Alertmanager), and tries a
+// refused alert again only after five. The receiver compares it with its own
+// clock, so it is under the five minutes it must never exceed.
+const WebhookPreviousTokenGrace = 4 * time.Minute
 
 // StageTriggerWebhookPendingToken stores a token about to be handed to its
 // sender (the control plane, for a `source: alerting` webhook) before that
@@ -330,13 +343,32 @@ func SetTriggerWebhookTokenHash(ctx context.Context, db orm.Context, id string, 
 // false (writing nothing) when one is already pending: the caller hands that
 // one over instead, so the sender never holds a token neither stored hash
 // accepts. A missing trigger is core.ErrTriggerNotFound.
-func StageTriggerWebhookPendingToken(ctx context.Context, db orm.Context, id string, hash, sealed []byte) (bool, error) {
+//
+// keepPrevious is whether promoting the token leaves the current one working
+// for WebhookPreviousTokenGrace. It is stored with the pending token, because
+// another provision may promote it. false also holds for a token already
+// pending, and ends a previous token now; true never changes one staged with
+// false. Nor does it keep the current token once a project move has said that
+// it ends with the next one (moveProjectOrgTriggerSQL), which promoting that
+// one settles.
+func StageTriggerWebhookPendingToken(ctx context.Context, db orm.Context, id string, hash, sealed []byte, keepPrevious bool) (bool, error) {
 	if id == "" {
 		return false, errors.New("trigger ID cannot be empty")
+	}
+	if !keepPrevious {
+		if _, err := db.Bun().NewUpdate().Model((*Trigger)(nil)).
+			Set("webhook_token_pending_keeps_previous = FALSE").
+			Set("webhook_token_previous_hash = NULL").
+			Set("webhook_token_previous_until = NULL").
+			Where("id = ?", id).
+			Exec(ctx); err != nil {
+			return false, fmt.Errorf("failed to end the previous webhook token: %w", err)
+		}
 	}
 	res, err := db.Bun().NewUpdate().Model((*Trigger)(nil)).
 		Set("webhook_token_pending_hash = ?", hash).
 		Set("webhook_token_pending_sealed = ?", sealed).
+		Set("webhook_token_pending_keeps_previous = ? AND COALESCE(webhook_token_pending_keeps_previous, TRUE)", keepPrevious).
 		Set("updated_at = NOW()").
 		Where("id = ?", id).
 		Where("webhook_token_pending_hash IS NULL").
@@ -359,7 +391,10 @@ func StageTriggerWebhookPendingToken(ctx context.Context, db orm.Context, id str
 // hash the trigger's token and clears the pending one. It is a no-op when
 // hash is no longer the pending one (another provision promoted it, or an
 // adoption cleared it): promoting is never a reason to drop a token staged
-// after it. A missing trigger is a no-op too.
+// after it. A missing trigger is a no-op too. The token it replaces stays as
+// the previous one for WebhookPreviousTokenGrace when the pending one was
+// staged to keep it and the trigger is on; otherwise it ends here, with any
+// previous one.
 func PromoteTriggerWebhookPendingToken(ctx context.Context, db orm.Context, id string, hash []byte) error {
 	if id == "" {
 		return errors.New("trigger ID cannot be empty")
@@ -368,6 +403,10 @@ func PromoteTriggerWebhookPendingToken(ctx context.Context, db orm.Context, id s
 		Set("webhook_token_hash = webhook_token_pending_hash").
 		Set("webhook_token_pending_hash = NULL").
 		Set("webhook_token_pending_sealed = NULL").
+		Set("webhook_token_pending_keeps_previous = NULL").
+		Set("webhook_token_previous_hash = CASE WHEN webhook_token_pending_keeps_previous AND enabled THEN webhook_token_hash END").
+		Set("webhook_token_previous_until = CASE WHEN webhook_token_pending_keeps_previous AND enabled AND webhook_token_hash IS NOT NULL THEN NOW() + make_interval(secs => ?) END",
+			WebhookPreviousTokenGrace.Seconds()).
 		Set("updated_at = NOW()").
 		Where("id = ?", id).
 		Where("webhook_token_pending_hash = ?", hash).
@@ -389,7 +428,13 @@ func SetTriggerWebhookSecret(ctx context.Context, db orm.Context, id string, sea
 }
 
 // writeTrigger writes the named columns of a trigger and stamps updated_at.
+//
+// One that turns the trigger off ends its previous webhook token with it, so
+// turning it on again does not bring that back.
 func writeTrigger(ctx context.Context, db orm.Context, row *Trigger, what string, fields ...string) error {
+	if slices.Contains(fields, TriggerFieldEnabled) && (row.Enabled == nil || !*row.Enabled) {
+		fields = append(slices.Clone(fields), triggerPreviousTokenColumns...)
+	}
 	err := projectDeletedError(UpdateTriggerMasked(ctx, db, row, fields, crud.NoReadBack()))
 	if errors.Is(err, core.ErrProjectScheduledForDeletion) {
 		return err
@@ -418,7 +463,8 @@ func GetTriggerWebhookCredentials(ctx context.Context, db orm.Context, id string
 		return nil, fmt.Errorf("failed to get webhook credentials: %w", err)
 	}
 	return &core.TriggerWebhookCredentials{TokenHash: row.WebhookTokenHash, PendingTokenHash: row.WebhookTokenPendingHash,
-		PendingTokenSealed: row.WebhookTokenPendingSealed, SecretSealed: row.WebhookSecretSealed}, nil
+		PendingTokenSealed: row.WebhookTokenPendingSealed, PreviousTokenHash: row.WebhookTokenPreviousHash,
+		PreviousTokenUntil: row.WebhookTokenPreviousUntil, SecretSealed: row.WebhookSecretSealed}, nil
 }
 
 // SetTriggerProjection refreshes an activation's projection of its workflow's

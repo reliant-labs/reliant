@@ -794,7 +794,7 @@ func (m *MockChats) GetChatCalls() []MockChatsGetChatCall {
 var _ Chats = (*MockChats)(nil)
 
 // forge:section MockWorkflowLoader
-// forge:hash=a86c9107027d56d5efbb02dc83903037069a908ff9bf0298624f4ee96b610731
+// forge:hash=e39aa4eb9c086df93d5ce39e63dccbf64d0cea37351b309fab662b5591324a13
 
 // MockWorkflowLoader is a test mock for the WorkflowLoader interface.
 //
@@ -805,7 +805,8 @@ var _ Chats = (*MockChats)(nil)
 // canonical "MockWorkflowLoader.<Method>Func not set" error.
 type MockWorkflowLoader struct {
 	contractkit.Recorder
-	LoadWorkflowFunc func(context.Context, string) (*db.Workflow, error)
+	LoadWorkflowFunc  func(context.Context, string) (*db.Workflow, error)
+	ListChatHoldsFunc func(context.Context, string) ([]core.ChatHold, error)
 }
 
 // LoadWorkflow records the call and delegates to LoadWorkflowFunc when set.
@@ -815,6 +816,15 @@ func (m *MockWorkflowLoader) LoadWorkflow(ctx context.Context, id string) (*db.W
 		return m.LoadWorkflowFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockWorkflowLoader", "LoadWorkflow")
+}
+
+// ListChatHolds records the call and delegates to ListChatHoldsFunc when set.
+func (m *MockWorkflowLoader) ListChatHolds(ctx context.Context, chatID string) ([]core.ChatHold, error) {
+	m.Recorder.Record("ListChatHolds", ctx, chatID)
+	if m.ListChatHoldsFunc != nil {
+		return m.ListChatHoldsFunc(ctx, chatID)
+	}
+	return nil, contractkit.MockNotSet("MockWorkflowLoader", "ListChatHolds")
 }
 
 // MockWorkflowLoaderLoadWorkflowCall is one recorded call of MockWorkflowLoader.LoadWorkflow, one
@@ -832,6 +842,26 @@ func (m *MockWorkflowLoader) LoadWorkflowCalls() []MockWorkflowLoaderLoadWorkflo
 		var r MockWorkflowLoaderLoadWorkflowCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockWorkflowLoaderListChatHoldsCall is one recorded call of MockWorkflowLoader.ListChatHolds, one
+// field per parameter.
+type MockWorkflowLoaderListChatHoldsCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// ListChatHoldsCalls returns every recorded ListChatHolds call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListChatHolds").
+func (m *MockWorkflowLoader) ListChatHoldsCalls() []MockWorkflowLoaderListChatHoldsCall {
+	var out []MockWorkflowLoaderListChatHoldsCall
+	for _, c := range m.Recorder.Calls("ListChatHolds") {
+		var r MockWorkflowLoaderListChatHoldsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out

@@ -66,7 +66,7 @@ func (s *Service) SetTriggerEnabled(
 	if s.managed(trigger) {
 		if !trigger.Enabled {
 			s.retireAlerting(ctx, trigger.ID)
-		} else if err := s.provisionAlerting(ctx, trigger, s.resumeNotConnected(trigger)); err != nil {
+		} else if err := s.provisionAlerting(ctx, trigger, false, s.resumeNotConnected(trigger)); err != nil {
 			if revertErr := s.deps.TriggerWrites.EnableTrigger(ctx, trigger.ID, false); revertErr != nil {
 				logging.ErrorContext(ctx, "could not pause a trigger whose alerts could not be connected",
 					"trigger_id", trigger.ID, "error", err, "revert_error", revertErr)

@@ -159,7 +159,7 @@ type WorkflowStarter interface {
 
 // AlertingStore is what provisioning reads and writes. Stores satisfies it.
 type AlertingStore interface {
-	StageTriggerWebhookPendingToken(ctx context.Context, id string, hash, sealed []byte) (bool, error)
+	StageTriggerWebhookPendingToken(ctx context.Context, id string, hash, sealed []byte, keepPrevious bool) (bool, error)
 	PromoteTriggerWebhookPendingToken(ctx context.Context, id string, hash []byte) error
 	GetTriggerWebhookCredentials(ctx context.Context, id string) (*core.TriggerWebhookCredentials, error)
 	GetProject(ctx context.Context, id string) (*core.Project, error)
