@@ -1,7 +1,7 @@
 // Copyright (c) 2025 Reliant Labs
 
 /**
- * The Projects page (design §8.3): three sections, the filter tabs with their
+ * The Projects page (design §8.3): three sections (the apps folded), the filter tabs with their
  * counts, search, pin and hide through the `sidebar.projects` setting, "Get
  * the code" for an app-only row, the hosted-apps banners, and the designed
  * loading, error and empty states. In the one shell (U6): the Home of several
@@ -174,6 +174,8 @@ function catalog(hostedAppsState = HostedAppsState.OK): ProjectCatalog {
   });
 }
 
+const openApps = () => fireEvent.click(screen.getByTestId("projects-section-apps-toggle"));
+
 const sectionKeys = (id: string) =>
   within(screen.getByTestId(`projects-section-${id}`))
     .getAllByTestId("projects-row")
@@ -196,8 +198,9 @@ beforeEach(() => {
 });
 
 describe("the Projects page", () => {
-  it("lists your projects, shared ones and apps without code here, each row opening its page", () => {
+  it("lists your projects, shared ones and apps without a project, each row opening its page", () => {
     render(<ProjectsBody />);
+    openApps();
     expect(sectionKeys("yours")).toEqual(["shop", "notes"]);
     expect(sectionKeys("shared")).toEqual(["team-api"]);
     expect(sectionKeys("apps")).toEqual(["app:ledger"]);
@@ -252,6 +255,7 @@ describe("the Projects page", () => {
 
   it("pins and hides through the row menu", () => {
     render(<ProjectsBody />);
+    openApps();
     const row = screen.getAllByTestId("projects-row").find((r) => r.getAttribute("data-row-key") === "app:ledger")!;
     fireEvent.click(within(row).getByTestId("projects-row-menu"));
     fireEvent.click(screen.getByTestId("projects-row-pin"));
@@ -299,11 +303,13 @@ describe("the Projects page", () => {
   it("gets an app's code: the clone flow from its source when a cloud machine can clone, else the add-project choices", () => {
     state.daemons = [{ daemonType: "cloud" }];
     const { unmount } = render(<ProjectsBody />);
+    openApps();
     fireEvent.click(screen.getByTestId("projects-get-code"));
     expect(state.openAddProject).toHaveBeenLastCalledWith("clone", { repoUrl: "https://github.com/acme/ledger" });
     unmount();
     state.daemons = [];
     render(<ProjectsBody />);
+    openApps();
     fireEvent.click(screen.getByTestId("projects-get-code"));
     expect(state.openAddProject).toHaveBeenLastCalledWith(undefined, { repoUrl: "https://github.com/acme/ledger" });
   });

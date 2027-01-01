@@ -12,8 +12,8 @@
  *   project row   a reliant project the person can read, with one app chip
  *                 per forge.yaml in its repos (`ProjectApp`), however strongly
  *                 it matched the org's hosted app (SOURCE / NAME / NOT_HOSTED);
- *   app-only row  an org app no listed project contains ("apps without code
- *                 here"), keyed `app:<name>` so it pins and hides beside the
+ *   app-only row  an org app no listed project contains ("apps without a
+ *                 project"), keyed `app:<name>` so it pins and hides beside the
  *                 projects in the `sidebar.projects` setting.
  *
  * An org app scheduled for deletion (`purge_after` set; it is purged once its
@@ -358,7 +358,8 @@ export function isScheduledForDeletion(app: AppChipModel): boolean {
 
 /**
  * Whether `row` is an app-only row with no live environment: the Projects
- * page folds these under "Not deployed". A project row never is: it is the
+ * page lists these last among the apps without a project, and its fold's
+ * select button takes these alone. A project row never is: it is the
  * person's code, whatever its apps do.
  */
 export function isUndeployedAppRow(row: CatalogRow): boolean {

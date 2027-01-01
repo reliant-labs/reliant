@@ -63,12 +63,12 @@ const MESSY = catalogFromResponse({
 });
 
 describe("projectsPageSections", () => {
-  it("splits the listed rows into your projects, shared, and apps without code, in that order", () => {
+  it("splits the listed rows into your projects, shared, and apps without a project, in that order", () => {
     const sections = projectsPageSections(listCatalog(CATALOG, { pinned: new Set(), hidden: new Set() }));
     expect(sections.map((s) => [s.id, s.label, s.rows.map((r) => r.row.key)])).toEqual([
       ["yours", "Your projects", ["mine-new", "mine-old"]],
       ["shared", "Shared with the org", ["theirs"]],
-      ["apps", "Apps without code here", ["app:ci-only", "app:shop"]],
+      ["apps", "Apps without a project", ["app:ci-only", "app:shop"]],
     ]);
   });
 
@@ -78,13 +78,19 @@ describe("projectsPageSections", () => {
     expect(sections[2].rows.map((r) => r.row.key)).toEqual(["app:shop", "app:ci-only"]);
   });
 
-  it("folds the app-only rows with no live environment under Apps not deployed, below the live ones; never a project", () => {
+  it("folds every app-only row into one section, the live ones first; never a project", () => {
     const sections = projectsPageSections(listCatalog(MESSY, { pinned: new Set(), hidden: new Set() }));
     expect(sections.map((s) => [s.id, s.label, s.folded ?? false, s.rows.map((r) => r.row.key)])).toEqual([
       ["yours", "Your projects", false, ["mine"]],
-      ["apps", "Apps without code here", false, ["app:live"]],
-      ["not_deployed", "Apps not deployed", true, ["app:idle-a", "app:idle-b"]],
+      ["apps", "Apps without a project", true, ["app:live", "app:idle-a", "app:idle-b"]],
     ]);
+  });
+
+  it("keeps the live apps first, and the list's own order within each part", () => {
+    // A pinned app with nothing deployed leads the list, but not the running ones.
+    const listed = listCatalog(MESSY, { pinned: new Set(["app:idle-b"]), hidden: new Set() });
+    expect(listed.map((r) => r.row.key)).toEqual(["app:idle-b", "mine", "app:live", "app:idle-a"]);
+    expect(projectsPageSections(listed)[1].rows.map((r) => r.row.key)).toEqual(["app:live", "app:idle-b", "app:idle-a"]);
   });
 
   it("lists no app scheduled for deletion in any section", () => {
@@ -94,8 +100,8 @@ describe("projectsPageSections", () => {
 
   it("keeps a closed fold's rows out of sight, and in it once opened", () => {
     const sections = projectsPageSections(listCatalog(MESSY, { pinned: new Set(), hidden: new Set() }));
-    expect(visibleRows(sections, () => false).map((r) => r.row.key)).toEqual(["mine", "app:live"]);
-    expect(visibleRows(sections, (id) => id === "not_deployed").map((r) => r.row.key)).toEqual(["mine", "app:live", "app:idle-a", "app:idle-b"]);
+    expect(visibleRows(sections, () => false).map((r) => r.row.key)).toEqual(["mine"]);
+    expect(visibleRows(sections, (id) => id === "apps").map((r) => r.row.key)).toEqual(["mine", "app:live", "app:idle-a", "app:idle-b"]);
   });
 
   it("leaves empty sections out", () => {
@@ -147,7 +153,7 @@ describe("Get the code", () => {
 describe("appTally", () => {
   const NONE = { pinned: new Set<string>(), hidden: new Set<string>() };
 
-  it("counts deployed by a live environment, as the fold does, each name once, and says how many undeployed are a project's", () => {
+  it("counts deployed by a live environment, as the fold's select button does, each name once, and says how many undeployed are a project's", () => {
     const tally = appTally(listCatalog(MESSY, NONE), "ok");
     expect(tally).toEqual({ known: true, total: 4, deployed: 1, notDeployed: 3, notDeployedInProjects: 1 });
     expect(appTallyLabel(tally)).toBe("1 deployed app · 3 not deployed (1 in projects)");

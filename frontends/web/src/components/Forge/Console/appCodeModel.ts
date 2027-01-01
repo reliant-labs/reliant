@@ -8,8 +8,8 @@
  * Everything comes from the project catalog (ListProjectsWithApps), which
  * already linked the two records under reliant's and control-plane's
  * authorization; nothing here links anything. The app's hosted record is on
- * any project chip of its name, or on its app-only row ("apps without code
- * here"). The projects that contain it are the project rows with a chip of
+ * any project chip of its name, or on its app-only row ("apps without a
+ * project"). The projects that contain it are the project rows with a chip of
  * its name:
  *
  *   yours    the person's own projects, SOURCE (deployed from this checkout)
