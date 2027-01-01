@@ -58,12 +58,10 @@ func pooled(t *testing.T) (*fixture, *triggers.EventFirer, *core.Trigger) {
 // that the newest root start names the pool.
 func (f *fixture) requireOnPool(tr *core.Trigger, chatID string) {
 	f.t.Helper()
-	chat, err := store.GetChat(context.Background(), f.repo.ORM(), chatID)
+	chat, err := store.GetRunPlacementChat(context.Background(), f.repo.ORM(), chatID)
 	require.NoError(f.t, err)
-	require.NotNil(f.t, chat.MachinePoolID, "the chat records the pool that placed it, so the pool counts its run")
-	assert.Equal(f.t, tr.MachinePoolID, *chat.MachinePoolID)
-	require.NotNil(f.t, chat.ActiveDaemonID)
-	assert.Equal(f.t, f.daemonID, *chat.ActiveDaemonID)
+	assert.Equal(f.t, tr.MachinePoolID, chat.MachinePoolID, "the chat records the pool that placed it, so the pool counts its run")
+	assert.Equal(f.t, f.daemonID, chat.ActiveDaemonID)
 	pool, ok := f.starter.lastRoot().Inputs[launch.InputKeyMachinePool].(map[string]any)
 	require.True(f.t, ok, "the run is given its pool")
 	assert.Equal(f.t, tr.MachinePoolID, pool["id"])
