@@ -1298,6 +1298,7 @@ func (g *Graph) newWorkflowReconciler() (*WorkflowReconciler, error) {
 		Locks:       g.Locks(),
 		Publisher:   g.UpdatePublisher(),
 		Answers:     g.Question(),
+		Decisions:   g.Approval(),
 		PRLinks:     g.Chatprlinks(),
 	})
 }
@@ -1488,6 +1489,7 @@ func (g *Graph) newApproval() (*approval.Service, error) {
 		ApprovalWrites: g.Approvalwrite(),
 		Chats:          store.NewChatExtStore(g.ORM()),
 		Signals:        g.PauseService(),
+		Deliveries:     store.NewApprovalDecisionDeliveryExtStore(g.ORM()),
 		Connections:    g.APIConnections().Service,
 		Grants:         capabilityGrants,
 		Deciders:       store.NewWorkflowExtStore(g.ORM()),

@@ -32,6 +32,12 @@ func (b *syncBuffer) Write(p []byte) (int, error) {
 	return b.buf.Write(p)
 }
 
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
 // productEventRecorder is a real analytics.Client writing JSON lines to memory,
 // the shape a server writes to stdout. trackerFor is what an activity's
 // trackerFor field takes.

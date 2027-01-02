@@ -478,6 +478,9 @@ func (s *Service) deliverOwedAnswer(ctx context.Context, due store.DueAnswer) (b
 	if chat == nil {
 		return false, nil
 	}
+	if !question.Async {
+		return s.deliverWaitingAnswer(ctx, question, due)
+	}
 	answerer := answererOf(chat, question)
 	ctx = context.WithValue(ctx, auth.UserIDContextKey, answerer)
 	if due.ByPerson {

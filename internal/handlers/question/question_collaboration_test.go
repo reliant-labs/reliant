@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"log/slog"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -54,10 +56,6 @@ func (qGate) ReplyAuthor(_ context.Context, chat *db.Chat, sender string) db.Mes
 
 // qCalls is what one answer did.
 type qCalls struct {
-	// resolved holds the plain resolves (the owner's path with collaboration
-	// off), answered the conditional answers with their answerer ("" is the
-	// owner).
-	resolved []string
 	answered []string
 	// authors are the authors the messages the answer saved or sent carry.
 	authors []db.MessageAuthor
@@ -87,7 +85,7 @@ func newQService(t *testing.T, on bool, gate ReplyGate, q *db.Question, wins boo
 	deps := Deps{
 		Attendance: &MockChatAttendance{},
 		Logger:     slog.Default(), Config: &config.Config{},
-		Repo: &MockRepository{GetQuestionByIDFunc: func(context.Context, string) (*db.Question, error) {
+		Repo: &MockRepository{RunTxFunc: func(ctx context.Context, _ orm.TxPolicy, f func(context.Context) error) error { return f(ctx) }, GetThreadFunc: func(_ context.Context, id string) (*db.Thread, error) { return &db.Thread{ID: id}, nil }, GetQuestionByIDFunc: func(context.Context, string) (*db.Question, error) {
 			c := *q
 			return &c, nil
 		}},
@@ -96,14 +94,11 @@ func newQService(t *testing.T, on bool, gate ReplyGate, q *db.Question, wins boo
 		}},
 		ChatRows: &MockChatRows{},
 		Resolver: &MockResolver{
-			ResolveQuestionFunc: func(_ context.Context, id string, _ *string) error {
-				calls.resolved = append(calls.resolved, id)
-				return nil
-			},
-			AnswerQuestionFunc: func(_ context.Context, _ string, _ *string, answeredBy string) (bool, error) {
+			AnswerQuestionOwingDeliveryFunc: func(_ context.Context, _ string, _ *string, answeredBy string, _ bool, _ time.Duration) (bool, error) {
 				calls.answered = append(calls.answered, answeredBy)
 				return wins, nil
 			},
+			OwedAnswerFunc: func(context.Context, string) (*store.DueAnswer, error) { return nil, nil },
 			// An async answer's claim (async_answer.go): the lock is free,
 			// the question unclaimed, and its resolve is recorded as an
 			// answer.
@@ -119,9 +114,9 @@ func newQService(t *testing.T, on bool, gate ReplyGate, q *db.Question, wins boo
 				return wins, nil
 			},
 		},
-		Writer: &MockMessageWriter{SaveMessageToThreadFunc: func(ctx context.Context, _, _ string, _ int32, _ string, _ *string, _ []string, _ *int32) (*db.Message, error) {
+		Writer: &MockMessageWriter{SaveMessageToThreadOnceFunc: func(ctx context.Context, _, _ string, _ int32, _ string, _ *string, _ []string, _ *int32, _ string) (*db.Message, bool, error) {
 			author(ctx)
-			return &db.Message{ID: "m"}, nil
+			return &db.Message{ID: "m"}, true, nil
 		}},
 		Messages: &MockMessenger{
 			SendMessageFunc: func(ctx context.Context, _ *connect.Request[reliantv1.SendMessageRequest]) (*connect.Response[reliantv1.SendMessageResponse], error) {
@@ -170,7 +165,6 @@ func TestResolveQuestion_AReplyMemberAnswersAsThemselves(t *testing.T) {
 	svc, calls := newQService(t, true, qGate{}, askUser(), true)
 	require.NoError(t, answer(svc, "dana"))
 	assert.Equal(t, []string{"dana"}, calls.answered, "the question records who answered, only if still pending")
-	assert.Empty(t, calls.resolved)
 	require.Len(t, calls.authors, 1, "the ask_user reply is saved as a message")
 	assert.Equal(t, db.MessageAuthor{UserID: "dana", Name: "Dana"}, calls.authors[0], "under the member's name")
 
@@ -213,13 +207,16 @@ func TestResolveQuestion_AMembersAnswerWithoutAMessageIsRecordedBeforeTheRunResu
 	}
 }
 
-// With collaboration off the owner's answer resolves the question exactly as
-// before: the plain resolve, never the conditional one.
-func TestResolveQuestion_CollaborationOffResolvesAsBefore(t *testing.T) {
-	svc, calls := newQService(t, false, qGate{}, askUser(), false)
+// With collaboration off the owner's answer is recorded as the owner's, and one
+// the question no longer waits for is refused.
+func TestResolveQuestion_CollaborationOffRecordsTheOwner(t *testing.T) {
+	svc, calls := newQService(t, false, qGate{}, askUser(), true)
 	require.NoError(t, answer(svc, "alex"))
-	assert.Equal(t, []string{"q1"}, calls.resolved)
-	assert.Empty(t, calls.answered)
+	assert.Equal(t, []string{""}, calls.answered)
+
+	svc, calls = newQService(t, false, qGate{}, askUser(), false)
+	assert.True(t, svcerr.IsFailedPrecondition(answer(svc, "alex")))
+	assert.Empty(t, calls.signalled)
 }
 
 func TestResolveQuestion_WhoMayAnswer(t *testing.T) {
@@ -245,7 +242,6 @@ func TestResolveQuestion_WhoMayAnswer(t *testing.T) {
 			continue
 		}
 		assert.True(t, svcerr.IsNotFound(err), "%s on=%v: a lower level is NotFound: %v", tc.user, tc.on, err)
-		assert.Empty(t, calls.resolved, "nothing is resolved")
 		assert.Empty(t, calls.answered, "nothing is answered")
 		assert.Empty(t, calls.authors, "nothing is saved")
 	}
