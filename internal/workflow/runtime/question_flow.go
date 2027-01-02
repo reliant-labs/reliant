@@ -188,22 +188,18 @@ func executeAskQuestionSignalFlow(ctx workflow.Context, input askQuestionExecuti
 	selector.Select(ctx)
 
 	if actionTaken == "timeout" {
-		resolveCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
-			StartToCloseTimeout: 30 * time.Second,
-			RetryPolicy: &temporal.RetryPolicy{
-				MaximumAttempts: 3,
-			},
-		})
-		var resolveOutput map[string]interface{}
-		if err := workflow.ExecuteActivity(resolveCtx, "QuestionResolve", map[string]interface{}{
+		var closed closedQuestion
+		if err := workflow.ExecuteActivity(closeCardContext(ctx), "QuestionResolve", map[string]interface{}{
 			"question_id":   createOutput.QuestionID,
 			"response_data": "",
-		}).Get(ctx, &resolveOutput); err != nil {
+		}).Get(ctx, &closed); err != nil {
 			input.Logger.Warn("[AskQuestion] Failed to resolve question as timeout in DB",
 				"stepID", input.StepID,
 				"questionID", createOutput.QuestionID,
 				"error", err,
 			)
+		} else if closed.Answer != nil && takesSavedDecision(ctx) {
+			responseData = *closed.Answer
 		}
 	}
 

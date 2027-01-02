@@ -77,6 +77,7 @@ var storeCallAllowlist = map[string][]string{
 	// they read an error and touch no data.
 	"internal/handlers/approval":    {"RetryTxAborted"},
 	"internal/handlers/chat":        {"RetryTxAborted", "RetryRacedInsert"},
+	"internal/handlers/question":    {"RetryTxAborted"},
 	"internal/handlers/secret_exec": {"RetryTxAborted"},
 	// TriggerEventKeys (the match preview) turns a key the handler built into
 	// the forms an event may hold it in; it performs no store reads or writes.

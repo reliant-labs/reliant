@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
+
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/authz"
@@ -72,7 +73,7 @@ func setupProposalService(t *testing.T) (*Service, *db.TestDB, *mockTemporalSign
 	t.Helper()
 	repo := db.NewTestRepo(t)
 	mockClient := &mockTemporalSignalClient{}
-	service := NewTestApproval(t, WithApprovalDeps(Deps{Repo: rowreads.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Signals: workflowpkg.NewPauseService(workflowpkg.PauseServiceDeps{Temporal: mockClient, Store: rowreads.WithRepo(repo), Workflows: store.NewWorkflowExtStore(repo.ORM())}), Connections: proposalConnections()}))
+	service := NewTestApproval(t, WithApprovalDeps(Deps{Repo: rowreads.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Deliveries: store.NewApprovalDecisionDeliveryExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Signals: workflowpkg.NewPauseService(workflowpkg.PauseServiceDeps{Temporal: mockClient, Store: rowreads.WithRepo(repo), Workflows: store.NewWorkflowExtStore(repo.ORM())}), Connections: proposalConnections()}))
 	return service, repo, mockClient
 }
 

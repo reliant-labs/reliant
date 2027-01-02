@@ -38,6 +38,7 @@ import { ProjectMark } from "../ProjectMark";
 import { GroupEditor } from "../scope/GroupEditor";
 import { AllMark, GroupMark, TagMark } from "../scope/ScopeMarks";
 import { ScopeSwitcherPanel } from "../scope/ScopeSwitcher";
+import { useShareProjectDialog } from "../../Sharing/ProjectShareState";
 import { SIDEBAR_ORG_TRIGGER, SIDEBAR_PROJECT_TRIGGER, SidebarOrgLabel, SidebarOrgRow, SidebarProjectRow } from "./primitives";
 import { ShellBrandLogo, useShellBrandSpot } from "./shellBrand";
 
@@ -77,7 +78,7 @@ function closeNavDrawer(): void {
 /** What the scope row says: the lens, the one project, or All. */
 export function scopeLabelOf(shell: ShellProject): { label: string; kind: "all" | "group" | "tag" | "several" | "project" | "app" } {
   if (shell.lens && shell.mode === "many") {
-    if (shell.lens.kind === "group") return { label: shell.lensName ?? "Group", kind: "group" };
+    if (shell.lens.kind === "group") return { label: shell.lensName ?? "Folder", kind: "group" };
     return { label: shell.lensName ?? shell.lens.tags.join(" or "), kind: "tag" };
   }
   if (shell.mode === "all") return { label: "All projects", kind: "all" };
@@ -86,7 +87,7 @@ export function scopeLabelOf(shell: ShellProject): { label: string; kind: "all" 
   return { label: shell.name ?? "Choose a project", kind: appOnly ? "app" : "project" };
 }
 
-const KIND_WORD: Partial<Record<ReturnType<typeof scopeLabelOf>["kind"], string>> = { group: "Group", tag: "Tag", project: "Project" };
+const KIND_WORD: Partial<Record<ReturnType<typeof scopeLabelOf>["kind"], string>> = { group: "Folder", tag: "Tag", project: "Project" };
 
 /**
  * The nav's top bar: the org (its menu) / the scope (the switcher). With no
@@ -145,6 +146,8 @@ export function ProjectSwitcherRow({
   const word = inline ? undefined : KIND_WORD[kind];
 
   const unavailable = useObsReadOnly().unavailableReason;
+  // A row's Share: mounted outside the popover, which closes under the dialog.
+  const share = useShareProjectDialog();
   const control = (
     <>
       <Popover
@@ -205,12 +208,18 @@ export function ProjectSwitcherRow({
               onPicked={onPicked}
               inputRef={inputRef}
               addProjectFallbackFocus={() => triggerRef.current?.focus({ preventScroll: true })}
+              onShare={(target) => {
+                close();
+                if (target.type === "project") share.openShare(target.project);
+                else if (target.type === "folder") share.openFolderShare(target.group);
+              }}
             />
           </fieldset>
         )}
       </Popover>
-      {/* The one group editor (its New group, pencil, and the breadcrumb's Edit group open it). */}
+      {/* The one folder editor (New folder, the pencil and the breadcrumb's Edit folder open it). */}
       <GroupEditor />
+      {share.dialog}
     </>
   );
   if (inline) return <div className="flex min-w-0 flex-1" data-testid="shell-switcher">{control}</div>;

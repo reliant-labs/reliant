@@ -44,6 +44,7 @@ type serviceStore interface {
 	SoftDeleteOwnedConnection(ctx context.Context, owner core.ConnectionOwner, id string, ev core.ConnectionEvent) error
 	RecordOwnedTestResult(ctx context.Context, owner core.ConnectionOwner, id, accountLabel, senderID string) error
 	QueryConnectionEvents(ctx context.Context, f core.ConnectionEventFilter) ([]core.ConnectionEvent, error)
+	OwnedConnectionExists(ctx context.Context, owner core.ConnectionOwner, id string) (bool, error)
 	RenameConnection(ctx context.Context, userID, id, name string, ev core.ConnectionEvent) error
 	SetDefaultConnection(ctx context.Context, userID, id string, ev core.ConnectionEvent) error
 	DeleteConnection(ctx context.Context, userID, id string, ev core.ConnectionEvent) error

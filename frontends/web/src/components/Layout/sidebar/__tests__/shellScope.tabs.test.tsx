@@ -52,7 +52,6 @@ const shared = vi.hoisted(() => ({ filter: [] as string[] }));
 vi.mock("@/hooks/project-group-queries", () => ({
   useProjectGroups: () => ({ groups: [], available: false }),
   useProjectTagCounts: () => undefined,
-  useIsOrgAdmin: () => false,
 }));
 vi.mock("../../../Projects/ProjectSelector", () => ({ useSelectorCatalog: () => ({ catalog, loading: false }) }));
 vi.mock("@/hooks/chat-queries", async (importOriginal) => ({

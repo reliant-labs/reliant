@@ -290,7 +290,7 @@ func (a *CallLLMActivity) buildRequest(ctx context.Context, src requestSource) (
 		MaxTokens:           explicitMaxTokens,
 		WorkingDir:          workingDir,
 		TagPrefsReader:      a.repo,
-		Local:               a.localModelSpec(worktreeDaemonID, chat.NoMachine),
+		Local:               a.localModelSpec(worktreeDaemonID, chat.NoMachine || !mayUseMachine),
 		CacheTTL: func(ctx context.Context, provider string) string {
 			if src.compaction != nil {
 				return a.heldCacheTTL(ctx, chat.ID, thread, provider)

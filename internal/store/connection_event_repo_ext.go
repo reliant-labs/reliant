@@ -37,7 +37,9 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -58,13 +60,36 @@ func AppendConnectionEvent(ctx context.Context, db orm.Context, ev core.Connecti
 // InsertConnectionEvent records ev, with the audit columns it carries, and
 // returns its id. The insert is synchronous: an error means no row was
 // written, so a caller that must not act unaudited can stop on it.
+//
+// A chat is kept only on an organization's connection. An event whose person's
+// account was deleted meanwhile (a run still going) is written as
+// EraseUserConnectionEvents would leave it: without the person on an
+// organization's connection, and refused with core.ErrConnectionNotFound on one
+// that went with the account. One that reads the list of deleted accounts just
+// before the deletion commits is caught by EraseDeletedUsersConnectionEvents.
 func InsertConnectionEvent(ctx context.Context, db orm.Context, ev core.ConnectionEvent) (int64, error) {
+	if ev.UserID != "" || ev.ChatID != "" {
+		ownerKind, deleted, err := connectionEventFacts(ctx, db, ev)
+		if err != nil {
+			return 0, err
+		}
+		if ownerKind != core.ConnectionOwnerOrg {
+			ev.ChatID = ""
+		}
+		switch {
+		case deleted && ownerKind == core.ConnectionOwnerOrg:
+			ev = ev.WithoutPerson()
+		case deleted && ownerKind == "":
+			return 0, core.ErrConnectionNotFound
+		}
+	}
 	row := &ConnectionEvent{
 		ConnectionID: ev.ConnectionID, UserID: ev.UserID, Kind: ev.Kind,
 		RunID: emptyToNil(ev.RunID), NodeID: emptyToNil(ev.NodeID), ToolCallID: emptyToNil(ev.ToolCallID),
 		Actor: ev.Actor,
 		Host:  emptyToNil(ev.Host), Method: emptyToNil(ev.Method), Outcome: emptyToNil(ev.Outcome),
 		GrantID: emptyToNil(ev.GrantID), Reason: emptyToNil(ev.Reason),
+		PersonDeleted: ev.PersonDeleted,
 	}
 	if ev.HTTPStatus != 0 {
 		status := int32(ev.HTTPStatus)
@@ -77,10 +102,38 @@ func InsertConnectionEvent(ctx context.Context, db orm.Context, ev core.Connecti
 		}
 		row.Principal = raw
 	}
-	if err := CreateConnectionEvent(ctx, db, row); err != nil {
+	if ev.ChatID == "" {
+		if err := CreateConnectionEvent(ctx, db, row); err != nil {
+			return 0, err
+		}
+		return row.ID, nil
+	}
+	// The key share waits for a purge of the chat and then finds no chat, so a
+	// use recorded meanwhile never brings a deleted chat's id back.
+	if _, err := db.Bun().NewInsert().Model(row).
+		Value(ConnectionEventFieldChatID, "(SELECT id FROM chats WHERE id = ? FOR KEY SHARE)", ev.ChatID).
+		Exec(ctx); err != nil {
 		return 0, err
 	}
 	return row.ID, nil
+}
+
+// connectionEventFacts reads what decides how ev is stored: who its connection
+// belongs to ("" when there is no such connection, a deleted one included) and
+// whether its person's account was deleted.
+func connectionEventFacts(ctx context.Context, db orm.Context, ev core.ConnectionEvent) (ownerKind string, personDeleted bool, err error) {
+	var facts struct {
+		OwnerKind     string `bun:"owner_kind"`
+		PersonDeleted bool   `bun:"person_deleted"`
+	}
+	err = db.Bun().NewRaw(`SELECT
+		COALESCE((SELECT owner_kind FROM connections WHERE id = ?0), '') AS owner_kind,
+		EXISTS (SELECT 1 FROM llm_usage_purged_users WHERE user_id = ?1) AS person_deleted`,
+		ev.ConnectionID, ev.UserID).Scan(ctx, &facts)
+	if err != nil {
+		return "", false, fmt.Errorf("read what a connection event is about: %w", err)
+	}
+	return facts.OwnerKind, facts.PersonDeleted, nil
 }
 
 // UpdateConnectionEventStatus records the response status of the request a
@@ -134,14 +187,14 @@ func QueryConnectionEvents(ctx context.Context, db orm.Context, f core.Connectio
 	return listConnectionEvents(ctx, db, f.ConnectionID, f.Limit, f.BeforeID, filters...)
 }
 
-// connectionEventPruneBatch bounds one DELETE of PruneConnectionEvents, so a
-// first run over a long history holds no long lock and writes no huge WAL
-// burst.
+// connectionEventPruneBatch bounds one statement of PruneConnectionEvents and
+// EraseUserConnectionEvents, so a first run over a long history holds no long
+// lock and writes no huge WAL burst.
 const connectionEventPruneBatch = 5000
 
-// connectionEventPruneMaxBatches caps one PruneConnectionEvents call, so a
-// first run over years of history takes several nightly passes instead of
-// holding the database for one long one.
+// connectionEventPruneMaxBatches caps one call of either, so a first run over
+// years of history takes several nightly passes instead of holding the
+// database for one long one.
 const connectionEventPruneMaxBatches = 200
 
 // connectionEventPruneTimeout bounds each batch's statements.
@@ -154,6 +207,20 @@ const connectionEventPruneTimeout = "30s"
 // It stops after connectionEventPruneMaxBatches batches: the next pass
 // continues. It is the retention job's delete.
 func PruneConnectionEvents(ctx context.Context, db orm.Context, before time.Time) (int64, error) {
+	return connectionEventBatches(ctx, db, connectionEventPruneBatch, func(ctx context.Context) (sql.Result, error) {
+		return db.Bun().NewDelete().Model((*ConnectionEvent)(nil)).
+			Where("? IN (SELECT ? FROM ? WHERE ? < ? LIMIT ?)",
+				bun.Ident(ConnectionEventFieldID), bun.Ident(ConnectionEventFieldID), bun.Ident(ConnectionEventTableName),
+				bun.Ident(ConnectionEventFieldAt), before, connectionEventPruneBatch).
+			Exec(ctx)
+	})
+}
+
+// connectionEventBatches runs stmt, which changes at most size rows and never
+// the same one twice, in a transaction of its own each time, until it finds
+// fewer or connectionEventPruneMaxBatches have run. It returns how many rows
+// changed, also beside an error.
+func connectionEventBatches(ctx context.Context, db orm.Context, size int64, stmt func(ctx context.Context) (sql.Result, error)) (int64, error) {
 	var total int64
 	for range connectionEventPruneMaxBatches {
 		var n int64
@@ -161,11 +228,7 @@ func PruneConnectionEvents(ctx context.Context, db orm.Context, before time.Time
 			if _, err := db.Bun().NewRaw("SET LOCAL statement_timeout = '" + connectionEventPruneTimeout + "'").Exec(ctx); err != nil {
 				return err
 			}
-			res, err := db.Bun().NewDelete().Model((*ConnectionEvent)(nil)).
-				Where("? IN (SELECT ? FROM ? WHERE ? < ? LIMIT ?)",
-					bun.Ident(ConnectionEventFieldID), bun.Ident(ConnectionEventFieldID), bun.Ident(ConnectionEventTableName),
-					bun.Ident(ConnectionEventFieldAt), before, connectionEventPruneBatch).
-				Exec(ctx)
+			res, err := stmt(ctx)
 			if err != nil {
 				return err
 			}
@@ -176,7 +239,7 @@ func PruneConnectionEvents(ctx context.Context, db orm.Context, before time.Time
 			return total, err
 		}
 		total += n
-		if n < connectionEventPruneBatch {
+		if n < size {
 			break
 		}
 	}
@@ -221,6 +284,7 @@ func connectionEventToCore(row *ConnectionEvent) (core.ConnectionEvent, error) {
 		Actor: row.Actor, At: row.At,
 		Host: deref(row.Host), Method: deref(row.Method), Outcome: deref(row.Outcome),
 		GrantID: deref(row.GrantID), Reason: deref(row.Reason),
+		ChatID: deref(row.ChatID), PersonDeleted: row.PersonDeleted,
 	}
 	if row.HTTPStatus != nil {
 		ev.HTTPStatus = int(*row.HTTPStatus)
@@ -235,14 +299,80 @@ func connectionEventToCore(row *ConnectionEvent) (core.ConnectionEvent, error) {
 	return ev, nil
 }
 
-// DeleteUserConnectionEvents deletes the audit rows keyed to the person, and returns how many. The
-// rows are the person's data: a deleted account leaves none.
-func DeleteUserConnectionEvents(ctx context.Context, db orm.Context, userID string) (int64, error) {
-	res, err := db.Bun().NewDelete().Model((*ConnectionEvent)(nil)).Where("user_id = ?", userID).Exec(ctx)
-	if err != nil {
-		return 0, err
+// EraseUserConnectionEvents takes a person whose account was deleted out of the
+// audit trail, and returns how many rows it changed. Call it after the purge
+// committed: a row goes when its connection went with the account, and stays
+// without the person (core.ConnectionEvent.WithoutPerson, whose SQL twin this
+// is) when the connection is an organization's. Rows of a personal connection
+// that exists are left.
+//
+// It works in batches, each its own transaction, and can be called again until
+// it finds nothing: what it changed no longer names the person.
+func EraseUserConnectionEvents(ctx context.Context, db orm.Context, userID string) (int64, error) {
+	return eraseUserConnectionEvents(ctx, db, userID, connectionEventPruneBatch)
+}
+
+func eraseUserConnectionEvents(ctx context.Context, db orm.Context, userID string, batch int64) (int64, error) {
+	if userID == "" {
+		// Every row nobody acted on has no person.
+		return 0, errors.New("erase connection events: empty user id")
 	}
-	return res.RowsAffected()
+	deleted, err := connectionEventBatches(ctx, db, batch, func(ctx context.Context) (sql.Result, error) {
+		return db.Bun().NewRaw(`DELETE FROM connection_events WHERE id IN (
+			SELECT e.id FROM connection_events e
+			WHERE e.user_id = ?0 AND NOT EXISTS (SELECT 1 FROM connections c WHERE c.id = e.connection_id)
+			LIMIT ?1)`, userID, orm.Arg(batch)).Exec(ctx)
+	})
+	if err != nil {
+		return deleted, fmt.Errorf("delete the connection events of a deleted account: %w", err)
+	}
+	cleared, err := connectionEventBatches(ctx, db, batch, func(ctx context.Context) (sql.Result, error) {
+		return db.Bun().NewRaw(`UPDATE connection_events SET
+				person_deleted = true, user_id = '', actor = split_part(actor, ':', 1),
+				chat_id = NULL, run_id = NULL, node_id = NULL, tool_call_id = NULL,
+				grant_id = NULL, principal = NULL,
+				host = CASE WHEN kind = '`+core.ConnectionEventDenied+`' THEN NULL ELSE host END
+			WHERE id IN (
+				SELECT e.id FROM connection_events e JOIN connections c ON c.id = e.connection_id
+				WHERE e.user_id = ?0 AND c.owner_kind = '`+core.ConnectionOwnerOrg+`'
+				LIMIT ?1)`, userID, orm.Arg(batch)).Exec(ctx)
+	})
+	if err != nil {
+		return deleted + cleared, fmt.Errorf("clear a deleted account from connection events: %w", err)
+	}
+	return deleted + cleared, nil
+}
+
+// deletedUsersErasePage caps how many accounts one call of
+// EraseDeletedUsersConnectionEvents works on.
+const deletedUsersErasePage = 1000
+
+// EraseDeletedUsersConnectionEvents is EraseUserConnectionEvents for every
+// account deleted lately that still has rows: one whose erasure was cut short,
+// or whose run recorded a use while the deletion committed. The list of
+// deleted accounts is the one the purge writes (llm_usage_purged_users), kept
+// longer than any run lives. One account that fails does not stop the others.
+func EraseDeletedUsersConnectionEvents(ctx context.Context, db orm.Context) (int64, error) {
+	var users []string
+	if err := db.Bun().NewRaw(`SELECT p.user_id FROM llm_usage_purged_users p
+		WHERE EXISTS (
+			SELECT 1 FROM connection_events e LEFT JOIN connections c ON c.id = e.connection_id
+			WHERE e.user_id = p.user_id AND (c.id IS NULL OR c.owner_kind = '`+core.ConnectionOwnerOrg+`'))
+		ORDER BY p.user_id LIMIT ?0`, orm.Arg(deletedUsersErasePage)).Scan(ctx, &users); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("list the deleted accounts with connection events: %w", err)
+	}
+	var (
+		total int64
+		errs  []error
+	)
+	for _, userID := range users {
+		n, err := EraseUserConnectionEvents(ctx, db, userID)
+		total += n
+		if err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return total, errors.Join(errs...)
 }
 
 // ConnectionEventExtra carries fields on ConnectionEvent that are NOT columns — computed

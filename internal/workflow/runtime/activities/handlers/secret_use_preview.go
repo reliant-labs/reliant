@@ -18,8 +18,8 @@ import (
 func (a *ExecuteToolsActivity) withCallDaemonSelector(ctx context.Context, in types.AutomationApprovalInput) (context.Context, string) {
 	tec, reason := a.loadToolExecutionContext(ctx, in.ChatID, in.Thread, in.ToolName, in.ToolInput, in.ToolCallID, "")
 	if reason != "" {
-		logging.WarnContext(ctx, "[SecretUse] could not load the call's context for its preview; routing by default", "chat_id", in.ChatID, "tool_call_id", in.ToolCallID)
-		return ctx, ""
+		logging.WarnContext(ctx, "[SecretUse] could not load the call's context for its preview; refusing machine use", "chat_id", in.ChatID, "tool_call_id", in.ToolCallID)
+		return ctx, machineCheckFailedText
 	}
 	if refusal := machineRefusal(ctx, tec.chat, tec.project); refusal != "" {
 		return ctx, refusal

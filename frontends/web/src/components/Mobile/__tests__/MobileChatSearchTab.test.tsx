@@ -16,7 +16,7 @@ const search = vi.fn();
 let routeSearch: Record<string, unknown> = { projects: "proj-1" };
 
 const GROUPS = vi.hoisted(() => [
-  { id: "g1", name: "Platform", visibility: "org", membership: "explicit", tagRule: [], memberIds: ["proj-1"], canEdit: true },
+  { id: "g1", name: "Platform", orgId: "org", createdBy: "me", visibility: "org", membership: "explicit", tagRule: [], memberIds: ["proj-1"], canEdit: true },
 ]);
 vi.mock("@/hooks/project-group-queries", async (original) => ({
   ...(await original<typeof import("@/hooks/project-group-queries")>()),

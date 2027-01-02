@@ -30,6 +30,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
+
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
@@ -251,7 +252,9 @@ type Harness struct {
 
 	ChatSvc     *chat.Service
 	QuestionSvc *question.Service
-	ApprovalSvc *approval.Service
+	// QuestionSignals carries answers to their runs.
+	QuestionSignals *questionSignals
+	ApprovalSvc     *approval.Service
 	// TriggerSvc is the production TriggerService over the story's Temporal:
 	// a fire goes through the real fire workflow, Firer and launcher.
 	TriggerSvc *trigger.Service
@@ -264,6 +267,21 @@ type Harness struct {
 	// progress counts the story worker's activity starts and finishes: what
 	// the story's waits watch to tell a slow story from a stuck one.
 	progress *atomic.Int64
+}
+
+// questionSignals are the run's signals, which a story can lose: the answer is
+// saved and the request that saved it never tells the run, as when its process
+// dies.
+type questionSignals struct {
+	*workflow.PauseService
+	lost atomic.Bool
+}
+
+func (s *questionSignals) SignalWithRecovery(ctx context.Context, workflowID, signalName string, signalData interface{}, inputUpdate map[string]interface{}) error {
+	if s.lost.Load() {
+		return errors.New("the process died")
+	}
+	return s.PauseService.SignalWithRecovery(ctx, workflowID, signalName, signalData, inputUpdate)
 }
 
 type harnessConfig struct {
@@ -491,6 +509,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		Pause:             pause,
 	})
 	require.NoError(t, err, "chat service")
+	questionSignals := &questionSignals{PauseService: pause}
 	questionSvc, err := question.New(question.Deps{
 		Attendance: handlers.Attendance{Store: rowreads.WithRepo(s.Repo), Triggers: handlers.NewTriggerReads(s.Repo.ORM())},
 		Writer:     messagewrite.Over(s.Repo),
@@ -502,7 +521,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		ChatViews:  store.NewChatsWithActivityExtStore(s.Repo.ORM()),
 		Resolver:   questions.NewFromRepo(s.Repo), Questions: store.NewQuestionExtStore(s.Repo.ORM()),
 		Mailbox:  agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(s.Repo.ORM()), Announcer: chatupdates.Over(s.Repo)}),
-		Signals:  pause,
+		Signals:  questionSignals,
 		Messages: chatSvc,
 	})
 	require.NoError(t, err, "question service")
@@ -514,6 +533,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		ApprovalWrites: approvalwrite.NewFromRepo(s.Repo, db.ChatActivity(s.Repo)),
 		Chats:          store.NewChatExtStore(s.Repo.ORM()),
 		Signals:        pause,
+		Deliveries:     store.NewApprovalDecisionDeliveryExtStore(s.Repo.ORM()),
 	})
 	require.NoError(t, err, "approval service")
 	triggerSyncer, triggerFires := trigger.TemporalBackend(s.Temporal, triggers.NewStores(s.Repo), taskQueue, nil, nil)
@@ -544,10 +564,12 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		LLM:         llmScript,
 		ChatSvc:     chatSvc,
 		QuestionSvc: questionSvc,
-		ApprovalSvc: approvalSvc,
-		Pause:       pause,
-		Ctx:         ctx,
-		progress:    progress,
+
+		QuestionSignals: questionSignals,
+		ApprovalSvc:     approvalSvc,
+		Pause:           pause,
+		Ctx:             ctx,
+		progress:        progress,
 	}
 }
 
@@ -672,15 +694,14 @@ func (h *Harness) SendMessage(chatID, prompt string) *reliantv1.SendMessageRespo
 //   - "answers": parsed by the workflow (parseQuestionResponse in
 //     internal/workflow/runtime/inline_workflow_executor.go) to compute
 //     has_feedback / response.
-//   - "reply": parsed by QuestionService.saveUserReplyMessage
-//     (internal/handlers/question/question.go) to persist the feedback as a user
-//     message in the thread.
+//   - "reply": read by questions.SaveReply (internal/questions/reply.go) to
+//     persist the feedback as a user message in the thread.
 //
 // The web client (ChatInput.handleQuestionSubmit) only sends "answers", so
 // freetext feedback is NEVER saved to the thread in production; the next
 // CallLLM then fails "conversation history ends with assistant message" and
 // the workflow self-pauses after retry exhaustion. TODO: fix
-// saveUserReplyMessage to extract answers[0].freetext (or teach the client to
+// questions.SaveReply to extract answers[0].freetext (or teach the client to
 // send "reply"), then drop the duplicated "reply" key here to pin the fix.
 func (h *Harness) ResolveQuestion(questionID string, selected []string, freetext string) {
 	h.T.Helper()

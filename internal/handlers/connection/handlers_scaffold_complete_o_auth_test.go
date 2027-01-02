@@ -20,7 +20,7 @@ func TestCompleteOAuth_Generated(t *testing.T) {
 	t.Parallel()
 
 	// No flow was started with this state.
-	svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Connections: &connection.StubConnections{
+	svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Chats: &connection.StubChats{}, Connections: &connection.StubConnections{
 		CompleteOAuthFlowFunc: func(context.Context, connections.CompleteParams) (*connections.Completion, error) {
 			return nil, &connections.Error{Code: connections.CodeNotFound, Message: "oauth flow not found"}
 		},

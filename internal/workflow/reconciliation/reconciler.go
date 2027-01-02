@@ -157,6 +157,8 @@ type Reconciler struct {
 	queued atomic.Pointer[queuedDeliveryHolder]
 	// owedAnswers sends recorded answers still owed (SetOwedAnswers).
 	owedAnswers atomic.Pointer[owedAnswersHolder]
+	// owedDecisions sends saved decisions still owed (SetOwedDecisions).
+	owedDecisions atomic.Pointer[owedDecisionsHolder]
 
 	// continueMu guards autoContinues: per chat, when the reconciler started
 	// a run to carry on after ending one (continueAfterEnd). In memory for
@@ -3109,6 +3111,9 @@ func (r *Reconciler) ReconcileRunningWorkflows(ctx context.Context) (reconciled 
 	// Before the mailbox sweep, which would mark a row an answer's send had
 	// queued for a run it has yet to start.
 	if repairErr := r.sweepOwedAnswers(ctx); repairErr != nil {
+		errors = append(errors, repairErr)
+	}
+	if repairErr := r.sweepOwedDecisions(ctx); repairErr != nil {
 		errors = append(errors, repairErr)
 	}
 	// Before the mailbox sweep: a message queued for a machine that is back
