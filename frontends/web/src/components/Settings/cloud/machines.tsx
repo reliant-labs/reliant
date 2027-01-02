@@ -93,6 +93,7 @@ import { daemonListQuery, fetchDaemonList, invalidateDaemonList } from "@/hooks/
 import {
   LIFECYCLE_PHASE_UNSPECIFIED,
   lifecyclePlan,
+  startsAfterChange,
   restartMachine,
   type LifecycleAction,
   type RestartStage,
@@ -129,7 +130,7 @@ import { degradedReason, degradedTitle } from "@/lib/machineHealth";
 import { machineRestart, restartBackByDetail, type MachineRestart } from "@/lib/machineRestart";
 import { DiskGrowNotice, GrowDiskModal, type GrowStage } from "./GrowDiskModal";
 import { diskGrowStatus, isStorageDenied } from "./diskGrow";
-import { DaemonDiskState } from "@/gen/controlplane/controlplane/v1/shared_pb";
+import { DaemonDiskState, DaemonStatus as ControlPlaneDaemonStatus } from "@/gen/controlplane/controlplane/v1/shared_pb";
 import { CLOUD_PROJECT_ROOT } from "@/lib/cloudProjectPath";
 import { toast } from "@/lib/toast-manager";
 import { machineDisplayName, type NameableMachine } from "@/lib/machineName";
@@ -1601,9 +1602,11 @@ function EnvironmentDetail({
   const growMut = useMutation({
     mutationFn: async ({ targetGib, restart }: { targetGib: number; restart: boolean }) => {
       setGrowStage("growing");
-      await growDaemonDisk(daemonId, targetGib);
+      const before = daemon?.status;
+      const grown = await growDaemonDisk(daemonId, targetGib);
       setGrowStage(null);
-      if (!restart) return;
+      const started = before === DaemonStatus.FAILED && grown?.status === ControlPlaneDaemonStatus.PENDING;
+      if (!restart) return started;
       try {
         await cycleMachine();
       } catch (e) {
@@ -1612,8 +1615,9 @@ function EnvironmentDetail({
             "Restart the sandbox to use the space.",
         );
       }
+      return started;
     },
-    onSuccess: (_data, { targetGib, restart }) => {
+    onSuccess: (started, { targetGib, restart }) => {
       setGrowError("");
       setGrowDenied(false);
       setGrowOpen(false);
@@ -1621,7 +1625,9 @@ function EnvironmentDetail({
       toast.success(
         restart
           ? `${name} restarted with a ${targetGib} GB disk`
-          : `Growing ${name}'s disk to ${targetGib} GB`,
+          : started
+            ? `Growing ${name}'s disk to ${targetGib} GB and starting it`
+            : `Growing ${name}'s disk to ${targetGib} GB`,
       );
     },
     onError: (e) => {
@@ -2004,6 +2010,7 @@ function EnvironmentDetail({
               limitLoading={eligibilityQ.isLoading}
               running={daemon.status !== DaemonStatus.SUSPENDED}
               restartable={restartable}
+              starts={startsAfterChange(daemon)}
               pricing={pricing}
               isPending={growMut.isPending}
               stage={growMut.isPending ? (growStage ?? restartStage) : null}

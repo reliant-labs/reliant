@@ -962,13 +962,20 @@ func (r *Resolver) resolve(ctx context.Context, a actor, ref Ref, use core.Conne
 		return nil, err
 	}
 	auditUseAfterToken(ctx, r.store, conn, use)
-	_ = r.store.TouchOwnedConnectionUsed(context.WithoutCancel(ctx), owner, conn.ID)
+	r.touchUsed(ctx, owner, conn.ID)
 
 	return &Resolved{
 		ConnectionID: conn.ID, IntegrationID: found.integrationID, Redactor: NewRedactor(),
 		auth: auth, secret: secret, owner: owner, generation: gen, tokens: r.tokens,
 		params: conn.Params, hosts: hosts, pinned: found.pinned, name: conn.Name, audit: newResolvedAudit(r.store, conn, use),
 	}, nil
+}
+
+// touchUsed stamps the last use, best-effort like the "used" row.
+func (r *Resolver) touchUsed(ctx context.Context, owner core.ConnectionOwner, id string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditInsertTimeout)
+	defer cancel()
+	_ = r.store.TouchOwnedConnectionUsed(ctx, owner, id)
 }
 
 func noConnection(ref Ref) error {

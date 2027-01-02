@@ -71,6 +71,10 @@ type PlaceRunOutput struct {
 	// Waiting: no member can take it now (Decision Queue, or Wake, whose
 	// wake was asked for). The runtime waits and asks again.
 	Waiting bool `json:"waiting,omitempty"`
+	// Paused, beside Waiting: the run is paused, so no member was woken for
+	// it and it holds no place in the pool's queue. The time it waits this
+	// way does not count towards the runtime's limit for a wait.
+	Paused bool `json:"paused,omitempty"`
 	// Reason says why it waits (Decision.Reason: WaitingPrefix…), or why
 	// the pool is Exhausted.
 	Reason string `json:"reason,omitempty"`

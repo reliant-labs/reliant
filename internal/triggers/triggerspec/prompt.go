@@ -34,13 +34,12 @@ func CompilePrompt(prompt string) error {
 	if len(exprs) == 0 {
 		return nil
 	}
-	env, err := triggerEnv()
-	if err != nil {
+	if _, err := triggerEnv(); err != nil {
 		return &PromptError{Reason: "build environment: " + err.Error()}
 	}
 	for _, expr := range exprs {
-		if _, issues := env.Compile(expr); issues != nil && issues.Err() != nil {
-			return &PromptError{Reason: fmt.Sprintf("{{ %s }}: %v", expr, issues.Err())}
+		if err := checkExpr(expr); err != nil {
+			return &PromptError{Reason: fmt.Sprintf("{{ %s }}: %v", expr, err)}
 		}
 	}
 	return nil

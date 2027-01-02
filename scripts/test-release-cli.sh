@@ -11,6 +11,9 @@ set -euo pipefail
 src="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/release-cli.sh"
 fx="$(mktemp -d)"
 trap 'rm -rf "$fx"' EXIT
+# Every run of the script puts its temporary files here; the last check wants it empty.
+mkdir "$fx/tmp"
+export TMPDIR="$fx/tmp"
 mkdir -p "$fx/bin" "$fx/r2" "$fx/gh"
 # The fake aws is R2: $FX/r2/<key>. head-object fails with a 403 when
 # AWS_HEAD=error; uploads are recorded in $AWS_CALLS and stored.
@@ -386,4 +389,6 @@ cp "$fx/dist/reliant_windows_arm64.tar.gz" "$fx/r2/cli/v1.2.6/"
 echo '{"sig":"other"}' > "$fx/gh/v1.2.6/reliant-release.sigstore.json"
 ! vp v1.2.6 latest || fail "verify-published accepted different signatures on R2 and GitHub"
 echo "ok: verify-published hashes every copy and compares the signatures"
+[ -z "$(ls -A "$TMPDIR")" ] || fail "release-cli.sh left temporary files: $(ls -A "$TMPDIR" | paste -sd' ' -)"
+echo "ok: no subcommand leaves a temporary file, a refusal included"
 echo "PASS: release-cli.sh"

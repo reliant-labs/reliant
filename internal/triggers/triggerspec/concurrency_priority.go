@@ -7,8 +7,6 @@ import (
 	"strings"
 
 	"cel.dev/cel-go/cel"
-
-	wfcel "github.com/reliant-labs/reliant/internal/workflow/cel"
 )
 
 // A workflow's `concurrency: {priority: ...}` orders its waiting firings:
@@ -33,26 +31,24 @@ func CompileConcurrencyPriority(expr string) (*ConcurrencyPriority, error) {
 	if strings.Contains(expr, "{{") {
 		return nil, fmt.Errorf("write the CEL expression without {{ }}: priority is an expression, not a template")
 	}
-	env, err := triggerEnv()
-	if err != nil {
+	if _, err := triggerEnv(); err != nil {
 		return nil, fmt.Errorf("build environment: %w", err)
 	}
-	ast, issues := env.Compile(expr)
+	compiled, issues, err := compileExpr(expr)
 	if issues != nil && issues.Err() != nil {
 		return nil, issues.Err()
 	}
+	if err != nil {
+		return nil, err
+	}
 	// A payload read is dyn; only a statically non-numeric result is refused
 	// here, the rest when a firing evaluates it.
-	switch out := ast.OutputType(); out {
+	switch out := compiled.AST.OutputType(); out {
 	case cel.IntType, cel.UintType, cel.DoubleType, cel.DynType:
 	default:
 		return nil, fmt.Errorf("must evaluate to an integer, not %s", out)
 	}
-	program, err := env.Program(ast, wfcel.ProgramOptions()...)
-	if err != nil {
-		return nil, err
-	}
-	return &ConcurrencyPriority{expr: expr, program: program}, nil
+	return &ConcurrencyPriority{expr: expr, program: compiled.Program}, nil
 }
 
 // Evaluate returns a firing's priority. A JSON number in the payload is a

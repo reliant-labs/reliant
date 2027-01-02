@@ -36,6 +36,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/reliant-labs/reliant/internal/worktreereclaim"
 )
 
 // Mode is how the idle reclaim runs (RELIANT_IDLE_RECLAIM).
@@ -58,7 +60,7 @@ const (
 const (
 	// DefaultScratchStripIdle is how long a scratch directory must have gone
 	// unused before its regenerable output and clean, pushed worktrees go.
-	DefaultScratchStripIdle = 48 * time.Hour
+	DefaultScratchStripIdle = worktreereclaim.DefaultScratchStripIdle
 	// DefaultScratchRemoveIdle is how long before the whole directory goes.
 	DefaultScratchRemoveIdle = 7 * 24 * time.Hour
 	// DefaultWorktreeNodeModulesIdle is how long a kept worktree must have

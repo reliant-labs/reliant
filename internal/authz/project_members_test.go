@@ -30,21 +30,23 @@ func (projectNames) ChatMemberRole(context.Context, string, string) (core.ChatMe
 	return "", nil
 }
 
-func (p projectNames) ProjectGrants(_ context.Context, userID string, projectIDs []string) (map[string]bool, error) {
+func (p projectNames) ProjectGrants(_ context.Context, userID string, projectIDs []string) (map[string]core.ProjectRole, error) {
 	*p.reads++
 	if p.err != nil {
 		return nil, p.err
 	}
-	held := map[string]bool{}
+	held := map[string]core.ProjectRole{}
 	for _, id := range projectIDs {
 		for _, mine := range p.named[userID] {
 			if mine == id {
-				held[id] = true
+				held[id] = core.ProjectRoleViewer
 			}
 		}
 	}
 	return held, nil
 }
+
+func (projectNames) ProjectOwners(context.Context, string) ([]string, error) { return nil, nil }
 
 var pNames = map[string][]string{"vic": {"p"}, "olga": {"p"}, "remi": {"p"}}
 
@@ -242,12 +244,30 @@ func TestProjectGrantsAreReadOncePerList(t *testing.T) {
 		t.Errorf("rita answered from vic's read (%d reads)", *g.reads)
 	}
 
-	// A list that could be answered by no grant reads none.
+	// A list of the caller's own projects reads no role.
 	g = named(pNames)
-	PrefetchProjectGrants(WithCredentialKind(WithGrants(context.Background(), g), CredentialKindPerson), "vic", projects)
 	PrefetchProjectGrants(viewing(g), "bob", projects)
 	if *g.reads != 0 {
-		t.Errorf("%d reads for lists that need none", *g.reads)
+		t.Errorf("%d reads for a list that needs none", *g.reads)
+	}
+
+	// A project shared with the org is asked about too, and so is a caller
+	// who is no person at a viewer's site: either may own it.
+	shared := namedProject()
+	shared.ID, shared.Visibility = "s", core.VisibilityOrg
+	for name, ctx := range map[string]context.Context{
+		"a person":              viewing(g),
+		"a software credential": WithCredentialKind(WithGrants(WithMembership(context.Background(), crew), g), CredentialKindSoftware),
+	} {
+		*g.reads = 0
+		list := []*core.Project{projects[0], shared}
+		prefetched := PrefetchProjectGrants(ctx, "vic", list)
+		for _, p := range list {
+			ReadProjectAccess(prefetched, "vic", p)
+		}
+		if *g.reads != 1 {
+			t.Errorf("%s: %d reads for one list, want one", name, *g.reads)
+		}
 	}
 }
 

@@ -44,6 +44,10 @@ func (f *fakeProjectClient) ListProjects(_ context.Context, _ *connect.Request[r
 	return connect.NewResponse(&reliantv1.ListProjectsResponse{Projects: projects}), nil
 }
 
+func (f *fakeProjectClient) ListProjectDaemons(context.Context, *connect.Request[reliantv1.ListProjectDaemonsRequest]) (*connect.Response[reliantv1.ListProjectDaemonsResponse], error) {
+	return connect.NewResponse(&reliantv1.ListProjectDaemonsResponse{}), nil
+}
+
 func (f *fakeProjectClient) CreateProject(_ context.Context, req *connect.Request[reliantv1.CreateProjectRequest]) (*connect.Response[reliantv1.CreateProjectResponse], error) {
 	f.createCalls++
 	f.lastCreateOf = req.Msg.GetPath()

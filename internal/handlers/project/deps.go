@@ -137,9 +137,10 @@ type Repository interface {
 // store.ProjectHostedAppLinkExtStore satisfies it.
 type HostedAppLinks interface {
 	ListProjectHostedAppLinks(ctx context.Context, projectIDs []string) ([]core.ProjectHostedAppLink, error)
-	// ListProjectsCreatedForApps is which of projectIDs a deploy from a
-	// local folder made: no repository, no checkout, a placeholder path.
-	ListProjectsCreatedForApps(ctx context.Context, projectIDs []string) ([]string, error)
+	// ListProjectsWithNoFolderToMake is which of projectIDs the connect-time
+	// heal must not create a directory for: one with a repository that has a
+	// remote, or one a deploy from a local folder made.
+	ListProjectsWithNoFolderToMake(ctx context.Context, projectIDs []string) ([]string, error)
 	// OrgAppProject is the project that holds the app now, "" for none;
 	// SetAppProject gives it to another, checking who may is the caller's.
 	OrgAppProject(ctx context.Context, orgID, appName string) (string, error)
@@ -147,6 +148,12 @@ type HostedAppLinks interface {
 	// AppsOnlyDeletedProjectsHold is which of names only projects of the
 	// org scheduled for deletion hold (ListProjectsWithApps).
 	AppsOnlyDeletedProjectsHold(ctx context.Context, orgID string, names []string) ([]string, error)
+	// RehomeKeptApps moves a deleted project's apps that stay to a home,
+	// ListKeptAppHomes says where they went, and ReturnKeptApps brings them
+	// back once the project is restored (project_kept_apps.go).
+	RehomeKeptApps(ctx context.Context, projectID string) error
+	ListKeptAppHomes(ctx context.Context, projectID string) ([]store.KeptAppHome, error)
+	ReturnKeptApps(ctx context.Context, projectID string) (store.KeptAppsReturned, error)
 }
 
 // ProjectConfigs seeds a new project's config record. store.ProjectConfigExtStore

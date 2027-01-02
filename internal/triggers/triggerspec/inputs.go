@@ -47,8 +47,7 @@ func CompileInputs(inputs map[string]string) []*InputsError {
 	if len(inputs) == 0 {
 		return nil
 	}
-	env, err := triggerEnv()
-	if err != nil {
+	if _, err := triggerEnv(); err != nil {
 		return []*InputsError{{Reason: "build environment: " + err.Error()}}
 	}
 	var errs []*InputsError
@@ -59,8 +58,8 @@ func CompileInputs(inputs map[string]string) []*InputsError {
 			continue
 		}
 		for _, expr := range exprs {
-			if _, issues := env.Compile(expr); issues != nil && issues.Err() != nil {
-				errs = append(errs, &InputsError{Input: name, Reason: fmt.Sprintf("{{ %s }}: %v", expr, issues.Err())})
+			if err := checkExpr(expr); err != nil {
+				errs = append(errs, &InputsError{Input: name, Reason: fmt.Sprintf("{{ %s }}: %v", expr, err)})
 				break
 			}
 		}

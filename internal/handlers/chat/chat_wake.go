@@ -3,9 +3,12 @@ package chat
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/toolexec"
@@ -15,6 +18,20 @@ import (
 // ResumeDaemon. Only a suspended daemon costs that call; any other is answered
 // from this process's own daemon records.
 const attendedWakeTimeout = 30 * time.Second
+
+// mayUseItsMachine is authz.ChatMayUseAMachine for chat: a refusal is a no,
+// and an error is no answer.
+func (s *Service) mayUseItsMachine(ctx context.Context, chat *db.Chat) (bool, error) {
+	primary, err := s.deps.Repo.GetProject(ctx, chat.ProjectID)
+	if err != nil {
+		return false, fmt.Errorf("load the project of chat %s: %w", chat.ID, err)
+	}
+	err = authz.ChatMayUseAMachine(ctx, chat, primary, s.chatProjectStore(), s.deps.Repo)
+	if errors.Is(err, authz.ErrChatNotProjectOwners) {
+		return false, nil
+	}
+	return err == nil, err
+}
 
 // wakeDaemonForAttendedTurn wakes the daemon a signed-in user's turn will run
 // on: the machine the chat is (or is about to be) pinned to, which for a chat
@@ -52,6 +69,19 @@ func (s *Service) wakeDaemonForAttendedTurn(ctx context.Context, userID string, 
 	// forwarded JWT, so without one there is nothing to wake with.
 	if jwt, ok := auth.SessionFor(ctx, userID); !ok || jwt == "" {
 		return
+	}
+	// An existing chat wakes a machine only where it may use one; the run says
+	// why. A new chat has no row yet, and its launch refuses a project that
+	// isn't its owner's.
+	if chat != nil && chat.ID != "" {
+		may, err := s.mayUseItsMachine(ctx, chat)
+		if err != nil {
+			// The run's preflight wakes the machine.
+			logging.WarnContext(ctx, "[ChatService] could not read the chat's projects; not waking its machine on send", "chat_id", chat.ID, "error", err)
+		}
+		if !may {
+			return
+		}
 	}
 	var selector *toolexec.DaemonSelector
 	if chat != nil {

@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -271,6 +272,18 @@ func (s *Service) BranchChat(
 	// daemon. A branch of a chat that already has no machine stays without one
 	// unless it names a worktree, which is a machine's checkout.
 	noMachine := req.Msg.GetNoMachine() || sourceChat.EndUserID != nil || (fromChat.NoMachine && !requestedWorktree)
+	project, err := s.deps.Repo.GetProject(ctx, sourceChat.ProjectID)
+	if err != nil {
+		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get project"))
+	}
+	// A branch would be one more chat in the project, with no machine there
+	// (authz.ChatMayUseMachine).
+	if err := authz.ChatMayUseMachine(ctx, sourceChat, project); err != nil {
+		if !errors.Is(err, authz.ErrChatNotProjectOwners) {
+			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to check the chat's project"))
+		}
+		return nil, svcerr.FailedPrecondition("this chat's owner doesn't own its project, so it can't be branched; start a new chat in a project of your own")
+	}
 	if noMachine {
 		mainWorktreeID, err := s.launcher().ResolveChatWorktreeID(ctx, sourceChat.ProjectID, nil)
 		if err != nil {

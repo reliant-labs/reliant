@@ -343,6 +343,7 @@ actions:
     keywords: [email, search, find, list, inbox, query, unread, messages]
     placement: server
     mutates: false
+    executor: go:gmail.message_list
     tool:
       expose: true
       deprecated: "Use gmail__search_threads."
@@ -377,57 +378,7 @@ actions:
           description: How many messages to fetch per page, 1 to 500.
           examples: [50]
         connection: *connection
-    request:
-      method: GET
-      path: /messages
-      query_expr: >-
-        {"maxResults": string(params.page_size),
-         "includeSpamTrash": string(params.include_spam_trash),
-         ?"q": params.?q,
-         ?"labelIds": params.?label_ids}
-      pagination:
-        style: cursor
-        cursor_param: pageToken
-        next_cursor: "response.?nextPageToken.orValue('')"
-        max_pages: 5
-      errors: &gmail_errors
-        - status: 401
-          retryable: false
-          message: "Google rejected the Gmail credential ({{ response.?error.?message.orValue('invalid credentials') }}): reconnect Gmail in Settings."
-        - status: 403
-          when: >-
-            type(response) == map &&
-            response.?error.?errors.orValue([]).exists(e, type(e) == map &&
-              e.?reason.orValue('') in ['rateLimitExceeded', 'userRateLimitExceeded'])
-          retryable: true
-          message: &gmail_rate_limited "Gmail rate limit exceeded ({{ response.?error.?message.orValue('rate limited') }}). Retry after at least 60 seconds."
-        - status: 403
-          when: >-
-            type(response) == map &&
-            (response.?error.?errors.orValue([]).exists(e, type(e) == map &&
-               e.?reason.orValue('') == 'insufficientPermissions') ||
-             response.?error.?details.orValue([]).exists(d, type(d) == map &&
-               d.?reason.orValue('') == 'ACCESS_TOKEN_SCOPE_INSUFFICIENT'))
-          retryable: false
-          message: >-
-            The Gmail connection was not granted the access this needs
-            ({{ response.?error.?message.orValue('insufficient permission') }}): reconnect Gmail
-            and allow every permission it asks for.
-        - status: 403
-          retryable: false
-          message: "Gmail refused the request: {{ response.?error.?message.orValue('forbidden') }}."
-        - status: 429
-          retryable: true
-          message: *gmail_rate_limited
-        - status: 400
-          retryable: false
-          message: "Gmail rejected the request as invalid: {{ response.?error.?message.orValue('bad request') }}."
-        - status: 404
-          retryable: false
-          message: "Gmail returned not found: {{ response.?error.?message.orValue('the message or label does not exist in this mailbox') }}."
     output:
-      select: >-
-        response.?messages.orValue([]).map(m, {"id": m.id, "thread_id": m.threadId})
       schema:
         type: object
         properties:
@@ -580,6 +531,7 @@ actions:
           id: { type: string, description: The thread id. }
           messages_omitted: { type: integer, description: How many of the thread's oldest messages were left out (only the newest 50 are returned). }
           drafts_omitted: { type: integer, description: How many unsent drafts in the thread were left out. }
+          notice: { type: string, description: Set when one of Reliant's own sign-in mails was left out of the thread. }
           messages:
             type: array
             description: The thread's messages without its drafts, oldest first by when Gmail received them.
@@ -626,7 +578,41 @@ actions:
     request:
       method: GET
       path: /labels
-      errors: *gmail_errors
+      errors: &gmail_errors
+        - status: 401
+          retryable: false
+          message: "Google rejected the Gmail credential ({{ response.?error.?message.orValue('invalid credentials') }}): reconnect Gmail in Settings."
+        - status: 403
+          when: >-
+            type(response) == map &&
+            response.?error.?errors.orValue([]).exists(e, type(e) == map &&
+              e.?reason.orValue('') in ['rateLimitExceeded', 'userRateLimitExceeded'])
+          retryable: true
+          message: &gmail_rate_limited "Gmail rate limit exceeded ({{ response.?error.?message.orValue('rate limited') }}). Retry after at least 60 seconds."
+        - status: 403
+          when: >-
+            type(response) == map &&
+            (response.?error.?errors.orValue([]).exists(e, type(e) == map &&
+               e.?reason.orValue('') == 'insufficientPermissions') ||
+             response.?error.?details.orValue([]).exists(d, type(d) == map &&
+               d.?reason.orValue('') == 'ACCESS_TOKEN_SCOPE_INSUFFICIENT'))
+          retryable: false
+          message: >-
+            The Gmail connection was not granted the access this needs
+            ({{ response.?error.?message.orValue('insufficient permission') }}): reconnect Gmail
+            and allow every permission it asks for.
+        - status: 403
+          retryable: false
+          message: "Gmail refused the request: {{ response.?error.?message.orValue('forbidden') }}."
+        - status: 429
+          retryable: true
+          message: *gmail_rate_limited
+        - status: 400
+          retryable: false
+          message: "Gmail rejected the request as invalid: {{ response.?error.?message.orValue('bad request') }}."
+        - status: 404
+          retryable: false
+          message: "Gmail returned not found: {{ response.?error.?message.orValue('the message or label does not exist in this mailbox') }}."
     output:
       select: >-
         {"labels": response.?labels.orValue([]).map(l, {"id": l.id, "name": l.name,

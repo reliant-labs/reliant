@@ -9,11 +9,13 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/reliant-labs/reliant/internal/worktreereclaim"
 )
 
-// KeepFile is the marker that keeps a scratch directory whole: a file (or
-// directory) of this name at its top.
-const KeepFile = ".keep"
+// KeepFile is the marker that keeps a scratch directory whole
+// (worktreereclaim.KeptScratchDir).
+const KeepFile = worktreereclaim.KeepFile
 
 // maxScanEntries bounds one directory's walk. A directory too large to walk
 // whole is unmeasured, and an unmeasured directory is held. A var for tests.
@@ -50,8 +52,6 @@ type dirScan struct {
 	// itself included. Output directories are descended too: hidden git
 	// roots, recent writes and incomplete inspections must hold removal.
 	Newest time.Time
-	// Keep is whether KeepFile sits at the top.
-	Keep bool
 	// Truncated is whether the walk stopped at maxScanEntries.
 	Truncated bool
 	// Unreadable names the first entry the walk could not read.
@@ -119,9 +119,6 @@ func scanDir(ctx context.Context, dir string) dirScan {
 		return s
 	}
 	topDev, devKnown := deviceOf(top)
-	if _, err := os.Lstat(filepath.Join(dir, KeepFile)); err == nil {
-		s.Keep = true
-	}
 	entries := 0
 	inTarget := "" // the build-output directory being walked, for Newest only
 	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {

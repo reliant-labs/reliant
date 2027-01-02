@@ -41,6 +41,7 @@ type projectDeleteClient interface {
 	DeleteProject(context.Context, *connect.Request[reliantv1.DeleteProjectRequest]) (*connect.Response[reliantv1.DeleteProjectResponse], error)
 	ListDeletedProjects(context.Context, *connect.Request[reliantv1.ListDeletedProjectsRequest]) (*connect.Response[reliantv1.ListDeletedProjectsResponse], error)
 	PurgeProjectNow(context.Context, *connect.Request[reliantv1.PurgeProjectNowRequest]) (*connect.Response[reliantv1.PurgeProjectNowResponse], error)
+	projectDaemonLister
 }
 
 // projectLister is what resolving a project reference needs.
@@ -127,7 +128,7 @@ func (d projectDelete) run(ctx context.Context, ref string) error {
 	if d.now {
 		project, err = findProjectRefToPurge(ctx, d.client, ref)
 	} else {
-		project, err = findProjectRef(ctx, d.client, ref)
+		project, err = findProjectRef(ctx, d.client, ref, true)
 	}
 	if err != nil {
 		return err
@@ -297,14 +298,15 @@ func displayTime(rfc3339 string) string {
 }
 
 // findProjectRef resolves ref to one of the caller's projects: an id first,
-// then a name or a path. A path matches as typed and as an absolute path, so
-// `reliant project delete .` names the project in the current directory.
-func findProjectRef(ctx context.Context, client projectLister, ref string) (*reliantv1.Project, error) {
-	resp, err := client.ListProjects(ctx, connect.NewRequest(&reliantv1.ListProjectsRequest{}))
+// then a name or a folder (matchProjectFolderRef). A folder matches as typed
+// and as an absolute path, so `reliant project delete .` names the project in
+// the current directory.
+func findProjectRef(ctx context.Context, client projectFolderLister, ref string, hereOnly bool) (*reliantv1.Project, error) {
+	projects, err := listAllProjects(ctx, client)
 	if err != nil {
 		return nil, fmt.Errorf("listing projects: %w", err)
 	}
-	return matchProjectRef(resp.Msg.GetProjects(), ref, "no project of yours is named %q: pass its id ('reliant project list')")
+	return matchProjectFolderRef(ctx, client, projects, ref, "no project of yours is named %q: pass its id ('reliant project list')", hereOnly)
 }
 
 // findProjectRefToPurge resolves ref for --now: among the caller's live
@@ -313,19 +315,32 @@ func findProjectRef(ctx context.Context, client projectLister, ref string) (*rel
 // began. A server from before the restore window lists no deleted projects
 // (Unimplemented): there every project is live.
 func findProjectRefToPurge(ctx context.Context, client projectDeleteClient, ref string) (*reliantv1.Project, error) {
-	resp, err := client.ListProjects(ctx, connect.NewRequest(&reliantv1.ListProjectsRequest{}))
+	projects, err := listAllProjects(ctx, client)
 	if err != nil {
 		return nil, fmt.Errorf("listing projects: %w", err)
 	}
-	projects := resp.Msg.GetProjects()
 	deleted, err := client.ListDeletedProjects(ctx, connect.NewRequest(&reliantv1.ListDeletedProjectsRequest{IncludePurging: true}))
+	var gone []*reliantv1.Project
 	switch {
 	case err == nil:
-		projects = append(projects, deleted.Msg.GetProjects()...)
+		gone = deleted.Msg.GetProjects()
+		projects = append(projects, gone...)
 	case connect.CodeOf(err) != connect.CodeUnimplemented:
 		return nil, fmt.Errorf("listing deleted projects: %w", err)
 	}
-	return matchProjectRef(projects, ref, "no project of yours, live or deleted, is named %q: pass its id ('reliant project list', 'reliant project restore')")
+	p, err := matchProjectFolderRef(ctx, client, projects, ref, "no project of yours, live or deleted, is named %q: pass its id ('reliant project list', 'reliant project restore')", true)
+	if err != nil || p.GetId() == ref || p.GetName() == ref {
+		return p, err
+	}
+	// A deleted project has no checkout to be ranked by, and this purge cannot
+	// be undone: a folder that could also be a deleted project's is refused.
+	abs, _ := filepath.Abs(ref)
+	for _, other := range gone {
+		if other.GetId() != p.GetId() && (other.GetPath() == ref || other.GetPath() == abs) {
+			return nil, &sharedFolderError{folder: ref, projects: []*reliantv1.Project{p, other}}
+		}
+	}
+	return p, nil
 }
 
 // matchProjectRef picks ref out of projects: an id first, then a name or a

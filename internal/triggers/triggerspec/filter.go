@@ -44,6 +44,23 @@ func triggerEnv() (*cel.Env, error) {
 	return wfcel.NewEnv(triggerEnvConfig(wfcel.CELTrigger))
 }
 
+// compileExpr returns expr compiled over `trigger`, from wfcel's cache when it
+// has been compiled before: a list compiles every activation's expressions on
+// every request. A program holds no event, so callers share one.
+func compileExpr(expr string) (*wfcel.CompiledExpr, *cel.Issues, error) {
+	return wfcel.Compile(triggerEnvConfig(wfcel.CELTrigger), expr)
+}
+
+// checkExpr reports why expr does not compile over `trigger`. An expression
+// that compiles but cannot be planned passes: evaluating it reports that.
+func checkExpr(expr string) error {
+	_, issues, _ := compileExpr(expr)
+	if issues == nil {
+		return nil
+	}
+	return issues.Err()
+}
+
 // triggerEnvConfig is the one configuration every trigger expression is
 // compiled in; a Shape uses it too, so typing `trigger` is the only
 // difference between checking an expression and running it.
@@ -65,26 +82,24 @@ func CompileFilter(expr string) (*Filter, error) {
 	if strings.Contains(expr, "{{") {
 		return nil, &FilterError{Expr: expr, Reason: "write the CEL expression without {{ }}: a filter is an expression, not a template"}
 	}
-	env, err := triggerEnv()
-	if err != nil {
+	if _, err := triggerEnv(); err != nil {
 		return nil, fmt.Errorf("build filter environment: %w", err)
 	}
-	ast, issues := env.Compile(expr)
+	compiled, issues, err := compileExpr(expr)
 	if issues != nil && issues.Err() != nil {
 		return nil, &FilterError{Expr: expr, Reason: issues.Err().Error()}
+	}
+	if err != nil {
+		return nil, &FilterError{Expr: expr, Reason: err.Error()}
 	}
 	// The trigger root is dynamic, so a field read type-checks as dyn; only
 	// an expression whose result is statically not a bool can be rejected
 	// here. Anything else is checked at evaluation — or, where the source's
 	// payload is declared, by workflow validation against a Shape.
-	if out := ast.OutputType(); out != cel.BoolType && out != cel.DynType {
+	if out := compiled.AST.OutputType(); out != cel.BoolType && out != cel.DynType {
 		return nil, &FilterError{Expr: expr, Reason: fmt.Sprintf("must evaluate to a bool, not %s", out)}
 	}
-	program, err := env.Program(ast, wfcel.ProgramOptions()...)
-	if err != nil {
-		return nil, &FilterError{Expr: expr, Reason: err.Error()}
-	}
-	return &Filter{expr: expr, program: program}, nil
+	return &Filter{expr: expr, program: compiled.Program}, nil
 }
 
 // Expr is the filter's source.

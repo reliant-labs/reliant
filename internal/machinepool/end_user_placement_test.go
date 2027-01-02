@@ -34,7 +34,7 @@ func TestPlaceRunTakesNoMachineForAnEndUsersChat(t *testing.T) {
 	env.pool("u", "gate", map[string]string{"gate": "1"})
 	waker := &wakeLog{}
 	placements := store.NewRunMachinePlacementExtStore(env.ORM)
-	activity := machinepool.PlaceRunActivity{Chats: placements, Placer: env.placer.WithWaker(waker)}
+	activity := machinepool.PlaceRunActivity{Chats: placements, Projects: store.NewProjectExtStore(env.ORM), Placer: env.placer.WithWaker(waker)}
 	ctx := context.Background()
 	forEndUser := func(chat string) {
 		env.exec(`UPDATE chats SET end_user_id = $1, no_machine = true WHERE id = $2`, uuid.NewString(), chat)

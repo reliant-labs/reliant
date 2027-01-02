@@ -92,7 +92,7 @@ func TestMayExecute_InconclusiveLookupsAllow(t *testing.T) {
 func TestMayExecuteWork_LifecycleWorkIsExemptAndSkipsTheLookup(t *testing.T) {
 	reader := &stubReader{workflow: workflowWith(core.Paused())}
 
-	if !MayExecuteWork(context.Background(), reader, "wf-1", LifecycleWork).Allowed {
+	if !MayExecuteWork(context.Background(), reader, "wf-1", LifecycleWork, "WorkflowStatus").Allowed {
 		t.Fatal("lifecycle work must run for a stopped workflow, or the guard seals the run shut")
 	}
 	if reader.calls != 0 {
@@ -102,7 +102,7 @@ func TestMayExecuteWork_LifecycleWorkIsExemptAndSkipsTheLookup(t *testing.T) {
 
 func TestMayExecuteWork_NonLifecycleWorkIsGuarded(t *testing.T) {
 	reader := &stubReader{workflow: workflowWith(core.Paused())}
-	if MayExecuteWork(context.Background(), reader, "wf-1", AgentWork).Allowed {
+	if MayExecuteWork(context.Background(), reader, "wf-1", AgentWork, "CallLLM").Allowed {
 		t.Fatal("ordinary work must not run for a paused workflow")
 	}
 }
@@ -139,7 +139,7 @@ func TestMayExecuteWork_OnlyAgentWorkIsGuarded(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.kind.String(), func(t *testing.T) {
 			reader := &stubReader{workflow: workflowWith(core.Paused())}
-			got := MayExecuteWork(context.Background(), reader, "wf-1", tc.kind)
+			got := MayExecuteWork(context.Background(), reader, "wf-1", tc.kind, "Any")
 
 			if got.Allowed != tc.wantAllowed {
 				t.Fatalf("%s on a paused run: Allowed=%v, want %v",
@@ -150,6 +150,19 @@ func TestMayExecuteWork_OnlyAgentWorkIsGuarded(t *testing.T) {
 				t.Fatalf("%s: performed lookup=%v, want %v", tc.kind, didLookup, tc.wantLookup)
 			}
 		})
+	}
+}
+
+// The startup steps pass a pause and no other stop.
+func TestMayExecuteWork_StartupStepsPassOnlyAPause(t *testing.T) {
+	for _, activity := range []string{"ActivityLoadWorkflow", "LoadPresetParams", "PreflightDaemonCheck", "PreflightRequirements"} {
+		for _, status := range []core.WorkflowStatus{core.Paused(), core.Completed(), core.Failed(), core.Cancelled()} {
+			reader := &stubReader{workflow: workflowWith(status)}
+			got := MayExecuteWork(context.Background(), reader, "wf-1", AgentWork, activity).Allowed
+			if want := status == core.Paused(); got != want {
+				t.Errorf("%s on a %s run: Allowed=%v, want %v", activity, status.Label(), got, want)
+			}
+		}
 	}
 }
 

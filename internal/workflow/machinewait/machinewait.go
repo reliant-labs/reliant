@@ -47,6 +47,9 @@ const (
 	// ReasonChatMoved: the user moved the chat to another machine, which the
 	// run's next check reads.
 	ReasonChatMoved = "chat_moved"
+	// ReasonResumed: the run was resumed; while it was paused its checks
+	// left the machine asleep.
+	ReasonResumed = "resumed"
 	// ReasonContinuedWithoutMachine: the user branched the chat into one with
 	// no machine.
 	ReasonContinuedWithoutMachine = "continued_without_machine"

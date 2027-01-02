@@ -22,44 +22,47 @@ const (
 	// ProjectDeleteNone is no authority; it is only ever returned with an
 	// error.
 	ProjectDeleteNone ProjectDeleteAuthority = iota
-	// ProjectDeleteOwner is the project's owner, a live member of its org.
+	// ProjectDeleteOwner is an owner of the project, a live member of its
+	// org.
 	ProjectDeleteOwner
 	// ProjectDeleteOrgAdmin is an admin or owner of the project's org
-	// acting on the project of a member who has left it.
+	// acting on a project whose owners have all left it.
 	ProjectDeleteOrgAdmin
 )
 
-// ErrOwnerIsMember refuses an org admin deleting a project whose owner is
-// still a live member of its org: it is the owner's work, and only they may
-// delete it (control-plane docs/design/unified-shell-and-projects.md §11.4,
-// D19). Only an admin of the project's org is ever told it.
+// ErrOwnerIsMember refuses an org admin deleting a project while an owner of
+// it is still a live member of its org: it is the owner's work, and only an
+// owner may delete it (control-plane
+// docs/design/unified-shell-and-projects.md §11.4, D19). Only an admin of the
+// project's org is ever told it.
 var ErrOwnerIsMember = errors.New("authz: the project's owner is a live member of its organization")
 
 // ProjectDelete decides userID deleting, or restoring, project, whether or
 // not it is already scheduled for deletion (D19):
 //
-//   - its owner, while they may write it (a live member of its org, through
-//     a credential that acts there): any credential, as every other write
-//     of their own project;
+//   - an owner of it, its user_id or one added, while they may write it (a
+//     live member of its org, through a credential that acts there): any
+//     credential, as every other write of their own project;
 //   - an admin or owner of its org, asked fresh, signed in as a person
-//     (RequireOrgAdmin), once the owner is no longer a live member of it.
-//     The org owns what its departed members left; admins never delete a
-//     live member's work (ErrOwnerIsMember).
+//     (RequireOrgAdmin), once NO owner is a live member of it. The org owns
+//     what its departed members left; admins never delete a live member's
+//     work (ErrOwnerIsMember).
 //
 // Anyone else is ErrDenied (the call site's NotFound): an outsider, a member
-// who is not an admin, a viewer of a shared project. A departed owner is
-// ErrNotOrgMember, also NotFound to them. Every outage is
+// who is not an admin, a viewer of a shared project. A departed user_id is
+// ErrNotOrgMember, also NotFound to them. Every outage, and any one owner
+// whose membership or the owners themselves cannot be read, is
 // ErrMembershipUnavailable: it fails closed and decides nothing.
 func ProjectDelete(ctx context.Context, userID string, project *core.Project) (ProjectDeleteAuthority, error) {
 	if project == nil || userID == "" {
 		return ProjectDeleteNone, ErrDenied
 	}
 	r := liveProjectResource(project)
-	if r.ownerUserID == userID {
-		if err := deny(ctx, userID, r); err != nil {
-			return ProjectDeleteNone, err
-		}
+	switch err := manageDeny(ctx, userID, r); {
+	case err == nil:
 		return ProjectDeleteOwner, nil
+	case r.ownerUserID == userID, errors.Is(err, ErrMembershipUnavailable):
+		return ProjectDeleteNone, err
 	}
 	if r.orgID == "" {
 		return ProjectDeleteNone, ErrDenied
@@ -81,15 +84,34 @@ func ProjectDelete(ctx context.Context, userID string, project *core.Project) (P
 		// member's project exists.
 		return ProjectDeleteNone, ErrDenied
 	}
-	switch err := OrgMemberDenial(ctx, r.ownerUserID, r.orgID); {
-	case err == nil:
-		return ProjectDeleteNone, ErrOwnerIsMember
-	case errors.Is(err, ErrNotOrgMember):
-		return ProjectDeleteOrgAdmin, nil
-	case errors.Is(err, ErrMembershipUnavailable):
+	// The user_id first: while they are a member nothing more is read.
+	if err := ownerDeparted(ctx, r.ownerUserID, r.orgID); err != nil {
 		return ProjectDeleteNone, err
+	}
+	owners, err := projectOwners(ctx, r.ownedProjectID)
+	if err != nil {
+		return ProjectDeleteNone, err
+	}
+	for _, owner := range owners {
+		if err := ownerDeparted(ctx, owner, r.orgID); err != nil {
+			return ProjectDeleteNone, err
+		}
+	}
+	return ProjectDeleteOrgAdmin, nil
+}
+
+// ownerDeparted is nil when owner is no longer a live member of orgID, and
+// ErrOwnerIsMember while they are one.
+func ownerDeparted(ctx context.Context, owner, orgID string) error {
+	switch err := OrgMemberDenial(ctx, owner, orgID); {
+	case err == nil:
+		return ErrOwnerIsMember
+	case errors.Is(err, ErrNotOrgMember):
+		return nil
+	case errors.Is(err, ErrMembershipUnavailable):
+		return err
 	default:
-		return ProjectDeleteNone, ErrDenied
+		return ErrDenied
 	}
 }
 
@@ -99,5 +121,5 @@ func liveProjectResource(p *core.Project) resource {
 	if p == nil {
 		return resource{}
 	}
-	return resource{present: true, ownerUserID: p.UserID, orgID: orgOf(p.OrgID), visibility: p.Visibility, projectID: p.ID}
+	return resource{present: true, ownerUserID: p.UserID, orgID: orgOf(p.OrgID), visibility: p.Visibility, projectID: p.ID, ownedProjectID: p.ID}
 }
