@@ -69,8 +69,8 @@ export function RemoveProjectModal({
               and repo memory. The app never asks to remove files, and the
               folder cannot be added again until the purge or a restore. */}
           Reliant removes this project with its chats, automations, settings and what it remembers
-          about the project. You can restore it for {PROJECT_RESTORE_DAYS} days; after that they are
-          deleted for good. <span className="font-medium text-foreground">Nothing on disk is deleted</span> —
+          about the project. You can restore it for {PROJECT_RESTORE_DAYS} days from Recently deleted
+          on the Projects page; after that they are deleted for good. <span className="font-medium text-foreground">Nothing on disk is deleted</span> —
           your files and git history stay where they are.
         </p>
 

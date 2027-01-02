@@ -29,6 +29,7 @@ import { useCallback, useMemo } from "react";
 import { ConnectError, Code } from "@connectrpc/connect";
 import { create } from "@bufbuild/protobuf";
 import { partialMatchKey, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { ConnectClientError } from "@reliantlabs/forge-web-runtime";
 
 import {
   GetProjectPromptsResponseSchema,
@@ -44,11 +45,15 @@ import {
   type Project as ProtoProject,
   type ProjectDaemon as ProtoProjectDaemon,
   type Prompt as ProtoPrompt,
+  type RestoreProjectResponse,
 } from "../gen/reliant/v1/project_pb";
 import { ResourceVisibility, type FileChangeStatus } from "../gen/reliant/v1/common_pb";
+import { optionalRead } from "../api/optionalRead";
+import { DELETED_PROJECT_HOLDS_IT } from "../services/projects/restore";
 import { trackEvent } from "../lib/analytics";
-import { chatListFailed } from "../lib/chatListRecovery";
+import { CHAT_LISTS_KEY, chatListFailed } from "../lib/chatListRecovery";
 import { connectClient } from "../lib/connect";
+import { hasErrorReason } from "../lib/errorReasons";
 import { logger } from "../lib/logger";
 import { nestedRepoInstalls, type NestedRepoInstall } from "../lib/projectPlacement";
 import { queryClient } from "../lib/query-client";
@@ -62,7 +67,12 @@ import {
   useListProjectDaemons,
   useSaveProjectPrompts as useSaveProjectPromptsRpc,
 } from "./project-service-hooks_gen";
+import { chatServiceKeys } from "./chat-service-hooks_gen";
+import { inboxServiceKeys } from "./inbox-service-hooks_gen";
+import { projectGroupServiceKeys } from "./project-group-service-hooks_gen";
+import { triggerServiceKeys } from "./trigger-service-hooks_gen";
 import { useHasAuthSession } from "./useHasAuthSession";
+import { worktreeServiceKeys } from "./worktree-service-hooks_gen";
 
 export { ProjectInstallState };
 
@@ -554,10 +564,11 @@ export async function createProjectWithResult(input: CreateProjectInput): Promis
     }
     return { project, attached: response.attached, projectDaemon };
   } catch (error) {
-    if (!(error instanceof ConnectError && error.code === Code.AlreadyExists)) {
-      toast.error(error);
-    }
-    throw error;
+    const said = inWebWords(error);
+    // Two sentences saying where to go: longer on screen than an error's few seconds.
+    if (said !== error) toast.error(said, { duration: 12_000 });
+    else if (!(said instanceof ConnectError && said.code === Code.AlreadyExists)) toast.error(said);
+    throw said;
   }
 }
 
@@ -636,6 +647,75 @@ export async function deleteProject(projectId: string, options: DeleteProjectOpt
   toast.success("Project deleted successfully");
 }
 
+// ── Recently deleted ────────────────────────────────────────────────────────
+
+const NO_DELETED_PROJECTS: ProtoProject[] = [];
+
+export interface DeletedProjectsView {
+  /** The projects scheduled for deletion that the server lets the caller restore, soonest purge first. */
+  projects: ProtoProject[];
+  /** The list could not be read. A server that does not serve it is no failure: there is just nothing to list. */
+  failed: boolean;
+  refetch: () => void;
+}
+
+/**
+ * The tab's org's restorable projects (ListDeletedProjects). Projects whose
+ * purge has begun are not asked for: nothing can restore them.
+ */
+export function useDeletedProjects(): DeletedProjectsView {
+  const hasSession = useHasSession();
+  const org = useOrgScope();
+  const query = useQuery(
+    withOrgFailure(
+      projectServiceQueries.listDeletedProjects(
+        orgRequest({}, org.orgId),
+        optionalRead({ enabled: hasSession && orgQueryEnabled(org), staleTime: PROJECTS_STALE_TIME_MS }),
+      ),
+      org,
+    ),
+  );
+  const { refetch } = query;
+  const refetchList = useCallback(() => {
+    void refetch();
+  }, [refetch]);
+  const absent = query.error instanceof ConnectError && query.error.code === Code.Unimplemented;
+  return {
+    projects: query.data?.projects ?? NO_DELETED_PROJECTS,
+    failed: !!query.error && !absent && !query.data,
+    refetch: refetchList,
+  };
+}
+
+/**
+ * Restore a project scheduled for deletion, then re-read what it brought back.
+ * It answers once the project lists have been re-read, so the row it was asked
+ * from is gone; the rest re-reads behind it. A refusal is the caller's to
+ * show, and refetches nothing, so the row stays for another try.
+ */
+export async function restoreProject(projectId: string): Promise<RestoreProjectResponse> {
+  const response = await client.restoreProject({ projectId });
+  // Its chats, automations, workspaces and inbox items are listed again.
+  for (const queryKey of [
+    projectGroupServiceKeys.all,
+    chatServiceKeys.all,
+    CHAT_LISTS_KEY,
+    triggerServiceKeys.all,
+    inboxServiceKeys.all,
+    worktreeServiceKeys.all,
+  ]) {
+    void queryClient.invalidateQueries({ queryKey });
+  }
+  await invalidateProjects();
+  return response;
+}
+
+/** The same error, saying where the web's own Restore is (DELETED_PROJECT_HOLDS_IT). */
+function inWebWords(error: unknown): unknown {
+  if (!(error instanceof ConnectError) || !hasErrorReason(error, "project_scheduled_for_deletion")) return error;
+  return new ConnectClientError({ message: DELETED_PROJECT_HOLDS_IT, code: error.code, metadata: error.metadata });
+}
+
 /**
  * Record that the project was opened (last_active), without blocking the
  * caller: the cached row is patched at once and the RPC is fire-and-forget.
@@ -675,7 +755,9 @@ export interface CreateProjectFromRepoResult {
  * failure), which invalidates these entries again.
  */
 export async function createProjectFromRepo(input: CreateProjectFromRepoInput): Promise<CreateProjectFromRepoResult> {
-  const response = await client.createProjectFromRepo(input);
+  const response = await client.createProjectFromRepo(input).catch((error: unknown) => {
+    throw inWebWords(error);
+  });
   await invalidateProjects();
   return {
     project: response.project ? projectFromProto(response.project) : undefined,

@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Reliant Labs
-package cmd
+package usercmd
 
 import (
 	"context"
@@ -19,6 +19,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn/cliconntest"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
@@ -30,7 +31,7 @@ var updateWaitGolden = flag.Bool("update-wait-golden", false,
 // checkWaitGolden compares got with testdata/wait/<name>. The --json goldens
 // are the commands' documented stable shape: a diff that renames or drops a
 // field breaks every script reading it (v1).
-// Regenerate with: go test ./cmd/reliant/cmd -run TestWait -update-wait-golden
+// Regenerate with: go test ./cmd/reliant/usercmd -run TestWait -update-wait-golden
 func checkWaitGolden(t *testing.T, name, got string) {
 	t.Helper()
 	path := filepath.Join("testdata", "wait", name)
@@ -113,14 +114,14 @@ func (f *fakeWaitService) CancelWait(_ context.Context, r *connect.Request[relia
 
 func newWaitServer(t *testing.T) *fakeWaitService {
 	t.Helper()
-	isolateCLI(t)
+	cliconntest.Isolate(t)
 	fake := &fakeWaitService{}
 	mux := http.NewServeMux()
 	p, h := reliantv1connect.NewWaitServiceHandler(fake)
 	mux.Handle(p, h)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	loginFor(t, srv.URL, fakeLoginToken)
+	cliconntest.LoginFor(t, srv.URL, fakeLoginToken)
 	t.Setenv(cliconn.EnvServerURL, srv.URL)
 	t.Setenv(daemonpolicy.AgentShellEnv, "")
 	return fake
@@ -130,7 +131,7 @@ func newWaitServer(t *testing.T) *fakeWaitService {
 // snake_case and every field present: the documented stable shape.
 func TestWaitListJSON(t *testing.T) {
 	fake := newWaitServer(t)
-	stdout, stderr, err := executeRootSplit(t, "wait", "list", "--chat", "chat-1", "--json")
+	stdout, stderr, err := execute(t, "wait", "list", "--chat", "chat-1", "--json")
 	require.NoError(t, err, stderr)
 	checkWaitGolden(t, "list.json.golden", stdout)
 
@@ -142,7 +143,7 @@ func TestWaitListJSON(t *testing.T) {
 
 func TestWaitListAllAsksEveryState(t *testing.T) {
 	fake := newWaitServer(t)
-	stdout, stderr, err := executeRootSplit(t, "wait", "list", "--all")
+	stdout, stderr, err := execute(t, "wait", "list", "--all")
 	require.NoError(t, err, stderr)
 	checkWaitGolden(t, "list.golden", stdout)
 	assert.Nil(t, fake.lists[0].ChatId, "no --chat: the caller's own waits")
@@ -151,18 +152,18 @@ func TestWaitListAllAsksEveryState(t *testing.T) {
 
 func TestWaitShow(t *testing.T) {
 	newWaitServer(t)
-	stdout, stderr, err := executeRootSplit(t, "wait", "show", "w_1", "--json")
+	stdout, stderr, err := execute(t, "wait", "show", "w_1", "--json")
 	require.NoError(t, err, stderr)
 	checkWaitGolden(t, "show.json.golden", stdout)
 
-	stdout, stderr, err = executeRootSplit(t, "wait", "show", "w_1")
+	stdout, stderr, err = execute(t, "wait", "show", "w_1")
 	require.NoError(t, err, stderr)
 	checkWaitGolden(t, "show.golden", stdout)
 }
 
 func TestWaitCancel(t *testing.T) {
 	fake := newWaitServer(t)
-	stdout, stderr, err := executeRootSplit(t, "wait", "cancel", "w_1", "--reason", "merged by hand")
+	stdout, stderr, err := execute(t, "wait", "cancel", "w_1", "--reason", "merged by hand")
 	require.NoError(t, err, stderr)
 	assert.Equal(t, "Cancelled wait w_1 (PR reliant-labs/reliant#1234 merged). Chat chat-1 does not resume for it.\n", stdout)
 	require.Len(t, fake.cancelled, 1)
@@ -174,11 +175,11 @@ func TestWaitCancel(t *testing.T) {
 func TestWaitCancelIsRefusedFromAnAgentShell(t *testing.T) {
 	fake := newWaitServer(t)
 	t.Setenv(daemonpolicy.AgentShellEnv, "1")
-	_, _, err := executeRootSplit(t, "wait", "cancel", "w_1")
+	_, _, err := execute(t, "wait", "cancel", "w_1")
 	require.ErrorIs(t, err, errAgentCannotCancelWait)
 	assert.Empty(t, fake.cancelled, "nothing reached the server")
 
 	// Reading stays open to an agent.
-	_, stderr, err := executeRootSplit(t, "wait", "show", "w_1")
+	_, stderr, err := execute(t, "wait", "show", "w_1")
 	require.NoError(t, err, stderr)
 }

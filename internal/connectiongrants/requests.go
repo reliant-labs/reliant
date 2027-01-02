@@ -199,7 +199,7 @@ func (s *Service) projectReadableByCaller(ctx context.Context, caller string, co
 		return err
 	}
 	access, derr := authz.ReadProjectAccess(authz.WithViewerReads(ctx), caller, proj)
-	if derr != nil || access == authz.AccessNone || !s.sameOwner(ctx, conn, proj.OrgID, proj.UserID) {
+	if derr != nil || !readsProjectDefinitions(access, proj) || !s.sameOwner(ctx, conn, proj.OrgID, proj.UserID) {
 		return svcerr.NotFound("workflow")
 	}
 	return nil

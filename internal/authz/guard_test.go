@@ -608,7 +608,7 @@ var chatMemberReadersAllowed = map[string]string{
 
 // chatMemberAccess matches a use of chat_members: SQL naming the table, or the
 // store's API over it.
-var chatMemberAccess = regexp.MustCompile(`\bchat_members\b|\b(New)?ChatMemberExtStore\b|\bstore\.(ChatMember\w*|ListChatMembers|GetChatMember|ApplyChatMemberChange)\b`)
+var chatMemberAccess = regexp.MustCompile(`\bchat_members\b|\b(New)?ChatMemberExtStore\b|\bstore\.(NewGrants|ChatMember\w*|ListChatMembers|GetChatMember|ApplyChatMemberChange)\b`)
 
 // TestChatMembersReadOnlyInAuthzAndStore keeps the member rule in one place
 // (chat-collaboration.md §4.4), as TestNoVisibilityReadsOutsideAuthz does for
@@ -631,6 +631,47 @@ func TestChatMembersReadOnlyInAuthzAndStore(t *testing.T) {
 	for prefix := range chatMemberReadersAllowed {
 		if !seen[prefix] {
 			t.Errorf("chatMemberReadersAllowed[%q] reads chat_members no more: remove it", prefix)
+		}
+	}
+}
+
+// projectMemberReadersAllowed may read or write a project_members row: the
+// store that maps it, the rule itself, and the few that only remove rows or
+// wire the reader.
+var projectMemberReadersAllowed = map[string]string{
+	"internal/store/":                    "the one reader of project_members, and the merge, move and list queries",
+	"internal/authz/":                    "the rule itself (Grants)",
+	"internal/db/core/project_member.go": "the row's limit (core.MaxProjectMembers)",
+	"internal/accountpurge/":             "deletes a purged user's rows",
+	"internal/memory/scope.go":           "candidate projects for the Memory page, each then decided by ReadProjectAccess",
+	"internal/app/":                      "wires the store into authz (SetProcessGrants)",
+	"internal/viewertest/":               "the viewer-matrix fixture; imported by _test.go files only",
+}
+
+// projectMemberAccess matches a use of project_members: SQL naming the table,
+// or the store's API over it.
+var projectMemberAccess = regexp.MustCompile(`\bproject_members\b|\b(New)?ProjectMember(Ext)?Store\b|\bstore\.(NewGrants|ProjectGrants|ProjectMember\w*|\w+ProjectMember\w*)\b`)
+
+// TestProjectMembersReadOnlyInAuthzAndStore keeps the rule for people named on
+// a project in one place, as TestChatMembersReadOnlyInAuthzAndStore does for
+// chat members. Decide with ReadProjectAccess / ReadChatAccess instead.
+func TestProjectMembersReadOnlyInAuthzAndStore(t *testing.T) {
+	seen := map[string]bool{}
+	goSources(t, func(rel string, src []byte) {
+		if !projectMemberAccess.Match(src) {
+			return
+		}
+		for prefix := range projectMemberReadersAllowed {
+			if strings.HasPrefix(rel, prefix) {
+				seen[prefix] = true
+				return
+			}
+		}
+		t.Errorf("%s reads project_members: ask internal/authz (ReadProjectAccess, ReadChatAccess, ChatReadsProject) instead, or add it to projectMemberReadersAllowed with the reason", rel)
+	})
+	for prefix := range projectMemberReadersAllowed {
+		if !seen[prefix] {
+			t.Errorf("projectMemberReadersAllowed[%q] reads project_members no more: remove it", prefix)
 		}
 	}
 }

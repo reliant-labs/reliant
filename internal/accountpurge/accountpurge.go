@@ -432,6 +432,10 @@ var purgeSteps = []step{
 		DELETE FROM project_daemons WHERE project_id IN (SELECT id FROM projects WHERE user_id = $1)`},
 	{"repos", `
 		DELETE FROM repos WHERE project_id IN (SELECT id FROM projects WHERE user_id = $1)`},
+	// The people named on the user's projects, and the user's name on other
+	// people's. granted_by keeps an opaque id, as chat_members' does.
+	{"project_members", `
+		DELETE FROM project_members WHERE user_id = $1 OR project_id IN (SELECT id FROM projects WHERE user_id = $1)`},
 	// worktrees carry no user_id either — ownership is via project_id. They
 	// must go before projects (no FK cascade covers them).
 	{"worktrees", `

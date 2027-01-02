@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package cmd
+package usercmd
 
 import (
 	"flag"
@@ -20,7 +20,7 @@ var updateTriggerGolden = flag.Bool("update-trigger-golden", false,
 	"rewrite testdata/trigger/*.golden from the current output")
 
 // checkTriggerGolden compares got with testdata/trigger/<name>.
-// Regenerate with: go test ./cmd/reliant/cmd -run TestTriggerFunding -update-trigger-golden
+// Regenerate with: go test ./cmd/reliant/usercmd -run TestTriggerFunding -update-trigger-golden
 func checkTriggerGolden(t *testing.T, name, got string) {
 	t.Helper()
 	path := filepath.Join("testdata", "trigger", name)
