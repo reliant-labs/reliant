@@ -22,6 +22,15 @@ function sameWidth(a: number, b: number) {
   return Math.abs(a - b) < 0.75;
 }
 
+/**
+ * Go to the real end of the list. FlatList's own scrollToEnd leaves out the
+ * padding and gap below the last row, and guesses at rows not yet drawn, so it
+ * stops short.
+ */
+export function scrollToListEnd<T>(list: FlatList<T> | null, animated: boolean) {
+  list?.getNativeScrollRef()?.scrollToEnd({ animated });
+}
+
 /** Preserve a message, not an old pixel offset, when its text wraps differently. */
 export function useTranscriptViewport<T extends Row>(
   list: RefObject<FlatList<T> | null>,
@@ -50,7 +59,7 @@ export function useTranscriptViewport<T extends Row>(
       return;
     if (followLatest.current) {
       resize.current = null;
-      list.current?.scrollToEnd({ animated: false });
+      scrollToListEnd(list.current, false);
       return;
     }
     const target = pending.anchor;

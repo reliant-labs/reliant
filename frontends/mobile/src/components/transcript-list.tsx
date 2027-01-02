@@ -23,6 +23,7 @@ import { MessageActions } from "./message-actions";
 import { MessageAttachment } from "./message-attachment";
 import { SpawnActivityRow } from "./spawn-activity";
 import {
+  scrollToListEnd,
   transcriptHorizontalPadding,
   transcriptMaxWidth,
   useTranscriptViewport,
@@ -142,7 +143,7 @@ export function TranscriptList({
     readingActivity.current = false;
     followLatest.current = true;
     setCanJumpToBottom(false);
-    list.current?.scrollToEnd({ animated: true });
+    scrollToListEnd(list.current, true);
   }, [cancelJump, cancelResize]);
   useEffect(() => {
     onNavigationChange?.(id, hasRows ? { canJumpToBottom, jumpToBottom } : null);
@@ -158,7 +159,7 @@ export function TranscriptList({
         setCanJumpToBottom(false);
         readingActivity.current = false;
         followLatest.current = true;
-        list.current?.scrollToEnd({ animated: false });
+        scrollToListEnd(list.current, false);
       },
     }),
     [cancelJump, cancelResize],
@@ -256,7 +257,7 @@ export function TranscriptList({
       scrollEventThrottle={32}
       onContentSizeChange={(width, height) => {
         onContentSizeChange(width, height);
-        if (followLatest.current) list.current?.scrollToEnd({ animated: false });
+        if (followLatest.current) scrollToListEnd(list.current, false);
       }}
       onStartReached={() => {
         // A failed page waits for a tap: retrying here would repeat on every scroll.
