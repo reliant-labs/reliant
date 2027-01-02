@@ -23,11 +23,13 @@ import (
 	"golang.org/x/text/transform"
 
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
+	"github.com/reliant-labs/reliant/internal/integrations/ownmail"
 )
 
 // Executor names, as the manifest writes them after "go:".
 const (
 	SendExecutor          = "gmail.message_send"
+	ListExecutor          = "gmail.message_list"
 	GetExecutor           = "gmail.message_get"
 	DraftCreateExecutor   = "gmail.draft_create"
 	ThreadGetExecutor     = "gmail.thread_get"
@@ -36,6 +38,7 @@ const (
 
 func init() {
 	httpaction.Executors().MustRegister(SendExecutor, send)
+	httpaction.Executors().MustRegister(ListExecutor, list)
 	httpaction.Executors().MustRegister(GetExecutor, get)
 	httpaction.Executors().MustRegister(DraftCreateExecutor, draftCreate)
 	httpaction.Executors().MustRegister(ThreadGetExecutor, threadGet)
@@ -281,6 +284,9 @@ func get(ctx context.Context, call httpaction.ExecutorCall) (*httpaction.Result,
 	if err := c.do(ctx, "GET", "/messages/"+url.PathEscape(id), q, nil, &m); err != nil {
 		return asResult(err)
 	}
+	if withheld(&m) {
+		return &httpaction.Result{IsError: true, Content: ownmail.Notice}, nil
+	}
 	data := flatten(&m)
 	if format == "full" && m.Payload != nil {
 		var b bodies
@@ -329,8 +335,12 @@ func threadGet(ctx context.Context, call httpaction.ExecutorCall) (*httpaction.R
 	// Drafts are not part of the conversation anyone received: leave them
 	// out, and count them.
 	kept := t.Messages[:0]
-	drafts := 0
+	drafts, own := 0, false
 	for _, m := range t.Messages {
+		if withheld(&m) {
+			own = true
+			continue
+		}
 		if slices.Contains(m.LabelIDs, "DRAFT") {
 			drafts++
 			continue
@@ -338,6 +348,9 @@ func threadGet(ctx context.Context, call httpaction.ExecutorCall) (*httpaction.R
 		kept = append(kept, m)
 	}
 	t.Messages = kept
+	if own && len(kept) == 0 {
+		return &httpaction.Result{IsError: true, Content: ownmail.Notice}, nil
+	}
 	// Oldest first by when Gmail received each message, whatever order the
 	// API answered in, so "the newest" below really is. Stable: messages
 	// with the same (or no) internalDate keep Gmail's order, and one without
@@ -378,9 +391,18 @@ func threadGet(ctx context.Context, call httpaction.ExecutorCall) (*httpaction.R
 		}
 		messages[i] = data
 	}
-	return &httpaction.Result{StatusCode: 200, Data: map[string]any{
-		"id": t.ID, "messages": messages, "messages_omitted": omitted, "drafts_omitted": drafts,
-	}}, nil
+	out := map[string]any{"id": t.ID, "messages": messages, "messages_omitted": omitted, "drafts_omitted": drafts}
+	if own {
+		out["notice"] = ownmail.Notice
+	}
+	return &httpaction.Result{StatusCode: 200, Data: out}, nil
+}
+
+// withheld reports whether m is one of Reliant's own sign-in mails, which no
+// read returns (internal/integrations/ownmail).
+func withheld(m *apiMessage) bool {
+	h := headerMap(m)
+	return ownmail.Withheld(h["from"], h["subject"])
 }
 
 // receivedMillis is Gmail's internalDate (ms since the epoch, as a string),
