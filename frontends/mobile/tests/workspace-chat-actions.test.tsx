@@ -97,7 +97,8 @@ jest.mock("../src/lib/chats", () => ({
     branchChat: (request: unknown) => mockBranch(request),
     updateChat: (request: unknown) => mockRename(request),
   },
-  projects: { listProjects: async () => ({ projects: [] }) },
+  // No git checkout, so a branch is made in place without asking where.
+  projects: { listProjects: async () => ({ projects: [{ id: "", name: "", isGitRepo: false }] }) },
   projectGroups: { listProjectGroups: async () => ({ groups: [] }) },
   settings: { getSetting: async () => ({}) },
   inbox: { listInbox: async () => ({ items: [] }) },

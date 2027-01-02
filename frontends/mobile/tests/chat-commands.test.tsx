@@ -78,7 +78,8 @@ const choose = (of: Chat, label: string) =>
       .onPress(),
   );
 // Not awaited by act: the answer may be held back.
-const branch = () => act(async () => void commands.branch("one", "message"));
+// Its project has no git checkout, so it branches in place without asking where.
+const branch = () => act(async () => void commands.branch(chat({ projectId: "plain" }), "message"));
 const asked = () => alert.mock.calls.at(-1)![2] as AlertButton[];
 const answer = (text: string) =>
   act(async () =>
@@ -98,6 +99,7 @@ beforeEach(async () => {
   announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => {});
   client = new QueryClient();
   client.setQueryData(["recent-chats", ""], { chats: [chat(), other] });
+  client.setQueryData(["projects"], { projects: [{ id: "plain", isGitRepo: false }] });
   await act(async () => {
     tree = create(element());
   });
@@ -112,12 +114,12 @@ afterEach(async () => {
 });
 
 describe("the menu", () => {
-  it("offers mark unread and archive for an active chat", () => {
-    expect(labels(chat())).toEqual(["Mark unread", "Archive chat"]);
+  it("offers mark unread, move and archive for an active chat", () => {
+    expect(labels(chat())).toEqual(["Mark unread", "Move to project…", "Archive chat"]);
   });
 
   it("offers no mark unread on a chat already unread", () => {
-    expect(labels(chat({ unread: true }))).toEqual(["Archive chat"]);
+    expect(labels(chat({ unread: true }))).toEqual(["Move to project…", "Archive chat"]);
   });
 
   it("offers restore and delete for an archived chat, delete marked dangerous", () => {

@@ -83,6 +83,7 @@ function Harness() {
   const current = useChatCommands({
     orgId: "o1",
     isOpen: (id) => onScreen === id,
+    place: () => onScreen ?? "",
     leave: () => {},
     show,
   });
