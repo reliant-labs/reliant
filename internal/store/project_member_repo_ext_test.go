@@ -50,6 +50,48 @@ func TestProjectHasAtMostTheMemberLimit(t *testing.T) {
 	assert.Equal(t, core.MaxProjectMembers, count(`SELECT count(*) FROM project_members`))
 }
 
+// A person's roles and a project's owners: the project's user_id is an owner
+// without a row, and the database takes no role but viewer and owner. A row
+// written without a role, as a server without roles writes it, is a viewer.
+func TestProjectRolesAndOwners(t *testing.T) {
+	repo, f, exec, _ := memberFixture(t)
+	ctx := context.Background()
+	require.NoError(t, exec(nameOnProject, f.ProjectID, f.ViewerID))
+	require.NoError(t, exec(nameOnProject, f.ProjectID, f.AdminID))
+
+	roles := func(userID string) map[string]core.ProjectRole {
+		t.Helper()
+		held, err := store.ProjectGrants(ctx, repo.ORM(), userID, []string{f.ProjectID, "no-such-project"})
+		require.NoError(t, err)
+		return held
+	}
+	owners := func() []string {
+		t.Helper()
+		ids, err := store.ProjectOwners(ctx, repo.ORM(), f.ProjectID)
+		require.NoError(t, err)
+		return ids
+	}
+	assert.Equal(t, map[string]core.ProjectRole{f.ProjectID: core.ProjectRoleViewer}, roles(f.ViewerID))
+	assert.Equal(t, map[string]core.ProjectRole{f.ProjectID: core.ProjectRoleOwner}, roles(f.OwnerID))
+	assert.Empty(t, roles(f.OutsiderID))
+	assert.Equal(t, []string{f.OwnerID}, owners())
+
+	require.NoError(t, exec(`UPDATE project_members SET role = 'owner' WHERE user_id = ?`, f.AdminID))
+	assert.Equal(t, map[string]core.ProjectRole{f.ProjectID: core.ProjectRoleOwner}, roles(f.AdminID))
+	assert.Equal(t, []string{f.OwnerID, f.AdminID}, owners(), "the user_id first")
+	// A row for the user_id adds no second owner and takes nothing from them.
+	require.NoError(t, exec(nameOnProject, f.ProjectID, f.OwnerID))
+	assert.Equal(t, []string{f.OwnerID, f.AdminID}, owners())
+	assert.Equal(t, map[string]core.ProjectRole{f.ProjectID: core.ProjectRoleOwner}, roles(f.OwnerID))
+
+	assert.Equal(t, "project_members_role_check",
+		orm.ConstraintName(exec(`UPDATE project_members SET role = 'editor' WHERE user_id = ?`, f.ViewerID)))
+
+	none, err := store.ProjectOwners(ctx, repo.ORM(), "no-such-project")
+	require.NoError(t, err)
+	assert.Empty(t, none)
+}
+
 // A project keeps no name across orgs, whoever moves it.
 func TestProjectOrgChangeKeepsNoMember(t *testing.T) {
 	_, f, exec, count := memberFixture(t)

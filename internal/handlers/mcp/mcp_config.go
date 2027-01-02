@@ -238,7 +238,7 @@ func (s *Service) persistGlobalScopeSnapshotAcrossProjects(
 
 	// The user's global config reaches only projects they may still change:
 	// none of an org they have left.
-	for _, project := range authz.Visible(ctx, sourceProject.UserID, projects, authz.CanWriteProject) {
+	for _, project := range authz.Visible(ctx, sourceProject.UserID, projects, authz.CanManageProject) {
 		if project == nil || strings.TrimSpace(project.ID) == "" {
 			continue
 		}
