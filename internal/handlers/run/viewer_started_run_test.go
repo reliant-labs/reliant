@@ -17,8 +17,8 @@ import (
 )
 
 // A run an agent started from a shared chat stays its owner's: who reads the
-// shared chat, as a viewer or as a member at any level, can neither read nor
-// control nor list the run.
+// shared chat, as a viewer, by being named on its project or as a member at any
+// level, can neither read nor control nor list the run.
 func TestSharingAChatSharesNoRunItStarted(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
@@ -78,7 +78,8 @@ func TestSharingAChatSharesNoRunItStarted(t *testing.T) {
 			return err
 		},
 	}
-	refused := func(who string) {
+	refused := func(t *testing.T, who string) {
+		t.Helper()
 		for name, call := range calls {
 			require.Equal(t, connect.CodeNotFound, svcerr.Code(call(f.Viewer)), "%s, %s", who, name)
 		}
@@ -90,9 +91,13 @@ func TestSharingAChatSharesNoRunItStarted(t *testing.T) {
 			require.Empty(t, runs, "%s, %s", who, name)
 		}
 	}
-	refused("viewer")
+	refused(t, "viewer")
+	t.Run("named on the private project", func(t *testing.T) {
+		f.NameViewer(t)
+		refused(t, "someone named on the project")
+	})
 	for _, role := range []core.ChatMemberRole{core.ChatMemberView, core.ChatMemberReply, core.ChatMemberManage} {
 		f.GrantOnSharedChat(t, role)
-		refused("member at " + string(role))
+		refused(t, "member at "+string(role))
 	}
 }

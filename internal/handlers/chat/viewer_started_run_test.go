@@ -22,8 +22,8 @@ import (
 )
 
 // A run an agent starts from a shared chat is a chat of its own, and sharing
-// the first one shares nothing of it: a viewer, and a member at any level, who
-// names it is refused as if it were not there.
+// the first one shares nothing of it: a viewer, someone named on its project,
+// and a member at any level, who names it is refused as if it were not there.
 func TestSharingAChatSharesNoRunItStarted(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
@@ -49,7 +49,8 @@ func TestSharingAChatSharesNoRunItStarted(t *testing.T) {
 			return err
 		},
 	}
-	refused := func(who string) {
+	refused := func(t *testing.T, who string) {
+		t.Helper()
 		_, err := svc.GetChat(f.Viewer, connect.NewRequest(&reliantv1.GetChatRequest{ChatId: f.ChatID}))
 		require.NoError(t, err, "%s reads the shared chat", who)
 		for name, read := range reads {
@@ -61,9 +62,13 @@ func TestSharingAChatSharesNoRunItStarted(t *testing.T) {
 	for name, read := range reads {
 		require.NoError(t, read(f.Owner), "the owner, %s", name)
 	}
-	refused("viewer")
+	refused(t, "viewer")
+	t.Run("named on the private project", func(t *testing.T) {
+		f.NameViewer(t)
+		refused(t, "someone named on the project")
+	})
 	for _, role := range []core.ChatMemberRole{core.ChatMemberView, core.ChatMemberReply, core.ChatMemberManage} {
 		f.GrantOnSharedChat(t, role)
-		refused("member at " + string(role))
+		refused(t, "member at "+string(role))
 	}
 }

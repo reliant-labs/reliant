@@ -17,15 +17,16 @@ import (
 )
 
 // A run an agent started from a shared chat is not shared with it: its stream
-// refuses whoever reads the shared chat, as a viewer or as a member at any
-// level.
+// refuses whoever reads the shared chat, as a viewer, by being named on its
+// project or as a member at any level.
 func TestStreamChatUpdates_SharingAChatSharesNoRunItStarted(t *testing.T) {
 	f, svc := newSharedChatService(t)
 	run := f.SeedStartedRun(t)
-	client := memberStreams(t, svc, f.Membership, store.NewChatMemberExtStore(f.Repo))
+	client := memberStreams(t, svc, f.Membership, store.NewGrants(f.Repo))
 	openChatStream(t, client, f.OwnerID, &reliantv1.StreamChatUpdatesRequest{ChatId: run})
 
-	refused := func(who string) {
+	refused := func(t *testing.T, who string) {
+		t.Helper()
 		openChatStream(t, client, f.ViewerID, &reliantv1.StreamChatUpdatesRequest{ChatId: f.ChatID})
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
@@ -36,10 +37,14 @@ func TestStreamChatUpdates_SharingAChatSharesNoRunItStarted(t *testing.T) {
 		}
 		require.Equal(t, connect.CodeNotFound, connect.CodeOf(stream.Err()), who)
 	}
-	refused("viewer")
+	refused(t, "viewer")
+	t.Run("named on the private project", func(t *testing.T) {
+		f.NameViewer(t)
+		refused(t, "someone named on the project")
+	})
 	for _, role := range []core.ChatMemberRole{core.ChatMemberView, core.ChatMemberReply, core.ChatMemberManage} {
 		f.GrantOnSharedChat(t, role)
-		refused("member at " + string(role))
+		refused(t, "member at "+string(role))
 	}
 }
 
