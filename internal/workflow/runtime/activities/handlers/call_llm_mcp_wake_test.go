@@ -62,12 +62,24 @@ func (b *recordingBinder) Bind(toolCtx *rctx.ToolContext) *rctx.ToolContext {
 
 func runCallLLMWithFilter(t *testing.T, preloaded []string, rtxSelector *activitytypes.DaemonSelector) *recordingBinder {
 	t.Helper()
+	return runCallLLM(t, preloaded, rtxSelector, "user-mcp-wake")
+}
+
+// runCallLLMWithOwners is a turn of a chat of chatOwner's in user-mcp-wake's
+// project.
+func runCallLLMWithOwners(t *testing.T, preloaded []string, chatOwner string) *recordingBinder {
+	t.Helper()
+	return runCallLLM(t, preloaded, nil, chatOwner)
+}
+
+func runCallLLM(t *testing.T, preloaded []string, rtxSelector *activitytypes.DaemonSelector, chatOwner string) *recordingBinder {
+	t.Helper()
 	h := NewIdempotencyTestHelper(t)
 	defer h.Cleanup()
 
 	ctx := context.Background()
 	project := h.CreateTestProjectWithPath(ctx, "project-mcp-wake", "user-mcp-wake", "/tmp/project-wake")
-	chat := h.CreateTestChat(ctx, "chat-mcp-wake", project.ID, project.UserID)
+	chat := h.CreateTestChat(ctx, "chat-mcp-wake", project.ID, chatOwner)
 	h.CreateTestUserMessage(ctx, chat.ID, chat.ID)
 
 	mockDriver := &toolCaptureMockDriver{}

@@ -46,7 +46,7 @@ func (a *ExecuteToolsActivity) worktreeAddSuggestion(ctx context.Context, caps *
 	if len(targets) == 0 {
 		return ""
 	}
-	return tools.WorktreeAddSuggestion(targets, a.memoryWorktreeRoots(ctx, tec.project.ID, configMachine(ctx, a.machines, tec.project.UserID, tec.daemonSelector)))
+	return tools.WorktreeAddSuggestion(targets, a.memoryWorktreeRoots(ctx, tec.project.ID, configMachine(ctx, a.machines, tec.actingUserID(), tec.daemonSelector)))
 }
 
 // memoryWorktreeRoots are the worktree directories the user's and project's

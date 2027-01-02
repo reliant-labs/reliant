@@ -143,6 +143,12 @@ func (a *PreflightRequirementsActivity) Execute(ctx context.Context, input Prefl
 			return PreflightRequirementsOutput{}, fmt.Errorf("resolve the run's machine: %w", err)
 		}
 		if !execCtx.NoMachine {
+			if err := chatMayUseMachine(ctx, execCtx.chat, execCtx.project); err != nil {
+				if machineCheckFailed(err) {
+					return PreflightRequirementsOutput{}, err
+				}
+				return PreflightRequirementsOutput{}, preflightVerdict(err)
+			}
 			if input.DaemonSelector != nil {
 				execCtx.DaemonSelector = input.DaemonSelector
 			}
