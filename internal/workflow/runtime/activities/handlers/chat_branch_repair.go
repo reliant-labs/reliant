@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -216,14 +217,14 @@ func (a *ExecuteToolsActivity) ensureAttachedBranches(ctx context.Context, chat 
 	}
 	var notes strings.Builder
 	for _, p := range chatProjects(ctx, a.chatProjects, a.rows, chat, primary) {
-		if p.primary || p.branch == nil {
+		if p.primary || p.branch == nil || authz.ChatMayUseMachine(ctx, chat, p.project) != nil {
 			continue
 		}
 		if owner := ptrValue(p.branch.DaemonID); owner != "" && daemonID != "" && owner != daemonID {
 			continue // Another machine's: never checked, or recreated, here.
 		}
-		checkout := resolveCallCheckout(ctx, a.repo, a.machines, p.project, selector, true)
-		e := a.ensureChatBranch(ctx, branchCheck{userID: p.project.UserID, selector: checkout.pin(selector), project: p.project, wt: p.branch, mainPath: checkout.main.Path, audience: audience})
+		checkout := resolveCallCheckout(ctx, a.repo, a.machines, chat.UserID, p.project, selector, true)
+		e := a.ensureChatBranch(ctx, branchCheck{userID: chat.UserID, selector: checkout.pin(selector), project: p.project, wt: p.branch, mainPath: checkout.main.Path, audience: audience})
 		notes.WriteString(e.takeNote())
 		if e.lost != "" {
 			notes.WriteString(lostBranchNote(p, e.lost))

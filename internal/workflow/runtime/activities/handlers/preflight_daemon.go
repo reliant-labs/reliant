@@ -88,6 +88,8 @@ type PreflightDaemonCheckActivity struct {
 	// failedSettle is how long a Failed report must hold before the wait
 	// believes it; zero means machinefailure.Settle. Tests shrink it.
 	failedSettle time.Duration
+	// chatProjects lists the chat's attached projects (runMayUseMachine).
+	chatProjects ChatProjectLister
 }
 
 const preflightPollInterval = 2 * time.Second
@@ -105,6 +107,12 @@ func NewPreflightDaemonCheckActivity(repo PreflightDaemonCheckStore, triggers At
 // WithRuns lets the check hold back while its run is paused (whilePaused).
 func (a *PreflightDaemonCheckActivity) WithRuns(runs WorkflowLoader) *PreflightDaemonCheckActivity {
 	a.runs = runs
+	return a
+}
+
+// WithChatProjects lets the check see the chat's attached projects.
+func (a *PreflightDaemonCheckActivity) WithChatProjects(l ChatProjectLister) *PreflightDaemonCheckActivity {
+	a.chatProjects = l
 	return a
 }
 
@@ -170,6 +178,15 @@ func (a *PreflightDaemonCheckActivity) Execute(ctx context.Context, input Prefli
 	if err != nil {
 		return PreflightDaemonCheckOutput{}, fmt.Errorf("failed to get project for preflight check: %w", err)
 	}
+	if err := runMayUseMachine(ctx, a.chatProjects, a.rows, chat, project); err != nil {
+		if machineCheckFailed(err) {
+			return PreflightDaemonCheckOutput{}, err
+		}
+		// Not queued for the machine (terminal): no machine that connects
+		// changes this, and every delivery would end here again.
+		a.setBlocked(context.WithoutCancel(ctx), chat.ID, false)
+		return PreflightDaemonCheckOutput{}, preflightVerdict(err)
+	}
 
 	// Use the RemoteExecutor's daemon router to check daemon availability.
 	// We access it through the ToolExecutor interface.
@@ -188,7 +205,7 @@ func (a *PreflightDaemonCheckActivity) Execute(ctx context.Context, input Prefli
 	ctx, triggered := withWakeSession(ctx, a.repo, a.triggers, chat, input.UserJWT)
 	attended := !triggered
 
-	online, err := router.IsDaemonOnline(ctx, project.UserID, selector)
+	online, err := router.IsDaemonOnline(ctx, chat.UserID, selector)
 	if err != nil {
 		// Infrastructure error — don't fail, let it proceed and fail at tool execution.
 		return PreflightDaemonCheckOutput{DaemonAvailable: true}, nil
@@ -219,10 +236,10 @@ func (a *PreflightDaemonCheckActivity) Execute(ctx context.Context, input Prefli
 	var wakeErr error
 	if runWaker, isRunWaker := router.(toolexec.RunWaker); input.RunResume && isRunWaker {
 		var res toolexec.WakeResult
-		res, wakeErr = runWaker.WakeForRun(ctx, project.UserID, selector)
+		res, wakeErr = runWaker.WakeForRun(ctx, chat.UserID, selector)
 		daemonID = res.DaemonID
 	} else {
-		daemonID, wakeErr = waker.EnsureAwake(ctx, project.UserID, selector)
+		daemonID, wakeErr = waker.EnsureAwake(ctx, chat.UserID, selector)
 	}
 	if wakeErr != nil && !toolexec.IsDaemonPending(wakeErr) {
 		return a.terminal(exitCtx, chat, selector, attended, input, errPreflightNoDaemon(wakeErr))
@@ -231,7 +248,7 @@ func (a *PreflightDaemonCheckActivity) Execute(ctx context.Context, input Prefli
 	// on its way up however long the run waits: only its owner (Try again) or
 	// the control plane can rebuild it. A Failed report that has not held yet
 	// is waited out like any other machine coming up.
-	failedSince, notComing := machineNotComing(ctx, router, project.UserID, selector, timeOrZero(input.FailedSince), settleOrDefault(a.failedSettle))
+	failedSince, notComing := machineNotComing(ctx, router, chat.UserID, selector, timeOrZero(input.FailedSince), settleOrDefault(a.failedSettle))
 	if notComing != nil {
 		return a.terminal(exitCtx, chat, selector, attended, input, notComing)
 	}
@@ -257,17 +274,17 @@ func (a *PreflightDaemonCheckActivity) Execute(ctx context.Context, input Prefli
 				a.setBlocked(exitCtx, input.ChatID, false)
 				return PreflightDaemonCheckOutput{Waiting: true, FailedSince: timeOrNil(failedSince)}, nil
 			case <-deadline.C:
-				return a.sliceEnd(ctx, exitCtx, router, project.UserID, chat, attended, selector, input, failedSince)
+				return a.sliceEnd(ctx, exitCtx, router, chat.UserID, chat, attended, selector, input, failedSince)
 			case <-ticker.C:
 			}
-			if up, upErr := router.IsDaemonOnline(ctx, project.UserID, selector); upErr == nil && up {
+			if up, upErr := router.IsDaemonOnline(ctx, chat.UserID, selector); upErr == nil && up {
 				a.setBlocked(exitCtx, input.ChatID, false)
 				a.machineReady(exitCtx, input.ChatID)
 				return PreflightDaemonCheckOutput{DaemonAvailable: true, DaemonID: daemonID}, nil
 			}
 			continue
 		}
-		return a.sliceEnd(ctx, exitCtx, router, project.UserID, chat, attended, selector, input, failedSince)
+		return a.sliceEnd(ctx, exitCtx, router, chat.UserID, chat, attended, selector, input, failedSince)
 	}
 }
 

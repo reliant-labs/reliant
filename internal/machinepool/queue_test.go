@@ -343,7 +343,7 @@ func TestPlaceRun_Reservation(t *testing.T) {
 	s.pools["cicd"].ReservedSlots, s.pools["cicd"].ReservedMinPriority = 1, 10
 	q := &fakeQueue{}
 	placer := NewRunPlacer(s, s, s).WithQueue(q).WithClock(func() time.Time { return t0 })
-	act := PlaceRunActivity{Chats: chatReader{}, Placer: placer}
+	act := PlaceRunActivity{Chats: chatReader{}, Projects: ownProjects("u"), Placer: placer}
 	ctx := context.Background()
 
 	out, err := act.Execute(ctx, poolRequest("").PlaceRunInput)

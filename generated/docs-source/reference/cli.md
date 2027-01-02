@@ -35282,8 +35282,9 @@ Manage your own machines, as Settings -> Machines does.
 
 A machine is billed while it runs. start wakes a suspended machine; stop
 suspends a running one; resize changes a SUSPENDED machine's size (s1, s2,
-m, l, xl, 2xl, 3xl), which takes effect when it next starts. To resize a
-running machine: stop, resize, start.
+m, l, xl, 2xl, 3xl), which takes effect when it next starts. A failed machine
+that was never created starts right away. To resize a running machine: stop,
+resize, start.
 
 create, delete, rename and grow-disk are refused to every CLI login and access
 token: do those in the web app, Settings -> Machines.
@@ -35570,8 +35571,9 @@ reliant machine rename <name|id> <new-name>
 Change a suspended machine's size
 
 Change a SUSPENDED machine's size; it takes effect when the machine next
-starts. A running machine is refused: stop it first. Disks only grow, so a
-downsize keeps the larger disk.
+starts. A failed machine that was never created starts right away. A running
+machine is refused: stop it first. Disks only grow, so a downsize keeps the
+larger disk.
 
 ```
 reliant machine resize <name|id> <s1|s2|m|l|xl|2xl|3xl>
@@ -38519,7 +38521,8 @@ the files immediately before deleting them.
 RELIANT_WORKTREE_RECLAIM sets the mode: off, dry-run (the default: it
 classifies every worktree and reports what it would reclaim, but captures and
 deletes nothing) or on. In mode on, a clean worktree whose HEAD is on a remote
-is reclaimed after a day idle (RELIANT_WORKTREE_RECLAIM_CLEAN_IDLE); one with
+is reclaimed after a day idle (RELIANT_WORKTREE_RECLAIM_CLEAN_IDLE), two in a
+chat's scratch directory and never in one with a .keep file at its top; one with
 work only it holds is never reclaimed on its own: after about five days idle
 it is proposed in the report and the machine's Inbox item, for a person to
 approve or free by hand. Mode on runs on its own schedule; dry-run and off

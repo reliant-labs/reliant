@@ -16,7 +16,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Project } from "@/store/projectStore";
 
 const config = vi.hoisted(() => ({ hasControlPlane: true, visibility: undefined as "org" | undefined }));
-const state = vi.hoisted(() => ({ share: vi.fn(async () => {}), unshare: vi.fn(async () => {}), update: vi.fn(async () => {}) }));
+const state = vi.hoisted(() => ({ update: vi.fn(async () => {}) }));
 vi.mock("@/services/controlPlane/config", () => ({
   get hasControlPlane() {
     return config.hasControlPlane;
@@ -24,9 +24,6 @@ vi.mock("@/services/controlPlane/config", () => ({
 }));
 vi.mock("@/components/forge-ui/tooltip", () => ({
   default: ({ children }: { children: ReactNode }) => <>{children}</>,
-}));
-vi.mock("@/hooks/sharing-queries", () => ({
-  useSetProjectShared: () => ({ share: state.share, unshare: state.unshare }),
 }));
 vi.mock("@/lib/toast-manager", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 // ProjectsSection's own reads, for the wiring test below.
@@ -43,10 +40,9 @@ vi.mock("@/store/projectStore", () => ({
 }));
 vi.mock("../ProjectMachines", () => ({ ProjectMachines: () => null }));
 vi.mock("../../../Projects/RemoveProjectModal", () => ({ RemoveProjectModal: () => null }));
-vi.mock("../../../Sharing/ShareProjectDialog", () => ({
-  SHARED_PROJECT_SEES: ["Its name"],
-  SHARED_PROJECT_DOES_NOT_SEE: ["Its chats"],
-  ShareProjectDialog: ({ project }: { project: Project }) => <div data-testid="share-project-dialog" data-project={project.id} />,
+// The dialog has its own tests (Sharing/__tests__/ShareDialog.test.tsx): here, what opens it.
+vi.mock("../../../Sharing/ShareDialog", () => ({
+  ShareDialog: ({ target }: { target: { project: Project } }) => <div data-testid="share-dialog" data-project={target.project.id} />,
 }));
 
 const { ProjectsTable } = await import("../ProjectsTable");
@@ -84,12 +80,12 @@ describe("ProjectsTable's Sharing column", () => {
     );
     expect(screen.getByRole("columnheader", { name: "Sharing" })).toBeInTheDocument();
     // The state in words, and a button that says what it does.
-    const share = screen.getByRole("button", { name: "Share Project private with Acme" });
+    const share = screen.getByRole("button", { name: "Share Project private" });
     expect(share).toHaveTextContent(/^Share$/);
     expect(share).toHaveAttribute("data-testid", "settings-project-share-private");
     expect(share.parentElement).toHaveTextContent("Private");
-    const shared = screen.getByRole("button", { name: "Stop sharing Project shared with Acme" });
-    expect(shared).toHaveTextContent(/^Stop sharing$/);
+    const shared = screen.getByRole("button", { name: "Share Project shared" });
+    expect(shared).toHaveTextContent(/^Share$/);
     expect(shared.parentElement).toHaveTextContent("Shared");
     expect(screen.getByTestId("settings-project-sharing-no-org")).toHaveTextContent("—");
 
@@ -120,32 +116,22 @@ describe("Settings › Projects", () => {
   it("shares a project from the list", () => {
     render(<ProjectsSection />);
     fireEvent.click(screen.getByTestId("settings-project-share-a"));
-    expect(screen.getByTestId("share-project-dialog")).toHaveAttribute("data-project", "a");
+    expect(screen.getByTestId("share-dialog")).toHaveAttribute("data-project", "a");
   });
 
-  it("says members stop seeing the memory when the pencil stops sharing", () => {
+  it("says who can open it in the pencil's dialog, with Share in place of a second setting", async () => {
     config.visibility = "org";
     render(<ProjectsSection />);
     fireEvent.click(screen.getByTestId("settings-project-edit-a"));
-    fireEvent.click(screen.getByRole("radio", { name: /Only me/ }));
-    expect(screen.getByText(/will no longer see this project or its team memory\./)).toBeInTheDocument();
-  });
+    expect(screen.getByTestId("edit-project-access")).toHaveTextContent("Everyone in Acme");
+    expect(screen.queryByRole("radio")).toBeNull();
+    fireEvent.click(screen.getByTestId("edit-project-share"));
+    expect(screen.getByTestId("share-dialog")).toHaveAttribute("data-project", "a");
 
-  it("edits the name and the sharing from the pencil, saying what members will see first", async () => {
-    render(<ProjectsSection />);
-    fireEvent.click(screen.getByTestId("settings-project-edit-a"));
-    expect(screen.getByRole("radio", { name: /Only me/ })).toBeChecked();
-    expect(screen.queryByText("Members can see")).toBeNull();
-
-    fireEvent.click(screen.getByRole("radio", { name: /Everyone in Acme/ }));
-    expect(screen.getByText("Members can see")).toBeInTheDocument();
-    expect(screen.getByText("Members cannot see")).toBeInTheDocument();
-    expect(state.share).not.toHaveBeenCalled();
+    // Save is the name alone.
     fireEvent.change(screen.getByTestId("edit-project-name"), { target: { value: "Renamed" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save and share with Acme" }));
-
-    await waitFor(() => expect(state.share).toHaveBeenCalledWith("a"));
-    expect(state.update).toHaveBeenCalledWith("a", { name: "Renamed" });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(state.update).toHaveBeenCalledWith("a", { name: "Renamed" }));
     await waitFor(() => expect(screen.queryByTestId("edit-project-save")).toBeNull());
   });
 });

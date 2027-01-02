@@ -42,13 +42,13 @@ import (
 // Old clients and the SDK keep calling DeleteProject and get the scheduled
 // delete; its response still says success.
 //
-// Who (authz.ProjectDelete): the project's owner; or an admin of its org
-// once the owner has left it. Removing the code from machines is the
-// owner's alone, since the machines are theirs, and it is opt-in: a
-// checkout can hold work nobody committed.
+// Who (authz.ProjectDelete): an owner of the project; or an admin of its org
+// once every owner has left it. Removing the code from machines is an
+// owner's alone, never an admin's, and it is opt-in: a checkout can hold
+// work nobody committed.
 
 // ReasonProjectOwnerIsMember is the x-forge-error-reason of an org admin's
-// delete of a project whose owner is still a member of its org.
+// delete of a project while an owner of it is still a member of its org.
 const ReasonProjectOwnerIsMember = "project_owner_is_member"
 
 // ReasonProjectScheduledForDeletion is the x-forge-error-reason of a create

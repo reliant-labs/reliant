@@ -152,8 +152,11 @@ func needsChatBranch(tec *toolExecutionContext, projects []chatProject) bool {
 
 // folderTarget is where p's entry in the group folder links: its branch
 // workspace when the chat has one, else its main checkout on the machine
-// (checkout).
+// (checkout). "" for a project the chat may not use a machine for.
 func folderTarget(p chatProject, checkout callCheckout) string {
+	if p.machineErr != nil {
+		return ""
+	}
 	if p.branch != nil && p.branch.Path != "" {
 		if owner := ptrValue(p.branch.DaemonID); owner != "" && owner != checkout.daemonID {
 			return "" // Never expose a foreign branch or silently substitute main.
@@ -250,7 +253,7 @@ func (a *ExecuteToolsActivity) makeChatBranch(ctx context.Context, tec *toolExec
 		return current, "", nil
 	}
 
-	userID := target.project.UserID
+	userID := tec.actingUserID()
 	daemonID := checkout.daemonID
 	if daemonID == "" {
 		var err error
@@ -264,7 +267,7 @@ func (a *ExecuteToolsActivity) makeChatBranch(ctx context.Context, tec *toolExec
 		return nil, "", fmt.Errorf("list the project's repositories: %w", err)
 	}
 	if len(repos) == 0 {
-		if repos, err = repopkg.AdoptFromDaemon(ctx, a.branches, repopkg.OnDaemon(a.machines, daemonID), target.project, checkout.main.Path); err != nil {
+		if repos, err = repopkg.AdoptFromDaemon(ctx, a.branches, repopkg.OnDaemon(a.machines, daemonID), userID, target.project, checkout.main.Path); err != nil {
 			return nil, "", fmt.Errorf("could not check the project for git repositories: %w", err)
 		}
 	}
@@ -290,12 +293,12 @@ func (a *ExecuteToolsActivity) makeChatBranch(ctx context.Context, tec *toolExec
 
 	bound, err := a.branches.BindChatBranch(ctx, chatID, target.project.ID, wt.ID, stale)
 	if err != nil {
-		a.discardChatBranch(ctx, target.project, wt)
+		a.discardChatBranch(ctx, userID, target.project, wt)
 		return nil, "", fmt.Errorf("bind the branch workspace to the chat: %w", err)
 	}
 	if bound != wt.ID {
 		// Another worker bound one first: that is the chat's.
-		a.discardChatBranch(ctx, target.project, wt)
+		a.discardChatBranch(ctx, userID, target.project, wt)
 		winner, err := a.rows.GetWorktree(ctx, bound)
 		if err != nil {
 			return nil, "", fmt.Errorf("read the chat's branch workspace: %w", err)
@@ -389,26 +392,26 @@ func (a *ExecuteToolsActivity) finishChatBranch(ctx context.Context, machine dae
 	createCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), chatBranchCreateMax)
 	defer cancel()
 	err := workspacecreate.Finish(createCtx, a.branches, machine, req, wt)
-	a.announceWorktree(ctx, req.Project, wt.ID)
+	a.announceWorktree(ctx, machine.userID, req.Project, wt.ID)
 	return err
 }
 
 // discardChatBranch archives a workspace this call made and could not bind;
 // the reclaim sweep removes its directory, which holds no work.
-func (a *ExecuteToolsActivity) discardChatBranch(ctx context.Context, project *db.Project, wt *db.Worktree) {
+func (a *ExecuteToolsActivity) discardChatBranch(ctx context.Context, userID string, project *db.Project, wt *db.Worktree) {
 	if err := a.branches.ArchiveWorktree(ctx, wt.ID); err != nil {
 		logging.WarnContext(ctx, "[ChatBranches] Could not archive an unbound branch workspace", "worktreeID", wt.ID, "error", err)
 		return
 	}
-	a.announceWorktree(ctx, project, wt.ID)
+	a.announceWorktree(ctx, userID, project, wt.ID)
 }
 
 // announceWorktree tells the owner's clients a worktree of project changed.
-func (a *ExecuteToolsActivity) announceWorktree(ctx context.Context, project *db.Project, worktreeID string) {
+func (a *ExecuteToolsActivity) announceWorktree(ctx context.Context, userID string, project *db.Project, worktreeID string) {
 	if a.updates == nil || project == nil {
 		return
 	}
-	if err := a.updates.EmitUserRefetch(ctx, project.UserID, db.RefetchWorktreeChanges, db.RefetchOpts{ProjectID: &project.ID, WorktreeID: &worktreeID}); err != nil {
+	if err := a.updates.EmitUserRefetch(ctx, userID, db.RefetchWorktreeChanges, db.RefetchOpts{ProjectID: &project.ID, WorktreeID: &worktreeID}); err != nil {
 		logging.WarnContext(ctx, "[ChatBranches] Could not announce the branch workspace", "worktreeID", worktreeID, "error", err)
 	}
 }

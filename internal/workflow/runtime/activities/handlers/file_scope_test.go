@@ -121,7 +121,7 @@ func TestCommandNeedsNewerMachine(t *testing.T) {
 		{tools.ToolCodeContext, "old", false, false},
 		{tools.ToolView, "old", true, false},
 	} {
-		tec := &toolExecutionContext{toolName: tc.tool, project: &db.Project{UserID: "u"},
+		tec := &toolExecutionContext{toolName: tc.tool, chat: &db.Chat{UserID: "u"}, project: &db.Project{UserID: "u"},
 			daemonSelector: &toolexec.DaemonSelector{ID: tc.machine}, fileScope: &daemonpolicy.FileScope{NoNetwork: tc.noNetwork}}
 		got := a.commandNeedsNewerMachine(context.Background(), tec)
 		assert.Equal(t, tc.refused, got != "", "%+v: %s", tc, got)

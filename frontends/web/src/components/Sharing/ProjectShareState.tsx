@@ -7,11 +7,12 @@
  * rename, hide and remove; the one control lived in the project's own
  * Settings tab (ProjectSharingSection).
  *
- *   ProjectShareStateButton   "Private · Share" or "Shared with Acme": the
- *                             state, which opens ShareProjectDialog
- *   ProjectShareControl       the state and a Share / Stop sharing button,
- *                             for Settings' table
- *   useShareProjectDialog     the dialog, mounted once per list
+ *   ProjectShareStateButton   "Private · Share" or "Shared with Acme · Share":
+ *                             the state, which opens the Share dialog
+ *   ProjectShareControl       the state and a Share button, for Settings' table
+ *   useShareProjectDialog     the one way to open a project's or a folder's
+ *                             Share dialog (ShareDialog.tsx), mounted once per
+ *                             list
  *
  * Offered on the same terms as ProjectSharingSection (canShareProject): a
  * control plane, a project of an org, and the caller owns it. A viewer of a
@@ -25,14 +26,11 @@ import Button from "@/components/forge-ui/button";
 import Tooltip from "@/components/forge-ui/tooltip";
 import { useActiveOrg } from "@/hooks/useOrgs";
 import { cn } from "@/lib/utils";
+import type { ScopeGroup } from "@/lib/projectGroups";
 import type { Project } from "@/store/projectStore";
 
-import { ShareProjectDialog } from "./ShareProjectDialog";
-
-/** The org's name for `orgId`, else a generic one. */
-export function orgNameOf(orgs: readonly { id: string; name: string }[], orgId: string | undefined): string {
-  return orgs.find((org) => org.id === orgId)?.name ?? "your organization";
-}
+import { ShareDialog, type ShareTarget } from "./ShareDialog";
+import { orgNameOf } from "./shareTargets";
 
 /** "Private" or "Shared with <org>": the state in words. */
 export function projectShareStateLabel(project: Pick<Project, "visibility">, orgName: string): string {
@@ -40,28 +38,33 @@ export function projectShareStateLabel(project: Pick<Project, "visibility">, org
 }
 
 /**
- * The share dialog for one project at a time, for a list: `openShare(project)`
- * opens it, `dialog` is mounted once beside the list, and `orgName(project)`
- * names the project's org.
+ * The Share dialog for one project or folder at a time, for a list:
+ * `openShare(project)` or `openFolderShare(group)` opens it, `dialog` is
+ * mounted once beside the list, and `orgName(project)` names the project's
+ * org.
  */
-export function useShareProjectDialog(): {
+export function useShareProjectDialog({ onClosed }: { onClosed?: () => void } = {}): {
   openShare: (project: Project) => void;
+  openFolderShare: (group: ScopeGroup) => void;
   orgName: (project: Pick<Project, "org_id">) => string;
   dialog: ReactNode;
 } {
   const { orgs } = useActiveOrg();
-  const [target, setTarget] = useState<Project | null>(null);
+  const [target, setTarget] = useState<ShareTarget | null>(null);
   const orgName = useCallback((project: Pick<Project, "org_id">) => orgNameOf(orgs, project.org_id), [orgs]);
-  const dialog = target ? (
-    <ShareProjectDialog project={target} orgName={orgNameOf(orgs, target.org_id)} open onClose={() => setTarget(null)} />
-  ) : null;
-  return { openShare: setTarget, orgName, dialog };
+  const openShare = useCallback((project: Project) => setTarget({ type: "project", project }), []);
+  const openFolderShare = useCallback((group: ScopeGroup) => setTarget({ type: "folder", group }), []);
+  const close = () => {
+    setTarget(null);
+    onClosed?.();
+  };
+  const dialog = target ? <ShareDialog target={target} onClose={close} /> : null;
+  return { openShare, openFolderShare, orgName, dialog };
 }
 
 /**
- * The state as a quiet button: "Private · Share" opens the dialog that shares
- * it, "Shared with Acme" the one that stops. Only for a project the caller
- * can share (canShareProject).
+ * The state and "Share" as one quiet button, for a project row; on a phone the
+ * state is its icon. Only for a project the caller can share (canShareProject).
  */
 export function ProjectShareStateButton({
   project,
@@ -79,14 +82,14 @@ export function ProjectShareStateButton({
   const shared = project.visibility === "org";
   const Icon = shared ? Users : Lock;
   return (
-    <Tooltip content={shared ? `Shared with ${orgName}: members can see it, read-only. Click to stop sharing.` : `Only you can see it. Click to share it with ${orgName}.`} delay={300}>
+    <Tooltip content={shared ? `Everyone in ${orgName} can open it, read-only.` : "Only you can open it."} delay={300}>
       <button
         type="button"
         onClick={(event) => {
           event.stopPropagation();
           onShare(project);
         }}
-        aria-label={shared ? `${project.name} is shared with ${orgName}: stop sharing` : `${project.name} is private: share it with ${orgName}`}
+        aria-label={`Share ${project.name} (${projectShareStateLabel(project, orgName)})`}
         data-testid={testId}
         data-shared={shared ? "true" : "false"}
         className={cn(
@@ -96,13 +99,9 @@ export function ProjectShareStateButton({
         )}
       >
         <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        <span className={shared ? "truncate" : "shrink-0"}>{projectShareStateLabel(project, orgName)}</span>
-        {!shared && (
-          <>
-            <span aria-hidden="true">·</span>
-            <span className="shrink-0 font-medium text-primary-ink">Share</span>
-          </>
-        )}
+        <span className={cn(shared ? "truncate" : "shrink-0", "max-sm:sr-only")}>{projectShareStateLabel(project, orgName)}</span>
+        <span aria-hidden="true" className="max-sm:hidden">·</span>
+        <span className="shrink-0 font-medium text-primary-ink">Share</span>
       </button>
     </Tooltip>
   );
@@ -136,11 +135,11 @@ export function ProjectShareControl({
         variant="outline"
         size="sm"
         onClick={() => onShare(project)}
-        aria-label={shared ? `Stop sharing ${project.name} with ${orgName}` : `Share ${project.name} with ${orgName}`}
+        aria-label={`Share ${project.name}`}
         data-testid={testId}
         data-shared={shared ? "true" : "false"}
       >
-        {shared ? "Stop sharing" : "Share"}
+        Share
       </Button>
     </span>
   );

@@ -81,6 +81,20 @@ func adoptProject() *db.Project {
 // where the project was created (adoptProject's Path).
 const checkoutPath = "/home/workspace/projects/control-plane"
 
+// Discovery acts as the user it is given.
+func TestDiscovery_AsksAsTheUserItIsGiven(t *testing.T) {
+	t.Parallel()
+	router := &pinRecorder{discovered: []map[string]any{{"relative_path": "web", "name": "web"}}}
+	store, _ := memAdoptStore()
+	project := adoptProject()
+
+	repos, err := AdoptFromDaemon(context.Background(), store, OnDaemon(router, "m"), "u-acting", project, checkoutPath)
+	require.NoError(t, err)
+	RefreshFromDaemon(context.Background(), store, OnDaemon(router, ""), "u-acting", project, checkoutPath, repos)
+
+	assert.Equal(t, []string{"u-acting", "u-acting"}, router.users)
+}
+
 // The project's checkout lives on one machine; default resolution prefers a
 // connected local daemon, which has no checkout at the cloud path. Adoption
 // must ask the machine it is bound to.
@@ -89,7 +103,7 @@ func TestAdoptFromDaemon_AsksTheBoundMachine(t *testing.T) {
 	store, rows := memAdoptStore()
 	project := adoptProject()
 
-	repos, err := AdoptFromDaemon(context.Background(), store, OnDaemon(router, "cloud-machine"), project, checkoutPath)
+	repos, err := AdoptFromDaemon(context.Background(), store, OnDaemon(router, "cloud-machine"), project.UserID, project, checkoutPath)
 	require.NoError(t, err)
 	require.Len(t, repos, 1)
 	assert.Equal(t, "", repos[0].RelativePath)
@@ -104,7 +118,7 @@ func TestAdoptFromDaemon_UnboundUsesDefaultResolution(t *testing.T) {
 	router := &pinRecorder{discovered: []map[string]any{{"relative_path": "api"}}}
 	store, _ := memAdoptStore()
 
-	repos, err := AdoptFromDaemon(context.Background(), store, OnDaemon(router, ""), adoptProject(), checkoutPath)
+	repos, err := AdoptFromDaemon(context.Background(), store, OnDaemon(router, ""), adoptProject().UserID, adoptProject(), checkoutPath)
 	require.NoError(t, err)
 	require.Len(t, repos, 1)
 	assert.Equal(t, "api", repos[0].Name)
@@ -120,7 +134,7 @@ func TestAdoptFromDaemon_DiscoverFailureIsAnError(t *testing.T) {
 	router := &pinRecorder{err: cause}
 	store, rows := memAdoptStore()
 
-	repos, err := AdoptFromDaemon(context.Background(), store, OnDaemon(router, "m"), adoptProject(), checkoutPath)
+	repos, err := AdoptFromDaemon(context.Background(), store, OnDaemon(router, "m"), adoptProject().UserID, adoptProject(), checkoutPath)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, cause)
 	assert.Contains(t, err.Error(), "/home/workspace/projects/control-plane")
@@ -132,7 +146,7 @@ func TestAdoptFromDaemon_NothingOnDiskIsNoErrorAndNoRepos(t *testing.T) {
 	router := &pinRecorder{}
 	store, rows := memAdoptStore()
 
-	repos, err := AdoptFromDaemon(context.Background(), store, OnDaemon(router, "m"), adoptProject(), checkoutPath)
+	repos, err := AdoptFromDaemon(context.Background(), store, OnDaemon(router, "m"), adoptProject().UserID, adoptProject(), checkoutPath)
 	require.NoError(t, err)
 	assert.Empty(t, repos)
 	assert.Empty(t, *rows)
@@ -164,7 +178,7 @@ func TestRefreshFromDaemon_RegistersANestedRepoClonedLater(t *testing.T) {
 	store, rows := memAdoptStore()
 	registered := registeredNested(t, store)
 
-	repos := RefreshFromDaemon(context.Background(), store, OnDaemon(router, "cloud-machine"), adoptProject(), checkoutPath, registered)
+	repos := RefreshFromDaemon(context.Background(), store, OnDaemon(router, "cloud-machine"), adoptProject().UserID, adoptProject(), checkoutPath, registered)
 	require.Len(t, repos, 3)
 	assert.Equal(t, registered, repos[:2], "the registered repos keep their rows and order")
 	added := repos[2]
@@ -177,7 +191,7 @@ func TestRefreshFromDaemon_RegistersANestedRepoClonedLater(t *testing.T) {
 	require.Len(t, *rows, 3, "registered once, so the next workspace and every tool's repo parameter know it")
 
 	// The next workspace adds nothing more.
-	again := RefreshFromDaemon(context.Background(), store, OnDaemon(router, "cloud-machine"), adoptProject(), checkoutPath, repos)
+	again := RefreshFromDaemon(context.Background(), store, OnDaemon(router, "cloud-machine"), adoptProject().UserID, adoptProject(), checkoutPath, repos)
 	assert.Len(t, again, 3)
 	assert.Len(t, *rows, 3)
 }
@@ -191,7 +205,7 @@ func TestRefreshFromDaemon_TakesARowRegisteredMeanwhile(t *testing.T) {
 	meanwhile := &core.Repo{ID: "id-status", ProjectID: "p1", Name: "status", RelativePath: "status"}
 	require.NoError(t, store.CreateRepo(context.Background(), meanwhile))
 
-	repos := RefreshFromDaemon(context.Background(), store, OnDaemon(router, "m"), adoptProject(), checkoutPath, registered)
+	repos := RefreshFromDaemon(context.Background(), store, OnDaemon(router, "m"), adoptProject().UserID, adoptProject(), checkoutPath, registered)
 	require.Len(t, repos, 3)
 	assert.Same(t, meanwhile, repos[2])
 	assert.Len(t, *rows, 3)
@@ -229,10 +243,10 @@ func TestRefreshFromDaemon_IsolatesTenants(t *testing.T) {
 				{"relative_path": "new", "name": "target-new"},
 			}}
 
-			repos := RefreshFromDaemon(ctx, store, OnDaemon(router, daemonID), project, checkoutPath, []*core.Repo{registered})
+			repos := RefreshFromDaemon(ctx, store, OnDaemon(router, daemonID), project.UserID, project, checkoutPath, []*core.Repo{registered})
 
 			assert.NotEqual(t, foreignProject.UserID, project.UserID)
-			assert.Equal(t, []string{project.UserID}, router.users, "discovery must use the target owner's identity")
+			assert.Equal(t, []string{project.UserID}, router.users, "discovery goes as the user it was given")
 			assert.Equal(t, []string{"existing", "new"}, lookedUp)
 			require.Len(t, repos, 3)
 			assert.Same(t, registered, repos[0])
@@ -260,7 +274,7 @@ func TestRefreshFromDaemon_LeavesASingleRepoProjectAlone(t *testing.T) {
 	root := &core.Repo{ID: "id-root", ProjectID: "p1", Name: "control-plane", RelativePath: ""}
 	require.NoError(t, store.CreateRepo(context.Background(), root))
 
-	repos := RefreshFromDaemon(context.Background(), store, OnDaemon(router, "m"), adoptProject(), checkoutPath, []*core.Repo{root})
+	repos := RefreshFromDaemon(context.Background(), store, OnDaemon(router, "m"), adoptProject().UserID, adoptProject(), checkoutPath, []*core.Repo{root})
 	assert.Equal(t, []*core.Repo{root}, repos)
 	assert.Empty(t, router.pinnedTo)
 	assert.Len(t, *rows, 1)
@@ -273,7 +287,7 @@ func TestRefreshFromDaemon_NeverAddsTheRootBesideNestedRepos(t *testing.T) {
 	store, rows := memAdoptStore()
 	registered := registeredNested(t, store)
 
-	repos := RefreshFromDaemon(context.Background(), store, OnDaemon(router, "m"), adoptProject(), checkoutPath, registered)
+	repos := RefreshFromDaemon(context.Background(), store, OnDaemon(router, "m"), adoptProject().UserID, adoptProject(), checkoutPath, registered)
 	assert.Equal(t, registered, repos)
 	assert.Len(t, *rows, 2)
 }
@@ -285,7 +299,7 @@ func TestRefreshFromDaemon_AMachineThatCannotAnswerKeepsTheRegistry(t *testing.T
 	store, rows := memAdoptStore()
 	registered := registeredNested(t, store)
 
-	repos := RefreshFromDaemon(context.Background(), store, OnDaemon(router, "m"), adoptProject(), checkoutPath, registered)
+	repos := RefreshFromDaemon(context.Background(), store, OnDaemon(router, "m"), adoptProject().UserID, adoptProject(), checkoutPath, registered)
 	assert.Equal(t, registered, repos)
 	assert.Len(t, *rows, 2)
 }

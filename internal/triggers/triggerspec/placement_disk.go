@@ -12,7 +12,6 @@ import (
 	"cel.dev/cel-go/common/operators"
 
 	"github.com/reliant-labs/reliant/internal/machinepreflight"
-	wfcel "github.com/reliant-labs/reliant/internal/workflow/cel"
 )
 
 // A workflow's `placement: {min_free_disk: ..., disk_per_run: ...}` asks for
@@ -80,27 +79,25 @@ func CompileMinFreeDisk(value string) (*MinFreeDisk, error) {
 	if strings.Contains(value, "{{") {
 		return nil, errors.New("write the CEL expression without {{ }}: min_free_disk is an expression, not a template")
 	}
-	env, err := triggerEnv()
-	if err != nil {
+	if _, err := triggerEnv(); err != nil {
 		return nil, fmt.Errorf("build environment: %w", err)
 	}
-	ast, issues := env.Compile(value)
+	compiled, issues, err := compileExpr(value)
 	if issues != nil && issues.Err() != nil {
 		return nil, issues.Err()
 	}
-	switch out := ast.OutputType(); out {
+	if err != nil {
+		return nil, err
+	}
+	switch out := compiled.AST.OutputType(); out {
 	case cel.StringType, cel.DynType:
 	default:
 		return nil, fmt.Errorf("must evaluate to %s, not %s", DiskSizeHint, out)
 	}
-	if err := checkSizeResults(ast.NativeRep().Expr()); err != nil {
+	if err := checkSizeResults(compiled.AST.NativeRep().Expr()); err != nil {
 		return nil, err
 	}
-	program, err := env.Program(ast, wfcel.ProgramOptions()...)
-	if err != nil {
-		return nil, err
-	}
-	return &MinFreeDisk{program: program}, nil
+	return &MinFreeDisk{program: compiled.Program}, nil
 }
 
 // checkSizeResults refuses an expression that would yield a string literal

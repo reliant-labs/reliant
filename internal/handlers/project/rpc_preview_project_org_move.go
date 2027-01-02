@@ -182,6 +182,8 @@ func projectMoveRefusal(ctx context.Context, err error) error {
 	case errors.Is(err, authz.ErrNotOrgMember):
 		return svcerr.WithReason(svcerr.PermissionDenied(
 			"you are no longer a member of the project's organization"), ReasonNotOrgMember)
+	case errors.Is(err, authz.ErrOtherOwners):
+		return svcerr.Wrap(core.ErrProjectHasOtherOwners)
 	default:
 		return svcerr.NotFound("project")
 	}

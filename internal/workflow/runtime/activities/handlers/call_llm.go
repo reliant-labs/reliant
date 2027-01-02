@@ -2340,6 +2340,9 @@ type toolRequest struct {
 	// Written is what the node's workflow wrote of its tool configuration, on
 	// an end user's run (rtx.Written).
 	Written *activitytypes.WrittenConfig
+	// MachineRefused is that the chat may not use a machine for its project
+	// (authz.ChatMayUseMachine): none is asked for its MCP tools.
+	MachineRefused bool
 }
 
 // writtenTools and writtenParams read what a node wrote, nil when it wrote
@@ -2482,7 +2485,7 @@ func (a *CallLLMActivity) getAvailableTools(ctx context.Context, chat *db.Chat, 
 	// A run with no machine has no MCP servers to ask: every user-configured
 	// server runs on the daemon.
 	var toolRuntime tools.MCPRuntime
-	if projectScopedToolsFactory != nil && !noMachine && tools.FilterReachesMCP(req.Preloaded, req.Loadable) {
+	if projectScopedToolsFactory != nil && !noMachine && !req.MachineRefused && tools.FilterReachesMCP(req.Preloaded, req.Loadable) {
 		toolRuntime = a.mcpRuntimeFromContext(ctx)
 	}
 	// A listing the machine cannot answer (suspended, still starting) yields

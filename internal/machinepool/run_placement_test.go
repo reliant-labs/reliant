@@ -459,10 +459,17 @@ func (f fakeChats) GetRunPlacementChat(_ context.Context, id string) (*core.RunP
 	return nil, core.ErrChatNotFound
 }
 
+// ownProjects reads every project as this user's.
+type ownProjects string
+
+func (p ownProjects) GetProject(_ context.Context, id string) (*core.Project, error) {
+	return &core.Project{ID: id, UserID: string(p)}, nil
+}
+
 func TestPlaceRunActivity(t *testing.T) {
 	chats := fakeChats{"chat-1": {ID: "chat-1", UserID: "u", ProjectID: "proj", MachinePoolID: "pool-1", ActiveDaemonID: "id-b"}}
 	store := newFakeRunStore(memberRow("a", "connected", 0), memberRow("b", "connected", 1))
-	act := PlaceRunActivity{Chats: chats, Placer: NewRunPlacer(store, store, store)}
+	act := PlaceRunActivity{Chats: chats, Projects: ownProjects("u"), Placer: NewRunPlacer(store, store, store)}
 
 	tests := []struct {
 		name     string
@@ -629,5 +636,19 @@ func TestPlaceRun_APausedWaiterLetsALaterRunPass(t *testing.T) {
 	s.members[0] = memberRow("a", "connected", 1)
 	if out := ask(later); out.DaemonID != "id-a" {
 		t.Fatalf("got %+v, want the slot for the run that can work", out)
+	}
+}
+
+// A chat is given no member, and none is woken, for a project its owner
+// doesn't own.
+func TestPlaceRunActivity_ChatOfTwoPeople(t *testing.T) {
+	chats := fakeChats{"chat-1": {ID: "chat-1", UserID: "u", ProjectID: "proj"}}
+	store := newFakeRunStore(memberRow("a", "connected", 0))
+	act := PlaceRunActivity{Chats: chats, Projects: ownProjects("u-other"), Placer: NewRunPlacer(store, store, store)}
+
+	out, err := act.Execute(context.Background(), PlaceRunInput{ChatID: "chat-1", WorkflowID: "wf-1", Pool: "cicd"})
+
+	if err != nil || out.DaemonID != "" || out.Waiting {
+		t.Fatalf("got %+v %v, want no member and no wait", out, err)
 	}
 }

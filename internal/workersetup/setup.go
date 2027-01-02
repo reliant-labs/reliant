@@ -505,7 +505,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 		if w, ok := cfg.DaemonRouter.(toolexec.RunWaker); ok {
 			runs = runs.WithWaker(poolMemberWaker{w: w})
 		}
-		w.RegisterActivityWithOptions(machinepool.PlaceRunActivity{Chats: placements, Placer: runs}.Execute,
+		w.RegisterActivityWithOptions(machinepool.PlaceRunActivity{Chats: placements, Projects: store.NewProjectExtStore(cfg.Database), Attached: store.NewChatProjectExtStore(cfg.Database), Placer: runs}.Execute,
 			activity.RegisterOptions{Name: machinepool.PlaceRunActivityName})
 	}
 	if cfg.TriggerPollers != nil {

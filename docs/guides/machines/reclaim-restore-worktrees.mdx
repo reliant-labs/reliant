@@ -32,10 +32,10 @@ Each machine's daemon does the reclaiming, on that machine only. Before it delet
     1 main checkouts and clones found (never reclaimed)
     ```
 
-    - **`auto_safe`**: clean, with HEAD on a remote, idle for a day. Reclaimed without asking.
+    - **`auto_safe`**: clean, with HEAD on a remote, idle for a day, or for two days in a chat's scratch directory (`~/.reliant/scratch/<chat>/`). Reclaimed without asking.
     - **`auto_capture`**: its only unsaved work is commits on no remote, commits on no branch, or files a tool writes (`.forge/`, `gen/`, `*_gen.go`, `*_gen.json`, `*-hooks.ts`, an untracked `node_modules` or build output, a file marked `Code generated ... DO NOT EDIT.`), idle for three days. Captured, then reclaimed without asking: the capture holds every byte of that work, so `reliant worktree restore` brings it back.
     - **`needs_approval`**: holds other work only it has (a hand edit to any other file, with or without unpushed commits beside it), idle for about five days. Removed only after a person approves it.
-    - **`held`**: kept, with the reason in **WHY**. A worktree a process is using is one example. The summary line says about how much disk the held ones keep, and how many were not measured: one that was used recently is held without reading its files. A `quarantined` one is a removal that stopped part-way, because a process opened it or the daemon restarted. Its work is in the capture **WHY** names, and later passes finish it.
+    - **`held`**: kept, with the reason in **WHY**. A worktree a process is using is one example, and one in a scratch directory with a `.keep` file at its top is another. The summary line says about how much disk the held ones keep, and how many were not measured: one that was used recently is held without reading its files. A `quarantined` one is a removal that stopped part-way, because a process opened it or the daemon restarted. Its work is in the capture **WHY** names, and later passes finish it.
 
     Main checkouts and clones are never reclaimed. `reliant worktree reclaim report` prints the last pass's report again, and `--roots path[:depth]` limits the scan to the directories you name.
   </Step>

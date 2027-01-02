@@ -89,13 +89,12 @@ func CompileDedupe(key, window string) error {
 	if len(exprs) == 0 {
 		return &DedupeError{Reason: "dedupe_key has no {{ }} expression, so every delivery would share one key: name what identifies the event, e.g. {{ trigger.payload.body.groupKey }}"}
 	}
-	env, err := triggerEnv()
-	if err != nil {
+	if _, err := triggerEnv(); err != nil {
 		return &DedupeError{Reason: "build environment: " + err.Error()}
 	}
 	for _, expr := range exprs {
-		if _, issues := env.Compile(expr); issues != nil && issues.Err() != nil {
-			return &DedupeError{Reason: fmt.Sprintf("{{ %s }}: %v", expr, issues.Err())}
+		if err := checkExpr(expr); err != nil {
+			return &DedupeError{Reason: fmt.Sprintf("{{ %s }}: %v", expr, err)}
 		}
 	}
 	return nil

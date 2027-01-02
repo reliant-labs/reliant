@@ -25,14 +25,14 @@ func TestAdoptFromDaemonSaysACutShortSearchIsNotAnEmptyOne(t *testing.T) {
 	t.Parallel()
 	project := &db.Project{ID: "p-1", UserID: "u", Path: "/Users/creator"}
 	_, err := AdoptFromDaemon(context.Background(), nil,
-		answeringMachine(`{"discovered":[],"truncated":true,"truncated_reason":"it ran out of time"}`), project, "/home/me")
+		answeringMachine(`{"discovered":[],"truncated":true,"truncated_reason":"it ran out of time"}`), project.UserID, project, "/home/me")
 	var cutShort *SearchCutShortError
 	require.True(t, errors.As(err, &cutShort), "got %v", err)
 	require.Contains(t, err.Error(), "/home/me stopped early, because it ran out of time")
 	require.NotContains(t, err.Error(), project.Path)
 
 	// An empty, complete scan is still the plain "none found".
-	repos, err := AdoptFromDaemon(context.Background(), nil, answeringMachine(`{"discovered":[]}`), project, "/home/me")
+	repos, err := AdoptFromDaemon(context.Background(), nil, answeringMachine(`{"discovered":[]}`), project.UserID, project, "/home/me")
 	require.NoError(t, err)
 	require.Empty(t, repos)
 }

@@ -56,12 +56,12 @@ func machinesOf(router toolexec.DaemonRouter) daemonplacement.Machines {
 	return nil
 }
 
-// resolveCallCheckout resolves selector to its machine and the project's
-// checkout there. inMain says the call runs in the main checkout (not a
+// resolveCallCheckout resolves selector to its machine, userID's (the chat's
+// owner), and the project's checkout there. inMain says the call runs in the main checkout (not a
 // branch worktree), so a machine without one is a refusal, not a detail.
-func resolveCallCheckout(ctx context.Context, r projectcheckout.Reader, router toolexec.DaemonRouter, project *db.Project, selector *toolexec.DaemonSelector, inMain bool) callCheckout {
-	out := callCheckout{daemonID: configMachine(ctx, router, project.UserID, selector)}
-	target, err := projectcheckout.ForMachine(ctx, r, machinesOf(router), project.UserID, project, out.daemonID, checkoutPurpose)
+func resolveCallCheckout(ctx context.Context, r projectcheckout.Reader, router toolexec.DaemonRouter, userID string, project *db.Project, selector *toolexec.DaemonSelector, inMain bool) callCheckout {
+	out := callCheckout{daemonID: configMachine(ctx, router, userID, selector)}
+	target, err := projectcheckout.ForMachine(ctx, r, machinesOf(router), userID, project, out.daemonID, checkoutPurpose)
 	switch {
 	case err == nil:
 		out.main = target

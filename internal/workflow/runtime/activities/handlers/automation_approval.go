@@ -133,7 +133,10 @@ func (a *AutomationApprovalActivity) Execute(ctx context.Context, in types.Autom
 	// run_with_secrets asks the run's own machine for the digests its card
 	// binds: route the preview to it as the call itself will be routed.
 	if in.ToolName == tools.ToolRunWithSecrets && !in.Unattended && a.executor != nil {
-		ctx = a.executor.withCallDaemonSelector(ctx, in)
+		var refusal string
+		if ctx, refusal = a.executor.withCallDaemonSelector(ctx, in); refusal != "" {
+			return types.AutomationApprovalPreview{Refusal: refusal + "."}, nil
+		}
 	}
 	preview, needsApproval, err := approval.PrepareAutomation(rctx.NewToolContext(ctx, in.ChatID, in.Thread, nil, nil), tools.ToolCall{ID: in.ToolCallID, Name: in.ToolName, Input: in.ToolInput}, in.Unattended)
 	if err != nil {

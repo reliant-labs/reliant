@@ -43,7 +43,7 @@ type mcpClient interface {
 	ListServers(context.Context, *connect.Request[reliantv1.ListServersRequest]) (*connect.Response[reliantv1.ListServersResponse], error)
 	GetServerTools(context.Context, *connect.Request[reliantv1.GetServerToolsRequest]) (*connect.Response[reliantv1.GetServerToolsResponse], error)
 	RestartServer(context.Context, *connect.Request[reliantv1.RestartServerRequest]) (*connect.Response[reliantv1.RestartServerResponse], error)
-	ListProjects(context.Context, *connect.Request[reliantv1.ListProjectsRequest]) (*connect.Response[reliantv1.ListProjectsResponse], error)
+	projectFolderLister
 }
 
 type mcpRPC struct {
@@ -53,6 +53,10 @@ type mcpRPC struct {
 
 func (c mcpRPC) ListProjects(ctx context.Context, req *connect.Request[reliantv1.ListProjectsRequest]) (*connect.Response[reliantv1.ListProjectsResponse], error) {
 	return c.projects.ListProjects(ctx, req)
+}
+
+func (c mcpRPC) ListProjectDaemons(ctx context.Context, req *connect.Request[reliantv1.ListProjectDaemonsRequest]) (*connect.Response[reliantv1.ListProjectDaemonsResponse], error) {
+	return c.projects.ListProjectDaemons(ctx, req)
 }
 
 func newMCPCmd() *cobra.Command {
@@ -101,7 +105,7 @@ func openMCPSession(cmd *cobra.Command) (*mcpSession, error) {
 	if ref == "" {
 		ref = "."
 	}
-	project, err := findProjectRef(cmd.Context(), client, ref)
+	project, err := findProjectRef(cmd.Context(), client, ref, false)
 	if err != nil {
 		return nil, conn.Annotate(err)
 	}

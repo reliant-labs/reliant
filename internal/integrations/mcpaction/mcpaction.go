@@ -24,6 +24,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -123,14 +124,26 @@ func run(ctx context.Context, call httpaction.ExecutorCall) (*httpaction.Result,
 		req.InputResponses = map[string]serverclient.InputResponse{resume.Key: inputResponse(resume)}
 	}
 
-	res, err := x.call(ctx, call.Credential, req)
+	if answer, err := x.checkOwnMail(ctx, tool, args); answer != nil || err != nil {
+		return answer, err
+	}
+	if m.GetId() == gmailIntegration && tool == gmailSearch {
+		return x.searchMail(ctx, args)
+	}
+	metadataOnly := m.GetId() == gmailIntegration && tool == gmailThread && args["messageFormat"] == formatMetadataOnly
+	if metadataOnly {
+		// That format leaves out the subject, which tells a mail's kind.
+		req.Arguments = maps.Clone(args)
+		req.Arguments["messageFormat"] = formatMinimal
+	}
+	res, err := x.call(ctx, x.creds[len(x.creds)-1], req)
 	if err != nil {
 		return x.classify(ctx, err)
 	}
 	if len(res.InputNeeded) > 0 {
 		return x.inputRequired(res, hash), nil
 	}
-	return x.success(res), nil
+	return x.dropOwnMail(res, messageToCheck(tool, args) != "", metadataOnly), nil
 }
 
 // execution is one go:mcp call in flight.

@@ -38,6 +38,7 @@ func Isolate(t *testing.T) string {
 	for _, name := range []string{
 		cliconn.EnvServerURL, cliconn.EnvGatewayURL, cliconn.EnvToken, "RELIANT_SKIP_TLS_VERIFY", "RELIANT_WEB_ORIGIN", "FRONTEND_PORT",
 		"RELIANT_INSTANCE_ID", "RELIANT_USER_CONFIG_DIR", "RELIANT_APP_DATA_DIR", "RELIANT_CONFIG",
+		"DAEMON_DATA_DIR",
 	} {
 		t.Setenv(name, "")
 	}

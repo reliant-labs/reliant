@@ -15,6 +15,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/reliant-labs/reliant/internal/authz"
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
@@ -32,6 +33,19 @@ import (
 type countingRepo struct {
 	catalogpin.Repo
 	catalogs, drafts, draftBatches atomic.Int64
+	// workflowFiles counts reads of every machine's workflow files of a
+	// project to say where a missed workflow is.
+	workflowFiles atomic.Int64
+}
+
+func (r *countingRepo) ProjectWorkflowFiles(ctx context.Context, projectID string) (*catalogreads.WorkflowFiles, error) {
+	r.workflowFiles.Add(1)
+	return r.Catalog.ProjectWorkflowFiles(ctx, projectID)
+}
+
+func (r *countingRepo) WorkflowSourceDiagnostic(ctx context.Context, projectID, daemonID, ref string) (string, error) {
+	r.workflowFiles.Add(1)
+	return r.Catalog.WorkflowSourceDiagnostic(ctx, projectID, daemonID, ref)
 }
 
 func (r *countingRepo) GetWorkflowDraftsBySlugs(ctx context.Context, userID string, slugs []string) (*db.WorkflowDraftsBySlug, error) {
@@ -111,6 +125,42 @@ func TestListInbox_ReadsEachCatalogOnce(t *testing.T) {
 	require.EqualValues(t, 1, counting.draftBatches.Load(), "the activations' account workflows are read in one query")
 	require.EqualValues(t, 1, counting.drafts.Load(), "only shared-step, which no activation names, is read alone")
 	require.Equal(t, len(direct.Items), len(got.Items), "reading once changes nothing about what is listed")
+}
+
+// An automation that listens for a workflow nobody has is fine: its trigger
+// waits for the workflow to exist. Listing it reads no other machine's catalog
+// to say where that workflow might be, on the first call or a later one.
+func TestListInbox_MissingEventWorkflowReadsNoOtherCatalog(t *testing.T) {
+	f := newInboxFixture(t)
+	daemonID := uuid.NewString()
+	host := "default"
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID, Hostname: &host}))
+	listener := strings.Replace(releaseWorkflow, "    schedule: {cron: \"0 9 * * *\"}\n", "    workflow_event: {workflows: [deleted]}\n", 1)
+	wj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{{Slug: "release", Name: "release", RelativePath: ".reliant/workflows/release.yaml", YAMLContent: listener}})
+	require.NoError(t, err)
+	db.HoldProjectOnMachineForTest(t, f.repo, f.project(), daemonID)
+	_, err = machinecatalog.NewFromORM(f.repo.ORM(), f.repo).SyncProjectConfigSnapshot(f.ctx, &db.ProjectConfigRecord{
+		ProjectID: f.project(), DaemonID: daemonID, ProjectWorkflowsJSON: wj, PushedAt: time.Now().UTC(),
+	}, false, nil)
+	require.NoError(t, err)
+
+	name := "merged"
+	cfg, _ := json.Marshal(core.WorkflowEventConfig{Workflows: []string{"deleted"}})
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	require.NoError(t, triggertest.Create(f.ctx, f.repo, &core.Trigger{
+		ID: "listener", UserID: f.userID, ProjectID: f.project(), Name: "Listener",
+		Kind: core.TriggerKindWorkflowEvent, Enabled: true, Workflow: "release", WorkflowTrigger: &name,
+		DaemonID: daemonID, Presets: map[string]string{}, Params: map[string]any{}, Config: cfg,
+		CreatedAt: now, UpdatedAt: now,
+	}))
+
+	counting := &countingRepo{Repo: catalogpintest.Repo(t, f.repo)}
+	f.inbox = NewTestInbox(t, WithInboxDeps(mockDeps(counting)))
+	for range 2 {
+		require.Empty(t, brokenItems(f.list(t, nil).Items))
+	}
+	require.EqualValues(t, 2, counting.catalogs.Load(), "each call resolved the automation")
+	require.Zero(t, counting.workflowFiles.Load(), "no call read every machine's workflow files")
 }
 
 // The batched draft read lists exactly what reading each draft alone lists:

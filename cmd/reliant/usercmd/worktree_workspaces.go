@@ -163,17 +163,16 @@ tool, which refuses one a chat is working in.`,
 	return c
 }
 
-// ResolveWorkspaceProject is the project ref names (matchProjectRef), or,
-// with no ref, the project whose folder holds the current directory, the
-// deepest when folders nest.
-func ResolveWorkspaceProject(ctx context.Context, client projectLister, ref string) (*reliantv1.Project, error) {
-	resp, err := client.ListProjects(ctx, connect.NewRequest(&reliantv1.ListProjectsRequest{}))
+// ResolveWorkspaceProject is the project ref names (an id, a name, or the
+// folder of one, projectOfFolder), or, with no ref, the project whose folder
+// holds the current directory, the deepest when folders nest.
+func ResolveWorkspaceProject(ctx context.Context, client projectFolderLister, ref string) (*reliantv1.Project, error) {
+	projects, err := listAllProjects(ctx, client)
 	if err != nil {
 		return nil, fmt.Errorf("listing projects: %w", err)
 	}
-	projects := resp.Msg.GetProjects()
 	if ref != "" {
-		return matchProjectRef(projects, ref, "no project of yours is named %q: pass its id ('reliant project list')")
+		return matchProjectFolderRef(ctx, client, projects, ref, "no project of yours is named %q: pass its id ('reliant project list')", false)
 	}
 	wd, err := os.Getwd()
 	if err != nil {
@@ -182,18 +181,18 @@ func ResolveWorkspaceProject(ctx context.Context, client projectLister, ref stri
 	if real, err := filepath.EvalSymlinks(wd); err == nil {
 		wd = real
 	}
-	var best *reliantv1.Project
-	for _, p := range projects {
-		dir := filepath.Clean(p.GetPath())
-		if p.GetPath() == "" {
-			continue
-		}
+	best, err := projectOfFolder(ctx, client, projects, wd, localMachines(), func(dir string) int {
+		dir = filepath.Clean(dir)
 		if real, err := filepath.EvalSymlinks(dir); err == nil {
 			dir = real
 		}
-		if (wd == dir || strings.HasPrefix(wd, dir+string(filepath.Separator))) && (best == nil || len(dir) > len(filepath.Clean(best.GetPath()))) {
-			best = p
+		if wd != dir && !strings.HasPrefix(wd, dir+string(filepath.Separator)) {
+			return -1
 		}
+		return len(dir)
+	})
+	if err != nil {
+		return nil, err
 	}
 	if best == nil {
 		return nil, fmt.Errorf("no project of yours holds %s: pass --project <id|name|path> ('reliant project list')", wd)
@@ -249,7 +248,7 @@ func listWorkspaces(ctx context.Context, client worktreeClient, projectID string
 
 // resolveArchiveWorkspace is the workspace ref names: an id first (GetWorktree),
 // then a live workspace's name, then its branch, in the project.
-func resolveArchiveWorkspace(ctx context.Context, client worktreeClient, projects projectLister, ref, project string) (*reliantv1.Worktree, error) {
+func resolveArchiveWorkspace(ctx context.Context, client worktreeClient, projects projectFolderLister, ref, project string) (*reliantv1.Worktree, error) {
 	if ref == "" {
 		return nil, errors.New("name a workspace by its id or name ('reliant worktree list')")
 	}
