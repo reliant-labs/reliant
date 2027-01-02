@@ -31,9 +31,8 @@ vi.mock("@/lib/toast-manager", () => ({
   toast: { success: mocks.toastSuccess, error: vi.fn(), info: vi.fn(), notify: vi.fn() },
 }));
 
-const { ShareDialog, PROJECT_APPS_NOTE, SHARED_CHAT_SEES, SHARED_CHAT_DOES_NOT_SEE, SHARED_PROJECT_SEES, SHARED_PROJECT_DOES_NOT_SEE } = await import(
-  "../ShareDialog"
-);
+const { ShareDialog, SHARED_CHAT_SEES, SHARED_CHAT_DOES_NOT_SEE } = await import("../ShareDialog");
+const { PROJECT_APPS_NOTE, SHARED_PROJECT_SEES, SHARED_PROJECT_DOES_NOT_SEE } = await import("../ProjectDisclosure");
 
 function project(over: Partial<Project> = {}): Project {
   return {

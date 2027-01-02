@@ -109,14 +109,14 @@ test.describe('the breadcrumb on a phone', () => {
     await showsName(page, 'storefront');
   });
 
-  test('a group keeps its name, and the drawer lists its projects', async ({ page }) => {
+  test('a folder keeps its name, and the drawer lists its projects', async ({ page }) => {
     await open(page, '/forge/p/storefront/services?group=grp_shop');
     await showsName(page, 'Shopfront');
     await isIcon(page, 'All projects');
     await expect(level(page, 'Project')).toHaveCount(0);
     await nothingOverlaps(page);
 
-    // The Project placeholder's way in: the drawer's rows for the group.
+    // The Project placeholder's way in: the drawer's rows for the folder.
     await page.getByTestId('shell-nav-toggle').tap();
     await page.getByTestId(`scope-nav-project-${DOCS.id}`).tap();
     await showsName(page, 'docs-site');
@@ -126,9 +126,9 @@ test.describe('the breadcrumb on a phone', () => {
     await showsName(page, 'Shopfront');
   });
 
-  test('a group the viewer may edit: Edit group is its icon, still named, beside the group', async ({ page }) => {
+  test('a folder the viewer may edit: Edit folder is its icon, still named, beside the folder', async ({ page }) => {
     await open(page, '/forge/p/storefront/services?group=grp_shop', { canEdit: true });
-    const edit = page.getByTestId('forge-console-header').getByRole('button', { name: 'Edit group', exact: true });
+    const edit = page.getByTestId('forge-console-header').getByRole('button', { name: 'Edit folder', exact: true });
     await expect(edit).toBeVisible(LOADED);
     await expect(level(page, 'Shopfront')).toBeVisible();
     await nothingOverlaps(page);
@@ -136,10 +136,10 @@ test.describe('the breadcrumb on a phone', () => {
     await expect(page.getByRole('dialog')).toBeVisible();
   });
 
-  test('a group narrowed to one app: Edit group makes room for Show all, and is back after it', async ({ page }) => {
+  test('a folder narrowed to one app: Edit folder makes room for Show all, and is back after it', async ({ page }) => {
     await open(page, '/forge/p/storefront/services?group=grp_shop&only=storefront', { canEdit: true });
     const header = page.getByTestId('forge-console-header');
-    const edit = header.getByRole('button', { name: 'Edit group', exact: true });
+    const edit = header.getByRole('button', { name: 'Edit folder', exact: true });
     const showAll = header.getByRole('button', { name: 'Show all 2 apps', exact: true });
     await expect(showAll).toBeVisible(LOADED);
     await expect(edit).toHaveCount(0);

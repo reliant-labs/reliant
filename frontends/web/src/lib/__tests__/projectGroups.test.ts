@@ -7,7 +7,7 @@ import { ResourceVisibility } from "@/gen/reliant/v1/common_pb";
 import { ProjectGroupMembership, ProjectGroupSchema } from "@/gen/reliant/v1/project_group_pb";
 
 import {
-  createGroupRequest,
+  creatorsOfNamesakes,
   draftOfGroup,
   emptyGroupDraft,
   foldUngrouped,
@@ -17,7 +17,6 @@ import {
   resolveLens,
   scopeGroupFromProto,
   tagCountsOf,
-  updateGroupRequest,
   validateGroupDraft,
   type GroupDraft,
   type ScopeGroup,
@@ -33,7 +32,8 @@ const projects: ScopeProject[] = [
 ];
 
 const group = (fields: Partial<ScopeGroup> & Pick<ScopeGroup, "id" | "name">): ScopeGroup => ({
-  visibility: "org",
+  orgId: "org",
+  createdBy: "me",
   membership: "explicit",
   tagRule: [],
   memberIds: [],
@@ -44,12 +44,15 @@ const group = (fields: Partial<ScopeGroup> & Pick<ScopeGroup, "id" | "name">): S
 const platform = group({ id: "g-platform", name: "Platform", memberIds: ["forge", "reliant", "gone"] });
 const mobile = group({ id: "g-mobile", name: "Mobile", membership: "tag_rule", tagRule: ["team:mobile", "kind:expo"], memberIds: ["taskapp", "taskapp-2"] });
 
-describe("a group as the UI reads it", () => {
-  it("maps the wire group, an unset visibility read as private", () => {
+describe("a folder as the UI reads it", () => {
+  it("maps the wire group, leaving out the access settings the screens no longer have", () => {
     const wire = create(ProjectGroupSchema, {
       id: "g",
+      orgId: "org",
+      createdByUserId: "sam",
       name: "Mobile",
-      visibility: ResourceVisibility.UNSPECIFIED,
+      visibility: ResourceVisibility.PRIVATE,
+      shareAddedProjects: true,
       membership: ProjectGroupMembership.TAG_RULE,
       tagRule: ["team:mobile"],
       memberProjectIds: ["taskapp"],
@@ -58,13 +61,12 @@ describe("a group as the UI reads it", () => {
     expect(scopeGroupFromProto(wire)).toEqual({
       id: "g",
       name: "Mobile",
-      visibility: "private",
+      orgId: "org",
+      createdBy: "sam",
       membership: "tag_rule",
       tagRule: ["team:mobile"],
       memberIds: ["taskapp"],
       canEdit: false,
-      shareAddedProjects: false,
-      hasUnreadableMembers: false,
     });
   });
 });
@@ -107,7 +109,7 @@ describe("the switcher's list", () => {
     expect(foldUngrouped(projects, [platform]).folded.map((p) => p.id)).toEqual(["taskapp-2", "taskapp", "temp"]);
   });
 
-  it("folds nothing with no groups, or when the person shows ungrouped projects", () => {
+  it("folds nothing with no folders, or when the person shows the projects not in one", () => {
     expect(foldUngrouped(projects, []).folded).toEqual([]);
     expect(foldUngrouped(projects, [platform], { showUngrouped: true }).folded).toEqual([]);
   });
@@ -118,57 +120,39 @@ describe("the switcher's list", () => {
   });
 });
 
-describe("the group editor's rules", () => {
+describe("the folder editor's rules", () => {
   const draft = (patch: Partial<GroupDraft>): GroupDraft => ({ ...emptyGroupDraft(), name: "Web", memberIds: ["forge"], ...patch });
 
-  it("a new group starts explicit and private", () => {
-    expect(emptyGroupDraft()).toEqual({ name: "", membership: "explicit", memberIds: [], tagRule: [], visibility: "private" });
+  it("a new folder starts empty, and a folder's draft is its name and projects", () => {
+    expect(emptyGroupDraft()).toEqual({ name: "", memberIds: [] });
+    expect(draftOfGroup(platform)).toEqual({ name: "Platform", memberIds: ["forge", "reliant", "gone"] });
   });
 
-  it("needs a name, unique among the viewer's groups", () => {
-    expect(validateGroupDraft(draft({ name: "  " }), { isAdmin: true }).name).toBe("Give the group a name.");
-    expect(validateGroupDraft(draft({ name: "x".repeat(101) }), { isAdmin: true }).name).toMatch(/At most 100/);
-    expect(validateGroupDraft(draft({ name: "platform" }), { isAdmin: true, otherNames: ["Platform"] }).name).toMatch(/already have/);
-    expect(hasErrors(validateGroupDraft(draft({}), { isAdmin: false }))).toBe(false);
+  it("needs a name, unique among the viewer's own folders", () => {
+    expect(validateGroupDraft(draft({ name: "  " })).name).toBe("Give the folder a name.");
+    expect(validateGroupDraft(draft({ name: "x".repeat(101) })).name).toMatch(/At most 100/);
+    expect(validateGroupDraft(draft({ name: "platform" }), { otherNames: ["Platform"] }).name).toBe("You already have a folder with this name.");
+    expect(hasErrors(validateGroupDraft(draft({})))).toBe(false);
   });
 
-  it("an explicit group needs a project; a tag rule needs a well-formed tag", () => {
-    expect(validateGroupDraft(draft({ memberIds: [] }), { isAdmin: true }).members).toBe("Pick at least one project.");
-    expect(validateGroupDraft(draft({ membership: "tag_rule", tagRule: [] }), { isAdmin: true }).tagRule).toBe("Add at least one tag.");
-    expect(validateGroupDraft(draft({ membership: "tag_rule", tagRule: ["Team:Mobile"] }), { isAdmin: true }).tagRule).toMatch(/key:value/);
-    // The other kind's list does not count.
-    expect(validateGroupDraft(draft({ membership: "tag_rule", tagRule: ["team:mobile"], memberIds: [] }), { isAdmin: true })).toEqual({});
+  it("needs a project, except where a tag rule chooses them", () => {
+    expect(validateGroupDraft(draft({ memberIds: [] })).members).toBe("Pick at least one project.");
+    expect(validateGroupDraft(draft({ memberIds: [] }), { membership: "tag_rule" })).toEqual({});
   });
+});
 
-  it("only an org owner or admin shares a group with the org", () => {
-    expect(validateGroupDraft(draft({ visibility: "org" }), { isAdmin: false }).visibility).toMatch(/owner or admin/);
-    expect(validateGroupDraft(draft({ visibility: "org" }), { isAdmin: true }).visibility).toBeUndefined();
-    // An org group someone may already edit stays shared.
-    expect(validateGroupDraft(draft({ visibility: "org" }), { isAdmin: false, wasOrg: true }).visibility).toBeUndefined();
-  });
-
-  it("creates with the kind's own list only", () => {
-    const req = createGroupRequest({ name: " Mobile ", membership: "tag_rule", memberIds: ["forge"], tagRule: ["team:mobile"], visibility: "org" }, "org-1");
-    expect(req).toMatchObject({
-      orgId: "org-1",
-      name: "Mobile",
-      visibility: ResourceVisibility.ORG,
-      membership: ProjectGroupMembership.TAG_RULE,
-      memberProjectIds: [],
-      tagRule: ["team:mobile"],
-    });
-  });
-
-  it("updates only what changed", () => {
-    const unchanged = updateGroupRequest(platform, draftOfGroup(platform));
-    expect(unchanged.groupId).toBe("g-platform");
-    for (const field of ["name", "visibility", "membership", "members", "tagRule"] as const) expect(unchanged[field]).toBeUndefined();
-    const renamed = updateGroupRequest(platform, { ...draftOfGroup(platform), name: "Infra", memberIds: ["forge"] });
-    expect(renamed.name).toBe("Infra");
-    expect(renamed.members?.projectIds).toEqual(["forge"]);
-    const toRule = updateGroupRequest(platform, { ...draftOfGroup(platform), membership: "tag_rule", tagRule: ["team:platform"] });
-    expect(toRule.membership).toBe(ProjectGroupMembership.TAG_RULE);
-    expect(toRule.tagRule?.tags).toEqual(["team:platform"]);
-    expect(toRule.members).toBeUndefined();
+describe("two folders with one name", () => {
+  it("say who made each, and folders with a name of their own say nothing", () => {
+    const folders = [
+      group({ id: "mine", name: "Platform" }),
+      group({ id: "sams", name: "platform ", createdBy: "sam" }),
+      group({ id: "unknown", name: "Platform", createdBy: "gone" }),
+      group({ id: "web", name: "Web", createdBy: "sam" }),
+    ];
+    expect([...creatorsOfNamesakes(folders, new Map([["sam", "Sam"]]), "me")]).toEqual([
+      ["mine", "by you"],
+      ["sams", "by Sam"],
+      ["unknown", "by a member"],
+    ]);
   });
 });

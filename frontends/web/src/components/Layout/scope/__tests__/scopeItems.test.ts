@@ -49,7 +49,7 @@ const rows: CatalogRow[] = [app("guides-sandbox-hosting", 4), project("keep-me",
 const listed = (items: ScopeItem[]) =>
   items.flatMap((item) => (item.type === "project" ? [item.key] : item.type === "fold" ? item.folded.map((r) => `fold:${r.key}`) : item.type === "apps" ? [`apps:${item.count}`] : []));
 
-const platform: ScopeGroup = { id: "g1", name: "Platform", visibility: "org", membership: "explicit", tagRule: [], memberIds: ["keep-me"], canEdit: true };
+const platform: ScopeGroup = { id: "g1", name: "Platform", orgId: "org", createdBy: "me", membership: "explicit", tagRule: [], memberIds: ["keep-me"], canEdit: true };
 
 const build = (query: string, hidden: string[] = [], { keep = [] as string[], groups = [] as ScopeGroup[], from = rows } = {}) =>
   buildScopeItems({ rows: from, groups, tags: [], pinned: new Set(), hidden: new Set(hidden), query, showUngrouped: false, expanded: false, keep });

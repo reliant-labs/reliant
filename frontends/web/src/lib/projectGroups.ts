@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * PROJECT GROUPS AND TAGS AS SCOPES (owner, 2026-11-29): the pure model under
- * the scope switcher, the breadcrumb and the group editor.
+ * FOLDERS AND TAGS AS SCOPES (owner, 2026-11-29): the pure model under the
+ * scope switcher, the breadcrumb, the folder editor and folder sharing. A
+ * folder is the API's ProjectGroup; the screens only ever say "folder".
  *
  *   ScopeGroup      a ProjectGroup as the UI reads it (ListProjectGroups: its
  *                   members already resolved for the viewer, server-side);
@@ -10,8 +11,10 @@
  *                   shows: a group's members, or every listed project
  *                   carrying one of the tags (a tag rule is an OR, by name);
  *   foldUngrouped   which projects the switcher lists and which it folds;
- *   GroupDraft      the editor's form, validateGroupDraft its rules, and the
- *                   create / update requests it sends.
+ *   GroupDraft      the editor's form and validateGroupDraft its rules;
+ *   folderRequest   the ONE builder of every create and update the folder
+ *                   screens send (projectGroups.folderRequests.test.ts holds
+ *                   every screen to it).
  *
  * A group never widens access: the server resolves members per viewer, and
  * this model only ever narrows them further to the projects listed.
@@ -26,7 +29,6 @@ import {
   CreateProjectGroupRequestSchema,
   ProjectGroupMembersSchema,
   ProjectGroupMembership,
-  ProjectGroupTagRuleSchema,
   UpdateProjectGroupRequestSchema,
   type CreateProjectGroupRequest,
   type ProjectGroup,
@@ -35,54 +37,40 @@ import {
 
 import { normalizeTag, type ScopeLens } from "./urlState/shellScope";
 
-export type GroupVisibility = "private" | "org";
 export type GroupMembership = "explicit" | "tag_rule";
 
 export interface ScopeGroup {
   id: string;
   name: string;
-  visibility: GroupVisibility;
+  /** The org it belongs to; null in a deployment with no organizations. */
+  orgId: string | null;
+  /** Who made it: shown when two folders have one name. */
+  createdBy: string;
+  /** "tag_rule" (deprecated) only for a folder an older client made one. */
   membership: GroupMembership;
   /** A tag rule's tags (an OR); [] for an explicit group. */
   tagRule: string[];
   /** The members the viewer may read, in group order. */
   memberIds: string[];
-  /** Whether the viewer may change or delete it (the server decides: its creator, or an org admin for an org group). */
-  canEdit: boolean;
-  /** An explicit org group shares each project its editor adds that they own (ProjectGroup.share_added_projects). */
-  shareAddedProjects?: boolean;
   /**
-   * The group lists projects the viewer may not read: other people's private
-   * projects (ProjectGroup.has_unreadable_members). Never which, or how many.
+   * Whether the viewer may rename or delete it (the server decides: its
+   * creator, or an org admin). Anyone who sees a folder may still add and take
+   * out their own projects.
    */
-  hasUnreadableMembers?: boolean;
+  canEdit: boolean;
 }
 
 export function scopeGroupFromProto(group: ProjectGroup): ScopeGroup {
   return {
     id: group.id,
     name: group.name,
-    // A server that predates sharing reads as private.
-    visibility: group.visibility === ResourceVisibility.ORG ? "org" : "private",
+    orgId: group.orgId || null,
+    createdBy: group.createdByUserId,
     membership: group.membership === ProjectGroupMembership.TAG_RULE ? "tag_rule" : "explicit",
     tagRule: [...group.tagRule],
     memberIds: [...group.memberProjectIds],
     canEdit: group.canEdit,
-    shareAddedProjects: group.shareAddedProjects,
-    hasUnreadableMembers: group.hasUnreadableMembers,
   };
-}
-
-/**
- * Whether an org group resolves to nothing for the viewer only because its
- * projects are private to other people: it says so, rather than look empty
- * or broken. Never how many there are, or which.
- */
-/** What an org group whose projects are not shared with the viewer says in place of its members. */
-export const NOT_SHARED_WITH_YOU = "Its projects aren’t shared with you yet";
-
-export function groupNotSharedWithViewer(group: Pick<ScopeGroup, "visibility" | "memberIds" | "hasUnreadableMembers">): boolean {
-  return group.visibility === "org" && group.memberIds.length === 0 && !!group.hasUnreadableMembers;
 }
 
 /** What the model needs of a project. */
@@ -184,95 +172,48 @@ export function tagCountsOf(projects: readonly ScopeProject[]): { tag: string; c
   return [...counts].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
 }
 
-// ── The group editor ────────────────────────────────────────────────────────
+// ── The folder editor ───────────────────────────────────────────────────────
 
 /** CreateProjectGroupRequest's limits. */
 export const GROUP_NAME_MAX = 100;
 export const GROUP_MEMBERS_MAX = 200;
-export const GROUP_TAGS_MAX = 20;
 
 export interface GroupDraft {
   name: string;
-  membership: GroupMembership;
-  /** Explicit members, in order. */
+  /** Its projects, in order. */
   memberIds: string[];
-  /** The tag rule (an OR). */
-  tagRule: string[];
-  visibility: GroupVisibility;
-  /** "Share projects added to this group later" (an explicit org group's only). */
-  shareAddedProjects?: boolean;
 }
 
-export type GroupDraftField = "name" | "members" | "tagRule" | "visibility";
+export type GroupDraftField = "name" | "members";
 export type GroupDraftErrors = Partial<Record<GroupDraftField, string>>;
 
-/** A new group's form: explicit, just me (anyone may make one; sharing it is an admin's). */
 export function emptyGroupDraft(): GroupDraft {
-  return { name: "", membership: "explicit", memberIds: [], tagRule: [], visibility: "private" };
+  return { name: "", memberIds: [] };
 }
 
 export function draftOfGroup(group: ScopeGroup): GroupDraft {
-  return {
-    name: group.name,
-    membership: group.membership,
-    memberIds: [...group.memberIds],
-    tagRule: [...group.tagRule],
-    visibility: group.visibility,
-    shareAddedProjects: !!group.shareAddedProjects,
-  };
-}
-
-/** Whether `draft` keeps "share projects added later" on: only an explicit org group can. */
-export function sharesAddedProjects(draft: GroupDraft): boolean {
-  return !!draft.shareAddedProjects && draft.visibility === "org" && draft.membership === "explicit";
-}
-
-/** What the group editor needs of a project to offer sharing it. */
-export interface ShareableScopeProject extends ScopeProject {
-  /** The viewer owns it and may share it (components/Sharing canShareProject). */
-  shareable: boolean;
-  /** Already shared with the org. */
-  shared: boolean;
+  return { name: group.name, memberIds: [...group.memberIds] };
 }
 
 /**
- * The projects of `draft` (its picked members, or what its tag rule matches
- * now) the viewer could share with the org: their own, still private, in the
- * group's order. Empty unless the draft is an org group. Another person's
- * project is never among them: only its owner shares it.
- */
-export function privateOwnMembers(draft: GroupDraft, projects: readonly ShareableScopeProject[]): ShareableScopeProject[] {
-  if (draft.visibility !== "org") return [];
-  const members =
-    draft.membership === "explicit"
-      ? draft.memberIds.flatMap((id) => projects.find((p) => p.id === id) ?? [])
-      : (projectsTagged(projects, draft.tagRule) as ShareableScopeProject[]);
-  return members.filter((p) => p.shareable && !p.shared);
-}
-
-/**
- * What stops `draft` from being saved, by field. `isAdmin`: the viewer is an
- * owner or admin of the org (only they may share a group with the org).
- * `otherNames`: the names of the viewer's other groups (a second "Platform"
- * would be two switcher rows nobody can tell apart).
+ * What stops `draft` from being saved, by field. `otherNames`: the names of
+ * the viewer's other folders (a second "Platform" of their own would be two
+ * switcher rows with nothing to tell them apart). A tag-rule folder lists no
+ * projects to check.
  */
 export function validateGroupDraft(
   draft: GroupDraft,
-  { isAdmin, otherNames = [], wasOrg = false }: { isAdmin: boolean; otherNames?: readonly string[]; wasOrg?: boolean },
+  { otherNames = [], membership = "explicit" }: { otherNames?: readonly string[]; membership?: GroupMembership } = {},
 ): GroupDraftErrors {
   const errors: GroupDraftErrors = {};
   const name = draft.name.trim();
-  if (!name) errors.name = "Give the group a name.";
+  if (!name) errors.name = "Give the folder a name.";
   else if (name.length > GROUP_NAME_MAX) errors.name = `At most ${GROUP_NAME_MAX} characters.`;
-  else if (otherNames.some((other) => other.trim().toLowerCase() === name.toLowerCase())) errors.name = "You already have a group with this name.";
-  if (draft.membership === "explicit") {
+  else if (otherNames.some((other) => other.trim().toLowerCase() === name.toLowerCase())) errors.name = "You already have a folder with this name.";
+  if (membership === "explicit") {
     if (draft.memberIds.length === 0) errors.members = "Pick at least one project.";
     else if (draft.memberIds.length > GROUP_MEMBERS_MAX) errors.members = `At most ${GROUP_MEMBERS_MAX} projects.`;
-  } else if (draft.tagRule.length === 0) errors.tagRule = "Add at least one tag.";
-  else if (draft.tagRule.length > GROUP_TAGS_MAX) errors.tagRule = `At most ${GROUP_TAGS_MAX} tags.`;
-  else if (draft.tagRule.some((tag) => normalizeTag(tag) !== tag)) errors.tagRule = "Tags are key:value, like team:mobile.";
-  // Sharing with the org is an admin's; an org group an admin made stays shared when someone else may edit it.
-  if (draft.visibility === "org" && !isAdmin && !wasOrg) errors.visibility = "Only an org owner or admin can share a group with everyone.";
+  }
   return errors;
 }
 
@@ -280,64 +221,85 @@ export function hasErrors(errors: GroupDraftErrors): boolean {
   return Object.keys(errors).length > 0;
 }
 
-const VISIBILITY: Record<GroupVisibility, ResourceVisibility> = { private: ResourceVisibility.PRIVATE, org: ResourceVisibility.ORG };
-const MEMBERSHIP: Record<GroupMembership, ProjectGroupMembership> = {
-  explicit: ProjectGroupMembership.EXPLICIT,
-  tag_rule: ProjectGroupMembership.TAG_RULE,
-};
+// ── What the folder screens send ────────────────────────────────────────────
+
+export interface NewFolder {
+  kind: "create";
+  orgId: string | null | undefined;
+  name: string;
+  memberIds: readonly string[];
+}
+
+export type FolderEdit =
+  /** Its name and projects, from someone who may edit it. */
+  | { kind: "edit"; group: ScopeGroup; name: string; memberIds: readonly string[] }
+  /** The viewer adding or taking out their own projects in a folder they may not edit. */
+  | { kind: "members"; group: ScopeGroup; memberIds: readonly string[] }
+  /** Sharing the viewer's own projects in it, in a folder they may edit. */
+  | { kind: "share"; group: ScopeGroup; projectIds: readonly string[] };
 
 /**
- * `shareProjectIds`: the viewer's own private members to share with the org in
- * the same call (privateOwnMembers), for an org group only.
+ * The request for one change to a folder. Every folder screen builds its
+ * request here, because two things must be on all of them:
+ *
+ *   folder_rules          the opt-in for a folder's rules (owners pick, one
+ *                         folder each). Without it the server uses the old
+ *                         group rules.
+ *   share_added_projects  false: a folder never shares what is added to it,
+ *                         and one that had that on has it turned off.
+ *
+ * A folder has no access setting: it is the org's, seen by those who can open
+ * a project in it (PRIVATE only where there are no organizations, which
+ * refuses ORG). Someone who may not edit it sends their member change alone:
+ * the server refuses anything else from them.
  */
-export function createGroupRequest(draft: GroupDraft, orgId: string | null | undefined, shareProjectIds: readonly string[] = []): CreateProjectGroupRequest {
-  const explicit = draft.membership === "explicit";
-  return create(CreateProjectGroupRequestSchema, {
-    orgId: orgId ?? undefined,
-    name: draft.name.trim(),
-    visibility: VISIBILITY[draft.visibility],
-    membership: MEMBERSHIP[draft.membership],
-    memberProjectIds: explicit ? draft.memberIds : [],
-    tagRule: explicit ? [] : draft.tagRule,
-    shareProjectIds: draft.visibility === "org" ? [...shareProjectIds] : [],
-    shareAddedProjects: sharesAddedProjects(draft),
+export function folderRequest(change: NewFolder): CreateProjectGroupRequest;
+export function folderRequest(change: FolderEdit): UpdateProjectGroupRequest;
+export function folderRequest(change: NewFolder | FolderEdit): CreateProjectGroupRequest | UpdateProjectGroupRequest {
+  if (change.kind === "create") {
+    return create(CreateProjectGroupRequestSchema, {
+      orgId: change.orgId ?? undefined,
+      name: change.name.trim(),
+      visibility: change.orgId ? ResourceVisibility.ORG : ResourceVisibility.PRIVATE,
+      membership: ProjectGroupMembership.EXPLICIT,
+      memberProjectIds: [...change.memberIds],
+      shareAddedProjects: false,
+      folderRules: true,
+    });
+  }
+  const { group } = change;
+  const base = { groupId: group.id, folderRules: true };
+  const members = (ids: readonly string[]) => create(ProjectGroupMembersSchema, { projectIds: [...ids] });
+  if (change.kind === "members") return create(UpdateProjectGroupRequestSchema, { ...base, members: members(change.memberIds) });
+
+  const asEditor = { ...base, visibility: group.orgId ? ResourceVisibility.ORG : undefined, shareAddedProjects: false };
+  if (change.kind === "share") return create(UpdateProjectGroupRequestSchema, { ...asEditor, shareProjectIds: [...change.projectIds] });
+
+  const name = change.name.trim();
+  const sameMembers = change.memberIds.length === group.memberIds.length && change.memberIds.every((id, i) => id === group.memberIds[i]);
+  return create(UpdateProjectGroupRequestSchema, {
+    ...asEditor,
+    name: name !== group.name ? name : undefined,
+    members: group.membership === "explicit" && !sameMembers ? members(change.memberIds) : undefined,
   });
 }
 
 /**
- * The fields `draft` changes from `group`: unset fields are left alone
- * (UpdateProjectGroupRequest). `shareProjectIds` as createGroupRequest's;
- * `keepPrivateProjectIds` are the projects the person left unticked, which
- * the server must not share even while the group shares what is added.
+ * Who made each folder whose name another one has too ("by you", "by Sam"),
+ * by folder id: what tells the two apart in a list. Folders with a name of
+ * their own have no entry.
  */
-export function updateGroupRequest(
-  group: ScopeGroup,
-  draft: GroupDraft,
-  shareProjectIds: readonly string[] = [],
-  keepPrivateProjectIds: readonly string[] = [],
-): UpdateProjectGroupRequest {
-  const name = draft.name.trim();
-  const explicit = draft.membership === "explicit";
-  const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
-  return create(UpdateProjectGroupRequestSchema, {
-    groupId: group.id,
-    name: name !== group.name ? name : undefined,
-    visibility: draft.visibility !== group.visibility ? VISIBILITY[draft.visibility] : undefined,
-    membership: draft.membership !== group.membership ? MEMBERSHIP[draft.membership] : undefined,
-    members:
-      explicit && (draft.membership !== group.membership || !sameList(draft.memberIds, group.memberIds))
-        ? create(ProjectGroupMembersSchema, { projectIds: draft.memberIds })
-        : undefined,
-    tagRule:
-      !explicit && (draft.membership !== group.membership || !sameList(draft.tagRule, group.tagRule))
-        ? create(ProjectGroupTagRuleSchema, { tags: draft.tagRule })
-        : undefined,
-    shareProjectIds: draft.visibility === "org" ? [...shareProjectIds] : [],
-    keepPrivateProjectIds: [...keepPrivateProjectIds],
-    // Only an explicit org group carries it; making the group private or a tag rule clears it on the server.
-    shareAddedProjects:
-      draft.visibility === "org" && draft.membership === "explicit" && sharesAddedProjects(draft) !== !!group.shareAddedProjects
-        ? sharesAddedProjects(draft)
-        : undefined,
-  });
+export function creatorsOfNamesakes(
+  groups: readonly ScopeGroup[],
+  names: ReadonlyMap<string, string>,
+  selfId: string | null | undefined,
+): Map<string, string> {
+  const key = (group: ScopeGroup) => group.name.trim().toLowerCase();
+  const count = new Map<string, number>();
+  for (const group of groups) count.set(key(group), (count.get(key(group)) ?? 0) + 1);
+  return new Map(
+    groups
+      .filter((group) => (count.get(key(group)) ?? 0) > 1)
+      .map((group) => [group.id, group.createdBy === selfId ? "by you" : `by ${names.get(group.createdBy) ?? "a member"}`]),
+  );
 }

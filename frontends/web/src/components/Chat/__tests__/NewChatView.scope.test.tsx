@@ -168,7 +168,8 @@ const FAILED = ProjectInstallState.FAILED;
 const group = (id: string, name: string, memberIds: string[], extra: Record<string, unknown> = {}) => ({
   id,
   name,
-  visibility: "private",
+  orgId: "org",
+  createdBy: "me",
   memberIds,
   membership: "explicit",
   tagRule: [],
@@ -266,7 +267,7 @@ describe("NewChatView: what a new chat starts on", () => {
     render(<NewChatView tabId="t1" showProjectChip />);
     expect(screen.getByTestId("new-chat-scope-chip")).toHaveAttribute("data-scope", "group");
     expect(screen.getByTestId("chat-scope-strip")).toHaveTextContent(
-      "Group chat · works across forge, reliant and control-plane, checked out side by side on laptop",
+      "Folder chat · works across forge, reliant and control-plane, checked out side by side on laptop",
     );
     expect(screen.getByTestId("composer-placeholder")).toHaveTextContent("Describe a change across Platform…");
     await send();
@@ -282,7 +283,7 @@ describe("NewChatView: what a new chat starts on", () => {
     expect(screen.getByTestId("new-chat-scope-chip")).toHaveAttribute("data-scope", "project");
     expect(screen.getByRole("button", { name: "Chat without a project" })).toBeVisible();
     expect(screen.getByTestId("chat-scope-strip")).toHaveTextContent(
-      "Project chat · works in reliant on laptop. Start in a group to reach more repos.",
+      "Project chat · works in reliant on laptop. Start in a folder to reach more repos.",
     );
     await send();
     expect(sent()?.about).toEqual({});
@@ -394,7 +395,7 @@ describe("NewChatView: what a new chat starts on", () => {
     expect(startChat).toHaveBeenCalledTimes(1);
     const [, options] = toastError.mock.calls[0] as [string, { description: string; action?: { label: string } }];
     expect(options.description).toContain(
-      "notes is a folder on old-branch with no repository to clone, so it can't be put on laptop. Start the chat on old-branch or take notes out of the group.",
+      "notes is a folder on old-branch with no repository to clone, so it can't be put on laptop. Start the chat on old-branch or take notes out of the folder you picked.",
     );
     expect(options.action?.label).toBe("Switch to old-branch");
     expect(screen.getByTestId("composer-prefill")).toHaveTextContent("refactor the parser");
@@ -445,7 +446,7 @@ describe("NewChatView: what a new chat starts on", () => {
     expect(mocks.openNewChat).toHaveBeenCalledWith({ projectId: "p4", daemonId: "d-laptop" });
   });
 
-  it("+ New group opens the shell's group editor, and the chat starts on the group it creates", async () => {
+  it("+ New folder opens the shell's folder editor, and the chat starts on the folder it creates", async () => {
     // The nav's editor, listening as it does when mounted (Layout/scope/GroupEditor.tsx).
     const unlisten = listenForGroupEditorRequests();
     try {
@@ -467,7 +468,7 @@ describe("NewChatView: what a new chat starts on", () => {
     }
   });
 
-  it("offers no + New group on a server without groups", async () => {
+  it("offers no + New folder on a server without folders", async () => {
     mocks.groupsAvailable = false;
     mocks.groups = [];
     render(<NewChatView tabId="t1" showProjectChip />);

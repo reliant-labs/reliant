@@ -114,7 +114,6 @@ import { WaitingOnBillingCard } from "../Apps/WaitingOnBillingCard";
 import { orgPath } from "../Forge/Console/paths";
 import { useOrgAuthority, type OrgAuthority } from "../Forge/orgAuthority";
 import { ProjectsOverview } from "../Forge/Console/ProjectsOverview";
-import { GroupShareWarning } from "../Layout/scope/GroupShareWarning";
 import { AreaShell } from "../Layout/AreaShell";
 import { useShellSeveral } from "../Layout/sidebar/shellProject";
 import { ForgeFirstRun } from "../ForgeShell/ForgeFirstRun";
@@ -460,8 +459,6 @@ export function ProjectsBody() {
         actions={actions}
         className="mb-0"
       />
-
-      <GroupShareWarning />
 
       {welcomed && <WelcomePanel needsComputer={needsMachine} hasComputer={hasMachine} onBuild={startBuilding} onDismiss={welcome.dismiss} />}
 

@@ -37,7 +37,7 @@ vi.mock("@/hooks/project-queries", async (original) => ({
   useProjects: () => ({ projects: PROJECTS, isLoading: false, error: null, refetch: () => {} }),
 }));
 const groupOf = (id: string, memberIds: string[]): ScopeGroup => ({
-  id, name: id, visibility: "org", membership: "explicit", tagRule: [], memberIds, canEdit: true,
+  id, name: id, orgId: "org", createdBy: "me", membership: "explicit", tagRule: [], memberIds, canEdit: true,
 });
 const seen = vi.hoisted(() => ({ groups: undefined as ScopeGroup[] | undefined, reads: 0 }));
 vi.mock("@/hooks/project-group-queries", async (original) => ({

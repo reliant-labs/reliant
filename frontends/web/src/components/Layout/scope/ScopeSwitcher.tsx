@@ -1,20 +1,21 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * THE SCOPE SWITCHER (project groups, owner 2026-11-29; mockups-nav
+ * THE SCOPE SWITCHER (folders, owner 2026-11-29; mockups-nav
  * scope-switcher.png): what the shell is about, picked in one panel. It grew
  * out of the project selector (Projects/ProjectSelector.tsx) and reads the
  * same catalog (useSelectorCatalog) and pins; the selector itself stays the
  * picker of ONE project or app (a new chat's project, the console's app).
  *
  *   All projects
- *   Groups      each with its members (a run of initials and names, or its tag
- *               rule and count), "Just you" on a private one, a pencil on
- *               the ones the viewer may edit; + New group
- *   Projects    the projects in some group, pinned, or in view, each with the
- *               groups it is in and "Shared" when the org sees it; the rest
- *               folded under "N ungrouped" (Show), or listed when the person
- *               asked (Settings → Navigation & scope)
+ *   Folders     each with its projects (a run of initials and names, or its tag
+ *               rule and count), its creator where two folders share a name,
+ *               Share, and a pencil where the editor has something for the
+ *               viewer (useCanEditFolder); + New folder
+ *   Projects    the projects in some folder, pinned, or in view, each with the
+ *               folder it is in and "Shared" when the org sees it; the rest
+ *               folded under "N not in a folder" (Show), or listed when the
+ *               person asked (Settings → Navigation & scope)
  *   N apps without a project
  *               one row for the org's hosted apps no project contains, and
  *               never the apps themselves: they are not projects (owner,
@@ -29,19 +30,15 @@
  * project selector. A hidden app is never counted: the Projects page leaves it
  * out until "Show hidden".
  *
- * Each of the person's own projects of an org has Share (the Share dialog,
- * which its host mounts so it outlives the panel).
+ * Each folder and each of the person's own projects of an org has Share (the
+ * Share dialog, which its host mounts so it outlives the panel).
  *
- * A group the viewer may edit offers Share while sharing would change
- * something: a private group (an org owner's or admin's to share), or an org
- * group holding projects of theirs the org can't see, which the row counts.
- *
- * A group or project with chats waiting on the person carries the sidebar's
- * needs-you dot; a group chat counts toward its group, never its primary
+ * A folder or project with chats waiting on the person carries the sidebar's
+ * needs-you dot; a folder's chat counts toward its folder, never its primary
  * project (hooks/useNeedsYouCounts).
  *
  * Keys (the Switch Project shortcut opens it): type to search (folded rows too); ↑ ↓ move; ↵ opens;
- * ⇧↵ on a project adds it to the projects in view, on a group shares it (its
+ * ⇧↵ on a project adds it to the projects in view, on a folder shares it (its
  * Share button is also in the Tab order); ⌫ in an empty search zooms out a
  * level; Escape closes.
  *
@@ -50,34 +47,35 @@
  */
 
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
-import { AppWindow, Check, ChevronRight, Lock, Pencil, Pin, Plus, Search, Users } from "lucide-react";
+import { AppWindow, Check, ChevronRight, Pencil, Pin, Plus, Search } from "lucide-react";
 import { createPortal } from "react-dom";
 
 import { useObsReadOnly } from "@/components/Forge/Observability/obsReadOnly";
 import { isSampleApp } from "@/components/Forge/Sample/sampleApp";
 import { useModalDialog } from "@/components/forge-ui/modal";
 import { ADD_PROJECT_LABEL } from "@/components/Projects/projectCopy";
-import { useIsOrgAdmin, useProjectTagCounts } from "@/hooks/project-group-queries";
+import { useProjectTagCounts } from "@/hooks/project-group-queries";
+import { useFolderCreators } from "@/hooks/useFolderCreators";
 import { useNeedsYouCounts } from "@/hooks/useNeedsYouCounts";
 import { useActiveOrg } from "@/hooks/useOrgs";
 import { useSidebarProjectPrefs } from "@/hooks/sidebar-project-queries";
 import { openAddProject } from "@/store/addProjectDialogStore";
 import { useShortcutLabel } from "@/store/shortcutsStore";
-import { foldUngrouped, groupNamesOf, groupNotSharedWithViewer, NOT_SHARED_WITH_YOU, tagCountsOf, tagRuleLabel, type ScopeGroup } from "@/lib/projectGroups";
+import { foldUngrouped, groupNamesOf, tagCountsOf, tagRuleLabel, type ScopeGroup } from "@/lib/projectGroups";
 import { lensKey } from "@/lib/urlState/shellScope";
 import { cn } from "@/lib/utils";
 import { compareByActivity, matchesQuery, type CatalogRow, type ProjectCatalogRow } from "@/services/projects/catalog";
 
 import { useSelectorCatalog } from "../../Projects/ProjectSelector";
-import { privateGroupProjects, useOwnOrgProjects } from "../../Sharing/ownProjects";
 import { useShareProjectDialog } from "../../Sharing/ProjectShareState";
-import { canShareProject, sharingAvailable } from "../../Sharing/shareTargets";
+import type { ShareTarget } from "../../Sharing/ShareDialog";
+import { canShareFolder, canShareProject } from "../../Sharing/shareTargets";
 import { ProjectMark } from "../ProjectMark";
 import { scopeProjectsOf } from "../sidebar/shellProject";
 import { openGroupEditor } from "./groupEditorStore";
-import { projectCount } from "./GroupSharePrompt";
 import { AllMark, GroupMark, MarkStack, TagText } from "./ScopeMarks";
 import { useScopeActions, useScopeGroups, useScopeNow } from "./scopeActions";
+import { useCanEditFolder } from "./useCanEditFolder";
 
 // ── The items ───────────────────────────────────────────────────────────────
 
@@ -85,7 +83,7 @@ export type ScopeItem =
   | { type: "all"; key: "all"; count: number }
   | { type: "group"; key: string; group: ScopeGroup; memberNames: string[] }
   | { type: "project"; key: string; row: ProjectCatalogRow; groupNames: string[]; pinned: boolean }
-  /** The projects in no group. */
+  /** The projects in no folder. */
   | { type: "fold"; key: "fold"; folded: ProjectCatalogRow[]; expanded: boolean }
   /** The way to the apps no project contains, which are not listed here. */
   | { type: "apps"; key: "apps"; count: number }
@@ -211,8 +209,8 @@ export interface ScopeSwitcherPanelProps {
   inputRef?: React.RefObject<HTMLInputElement | null>;
   /** Restores focus to the trigger after closing Add project. */
   addProjectFallbackFocus?: () => void;
-  /** A row's Share: the host closes the panel and shows the project's dialog. Omitted, rows offer none. */
-  onShare?: (project: ProjectCatalogRow["project"]) => void;
+  /** A row's Share: the host closes the panel and shows the dialog. Omitted, rows offer none. */
+  onShare?: (target: ShareTarget) => void;
 }
 
 export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: givenInputRef, addProjectFallbackFocus, onShare }: ScopeSwitcherPanelProps) {
@@ -231,8 +229,8 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
   const [expanded, setExpanded] = useState(false);
   const { active: org } = useActiveOrg();
   const orgName = org?.name ?? "your organization";
-  const isAdmin = useIsOrgAdmin();
-  const own = useOwnOrgProjects(org?.id);
+  const creators = useFolderCreators(groups);
+  const canEditFolder = useCanEditFolder();
   const ownInputRef = useRef<HTMLInputElement | null>(null);
   const inputRef = givenInputRef ?? ownInputRef;
   const listId = useId();
@@ -273,31 +271,12 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
     el?.scrollIntoView?.({ block: "nearest" });
   }, [active]);
 
-  /**
-   * What sharing `group` would offer the viewer's own private projects, or
-   * null where Share would change nothing or isn't theirs to do. Sharing a
-   * private group with the org is an owner's or admin's.
-   */
-  const shareOf = (group: ScopeGroup) => {
-    if (!sharingAvailable() || !group.canEdit || own.isLoading) return null;
-    const candidates = privateGroupProjects(group, own.projects);
-    if (group.visibility === "org") return candidates.length > 0 ? candidates : null;
-    return isAdmin ? candidates : null;
-  };
-  const share = (group: ScopeGroup, candidates: ProjectCatalogRow["project"][]) => {
-    onClose();
-    openGroupEditor({ mode: "share", group, candidates: candidates.map(({ id, name }) => ({ id, name })) });
-  };
-
   const pick = (item: ScopeItem, shift = false) => {
     if (item.type === "fold") {
       setExpanded(!item.expanded);
       return;
     }
-    if (item.type === "group" && shift) {
-      const candidates = shareOf(item.group);
-      if (candidates) return share(item.group, candidates);
-    }
+    if (item.type === "group" && shift && onShare && canShareFolder(item.group)) return onShare({ type: "folder", group: item.group });
     onClose();
     if (item.type === "all") actions.goAll();
     else if (item.type === "group") actions.goLens({ kind: "group", groupId: item.group.id });
@@ -344,7 +323,7 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
   const groupsHeader = (
     <SectionHeader
       key="h:groups"
-      label="Groups"
+      label="Folders"
       action={
         available ? (
           <button
@@ -357,7 +336,7 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
             className="inline-flex items-center gap-1 rounded-md px-1 text-meta font-medium text-primary-ink hover:bg-foreground/5"
           >
             <Plus className="size-3.5" aria-hidden="true" />
-            New group
+            New folder
           </button>
         ) : undefined
       }
@@ -404,55 +383,49 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
       );
     } else if (item.type === "group") {
       const { group } = item;
-      const candidates = shareOf(group);
-      const stillPrivate = group.visibility === "org" ? privateGroupProjects(group, own.projects).length : 0;
+      const creator = creators.get(group.id);
       rendered.push(
         <div key={item.key} {...common} data-testid={`scope-group-${group.id}`} className={cn(ROW, "group/row h-11", (isActive || selected) && "bg-foreground/5")}>
           <GroupMark className="size-7" />
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate font-medium text-foreground">{group.name}</span>
+            <span className="flex min-w-0 items-baseline gap-1.5">
+              <span className="truncate font-medium text-foreground">{group.name}</span>
+              {creator ? (
+                <span className="shrink-0 text-meta text-muted-foreground" data-testid={`scope-group-creator-${group.id}`}>
+                  {creator}
+                </span>
+              ) : null}
+            </span>
             <span className="flex min-w-0 items-center gap-1.5 text-meta text-muted-foreground">
               {group.membership === "tag_rule" ? (
                 <span className="truncate">
                   <TagText tag={tagRuleLabel(group.tagRule)} className="text-meta" /> · {group.memberIds.length} {group.memberIds.length === 1 ? "project" : "projects"}
                 </span>
-              ) : groupNotSharedWithViewer(group) ? (
-                // An org group whose projects are all private to their owners: say so, never how many.
-                <span className="truncate" data-testid={`scope-group-not-shared-${group.id}`}>
-                  {NOT_SHARED_WITH_YOU}
-                </span>
               ) : (
                 <>
                   <MarkStack names={item.memberNames} />
-                  {stillPrivate > 0 ? (
-                    // What the org can't see matters more than the names, and the row has room for one.
-                    <span className="truncate font-medium text-foreground" data-testid={`scope-group-private-${group.id}`}>
-                      {projectCount(stillPrivate)} private
-                    </span>
-                  ) : (
-                    <span className="truncate">{item.memberNames.join(", ") || "No projects"}</span>
-                  )}
+                  <span className="truncate">{item.memberNames.join(", ") || "No projects"}</span>
                 </>
               )}
             </span>
           </span>
-          {candidates ? (
+          {onShare && canShareFolder(group) ? (
             <button
               type="button"
-              aria-label={`Share ${group.name} with ${orgName}`}
-              title={`Share ${group.name} with ${orgName} (⇧↵)`}
+              aria-label={`Share ${group.name}`}
+              title={`Share projects in ${group.name} with ${orgName} (⇧↵)`}
               data-testid={`scope-group-share-${group.id}`}
+              onPointerDown={(e) => e.preventDefault()}
               onClick={(e) => {
                 e.stopPropagation();
-                share(group, candidates);
+                onShare({ type: "folder", group });
               }}
-              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border px-2 text-meta font-medium text-primary-ink hover:bg-foreground/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex h-7 shrink-0 items-center rounded-md px-1.5 text-meta font-medium text-primary-ink hover:bg-foreground/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <Users className="size-3.5" aria-hidden="true" />
               Share
             </button>
           ) : null}
-          {group.canEdit ? (
+          {canEditFolder(group) ? (
             <button
               type="button"
               tabIndex={-1}
@@ -471,15 +444,7 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
             </button>
           ) : null}
           <NeedsYouDot count={needsYou.byGroup.get(group.id) ?? 0} testId={`scope-group-needs-you-${group.id}`} />
-          {selected ? (
-            <Check className="size-4 shrink-0 text-primary-ink" aria-hidden="true" />
-          ) : group.visibility === "private" ? (
-            <span className="flex shrink-0 items-center gap-1 text-meta text-muted-foreground" title="Just you">
-              <Lock className="size-3.5" aria-hidden="true" />
-              {/* Beside Share, the lock says it: the words would take the members' room. */}
-              <span className={cn(candidates && "sr-only")}>Just you</span>
-            </span>
-          ) : null}
+          {selected ? <Check className="size-4 shrink-0 text-primary-ink" aria-hidden="true" /> : null}
         </div>,
       );
     } else if (item.type === "project") {
@@ -508,7 +473,7 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
               onPointerDown={(e) => e.preventDefault()}
               onClick={(e) => {
                 e.stopPropagation();
-                onShare(project);
+                onShare({ type: "project", project });
               }}
               className="inline-flex h-7 shrink-0 items-center rounded-md px-1.5 text-meta font-medium text-primary-ink hover:bg-foreground/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
@@ -534,7 +499,7 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
         <div key={item.key} {...common} aria-selected={false} data-testid="scope-fold" className={cn(ROW, "h-8", isActive && "bg-foreground/5")}>
           <span className="size-5 shrink-0" aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate text-meta text-muted-foreground">
-            {item.expanded ? "Ungrouped projects" : `${names.length} ungrouped · ${names.join(", ")}`}
+            {item.expanded ? "Projects not in a folder" : `${names.length} not in a folder · ${names.join(", ")}`}
           </span>
           <span className="shrink-0 text-meta font-medium text-muted-foreground">{item.expanded ? "Hide" : "Show"}</span>
         </div>,
@@ -651,9 +616,10 @@ export function ScopeSwitcherDialog({ open, onClose, pathname }: { open: boolean
       onClose();
     },
   });
-  const onShare = (project: ProjectCatalogRow["project"]) => {
+  const onShare = (target: ShareTarget) => {
     setSharing(true);
-    share.openShare(project);
+    if (target.type === "project") share.openShare(target.project);
+    else if (target.type === "folder") share.openFolderShare(target.group);
   };
   useModalDialog({ open: open && !sharing, panelRef, onClose, initialFocus: () => inputRef.current });
   if (!open || typeof document === "undefined") return null;

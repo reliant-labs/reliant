@@ -5,21 +5,18 @@
  * button.
  *
  *   project  who can open it: only its owner, or everyone in its org
+ *   folder   the person's own projects in it (FolderShare.tsx)
  *   chat     the owner's share toggle, and one step back
  *
  * Sharing is a disclosure, so it says exactly what the org's members will and
  * will not see before the owner confirms it (control-plane
- * docs/design/org-sharing.md §2, §4). For a project that is the viewer's shape
- * of it (internal/projectproto ForViewer, and ListProjectsWithApps for a
- * viewer): its card, without the path on the owner's machine or its checkouts,
- * and repositories without their remotes. It never shares a chat that is not
- * shared itself (SharingService.SetProjectVisibility).
+ * docs/design/org-sharing.md §2, §4).
  *
  * A project is opened through useShareProjectDialog (ProjectShareState.tsx).
  */
 
 import { useId, useState, type ReactNode } from "react";
-import { Check, Lock, Users, X } from "lucide-react";
+import { Lock, Users } from "lucide-react";
 
 import Button from "@/components/forge-ui/button";
 import Modal from "@/components/forge-ui/modal";
@@ -27,32 +24,16 @@ import { ResourceVisibility } from "@/gen/reliant/v1/common_pb";
 import { useChat } from "@/hooks/chat-queries";
 import { useSetChatShared, useSetProjectShared } from "@/hooks/sharing-queries";
 import { useActiveOrg } from "@/hooks/useOrgs";
+import type { ScopeGroup } from "@/lib/projectGroups";
 import { toast } from "@/lib/toast-manager";
 import type { Project } from "@/store/projectStore";
 
+import { DisclosureList, PROJECT_APPS_NOTE, ProjectDisclosure } from "./ProjectDisclosure";
+import { FolderShare } from "./FolderShare";
 import { shareErrorMessage } from "./shareErrors";
 import { orgNameOf } from "./shareTargets";
 
-export type ShareTarget = { type: "project"; project: Project } | { type: "chat"; chatId: string };
-
-/** What a member of the org can see of a shared project, and what they cannot. */
-export const SHARED_PROJECT_SEES = [
-  "The project's name, description and git remote",
-  "Its repositories by name, and the apps found in its code",
-  "Its chats that you share, each one shared on its own",
-  // "Team" memory, not all of it: an org can keep the facts agents learned to
-  // their author (Settings › Memory); personal facts are never shared.
-  "Its team memory, never your personal facts",
-] as const;
-
-export const SHARED_PROJECT_DOES_NOT_SEE = [
-  "Any chat in it you have not shared",
-  "Where it is on your machine, or which machines have it",
-  "Anything they could act with: they cannot start a chat or a run in it, or change it",
-] as const;
-
-/** Sharing a project leaves its hosted apps as they are (deploy:read decides). */
-export const PROJECT_APPS_NOTE = "Project sharing doesn’t limit who sees its apps.";
+export type ShareTarget = { type: "project"; project: Project } | { type: "folder"; group: ScopeGroup } | { type: "chat"; chatId: string };
 
 /** What a member of the org can see of a shared chat, and what they cannot. */
 export const SHARED_CHAT_SEES = [
@@ -71,6 +52,7 @@ export const SHARED_CHAT_DOES_NOT_SEE = [
 /** Mounted while open: each opening starts from what is stored. */
 export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose: () => void }) {
   if (target.type === "project") return <ProjectShare project={target.project} onClose={onClose} />;
+  if (target.type === "folder") return <FolderShare group={target.group} onClose={onClose} />;
   return <ChatShare chatId={target.chatId} onClose={onClose} />;
 }
 
@@ -152,10 +134,7 @@ function ProjectShare({ project, onClose }: { project: Project; onClose: () => v
         </fieldset>
         {everyone && (
           <>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <DisclosureList title="Members can see" items={SHARED_PROJECT_SEES} kind="sees" />
-              <DisclosureList title="Members cannot see" items={SHARED_PROJECT_DOES_NOT_SEE} kind="hidden" />
-            </div>
+            <ProjectDisclosure />
             <p className="text-meta text-muted-foreground">
               Sharing the project shares none of its chats: share each chat you want them to read from the chat itself. An
               admin of {orgName} can make the project private again.
@@ -250,23 +229,5 @@ function ShareError({ children }: { children: ReactNode }) {
     <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-meta text-destructive-ink">
       {children}
     </p>
-  );
-}
-
-/** One column of a disclosure: what members see, or do not. */
-function DisclosureList({ title, items, kind }: { title: string; items: readonly string[]; kind: "sees" | "hidden" }) {
-  const Icon = kind === "sees" ? Check : X;
-  return (
-    <div className="rounded-md border border-border/60 bg-background p-3">
-      <p className="mb-2 text-xs font-medium text-muted-foreground">{title}</p>
-      <ul className="space-y-1.5">
-        {items.map((item) => (
-          <li key={item} className="flex gap-2 text-xs text-foreground">
-            <Icon className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" aria-hidden />
-            <span>{item}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }

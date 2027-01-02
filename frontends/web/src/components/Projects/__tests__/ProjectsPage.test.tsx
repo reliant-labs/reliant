@@ -198,6 +198,16 @@ beforeEach(() => {
 });
 
 describe("the Projects page", () => {
+  it("never says group: a folder is the word for a set of projects", () => {
+    render(<ProjectsBody />);
+    openApps();
+    const labels = [...document.body.querySelectorAll("[aria-label],[title],[placeholder]")].flatMap((el) =>
+      ["aria-label", "title", "placeholder"].map((name) => el.getAttribute(name) ?? ""),
+    );
+    // role="group" is markup, not words a person reads.
+    expect([document.body.textContent, ...labels].join(" | ")).not.toMatch(/\bgroups?\b/i);
+  });
+
   it("lists your projects, shared ones and apps without a project, each row opening its page", () => {
     render(<ProjectsBody />);
     openApps();

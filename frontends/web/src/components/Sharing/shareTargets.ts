@@ -41,6 +41,14 @@ export function canShareProject(project: { org_id?: string; viewer_access?: bool
 }
 
 /**
+ * Whether a folder has a Share button: it shares the projects in it with the
+ * folder's org, so there must be one, and a control plane to share through.
+ */
+export function canShareFolder(group: { orgId: string | null }): boolean {
+  return sharingAvailable() && !!group.orgId;
+}
+
+/**
  * The id of the caller's saved workflow that is shared with its org, to make
  * private (SetWorkflowDraftSharing), else null. The app no longer offers to
  * share one, so only one shared earlier, or by an older client, has anything

@@ -2030,7 +2030,7 @@ export function ChatShellNav({
             ) : undefined
           }
           actions={
-            <Tooltip content="New chat in this group" side="left" delay={300}>
+            <Tooltip content="New chat in this folder" side="left" delay={300}>
               <button
                 type="button"
                 aria-label={`New chat in ${section.groupName}`}
