@@ -11,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	enumspb "go.temporal.io/api/enums/v1"
 	historypb "go.temporal.io/api/history/v1"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/interceptor"
@@ -80,8 +81,9 @@ func TestTheLastOfAPauseAndAResumeStands(t *testing.T) {
 }
 
 // A history recorded without the order goes on as it did. Only a run that was
-// paused again after a resume it had not read records the marker, and only that
-// one cannot go back to a worker without the order.
+// paused again after a resume it had not read records the marker. While it
+// stands for that pause, a worker without the order cannot go on with it: it
+// would run past the pause, which its history does not.
 func TestStopOrderGate(t *testing.T) {
 	s := startCANProbeServer(t)
 	replay := func(h *historypb.History, order ...interceptor.WorkerInterceptor) error {
@@ -120,9 +122,19 @@ func TestStopOrderGate(t *testing.T) {
 			require.NoError(t, w.Start())
 			defer w.Stop()
 			if tc.markers > 0 {
+				var standing *historypb.History
 				require.Eventually(t, func() bool {
-					return changeMarkers(s.history(run.GetID(), run.GetRunID()), resumeBeforePauseChangeID) == tc.markers
-				}, 30*time.Second, 50*time.Millisecond)
+					standing = s.history(run.GetID(), run.GetRunID())
+					fired := 0
+					for _, ev := range standing.Events {
+						if ev.GetEventType() == enumspb.EVENT_TYPE_TIMER_FIRED {
+							fired++
+						}
+					}
+					return fired == 2 && standing.Events[len(standing.Events)-1].GetEventType() == enumspb.EVENT_TYPE_WORKFLOW_TASK_COMPLETED
+				}, 30*time.Second, 50*time.Millisecond, "the run stands at its pause check")
+				require.NoError(t, replay(standing, NewStopOrderInterceptor()))
+				require.ErrorContains(t, replay(standing), "extra replay command")
 				require.NoError(t, s.client.SignalWorkflow(ctx, run.GetID(), run.GetRunID(), "signal.resume", nil))
 			}
 			require.NoError(t, run.Get(ctx, nil))
@@ -130,9 +142,7 @@ func TestStopOrderGate(t *testing.T) {
 			h := s.history(run.GetID(), run.GetRunID())
 			require.Equal(t, tc.markers, changeMarkers(h, resumeBeforePauseChangeID))
 			require.NoError(t, replay(h, NewStopOrderInterceptor()))
-			if tc.markers > 0 {
-				require.Error(t, replay(h))
-			} else {
+			if tc.markers == 0 {
 				require.NoError(t, replay(h))
 			}
 		})

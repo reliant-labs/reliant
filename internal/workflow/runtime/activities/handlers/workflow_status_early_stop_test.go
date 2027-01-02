@@ -216,7 +216,7 @@ func TestWorkflowStatus_StartedKeepsAPauseOverAnEarlierOne(t *testing.T) {
 	history.after = func() {
 		if history.reads == 1 {
 			history.events = []*historypb.HistoryEvent{signalled(workflow.SignalPause)}
-			_, err := h.Repo().ORM().Exec(context.Background(), `UPDATE workflows SET state = state, updated_at = now()`)
+			_, err := h.Repo().ORM().Exec(context.Background(), `UPDATE workflows SET state = state`)
 			require.NoError(t, err)
 		}
 	}
