@@ -5,9 +5,11 @@ package project
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
+	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/controlplane"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -18,6 +20,9 @@ import (
 type moveApps struct {
 	// owned are the links whose app the org has.
 	owned []core.OwnedHostedApp
+	// purgeAfter is, by name, when each owned app scheduled for deletion
+	// may be purged.
+	purgeAfter map[string]time.Time
 	// gone are the links of apps the org no longer has (deleted on their
 	// own).
 	gone []core.OwnedHostedApp
@@ -64,10 +69,13 @@ func (s *Service) readMoveApps(ctx context.Context, bearer, orgID, projectID str
 		return moveApps{}, appsUnreadable(ctx, err)
 	}
 	has := make(map[string]bool, len(apps))
+	out := moveApps{purgeAfter: map[string]time.Time{}}
 	for _, a := range apps {
 		has[a.Name] = true
+		if a.PurgeAfter != nil {
+			out.purgeAfter[a.Name] = *a.PurgeAfter
+		}
 	}
-	var out moveApps
 	for _, l := range links {
 		if has[l.AppName] {
 			out.owned = append(out.owned, l)
@@ -112,7 +120,27 @@ func (s *Service) refuseOwnedApps(ctx context.Context, bearer, orgID, projectID 
 	if len(owned) == 0 {
 		return nil
 	}
-	return svcerr.Wrap(core.ProjectOwnsHostedAppsError(appNames(owned)))
+	blocking := make([]core.BlockingApp, 0, len(owned))
+	for _, l := range owned {
+		app := core.BlockingApp{Name: l.AppName}
+		if at, ok := apps.purgeAfter[l.AppName]; ok {
+			app.PurgeAfter = &at
+		}
+		blocking = append(blocking, app)
+	}
+	return svcerr.Wrap(core.ProjectOwnsHostedAppsError(blocking))
+}
+
+// scheduledAppsProto is the owned apps already scheduled for deletion, in
+// the order owned names them.
+func scheduledAppsProto(apps moveApps) []*pb.ProjectOrgMoveScheduledApp {
+	var out []*pb.ProjectOrgMoveScheduledApp
+	for _, l := range apps.owned {
+		if at, ok := apps.purgeAfter[l.AppName]; ok {
+			out = append(out, &pb.ProjectOrgMoveScheduledApp{Name: l.AppName, PurgeAfter: at.UTC().Format(time.RFC3339)})
+		}
+	}
+	return out
 }
 
 func appNames(links []core.OwnedHostedApp) []string {

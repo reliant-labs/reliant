@@ -177,6 +177,7 @@ RELIANT_WORKTREE_RECLAIM_CLEAN_IDLE kind=string flag="" default="24h" required=f
 RELIANT_WORKTREE_RECLAIM_GRACE kind=google.protobuf.Duration flag="" default="24h" required=false optional=false sensitive=false allowed=[] aliases=[]
 RELIANT_WORKTREE_RECLAIM_QUIET kind=google.protobuf.Duration flag="" default="24h" required=false optional=false sensitive=false allowed=[] aliases=[]
 RELIANT_WORKTREE_RECLAIM_ROOTS kind=string flag="" default="" required=false optional=false sensitive=false allowed=[] aliases=[]
+RELIANT_WORK_ALL_ORGS kind=bool flag="" default="true" required=false optional=false sensitive=false allowed=[] aliases=[]
 SHUTDOWN_TIMEOUT kind=google.protobuf.Duration flag="" default="30s" required=false optional=false sensitive=false allowed=[] aliases=[]
 STREAMING_DRIVER kind=string flag="streaming-driver" default="nats" required=false optional=false sensitive=false allowed=[nats] aliases=[]
 SUPABASE_JWT_AUDIENCE kind=string flag="" default="" required=false optional=false sensitive=false allowed=[] aliases=[]

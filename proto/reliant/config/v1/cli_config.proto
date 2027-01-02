@@ -62,6 +62,9 @@ message CLIConfig {
         path: ["secret"]
       },
       {
+        path: ["task"]
+      },
+      {
         path: ["trigger"]
       },
       {

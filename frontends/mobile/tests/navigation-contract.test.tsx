@@ -7,9 +7,6 @@ import {
   type Observed,
 } from "../../../packages/app-core/test/navigation-contract";
 import { ForgeSelector } from "../src/components/forge-selector";
-import { OrganizationAlerts } from "../src/components/organization-alerts";
-import { OrganizationIssues } from "../src/components/organization-issues";
-import { OrganizationPromotions } from "../src/components/organization-promotions";
 import { WorkspaceSidebar } from "../src/components/workspace-sidebar";
 import { formatDestination, parseDestination, type Destination } from "../src/lib/destinations";
 import { listForgeApps, listForgeEnvironments } from "../src/lib/forge-roster";
@@ -17,6 +14,7 @@ import { listMyOrganizations } from "../src/lib/organizations";
 import { ShellContext, type Shell } from "../src/shell/context";
 import { InsightsScreen } from "../src/shell/screens/insights";
 import { MoreScreen } from "../src/shell/screens/more";
+import { ObserveScreen } from "../src/shell/screens/observe";
 import { tabs } from "../src/shell/tabs";
 
 // Native's half of the navigation contract shared with web: with every shared
@@ -37,9 +35,25 @@ jest.mock("../src/lib/alerts", () => ({
 jest.mock("../src/lib/issues", () => ({
   listOrganizationIssues: jest.fn(async () => ({ issues: [], hasMore: false })),
 }));
+jest.mock("../src/lib/promotions", () => ({
+  listOrganizationPromotions: jest.fn(async () => ({ promotions: [], truncated: false })),
+}));
 jest.mock("../src/lib/forge-roster", () => ({
   listForgeApps: jest.fn(),
   listForgeEnvironments: jest.fn(),
+}));
+jest.mock("../src/lib/product-overview", () => ({
+  getProductOverview: jest.fn(async () => ({
+    figures: [{ id: "visitors", title: "Visitors", sql: "SELECT 1", unit: "count", exact: true }],
+  })),
+  readFigures: jest.fn(async () => [{ label: "Visitors", value: 1 }]),
+}));
+jest.mock("../src/lib/auth/use-auth", () => ({
+  useAuth: () => ({ identity: { authenticated: true, subject: "person" } }),
+}));
+jest.mock("expo-secure-store", () => ({
+  getItemAsync: async () => null,
+  setItemAsync: async () => {},
 }));
 jest.mock("../src/lib/organizations", () => ({ listMyOrganizations: jest.fn() }));
 jest.mock("react-native-safe-area-context", () => ({
@@ -64,16 +78,6 @@ const press = (tree: Tree, accessibilityLabel: string) =>
     tree.root.findByProps({ accessibilityLabel }).props.onPress();
   });
 
-/** Opens a collapsed panel by pressing its one disclosure button. */
-const expand = (tree: Tree) =>
-  act(async () => {
-    tree.root
-      .findAll(
-        (node) => node.props.accessibilityState?.expanded === false && !!node.props.onPress,
-      )[0]
-      .props.onPress();
-  });
-
 /** The first accessibility label or text on screen that carries `mark`, else all of them. */
 function shown(tree: Tree, mark: string): string {
   const texts = [
@@ -85,15 +89,16 @@ function shown(tree: Tree, mark: string): string {
   return texts.find((text) => text.includes(mark)) ?? texts.join(" | ");
 }
 
-/** Presses the panel's browser link and returns the org-free path it opens. */
-async function linkedPath(tree: Tree, openURL: OpenURL): Promise<string | undefined> {
+/** Presses the web row whose title carries `mark`; returns the org-free path it opens. */
+async function linkedPath(tree: Tree, mark: string, openURL: OpenURL): Promise<string | undefined> {
   const link = tree.root.findAll(
-    (node) => typeof node.props.label === "string" && node.props.label.endsWith("in browser"),
+    (node) => !!node.props.url && String(node.props.title).includes(mark),
   )[0];
   if (!link) return undefined;
   openURL.mockClear();
+  // The row inside the link owns the press.
   await act(async () => {
-    link.props.onPress();
+    link.findAll((node) => !!node.props.onPress)[0].props.onPress();
   });
   const { pathname } = new URL(openURL.mock.calls[0][0]);
   const destination = parseDestination(pathname);
@@ -110,23 +115,12 @@ it("builds native's navigation from the shared definition", async () => {
   const { navigation } = marked;
 
   const sidebar = await render(
-    <WorkspaceSidebar
-      chats={[]}
-      open={() => {}}
-      onInbox={() => {}}
-      onRuns={() => {}}
-      onSettings={() => {}}
-    />,
+    <WorkspaceSidebar chats={[]} open={() => {}} onInbox={() => {}} onRuns={() => {}} />,
   );
-  const alerts = await render(<OrganizationAlerts org={org} />);
-  const issues = await render(<OrganizationIssues org={org} />);
-  const promotions = await render(<OrganizationPromotions org={org} />);
   const forge = await render(<ForgeSelector org={org} />);
-  await press(forge, "Forge app and environment");
+  await press(forge, `${navigation.vulnerabilities.label} and test runs`);
   await press(forge, `App ${APP}`);
   await press(forge, "Environment One");
-  await expand(alerts);
-  await expand(issues);
 
   const shell: Shell = {
     selected: "more",
@@ -147,11 +141,18 @@ it("builds native's navigation from the shared definition", async () => {
     publish: () => {},
     revealAgents: () => {},
   };
+  const observe = await render(
+    <ShellContext.Provider value={{ ...shell, selected: "observe" }}>
+      <ObserveScreen />
+    </ShellContext.Provider>,
+  );
   const insights = await render(
-    <ShellContext.Provider value={shell}>
+    <ShellContext.Provider value={{ ...shell, selected: "insights" }}>
       <InsightsScreen />
     </ShellContext.Provider>,
   );
+  // Its reads follow one another: apps, environments, then the numbers.
+  for (let i = 0; i < 20; i++) await act(async () => new Promise((r) => setTimeout(r, 0)));
   const more = await render(
     <ShellContext.Provider value={shell}>
       <MoreScreen />
@@ -178,14 +179,11 @@ it("builds native's navigation from the shared definition", async () => {
       label: shown(sidebar, navigation.runs.label),
       path: formatDestination({ kind: "runs" }),
     },
-    settings: {
-      label: shown(sidebar, navigation.settings.label),
-      path: formatDestination({ kind: "settings" }),
-    },
-    alerts: { label: shown(alerts, navigation.alerts.label) },
-    issues: { label: shown(issues, navigation.issues.records) },
+    settings: { label: shown(more, navigation.settings.label) },
+    alerts: { label: shown(observe, navigation.alerts.label) },
+    issues: { label: shown(observe, navigation.issues.records) },
     releases: {
-      label: shown(promotions, navigation.releases.records),
+      label: shown(observe, navigation.releases.records),
       path: formatDestination({ kind: "releases", app: APP }),
     },
     vulnerabilities: {
@@ -201,11 +199,13 @@ it("builds native's navigation from the shared definition", async () => {
       path: formatDestination({ kind: "analytics", app: APP }),
     },
   };
-  observed.alerts!.path = await linkedPath(alerts, openURL);
-  observed.issues!.path = await linkedPath(issues, openURL);
+  observed.analytics!.path = await linkedPath(insights, navigation.analytics.label, openURL);
+  observed.settings!.path = await linkedPath(more, navigation.settings.label, openURL);
+  observed.alerts!.path = await linkedPath(observe, navigation.alerts.label, openURL);
+  observed.issues!.path = await linkedPath(observe, navigation.issues.records, openURL);
 
   expect(navigationViolations("native", marked, observed, APP)).toEqual([]);
   await act(async () => {
-    for (const tree of [sidebar, alerts, issues, promotions, forge, insights, more]) tree.unmount();
+    for (const tree of [sidebar, observe, forge, insights, more]) tree.unmount();
   });
 });

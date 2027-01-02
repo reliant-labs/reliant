@@ -549,7 +549,8 @@ var AllToolTags = []string{
 	"readonly", "file", "search", "execution", "shell", "web",
 	"planning", "analysis", "workflow", "mcp", "media", "runs", "integration", "memory",
 	"coding:default", "coding:plan", "coding:core",
-	// Feature-gated (tools.HidesTag): accepted here, listed to nobody.
+	// Feature-gated (tools.HidesTag): accepted here. gtm is listed to nobody;
+	// work, offered to every org, is listed like the rest.
 	"gtm", "work",
 }
 

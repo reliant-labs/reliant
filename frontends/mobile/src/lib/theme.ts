@@ -16,6 +16,7 @@ const light = {
   attentionSurface: "#FBF2E4",
   success: "#276745",
   danger: "#AC3029",
+  chart: "#2C7D8C",
 };
 const dark: typeof light = {
   background: "#191A20",
@@ -31,6 +32,7 @@ const dark: typeof light = {
   attentionSurface: "#42331F",
   success: "#91D4AD",
   danger: "#FFA49F",
+  chart: "#7CC7D4",
 };
 export type Palette = typeof light;
 export const usePalette = () => (useColorScheme() === "dark" ? dark : light);

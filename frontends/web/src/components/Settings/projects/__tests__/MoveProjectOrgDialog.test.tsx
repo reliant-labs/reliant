@@ -140,6 +140,16 @@ describe("MoveProjectOrgDialog", () => {
     expect(mocks.move).not.toHaveBeenCalled();
   });
 
+  it("offers to give an owned app to another project, a deleted one included", async () => {
+    const user = userEvent.setup();
+    const purgeAfter = "2027-01-08T12:00:00Z";
+    mocks.preview.mockResolvedValue({ ...idle, blockers: { ...idle.blockers, hostedApps: ["shop"], scheduledHostedApps: [{ name: "shop", purgeAfter }] } });
+    renderDialog();
+    expect(await screen.findByText(/shop is scheduled for deletion and blocks the move until it is purged/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Move shop to another project" }));
+    expect(screen.getByRole("dialog", { name: "Move shop to another project" })).toHaveTextContent("stays scheduled for deletion");
+  });
+
   it("stops the running chats, then moves", async () => {
     const user = userEvent.setup();
     mocks.preview.mockResolvedValueOnce(busy).mockResolvedValue(idle);

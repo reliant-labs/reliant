@@ -2,9 +2,12 @@
 package validation
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/llm/tools/names"
 	"github.com/reliant-labs/reliant/internal/llm/tools/toolcatalog"
 )
 
@@ -63,4 +66,36 @@ func TestToolsConfigFeatureGatedTool(t *testing.T) {
 			t.Errorf("didYouMeanTool suggested a gated tool: %q", didYouMeanTool("generate_imag"))
 		}
 	})
+}
+
+// Tasks is offered to every org, so validation names its tools: a workflow
+// may claim a task from an invoke_tool node, a refusal lists the work tools it
+// could have named, and a near miss suggests one. A GTM tool is in neither.
+func TestPublicFeatureToolsAreNamedByValidation(t *testing.T) {
+	if !names.IsNodeExposedToolName(names.ToolClaimWorkTask) {
+		t.Fatal("claim_work_task is not node-exposed")
+	}
+	offered := ungatedNodeExposedToolNames()
+	for _, want := range []string{names.ToolClaimWorkTask, names.ToolFinishWorkClaim, names.ToolListWork} {
+		if !slices.Contains(offered, want) {
+			t.Errorf("a refusal does not offer %q", want)
+		}
+	}
+	if slices.Contains(offered, names.ToolRecordGtmReply) {
+		t.Errorf("a refusal offers a GTM tool")
+	}
+	if got := didYouMeanTool("claim_work"); !strings.Contains(got, names.ToolClaimWorkTask) {
+		t.Errorf("didYouMeanTool(claim_work) = %q", got)
+	}
+	if !slices.Contains(toolcatalog.Tags(), "work") {
+		t.Errorf("the tag vocabulary lists no work tag: %v", toolcatalog.Tags())
+	}
+
+	result := NewResult()
+	validateInvokeToolNode(&reliantv1.Node{Args: &reliantv1.Node_InvokeTool{InvokeTool: &reliantv1.InvokeToolArgs{
+		Tool: &reliantv1.CelString{Value: &reliantv1.CelString_Literal{Literal: names.ToolClaimWorkTask}},
+	}}}, []string{"claim"}, result)
+	if len(result.errors) != 0 {
+		t.Errorf("an invoke_tool node naming claim_work_task does not validate: %+v", result.errors)
+	}
 }

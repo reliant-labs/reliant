@@ -1,5 +1,9 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { navigation as destinations } from "@reliantlabs/app-core/navigation";
+import {
+  scopeListsGroupChat,
+  type GroupSectionScope,
+} from "@reliantlabs/app-core/project-group-chats";
 import { QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isDevice, modelId } from "expo-device";
 import { Stack } from "expo-router";
@@ -41,7 +45,7 @@ import { NewChat, type NewChatHandle } from "../src/components/new-chat";
 import { ReadOnlyLanding } from "../src/components/read-only-landing";
 import { RunDetailPanel } from "../src/components/run-detail-panel";
 import { TranscriptJumpControls } from "../src/components/transcript-jump-controls";
-import { ProjectPicker, RunsPanel, WorkspaceSettings } from "../src/components/workspace-panels";
+import { ProjectPicker, RunsPanel } from "../src/components/workspace-panels";
 import { WorkspaceSidebar } from "../src/components/workspace-sidebar";
 import { useRecentMachineFilter } from "../src/lib/recent-machine-filter";
 import { useHeaderHeight } from "expo-router/react-navigation";
@@ -72,6 +76,14 @@ import {
 } from "../src/lib/notification-routing";
 import { useSidebarEdgeSwipe } from "../src/lib/sidebar-edge-swipe";
 import { usePollInterval, usePublishShellSession, useShell } from "../src/shell/context";
+import { useListedChats, useSidebarProjectPrefs } from "../src/lib/chat-list";
+import {
+  chatScopeKey,
+  listScopeChats,
+  searchScopeChats,
+  useProjectGroups,
+} from "../src/lib/project-groups";
+import { useSidebarView } from "../src/lib/sidebar-view";
 import { usePalette } from "../src/lib/theme";
 import { formatDestination, parseDestination } from "../src/lib/destinations";
 
@@ -88,7 +100,7 @@ function routeScreen(pathname: string): Route | null {
     : null;
 }
 
-type Screen = "conversation" | "new" | "inbox" | "runs" | "run-detail" | "settings";
+type Screen = "conversation" | "new" | "inbox" | "runs" | "run-detail";
 
 // Centered in the side rail's gutter, above its four tabs.
 const JUMP_IN_RAIL = { right: 24, width: 48, bottom: 252 };
@@ -314,9 +326,7 @@ function Organizations({
     <ScopedAgents
       key={JSON.stringify([subject, orgId])}
       subject={subject}
-      email={email}
       readOnly={readOnly}
-      logout={logout}
       orgId={orgId}
       verifiedOrgId={verifiedOrgId}
       verifiedRunOrgId={detailScope?.retired ? undefined : detailScope?.orgId}
@@ -365,10 +375,8 @@ function ScopedAgents(props: Parameters<typeof Agents>[0]) {
 }
 
 function Agents({
-  logout,
   subject,
   readOnly,
-  email,
   orgId,
   verifiedOrgId,
   verifiedRunOrgId,
@@ -382,10 +390,8 @@ function Agents({
   replace,
   restore,
 }: {
-  logout: () => void;
   subject: string;
   readOnly: boolean;
-  email?: string;
   orgId?: string;
   verifiedOrgId?: string;
   verifiedRunOrgId?: string;
@@ -428,6 +434,7 @@ function Agents({
   const [query, setQuery] = useState("");
   const [lookup, setLookup] = useState("");
   const [projectId, setProjectId] = useState<string>();
+  const [groupId, setGroupId] = useState<string>();
   const [creatingWorkspace, setCreatingWorkspace] = useState<string>();
   const [workspaceAttemptKeys] = useState(() => new Map<string, string>());
   const [selected, setSelected] = useState<Chat>();
@@ -482,7 +489,15 @@ function Agents({
     () => new Map(visibleProjects.map(({ id, name }) => [id, name])),
     [visibleProjects],
   );
-  const projectName = (projectId && projectNames.get(projectId)) || "All projects";
+  const groups = useProjectGroups({ enabled: !readOnly, orgId });
+  // A group that is gone, or no longer the person's to see, is every project.
+  const group = groupId ? groups?.find(({ id }) => id === groupId) : undefined;
+  const projectName = group?.name || (projectId && projectNames.get(projectId)) || "All projects";
+  const chatScope = { orgId, projectId, group };
+  const scopeProjectIds = group?.memberProjectIds ?? (projectId ? [projectId] : undefined);
+  const groupScope: GroupSectionScope = group
+    ? { mode: "many", projectIds: group.memberProjectIds, lensGroupId: group.id }
+    : { mode: projectId ? "one" : "all" };
   // ListProjects is owner-scoped. Use the selected project row, not the open chat,
   // and retain server-scoped legacy rows that do not declare an organization.
   const workspaceProjectId =
@@ -500,8 +515,9 @@ function Agents({
       : undefined;
   const recentPoll = usePollInterval(15_000);
   const recent = useQuery({
-    queryKey: ["recent-chats", projectId ?? ""],
-    queryFn: ({ signal }) => chats.listChats({ orgId, projectId, limit: 40 }, { signal }),
+    queryKey: ["recent-chats", chatScopeKey(chatScope)],
+    // The server's own default: the list rules leave chats out of this page.
+    queryFn: ({ signal }) => listScopeChats({ ...chatScope, limit: 100 }, { signal }),
     refetchInterval: recentPoll,
     refetchOnWindowFocus: true,
   });
@@ -512,9 +528,9 @@ function Agents({
     return () => clearTimeout(timer);
   }, [readOnly, searching, term]);
   const search = useQuery({
-    queryKey: ["search-chats", projectId ?? "", lookup],
+    queryKey: ["search-chats", chatScopeKey(chatScope), lookup],
     queryFn: ({ signal }) =>
-      chats.searchChats({ orgId, projectId, query: lookup, limit: 50 }, { signal }),
+      searchScopeChats({ ...chatScope, query: lookup, limit: 50 }, { signal }),
     // The cloud preview grant deliberately lacks SearchChats. Never attempt it there.
     enabled: searching && !readOnly && !!term && term === lookup,
   });
@@ -527,10 +543,22 @@ function Agents({
     multiOrg: organizations.length > 1,
     chats: recentChats,
   });
+  const listedChats = useListedChats({
+    chats: recentMachineFilter.chats,
+    mainWorktrees: recent.data?.mainWorktrees,
+    enabled: !readOnly,
+    orgId,
+    projectId: group?.id ?? projectId,
+    currentProjectId: selected?.projectId,
+  });
+  const sidebarView = useSidebarView(subject, orgId);
+  const { pinned } = useSidebarProjectPrefs({ enabled: !readOnly, orgId });
+  // The server searches by project: a group's chat is not its primary project's.
+  const inGroupScope = (chat: Chat) => scopeListsGroupChat(chat, groups, groupScope);
   const searchResults = chatSearchResults({
     term,
-    chats: recentChats,
-    hits: term === lookup ? search.data?.chats : undefined,
+    chats: recentChats.filter(inGroupScope),
+    hits: term === lookup ? search.data?.chats.filter(inGroupScope) : undefined,
     serverSearch: !readOnly,
     failed: search.isError,
     policy: MOBILE_CHAT_SEARCH_POLICY,
@@ -762,7 +790,10 @@ function Agents({
   function started(chat: Chat) {
     showChat(chat);
     // A general chat must be findable in recents even if the drawer was filtered.
-    if (chat.generalChat) setProjectId(undefined);
+    if (chat.generalChat) {
+      setProjectId(undefined);
+      setGroupId(undefined);
+    }
     setNewForm((n) => n + 1);
     void client.invalidateQueries({ queryKey: ["recent-chats"] });
   }
@@ -817,7 +848,9 @@ function Agents({
     ) : pickingProject ? (
       <ProjectPicker
         projects={visibleProjects}
+        groups={groups}
         selected={projectId}
+        selectedGroup={group?.id}
         loading={projectList.isPending}
         failed={projectList.isError}
         onRetry={() => void projectList.refetch()}
@@ -825,12 +858,21 @@ function Agents({
         onPick={(id) => {
           const accept = () => {
             setProjectId(id);
+            setGroupId(undefined);
             setCreatingWorkspace(undefined);
             setPickingProject(false);
           };
           if (!readOnly) newChat.current?.changeProject(id ?? "", accept);
           else accept();
         }}
+        onPickGroup={({ id }) =>
+          newChat.current?.changeGroup(id, () => {
+            setProjectId(undefined);
+            setGroupId(id);
+            setCreatingWorkspace(undefined);
+            setPickingProject(false);
+          })
+        }
       />
     ) : (
       <View style={{ flex: 1 }}>
@@ -842,8 +884,15 @@ function Agents({
           />
         ) : null}
         <WorkspaceSidebar
-          chats={recentMachineFilter.chats}
+          chats={listedChats}
           machineMenu={recentMachineFilter.menu}
+          // The preview grant cannot read the archive, and has no list to keep.
+          controls={readOnly ? undefined : sidebarView}
+          groups={groups}
+          scope={groupScope}
+          scopeProjectIds={scopeProjectIds}
+          pinned={pinned}
+          orgId={orgId}
           mainWorktrees={recent.data?.mainWorktrees}
           selected={screen === "conversation" ? selected?.id : undefined}
           loading={recent.isPending}
@@ -861,8 +910,6 @@ function Agents({
           onInbox={readOnly ? undefined : () => showScreen("inbox")}
           unreadCount={attentionCount}
           onRuns={readOnly ? undefined : () => showScreen("runs")}
-          // The More tab holds the account, settings and sign out.
-          onSettings={shell ? undefined : () => showScreen("settings")}
           onRetry={() => void recent.refetch()}
         />
       </View>
@@ -894,9 +941,7 @@ function Agents({
           ? destinations.inbox.label
           : screen === "runs"
             ? destinations.runs.label
-            : screen === "run-detail"
-              ? "Run"
-              : destinations.settings.label;
+            : "Run";
   const subtitle =
     screen === "conversation" && selected?.projectId
       ? projectNames.get(selected.projectId)
@@ -1050,15 +1095,7 @@ function Agents({
     <SafeAreaView
       // An Android tab sits above the bar and beside the rail, which already
       // cover those insets; the window insets would be added a second time.
-      edges={
-        nativeHeader
-          ? []
-          : shell
-            ? shell.leadingInset
-              ? ["top", "right"]
-              : ["top", "left", "right"]
-            : undefined
-      }
+      edges={nativeHeader ? [] : shell?.leadingInset ? ["top", "right"] : ["top", "left", "right"]}
       style={[styles.root, { backgroundColor: c.background }]}
       {...edgeSwipe}
     >
@@ -1076,7 +1113,7 @@ function Agents({
         behavior={nativeHeader || Platform.OS === "android" ? "padding" : undefined}
         // Inside a tab the bottom safe area includes the tab bar, which the
         // keyboard covers: without this the composer would float that far up.
-        keyboardVerticalOffset={shell && nativeHeader ? -bottom : 0}
+        keyboardVerticalOffset={nativeHeader ? -bottom : 0}
       >
         <View style={styles.content}>
           {split ? (
@@ -1231,6 +1268,8 @@ function Agents({
                   ref={newChat}
                   onStart={started}
                   initialProjectId={projectId}
+                  initialGroupId={group?.id}
+                  groups={groups}
                   orgId={orgId}
                   canCreateWorkspace={!PERSON_MODE || (!!verifiedOrgId && verifiedOrgId === orgId)}
                 />
@@ -1281,17 +1320,6 @@ function Agents({
             {screen === "run-detail" && !readOnly && route?.startsWith("run:") ? (
               <RunDetailPanel key={route} runId={route.slice(4)} orgId={verifiedRunOrgId} />
             ) : null}
-            {screen === "settings" ? (
-              <WorkspaceSettings
-                email={email}
-                logout={logout}
-                organization={
-                  PERSON_MODE && !readOnly
-                    ? organizations.find((org) => org.id === orgId)
-                    : undefined
-                }
-              />
-            ) : null}
           </View>
           {duo && !useSystemGutter && !covered && transcriptJumps ? (
             <View
@@ -1334,6 +1362,8 @@ function Agents({
         <Drawer
           width={Math.min(342, Math.round(usableWidth * 0.9)) + (nativeHeader ? left : 0)}
           chromeTop={chromeTop}
+          // With the toolbar in the side gutter, nothing above needs to stay undimmed.
+          scrimTop={useSystemGutter ? 0 : chromeTop}
           safeLeft={nativeHeader ? left : 0}
           safeRight={nativeHeader ? right : 0}
           safeBottom={nativeHeader ? bottom : 0}
@@ -1349,6 +1379,7 @@ function Agents({
 function Drawer({
   width,
   chromeTop,
+  scrimTop,
   safeLeft,
   safeRight,
   safeBottom,
@@ -1357,6 +1388,7 @@ function Drawer({
 }: {
   width: number;
   chromeTop: number;
+  scrimTop: number;
   safeLeft: number;
   safeRight: number;
   safeBottom: number;
@@ -1395,7 +1427,7 @@ function Drawer({
         accessibilityRole="button"
         accessibilityLabel="Dismiss sidebar"
         onPress={onClose}
-        style={[styles.scrim, { top: chromeTop, right: safeRight }]}
+        style={[styles.scrim, { top: scrimTop, right: safeRight }]}
       />
       <Animated.View
         style={[

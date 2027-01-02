@@ -143,6 +143,9 @@ func (s *service) CreateTask(ctx context.Context, actor Actor, in CreateTaskInpu
 		if err != nil {
 			return err
 		}
+		if err := s.roomForTriageTask(ctx, actor, lanes); err != nil {
+			return err
+		}
 		if in.GoalID != "" {
 			if _, err := row[store.WorkGoal](ctx, s.deps.DB, actor.OrgID, in.GoalID, "goal", ""); err != nil {
 				return err
@@ -153,6 +156,11 @@ func (s *service) CreateTask(ctx context.Context, actor Actor, in CreateTaskInpu
 			ON CONFLICT (org_id) DO UPDATE SET last_task_number = work_org_counters.last_task_number + 1
 			RETURNING last_task_number`, actor.OrgID).Scan(&number); err != nil {
 			return fmt.Errorf("work: number the task: %w", err)
+		}
+		// Refused, the number is given back with the transaction.
+		if !actor.Person() && number > MaxAgentTasks {
+			return full(actor, fmt.Sprintf("The organization has %d tasks, the most agents may create up to", MaxAgentTasks),
+				"", "ask a person to file it.")
 		}
 		position, err := s.lastPosition(ctx, actor.OrgID, lane.ID)
 		if err != nil {

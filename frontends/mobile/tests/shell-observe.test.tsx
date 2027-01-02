@@ -249,3 +249,27 @@ it("puts alerts beside issues only when there is room, without reading again", a
   expect(issues).toHaveBeenCalledTimes(1);
   act(() => tree.unmount());
 });
+
+it("keeps rows marked stale after a dropped connection, and drops them on a refusal", async () => {
+  const tree = await render(shell(acme));
+  const refresh = () =>
+    act(async () => tree.root.findAll((node) => !!node.props.onRefresh)[0]!.props.onRefresh());
+  alerts.mockRejectedValue(new Error("offline"));
+  issues.mockRejectedValue(new Error("offline"));
+  promotions.mockRejectedValue(new Error("offline"));
+  await refresh();
+  expect(text(tree)).toContain("Last known results");
+  expect(text(tree)).toContain("Acme checkout errors");
+  expect(text(tree)).toContain("Acme TypeError");
+  expect(text(tree)).toContain("v1 · Production");
+
+  alerts.mockRejectedValue(new ControlPlaneReadError("denied"));
+  issues.mockRejectedValue(new ControlPlaneReadError("denied"));
+  promotions.mockRejectedValue(new ControlPlaneReadError("unauthenticated"));
+  await refresh();
+  expect(text(tree)).not.toContain("Acme checkout errors");
+  expect(text(tree)).not.toContain("Acme TypeError");
+  expect(text(tree)).not.toContain("v1 · Production");
+  expect(text(tree)).not.toContain("Last known results");
+  await act(async () => tree.unmount());
+});

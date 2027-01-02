@@ -23,14 +23,7 @@ import { NativeIcon } from "./native-icon";
 // still authorize their own reads. It exists only while this selector is mounted.
 export type ForgeSelection = { orgId: string; app: string; environment: ForgeEnvironment };
 
-export function ForgeSelector({
-  org,
-  heading,
-}: {
-  org: Organization;
-  /** Plainer words, and a chevron, where the panel is not a Settings list item. */
-  heading?: { title: string; detail: string };
-}) {
+export function ForgeSelector({ org }: { org: Organization }) {
   const c = usePalette();
   const [open, setOpen] = useState(false);
   const retire = useRef<() => void>(() => {});
@@ -38,28 +31,27 @@ export function ForgeSelector({
   const epoch = useSyncExternalStore(onSessionTokenChange, getIdentityEpoch, getIdentityEpoch);
   if (epoch !== initialEpoch) return null;
   const scope = `${org.name || org.id} · Not saved`;
+  const title = `${navigation.vulnerabilities.label} and test runs`;
   return (
     <View style={styles.section}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={heading?.title ?? "Forge app and environment"}
+        accessibilityLabel={title}
         accessibilityValue={{ text: scope }}
         accessibilityState={{ expanded: open }}
-        style={[styles.trigger, heading && styles.disclosure]}
+        style={styles.trigger}
         onPress={() => {
           if (open) retire.current();
           setOpen((value) => !value);
         }}
       >
         <View style={styles.headingCopy}>
-          <Text style={[styles.heading, { color: c.ink }]}>
-            {heading?.title ?? `Forge app and environment ${open ? "−" : "+"}`}
+          <Text style={[styles.heading, { color: c.ink }]}>{title}</Text>
+          <Text style={{ color: c.quiet }}>
+            Choose an app and environment to see them. Your choice isn’t saved.
           </Text>
-          <Text style={{ color: c.quiet }}>{heading?.detail ?? scope}</Text>
         </View>
-        {heading ? (
-          <NativeIcon name={open ? "chevron.down" : "chevron.right"} size={14} color={c.quiet} />
-        ) : null}
+        <NativeIcon name={open ? "chevron.down" : "chevron.right"} size={14} color={c.quiet} />
       </Pressable>
       {open ? <Selector key={org.id} orgId={org.id} retireRef={retire} /> : null}
     </View>
@@ -287,8 +279,14 @@ function EnvironmentPanels({
 
 const styles = StyleSheet.create({
   section: { marginTop: 24, gap: 12 },
-  trigger: { minHeight: 44, justifyContent: "center" },
-  disclosure: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8 },
+  trigger: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 12,
+    paddingVertical: 8,
+  },
   headingCopy: { flexShrink: 1, flexGrow: 1 },
   heading: { fontSize: 16, fontWeight: "600" },
   list: { gap: 10 },
