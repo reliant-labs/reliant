@@ -41,7 +41,7 @@ export type Shell = {
 
 export const ShellContext = createContext<Shell | null>(null);
 
-/** Null when the tab shell is off. */
+/** Null outside the tab shell, as for a component rendered on its own. */
 export const useShell = () => useContext(ShellContext);
 
 /** A React Query refetch interval that stops while Agents is hidden. */
