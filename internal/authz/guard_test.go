@@ -258,12 +258,12 @@ func TestNoVisibilityReadsOutsideAuthz(t *testing.T) {
 // stored with it only while every project of it is shared with its org
 // (EveryProjectShared), under a lock on those projects.
 var followingVisibility = map[string]string{
-	"internal/db/core/visibility.go":         "declares it",
-	"internal/authz/authz.go":                "reads it: who sees a following chat",
-	"internal/store/project_schedule.go":     "reads it: which listed chats need their project's sharing",
-	"internal/authz/follow.go":               "decides a new chat is stored with it (NewChatVisibility), for the launcher",
-	"internal/store/share_event_repo_ext.go": "the resets that store a following chat private",
-	"internal/store/chat_repo_ext.go":        "a moved chat stops following (moveChatToProjectSQL)",
+	"internal/db/core/visibility.go":              "declares it",
+	"internal/authz/authz.go":                     "reads it: who sees a following chat",
+	"internal/store/project_schedule.go":          "reads it: which listed chats need their project's sharing",
+	"internal/authz/follow.go":                    "decides a new chat is stored with it (NewChatVisibility), for the launcher",
+	"internal/store/share_event_repo_ext.go":      "the resets that store a following chat private",
+	"internal/store/chat_repo_ext.go":             "a moved chat stops following (moveChatToProjectSQL)",
 	"internal/store/project_org_move_repo_ext.go": "reads it: the move preview counts the following chats that attach the project",
 }
 
