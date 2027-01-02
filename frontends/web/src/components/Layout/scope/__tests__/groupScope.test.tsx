@@ -103,6 +103,7 @@ const { resetShellScopeForTests, useShellChatScope } = await import("@/lib/urlSt
 const { ScopeSwitcherPanel } = await import("../ScopeSwitcher");
 const { useScopeActions } = await import("../scopeActions");
 const { GroupEditActions } = await import("../GroupEditActions");
+const { ScopeBreadcrumb } = await import("../ScopeBreadcrumb");
 const { GroupEditor, GroupEditorDialog } = await import("../GroupEditor");
 const { closeGroupEditor, useGroupEditorStore } = await import("../groupEditorStore");
 
@@ -315,6 +316,14 @@ describe("a folder's page bar", () => {
   it("has Share, which opens the Share dialog on the folder", () => {
     onFolder({});
     fireEvent.click(screen.getByRole("button", { name: "Share Platform" }));
+    expect(screen.getByTestId("share-dialog")).toHaveAttribute("data-folder", "g-platform");
+  });
+
+  it("has Share in the folder's own menu too, where a phone's bar has no room for the button", () => {
+    renderHook(() => useShellAndPage({ group: "g-platform" }));
+    render(<ScopeBreadcrumb app="forge" page={{ kind: "overview" }} env="prod" crumbs={[]} across pathname="/forge/p/forge" />);
+    fireEvent.click(screen.getByTestId("scope-crumb-lens"));
+    fireEvent.click(screen.getByTestId("scope-crumb-share-group"));
     expect(screen.getByTestId("share-dialog")).toHaveAttribute("data-folder", "g-platform");
   });
 

@@ -38,7 +38,7 @@ export function ProjectsOverview(header: OverviewHeaderProps) {
         // A folder on screen has its Share and Edit folder here, as the console's page bar does.
         headerActions={
           <>
-            <GroupEditActions />
+            <GroupEditActions shareOnPhone />
             {header.headerActions}
           </>
         }

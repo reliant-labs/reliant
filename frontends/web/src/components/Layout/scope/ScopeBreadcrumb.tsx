@@ -27,13 +27,13 @@
  */
 
 import React, { useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, ChevronRight, LayoutGrid, Pencil, Search, Server } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, LayoutGrid, Pencil, Search, Server, Users } from "lucide-react";
 
 import Link from "@/components/forge-ui/link";
 import Popover from "@/components/forge-ui/popover";
 import { useFolderCreators } from "@/hooks/useFolderCreators";
 import { latestSearch } from "@/lib/chatRoute";
-import { resolveLens, tagRuleLabel } from "@/lib/projectGroups";
+import { resolveLens, tagRuleLabel, type ScopeGroup } from "@/lib/projectGroups";
 import { lensKey, type ScopeLens } from "@/lib/urlState/shellScope";
 import { cn } from "@/lib/utils";
 import type { ProjectCatalogRow } from "@/services/projects/catalog";
@@ -42,6 +42,8 @@ import type { ConsoleScopeBarProps } from "../../Forge/Console/consoleScopeBar";
 import { consolePath, type ConsolePage } from "../../Forge/Console/paths";
 import { appDisplayName } from "../../Forge/Sample/sampleApp";
 import { useSelectorCatalog } from "../../Projects/ProjectSelector";
+import { useShareProjectDialog } from "../../Sharing/ProjectShareState";
+import { canShareFolder } from "../../Sharing/shareTargets";
 import { ProjectMark, ProjectMarkScope } from "../ProjectMark";
 import { navigateWithLens, navigateWithShellScope } from "../shellScopeNav";
 import { rowForRef, scopeProjectsOf, sectionsAppOf, useScopeMarkPeers } from "../sidebar/shellProject";
@@ -192,11 +194,7 @@ function LevelSegment({ level, pathname, actions, inLens }: { level: ScopeLevel;
           </button>
         );
       }
-      return (
-        <CrumbMenu label={label} icon={mark} current testId="scope-crumb-lens" menuLabel="Switch folder">
-          {(close) => <LensMenu current={level.lens} onClose={close} actions={actions} />}
-        </CrumbMenu>
-      );
+      return <FolderCrumb label={label} icon={mark} lens={level.lens} actions={actions} />;
     }
     case "pick-project":
       return (
@@ -246,6 +244,19 @@ function LevelSegment({ level, pathname, actions, inLens }: { level: ScopeLevel;
 }
 
 // ── A segment's menu ────────────────────────────────────────────────────────
+
+/** The folder on screen. Its menu closes as the Share dialog opens, so the dialog is mounted here. */
+function FolderCrumb({ label, icon, lens, actions }: { label: string; icon: React.ReactNode; lens: ScopeLens; actions: Actions }) {
+  const share = useShareProjectDialog();
+  return (
+    <>
+      <CrumbMenu label={label} icon={icon} current testId="scope-crumb-lens" menuLabel="Switch folder">
+        {(close) => <LensMenu current={lens} onClose={close} actions={actions} onShare={share.openFolderShare} />}
+      </CrumbMenu>
+      {share.dialog}
+    </>
+  );
+}
 
 function CrumbMenu({
   label,
@@ -302,13 +313,15 @@ function Kbd({ children }: { children: React.ReactNode }) {
 
 const OPTION = "flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2 text-left text-ui text-foreground hover:bg-foreground/5 focus:bg-foreground/5 focus:outline-none";
 
-/** The other folders and tags, to switch the lens; Edit folder where the editor has something for the viewer. Two folders of one name show their creators. */
-function LensMenu({ current, onClose, actions }: { current: ScopeLens; onClose: () => void; actions: Actions }) {
+/** The other folders and tags, to switch the lens; Share, and Edit folder where the editor has something for the viewer. Two folders of one name show their creators. */
+function LensMenu({ current, onClose, actions, onShare }: { current: ScopeLens; onClose: () => void; actions: Actions; onShare: (group: ScopeGroup) => void }) {
   const { groups } = useScopeGroups();
   const currentKey = lensKey(current);
   const creators = useFolderCreators(groups);
   const canEditFolder = useCanEditFolder();
-  const editable = current.kind === "group" ? groups.find((g) => g.id === current.groupId && canEditFolder(g)) : undefined;
+  const shown = current.kind === "group" ? groups.find((g) => g.id === current.groupId) : undefined;
+  const shareable = shown && canShareFolder(shown) ? shown : undefined;
+  const editable = shown && canEditFolder(shown) ? shown : undefined;
   const go = (lens: ScopeLens) => {
     onClose();
     actions.goLens(lens);
@@ -336,20 +349,36 @@ function LensMenu({ current, onClose, actions }: { current: ScopeLens; onClose: 
           </div>
         ) : null}
       </div>
-      {editable ? (
+      {shareable || editable ? (
         <div className="border-t border-border p-1">
-          <button
-            type="button"
-            className={cn(OPTION, "h-8 text-muted-foreground")}
-            onClick={() => {
-              onClose();
-              openGroupEditor({ mode: "edit", group: editable });
-            }}
-            data-testid="scope-crumb-edit-group"
-          >
-            <Pencil className="size-3.5" aria-hidden="true" />
-            Edit folder
-          </button>
+          {shareable ? (
+            <button
+              type="button"
+              className={cn(OPTION, "h-8 text-muted-foreground")}
+              onClick={() => {
+                onClose();
+                onShare(shareable);
+              }}
+              data-testid="scope-crumb-share-group"
+            >
+              <Users className="size-3.5" aria-hidden="true" />
+              Share
+            </button>
+          ) : null}
+          {editable ? (
+            <button
+              type="button"
+              className={cn(OPTION, "h-8 text-muted-foreground")}
+              onClick={() => {
+                onClose();
+                openGroupEditor({ mode: "edit", group: editable });
+              }}
+              data-testid="scope-crumb-edit-group"
+            >
+              <Pencil className="size-3.5" aria-hidden="true" />
+              Edit folder
+            </button>
+          ) : null}
         </div>
       ) : null}
     </div>

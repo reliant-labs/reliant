@@ -127,6 +127,15 @@ test.describe('the breadcrumb on a phone', () => {
     await showsName(page, 'Shopfront');
   });
 
+  test("a folder's Share is in its menu: the bar has no room for it beside the name", async ({ page }) => {
+    await open(page, '/forge/p/storefront/services?group=grp_shop');
+    await showsName(page, 'Shopfront');
+    await expect(page.getByTestId('forge-console-header').getByRole('button', { name: 'Share Shopfront' })).toBeHidden();
+    await level(page, 'Shopfront').tap();
+    await page.getByTestId('scope-crumb-share-group').tap();
+    await expect(page.getByRole('dialog', { name: 'Share projects in Shopfront' })).toBeVisible();
+  });
+
   test('a folder the viewer may edit: Edit folder is its icon, still named, beside the folder', async ({ page }) => {
     await open(page, '/forge/p/storefront/services?group=grp_shop', { canEdit: true });
     const edit = page.getByTestId('forge-console-header').getByRole('button', { name: 'Edit folder', exact: true });
