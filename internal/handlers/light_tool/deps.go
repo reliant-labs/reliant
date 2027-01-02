@@ -30,12 +30,13 @@ type Orgs interface {
 	ActingOrg(ctx context.Context, userID, requested string) (string, error)
 }
 
-// Rows reads what the tools are fitted to: the chat's project, and the forge
-// apps of the person's projects (rowreads.Reads).
+// Rows reads what the tools are fitted to: the chat's project and its apps,
+// and the forge apps of the person's projects (projectfacts.AppReads).
 type Rows interface {
 	GetProject(ctx context.Context, id string) (*core.Project, error)
 	ListProjects(ctx context.Context, filters core.ProjectFilters) ([]*core.Project, error)
 	ListRepoForgeAppsByProject(ctx context.Context, projectID string) ([]core.RepoForgeApp, error)
+	ListProjectHostedAppLinks(ctx context.Context, projectIDs []string) ([]core.ProjectHostedAppLink, error)
 }
 
 // AmbientMemory says whether a thread works without Reliant's memory, by the

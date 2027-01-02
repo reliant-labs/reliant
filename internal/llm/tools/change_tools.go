@@ -163,7 +163,7 @@ type ChangeEvent struct {
 }
 
 // ChangeFilter narrows list_changes. Empty fields fall back to the calling
-// chat's project: its org and its forge project name.
+// chat's project: its org and its default app (projectfacts.ProjectApps).
 type ChangeFilter struct {
 	OrgID       string
 	Project     string
@@ -297,7 +297,7 @@ const changesUnavailable = "Forge Changes is not available in this runtime (it n
 // =============================================================================
 
 type ListChangesParams struct {
-	Project     string `json:"project,omitempty" jsonschema:"description=The forge project (forge.yaml name). Default: the calling chat's project."`
+	Project     string `json:"project,omitempty" jsonschema:"description=The forge project (forge.yaml name). Default: the app of the calling chat's project; with several apps and no default you are asked which."`
 	Environment string `json:"environment,omitempty" jsonschema:"description=Only this environment (a name such as prod or an environment id). Default: every environment."`
 	OrgID       string `json:"org_id,omitempty" jsonschema:"description=The org to list. Default: the calling chat's project's org."`
 }
@@ -457,7 +457,7 @@ type ManageChangeParams struct {
 	// A draft that creates a change.
 	Key         string `json:"key,omitempty" jsonschema:"description=draft (new change) only: the change's key as changes.yaml declares it: lowercase letters digits . _ - starting with a letter."`
 	Environment string `json:"environment,omitempty" jsonschema:"description=draft (new change) only: the environment (a name such as prod or an environment id)."`
-	Project     string `json:"project,omitempty" jsonschema:"description=draft (new change) only: the forge project. Default: the calling chat's project."`
+	Project     string `json:"project,omitempty" jsonschema:"description=draft (new change) only: the forge project. Default: the app of the calling chat's project."`
 	// draft.
 	Description   string               `json:"description,omitempty" jsonschema:"description=draft only: what the change does."`
 	Unit          string               `json:"unit,omitempty" jsonschema:"enum=user,enum=account,enum=visitor,description=draft only: what stays together. user (default) keeps one signed-in user's outcome; account keeps an org's; visitor keeps an anonymous visitor's."`

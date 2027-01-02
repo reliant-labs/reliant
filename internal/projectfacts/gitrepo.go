@@ -5,9 +5,9 @@
 // the name its forge.yaml declares — in step with what a daemon reports. The
 // API tier cannot read the filesystem, so both writers of these facts,
 // ProjectService and the daemon connection (ToolsDaemonService), go through
-// here.
+// here. It also says which apps are a project's (apps.go).
 //
-//forge:exclude-contract: stateless functions over the daemon sender and project store their caller passes; no state of their own
+//forge:exclude-contract: stateless functions and reads over the daemon sender and stores their caller passes; no state of their own
 package projectfacts
 
 import (
