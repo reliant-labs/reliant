@@ -178,7 +178,7 @@ Fan-out needs no special node: an edge with several targets starts them together
 
 ### 5. Waiting on people: approvals, questions and pauses
 
-An `approval` node first writes an approval record (an activity, so it shows in the chat and your Inbox). Then the run waits on two things at once: a signal named for that approval, and a timer. When you approve or deny, the API server signals the run, and the node's output carries `status: approved` or `denied`. If the timer fires first, the status is `timeout`. The timer defaults to one hour; set `timeout:` for anything longer, such as the `72h` above. An `ask_question` node works the same way with a fixed 24-hour timer.
+An `approval` node first writes an approval record (an activity, so it shows in the chat and your Inbox). Then the run waits on two things at once: a signal named for that approval, and a timer. When you approve or deny, the API server signals the run, and the node's output carries `status: approved` or `denied`. If the timer fires first, the status is `timeout`. The decision is saved before the signal is sent: a signal that fails is sent again, and a decision that is already saved when the timer fires still counts. The timer defaults to one hour; set `timeout:` for anything longer, such as the `72h` above. An `ask_question` node works the same way with a fixed 24-hour timer.
 
 While a run waits, nothing is executing for it. There is no activity in flight, no model call and no worker busy; the run is a timer and a signal subscription in its recorded history. A cloud machine may be suspended by its idle policy during a long wait. Before the next step that needs the machine, the engine wakes it.
 

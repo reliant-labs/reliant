@@ -110,6 +110,11 @@ func (c *Closer) ResolvePendingApproval(ctx context.Context, id string, status i
 	return true, nil
 }
 
+// GetApproval reads an approval, nil when there is none.
+func (c *Closer) GetApproval(ctx context.Context, id string) (*core.Approval, error) {
+	return c.approvals.GetApproval(ctx, id)
+}
+
 // AnnounceApprovalResolution writes the chat feed update that tells clients
 // an approval is resolved, with its status, reason and when.
 func (c *Closer) AnnounceApprovalResolution(ctx context.Context, a *core.Approval) error {

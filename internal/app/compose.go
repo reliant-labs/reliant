@@ -45,6 +45,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/notify/pushchannel"
 	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
 	"github.com/reliant-labs/reliant/internal/projectappdelete"
+	"github.com/reliant-labs/reliant/internal/projectfacts"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/retention"
 	"github.com/reliant-labs/reliant/internal/runlog"
@@ -1298,6 +1299,7 @@ func (g *Graph) newWorkflowReconciler() (*WorkflowReconciler, error) {
 		Locks:       g.Locks(),
 		Publisher:   g.UpdatePublisher(),
 		Answers:     g.Question(),
+		Decisions:   g.Approval(),
 		PRLinks:     g.Chatprlinks(),
 	})
 }
@@ -1488,6 +1490,7 @@ func (g *Graph) newApproval() (*approval.Service, error) {
 		ApprovalWrites: g.Approvalwrite(),
 		Chats:          store.NewChatExtStore(g.ORM()),
 		Signals:        g.PauseService(),
+		Deliveries:     store.NewApprovalDecisionDeliveryExtStore(g.ORM()),
 		Connections:    g.APIConnections().Service,
 		Grants:         capabilityGrants,
 		Deciders:       store.NewWorkflowExtStore(g.ORM()),
@@ -3241,7 +3244,7 @@ func (g *Graph) newLightTool() (*light_tool.Service, error) {
 		Logger:        g.Log,
 		Config:        g.Cfg,
 		Chats:         store.NewChatExtStore(g.ORM()),
-		Rows:          rowreads.Of(g.ORM()),
+		Rows:          projectfacts.NewAppReads(g.ORM()),
 		AmbientMemory: rowreads.Of(g.ORM()),
 		Projects:      g.Projectaccess(),
 		Orgs:          g.OrgResolver(),
