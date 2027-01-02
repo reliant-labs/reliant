@@ -24,6 +24,8 @@ const mockList = jest.fn<(request: unknown) => Promise<unknown>>();
 jest.mock("../src/lib/chats", () => ({
   chats: { listMessages: (request: unknown) => mockList(request) },
 }));
+let mockLargeText = false;
+jest.mock("../src/lib/large-text", () => ({ useLargeText: () => mockLargeText }));
 jest.mock("../src/lib/connect", () => ({ connectClient: () => ({}) }));
 jest.mock("expo-clipboard", () => ({ setStringAsync: async () => true }));
 jest.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: undefined }) }));
@@ -126,6 +128,7 @@ const action = (label: string) =>
 beforeEach(() => {
   state = freshState();
   connection = "connected";
+  mockLargeText = false;
   mockList.mockReset();
   mockList.mockResolvedValue(page([]));
 });
@@ -280,4 +283,19 @@ it("says how to steer the agent to its owner only, and gives others no tool deta
   await act(async () => tree.update(screen({ chat: shared })));
   expect(texts()).not.toContain(steer);
   expect(tree.root.findByType(FlatList).props.data.map((row: any) => row.body)).toEqual(["Hi"]);
+});
+
+it("scrolls the note with the messages at large text, so it does not cover them", async () => {
+  mockList.mockResolvedValue(page([message(3, [text("Hi")])]));
+  const notes = (root: { findAllByType: typeof tree.root.findAllByType }) =>
+    root
+      .findAllByType(Text)
+      .filter((node) => `${node.props.children}`.startsWith("Read-only for now"));
+  await open();
+  expect(notes(tree.root)).toHaveLength(1);
+  expect(notes(tree.root.findByType(FlatList))).toHaveLength(0);
+  mockLargeText = true;
+  await act(async () => tree.update(screen()));
+  expect(notes(tree.root)).toHaveLength(1);
+  expect(notes(tree.root.findByType(FlatList))).toHaveLength(1);
 });

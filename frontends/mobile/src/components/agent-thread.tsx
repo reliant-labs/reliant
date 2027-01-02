@@ -141,6 +141,16 @@ export function AgentThread({
         ? "This agent was paused before it wrote anything."
         : "This agent ended without writing anything.";
 
+  const note = (
+    <Text style={[styles.note, { color: c.quiet }]}>
+      {readable
+        ? "Read-only for now. To steer this agent, message the main agent."
+        : "Read-only conversation."}
+    </Text>
+  );
+  // At large sizes the note would take half a small screen from the messages.
+  const noteScrolls = largeText && ready;
+
   return (
     <View style={styles.screen}>
       <View
@@ -213,6 +223,7 @@ export function AgentThread({
                   {history.hasMore ? "Nothing to show from its latest steps." : nothingYet}
                 </Text>
               }
+              footer={noteScrolls ? note : undefined}
               onOpenThread={onOpenThread}
               onNavigationChange={onNavigationChange}
             />
@@ -225,11 +236,7 @@ export function AgentThread({
             middle("Loading messages…")
           )}
           {transcriptJumpControls}
-          <Text style={[styles.note, { color: c.quiet }]}>
-            {readable
-              ? "Read-only for now. To steer this agent, message the main agent."
-              : "Read-only conversation."}
-          </Text>
+          {noteScrolls ? null : note}
         </>
       )}
     </View>
