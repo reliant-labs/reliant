@@ -413,8 +413,8 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 		chatStarts = chatStartReads{store.NewTriggerEventExtStore(deps.Repo), store.NewThreadExtStore(deps.Repo)}
 	}
 	v2.RegisterActivity(registry, handlers.NewLoadWorkflowActivity(repoRows, workspaceRows).WithEngineSwitch(deps.EngineSwitch).WithSources(runSources).WithChatRows(chatRows).WithChatStarts(chatStarts))
-	v2.RegisterActivity(registry, handlers.NewPreflightDaemonCheckActivity(repoRows, attendanceTriggers, workspaceRows, deps.ToolExecutor).WithChatProjects(chatProjects))
-	v2.RegisterActivity(registry, handlers.NewPreflightRequirementsActivity(repoRows, workspaceRows, deps.ToolExecutor, deps.Connections).WithDaemonRouter(deps.DaemonRouter).WithMachineMarker(repoRows))
+	v2.RegisterActivity(registry, handlers.NewPreflightDaemonCheckActivity(repoRows, attendanceTriggers, workspaceRows, deps.ToolExecutor).WithChatProjects(chatProjects).WithRuns(workflowRuns))
+	v2.RegisterActivity(registry, handlers.NewPreflightRequirementsActivity(repoRows, workspaceRows, deps.ToolExecutor, deps.Connections).WithDaemonRouter(deps.DaemonRouter).WithMachineMarker(repoRows).WithRuns(workflowRuns))
 	v2.RegisterActivity(registry, handlers.NewMachineResumeWakeActivity(repoRows, attendanceTriggers, workspaceRows, deps.ToolExecutor).WithChatProjects(chatProjects))
 	v2.RegisterActivity(registry, handlers.NewMachinePreflightActivity(repoRows, attendanceTriggers, workspaceRows, deps.DaemonRouter).WithChatProjects(chatProjects))
 	v2.RegisterActivity(registry, handlers.NewGreenfieldProbeActivity(repoRows, deps.DaemonRouter, deps.GreenfieldMessages))
