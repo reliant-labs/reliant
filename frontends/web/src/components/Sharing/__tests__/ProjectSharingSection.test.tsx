@@ -16,9 +16,10 @@ vi.mock("@/services/controlPlane/config", () => ({
   },
 }));
 vi.mock("@/hooks/useOrgs", () => ({ useActiveOrg: () => ({ orgs: [{ id: "acme", name: "Acme", role: "member" }] }) }));
-vi.mock("../ShareProjectDialog", () => ({
-  ShareProjectDialog: ({ open, project }: { open: boolean; project: Project }) =>
-    open ? <div data-testid="share-project-dialog" data-visibility={project.visibility ?? "private"} /> : null,
+vi.mock("../ShareDialog", () => ({
+  ShareDialog: ({ target }: { target: { project: Project } }) => (
+    <div data-testid="share-dialog" data-visibility={target.project.visibility ?? "private"} />
+  ),
 }));
 
 const { ProjectSharingSection } = await import("../ProjectSharingSection");
@@ -46,16 +47,16 @@ describe("ProjectSharingSection", () => {
   it("says a private project is private and opens the dialog to share it", () => {
     render(<ProjectSharingSection project={project()} />);
     expect(screen.getByTestId("project-sharing-state")).toHaveTextContent("Private");
-    expect(screen.queryByTestId("share-project-dialog")).toBeNull();
+    expect(screen.queryByTestId("share-dialog")).toBeNull();
     fireEvent.click(screen.getByTestId("project-sharing-toggle"));
-    expect(screen.getByTestId("share-project-dialog")).toHaveAttribute("data-visibility", "private");
+    expect(screen.getByTestId("share-dialog")).toHaveAttribute("data-visibility", "private");
   });
 
   it("says a shared project is shared with its org, and since when", () => {
     render(<ProjectSharingSection project={project({ visibility: "org", shared_at: "2026-01-02T03:04:05Z" })} />);
     expect(screen.getByTestId("project-sharing-state")).toHaveTextContent("Shared with Acme");
     expect(screen.getByTestId("project-sharing").querySelector("time")).toHaveAttribute("dateTime", "2026-01-02T03:04:05Z");
-    expect(screen.getByTestId("project-sharing-toggle")).toHaveTextContent("Stop sharing");
+    expect(screen.getByTestId("project-sharing-toggle")).toHaveTextContent("Share");
   });
 
   it("shows nothing without a control plane, for a project of no org, or for a viewer", () => {

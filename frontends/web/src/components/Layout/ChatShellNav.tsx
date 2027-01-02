@@ -78,7 +78,7 @@ import { PhoneNavItem } from "../Phone/PhoneNavItem";
 import { usePhoneNeedsYou } from "../../hooks/phone-queries";
 import { useNavDrawer } from "./shell/shellFrame";
 import { SharedWithOrgSection } from "../Sharing/SharedWithOrgSection";
-import { ShareChatDialog } from "../Sharing/ShareChatDialog";
+import { ShareDialog } from "../Sharing/ShareDialog";
 import { canShareChat } from "../Sharing/shareTargets";
 import { useChatProjectFilter } from "../../hooks/useChatProjectFilter";
 import type { RunsSearch } from "../../routeSchemas";
@@ -2527,7 +2527,7 @@ export function ChatShellNav({
           }}
         />
       )}
-      {sharingChatId && <ShareChatDialog chatId={sharingChatId} open onClose={() => setSharingChatId(null)} />}
+      {sharingChatId && <ShareDialog target={{ type: "chat", chatId: sharingChatId }} onClose={() => setSharingChatId(null)} />}
       {movingChatId && (
         <MoveChatToProjectDialog chatId={movingChatId} open onClose={() => setMovingChatId(null)} />
       )}

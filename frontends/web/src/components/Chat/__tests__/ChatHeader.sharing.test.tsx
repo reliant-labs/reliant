@@ -58,8 +58,8 @@ vi.mock("../../../hooks/chat-member-queries", () => ({ useChatMembers: () => ({ 
 vi.mock("../../Sharing/ChatMembersPanel", () => ({
   ChatMembersPanel: ({ open }: { open: boolean }) => (open ? <div role="dialog">members panel</div> : null),
 }));
-vi.mock("../../Sharing/ShareChatDialog", () => ({
-  ShareChatDialog: ({ open }: { open: boolean }) => (open ? <div role="dialog">share dialog</div> : null),
+vi.mock("../../Sharing/ShareDialog", () => ({
+  ShareDialog: () => <div role="dialog">share dialog</div>,
 }));
 
 const { ChatHeader } = await import("../ChatHeader");

@@ -58,8 +58,8 @@ vi.mock("../../../hooks/chat-member-queries", () => ({ useChatMembers: () => ({ 
 vi.mock("../NoMachine", () => ({ NoMachinePill: () => <span>no machine</span> }));
 vi.mock("../WorkspaceRecoveryMenuItems", () => ({ WorkspaceRecoveryMenuItems: () => null }));
 vi.mock("../MoveChatToProjectDialog", () => ({ MoveChatToProjectDialog: () => null }));
-vi.mock("../../Sharing/ShareChatDialog", () => ({
-  ShareChatDialog: ({ open }: { open: boolean }) => (open ? <div role="dialog">share dialog</div> : null),
+vi.mock("../../Sharing/ShareDialog", () => ({
+  ShareDialog: () => <div role="dialog">share dialog</div>,
 }));
 
 // ChatAppTag links to the app (a router), which this suite does not mount.

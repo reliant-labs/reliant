@@ -18,7 +18,7 @@
  *                (ProjectSharingSection), and the move to another org.
  *
  * The header says whether the owner's project is private or shared with its
- * org, beside a Share button (ShareProjectDialog) on every tab.
+ * org, beside its Share button (ShareDialog) on every tab.
  *
  * The project comes from the org's catalog (useProjectCatalog), the same
  * answer the Projects list shows, so a project of another org is never shown
@@ -57,7 +57,7 @@ import { useProjectStore, type Project } from "@/store/projectStore";
 
 import { AppSectionEmptyState } from "../Forge/Console/AppSectionEmptyState";
 import { AreaShell } from "../Layout/AreaShell";
-import { orgNameOf, projectShareStateLabel, useShareProjectDialog } from "../Sharing/ProjectShareState";
+import { projectShareStateLabel, useShareProjectDialog } from "../Sharing/ProjectShareState";
 import { ProjectSharingSection } from "../Sharing/ProjectSharingSection";
 import { canShareProject } from "../Sharing/shareTargets";
 import { sectionsAppOf } from "../Layout/sidebar/shellProject";
@@ -225,10 +225,10 @@ function ProjectHeader({ row, tab }: { row: ProjectCatalogRow; tab: Tab }) {
                 size="sm"
                 onClick={() => share.openShare(row.project)}
                 leftIcon={sharedWithOrg ? <Users className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
-                aria-label={sharedWithOrg ? `Shared with ${share.orgName(row.project)}: stop sharing` : `Share with ${share.orgName(row.project)}`}
+                aria-label={`Share ${row.name}`}
                 data-testid="project-share"
               >
-                {sharedWithOrg ? "Shared" : "Share"}
+                Share
               </Button>
             )}
             <Button variant="secondary" size="sm" href={projectChatsPath(row.key)} leftIcon={<MessageSquare className="h-4 w-4" />}>
@@ -510,7 +510,7 @@ function ProjectSettings({ project }: { project: Project }) {
   const updateProject = useProjectStore((state) => state.updateProject);
   const deleteProject = useProjectStore((state) => state.deleteProject);
   const { prefs, setHidden, writable } = useSidebarProjectPrefs();
-  const { canSwitch: canSwitchOrg, orgs } = useActiveOrg();
+  const { canSwitch: canSwitchOrg } = useActiveOrg();
   const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -543,7 +543,6 @@ function ProjectSettings({ project }: { project: Project }) {
       {editing && (
         <EditProjectDialog
           project={project}
-          orgName={orgNameOf(orgs, project.org_id)}
           onRename={(name) => updateProject(project.id, { name })}
           onClose={() => setEditing(false)}
         />
