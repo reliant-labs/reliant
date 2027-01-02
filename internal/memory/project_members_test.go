@@ -23,11 +23,17 @@ func TestPersonNamedOnAProjectReadsItsTeamMemory(t *testing.T) {
 	fact := w.fact(fact{scope: "project", owner: "ada", project: "p", subject: "Deploys go out on Tuesdays", author: "user"})
 	person := authz.WithGrants(w.person(), store.NewGrants(w.env.ORM))
 
-	require.Empty(t, w.list(person, "bob", "p"))
+	unreadable := func(actor string) {
+		t.Helper()
+		_, err := w.svc.ListMemories(person, memory.ListRequest{ActorUserID: actor, ProjectID: "p"})
+		require.Error(t, err, "%s asking for a project they cannot read", actor)
+		require.Empty(t, w.list(person, actor, ""), actor)
+	}
+	unreadable("bob")
 	w.exec(`INSERT INTO project_members (project_id, user_id, granted_by) VALUES ('p', 'bob', 'ada')`)
 	require.Equal(t, []string{"Deploys go out on Tuesdays"}, w.list(person, "bob", "p"))
 	require.Equal(t, []string{"Deploys go out on Tuesdays"}, w.list(person, "bob", ""))
-	require.Empty(t, w.list(person, "cat", "p"), "not named")
+	unreadable("cat")
 
 	for _, action := range []memory.ReviseAction{memory.ReviseConfirm, memory.ReviseRetire, memory.ReviseApprove} {
 		_, err := w.svc.Revise(person, memory.ReviseRequest{ActorUserID: "bob", ID: fact, Action: action, ByPerson: true})
