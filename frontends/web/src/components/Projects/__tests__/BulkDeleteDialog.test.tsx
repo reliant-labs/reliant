@@ -160,7 +160,10 @@ describe("BulkDeleteDialog", () => {
     const restore = screen.getByTestId("bulk-delete-restore");
     expect(restore).toHaveTextContent("purged after 7 days");
     expect(restore).toHaveTextContent("If it has sign-in, its users' accounts go too.");
-    expect(restore).toHaveTextContent("reliant project restore");
+    // Projects: what goes with them, and where to restore one. No command.
+    expect(restore).toHaveTextContent("The projects and their chats and automations leave every list now, and are deleted for good after 7 days.");
+    expect(restore).toHaveTextContent("restore one from Recently deleted on the Projects page");
+    expect(restore).not.toHaveTextContent("reliant project");
     expect(screen.getByTestId("bulk-delete-codes-note")).toHaveTextContent("needs a confirmation code");
     const proceed = screen.getByTestId("bulk-delete-proceed");
     expect(proceed).toHaveTextContent("Delete 3");

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -13,6 +14,39 @@ import (
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/ptr"
 )
+
+// Losing the org share after authorization must not let a remaining named
+// grant authorize deletion. Change the project at the transaction boundary,
+// after the initial decision and before the locked re-read.
+func TestDeleteProjectGroupRechecksNamedOnlyAccess(t *testing.T) {
+	e := newGroupEnv(t)
+	f := e.f
+	g, err := e.create(f.Owner, explicit("Team", orgWide, f.ProjectID))
+	require.NoError(t, err)
+	o := f.Repo.ORM()
+	_, err = o.Bun().NewRaw(`INSERT INTO project_members (project_id, user_id, granted_by) VALUES (?, ?, ?)`, f.ProjectID, f.AdminID, f.OwnerID).Exec(context.Background())
+	require.NoError(t, err)
+	before, err := e.get(f.Admin, g.GetId())
+	require.NoError(t, err)
+	require.True(t, before.GetGroup().GetCanEdit())
+
+	deleting := *e.svc
+	entered := false
+	deleting.deps.Tx = &StubTx{RunTxFunc: func(ctx context.Context, policy orm.TxPolicy, write func(context.Context) error) error {
+		entered = true
+		_, err := o.Bun().NewRaw(`UPDATE projects SET visibility = NULL, shared_at = NULL WHERE id = ?`, f.ProjectID).Exec(ctx)
+		require.NoError(t, err)
+		return o.RunTx(ctx, policy, write)
+	}}
+	_, err = deleting.DeleteProjectGroup(f.Admin, connect.NewRequest(&pb.DeleteProjectGroupRequest{GroupId: g.GetId()}))
+	require.True(t, entered, "the initial authorization allowed deletion")
+	require.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "%v", err)
+
+	kept, err := e.get(f.Admin, g.GetId())
+	require.NoError(t, err, "the named grant still makes the undeleted folder visible")
+	assert.False(t, kept.GetGroup().GetCanEdit())
+	assert.Equal(t, []string{f.ProjectID}, kept.GetGroup().GetMemberProjectIds())
+}
 
 // Being named on a private project (project_members; the rows are written
 // with SQL, as nothing in the product writes them yet) shows the org folder

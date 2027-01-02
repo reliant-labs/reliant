@@ -250,7 +250,7 @@ func machineLoads(cmd *cobra.Command) map[string]string {
 	if err != nil {
 		return nil
 	}
-	resp, err := newDaemonRegistryClient(conn).ListDaemons(cmd.Context(), connect.NewRequest(&reliantv1.ListDaemonsRequest{}))
+	resp, err := NewDaemonRegistryClient(conn).ListDaemons(cmd.Context(), connect.NewRequest(&reliantv1.ListDaemonsRequest{}))
 	if err != nil {
 		fmt.Fprintln(cmd.ErrOrStderr(), "The machines' load could not be read:", err)
 		return nil
@@ -394,7 +394,8 @@ a letter or digit, and no two of your machines share one.` + machineInWebApp,
 	}
 }
 
-func newDaemonRegistryClient(conn *cliconn.Connection) reliantv1connect.DaemonRegistryServiceClient {
+// NewDaemonRegistryClient is the DaemonRegistryService reached over conn.
+func NewDaemonRegistryClient(conn *cliconn.Connection) reliantv1connect.DaemonRegistryServiceClient {
 	return reliantv1connect.NewDaemonRegistryServiceClient(conn.HTTPClient(), conn.ServerURL)
 }
 
@@ -405,11 +406,11 @@ func registryClient(cmd *cobra.Command) (reliantv1connect.DaemonRegistryServiceC
 	if err != nil {
 		return nil, err
 	}
-	return newDaemonRegistryClient(conn), nil
+	return NewDaemonRegistryClient(conn), nil
 }
 
-// ExplainRegistryErr adds the fix to a refusal of the CLI login.
-func ExplainRegistryErr(err error) error {
+// explainRegistryErr adds the fix to a refusal of the CLI login.
+func explainRegistryErr(err error) error {
 	if connect.CodeOf(err) == connect.CodeUnauthenticated {
 		return fmt.Errorf("%w\n  hint: log in first: reliant auth login", err)
 	}
@@ -430,7 +431,7 @@ func machineDisplayName(d *reliantv1.DaemonInfo) string {
 func resolveRegistryMachine(ctx context.Context, client machineLister, ref string) (*reliantv1.DaemonInfo, error) {
 	resp, err := client.ListDaemons(ctx, connect.NewRequest(&reliantv1.ListDaemonsRequest{}))
 	if err != nil {
-		return nil, ExplainRegistryErr(err)
+		return nil, explainRegistryErr(err)
 	}
 	var byName []*reliantv1.DaemonInfo
 	for _, d := range resp.Msg.GetDaemons() {
@@ -540,7 +541,7 @@ k=v' merges them in on every connect.`,
 				DaemonId: d.GetDaemonId(), Labels: next,
 			}))
 			if err != nil {
-				return ExplainRegistryErr(err)
+				return explainRegistryErr(err)
 			}
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s (%s) labels: %s\n", machineDisplayName(d), d.GetDaemonId(),
 				formatLabels(resp.Msg.GetDaemon().GetLabels()))
@@ -581,7 +582,7 @@ func newMachinePoolListCmd() *cobra.Command {
 			}
 			resp, err := client.ListMachinePools(cmd.Context(), connect.NewRequest(&reliantv1.ListMachinePoolsRequest{}))
 			if err != nil {
-				return ExplainRegistryErr(err)
+				return explainRegistryErr(err)
 			}
 			return printMachinePools(cmd.OutOrStdout(), resp.Msg.GetPools())
 		},
@@ -832,7 +833,7 @@ takes one away.
 			spec := &reliantv1.MachinePoolSpec{Name: name}
 			existing, err := client.ListMachinePools(cmd.Context(), connect.NewRequest(&reliantv1.ListMachinePoolsRequest{}))
 			if err != nil {
-				return ExplainRegistryErr(err)
+				return explainRegistryErr(err)
 			}
 			for _, p := range existing.Msg.GetPools() {
 				if p.GetSpec().GetName() == name {
@@ -873,7 +874,7 @@ takes one away.
 			}
 			resp, err := client.PutMachinePool(cmd.Context(), connect.NewRequest(&reliantv1.PutMachinePoolRequest{Pool: spec}))
 			if err != nil {
-				return ExplainRegistryErr(err)
+				return explainRegistryErr(err)
 			}
 			if len(own) > 0 {
 				limits := resp.Msg.GetPool().GetSpec().GetMemberLimits()
@@ -916,7 +917,7 @@ first.`,
 			}
 			name := strings.TrimSpace(args[0])
 			if _, err := client.DeleteMachinePool(cmd.Context(), connect.NewRequest(&reliantv1.DeleteMachinePoolRequest{Name: name})); err != nil {
-				return ExplainRegistryErr(err)
+				return explainRegistryErr(err)
 			}
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Deleted machine pool %s.\n", name)
 			return err

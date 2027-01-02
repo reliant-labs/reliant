@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package cmd
+package usercmd
 
 import (
 	"context"
@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn/cliconntest"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
@@ -69,7 +70,7 @@ func (f *webhookTriggerService) RotateWebhookToken(_ context.Context, r *connect
 
 func newWebhookTriggerServer(t *testing.T) *webhookTriggerService {
 	t.Helper()
-	isolateCLI(t)
+	cliconntest.Isolate(t)
 	url := "https://api.example/hooks/hook-1"
 	fake := &webhookTriggerService{trigger: &reliantv1.Trigger{
 		Id: "hook-1", Name: "deploys · deploy-finished", ProjectId: "project-a", Enabled: true, WebhookUrl: &url,
@@ -80,7 +81,7 @@ func newWebhookTriggerServer(t *testing.T) *webhookTriggerService {
 	mux.Handle(p, h)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	loginFor(t, srv.URL, fakeLoginToken)
+	cliconntest.LoginFor(t, srv.URL, fakeLoginToken)
 	t.Setenv(cliconn.EnvServerURL, srv.URL)
 	t.Setenv(daemonpolicy.AgentShellEnv, "")
 	return fake
@@ -94,7 +95,7 @@ func TestTriggerActivatePrintsTheWebhookTokenAndSendsTheSigningSecret(t *testing
 	secretFile := filepath.Join(t.TempDir(), "secret")
 	require.NoError(t, os.WriteFile(secretFile, []byte("s3cret\n"), 0o600))
 
-	stdout, stderr, err := executeRootSplit(t, "trigger", "activate", "--workflow", "deploys", "--project-id", "project-a",
+	stdout, stderr, err := execute(t, "trigger", "activate", "--workflow", "deploys", "--project-id", "project-a",
 		"--no-machine", "--hmac-secret-file", "deploy-finished="+secretFile)
 	require.NoError(t, err, stderr)
 
@@ -114,7 +115,7 @@ func TestTriggerActivatePrintsTheWebhookTokenAndSendsTheSigningSecret(t *testing
 
 func TestTriggerActivateReadsTheSigningSecretFromStdin(t *testing.T) {
 	fake := newWebhookTriggerServer(t)
-	root := NewRootCmd()
+	root := newRoot()
 	var out strings.Builder
 	root.SetOut(&out)
 	root.SetErr(&out)
@@ -148,7 +149,7 @@ func TestReadHMACSecretFilesRefusesWhatCannotBeASecret(t *testing.T) {
 func TestTriggerRotateDialsTheServer(t *testing.T) {
 	fake := newWebhookTriggerServer(t)
 
-	stdout, stderr, err := executeRootSplit(t, "trigger", "rotate", "deploys · deploy-finished")
+	stdout, stderr, err := execute(t, "trigger", "rotate", "deploys · deploy-finished")
 	require.NoError(t, err, stderr)
 	assert.Equal(t, []string{"hook-1"}, fake.rotated, "a name resolves to its id")
 	assert.Contains(t, stdout, "the old token no longer works")
@@ -156,21 +157,21 @@ func TestTriggerRotateDialsTheServer(t *testing.T) {
 	assert.Contains(t, stdout, "or to:    https://api.example/hooks/hook-1/tok-new")
 
 	fake.managed = true
-	stdout, stderr, err = executeRootSplit(t, "trigger", "rotate", "hook-1")
+	stdout, stderr, err = execute(t, "trigger", "rotate", "hook-1")
 	require.NoError(t, err, stderr)
 	assert.Contains(t, stdout, "the new token went to its sender")
 	assert.Contains(t, stdout, "can arrive about 5 minutes late")
 	assert.NotContains(t, stdout, "Token:")
 
 	t.Setenv(daemonpolicy.AgentShellEnv, "1")
-	_, _, err = executeRootSplit(t, "trigger", "rotate", "hook-1")
+	_, _, err = execute(t, "trigger", "rotate", "hook-1")
 	assert.ErrorIs(t, err, errAgentCannotEnable)
 	assert.Len(t, fake.rotated, 2, "a refused rotate reached the server")
 }
 
 func TestTriggerGetShowsTheWebhookURL(t *testing.T) {
 	newWebhookTriggerServer(t)
-	stdout, stderr, err := executeRootSplit(t, "trigger", "get", "hook-1")
+	stdout, stderr, err := execute(t, "trigger", "get", "hook-1")
 	require.NoError(t, err, stderr)
 	assert.Contains(t, stdout, "https://api.example/hooks/hook-1 (token: shown once at enable; `reliant trigger rotate` issues a new one)")
 }
