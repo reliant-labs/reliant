@@ -36,8 +36,8 @@ export function groupStartBlock({
   members: ReadonlyArray<ScopeMember>;
   noMachine: boolean;
 }): string | null {
-  if (members.length > 11) return "A group chat supports at most 11 projects; choose a smaller group.";
-  if (noMachine) return "A group chat needs a machine: its projects are checked out side by side on one.";
+  if (members.length > 11) return "A folder chat supports at most 11 projects; choose a smaller folder.";
+  if (noMachine) return "A folder chat needs a machine: its projects are checked out side by side on one.";
   const label = groupCheckoutLabel(members);
   return group && label.blocked ? `${group.name}: ${label.text}.` : null;
 }
@@ -65,7 +65,7 @@ export function missingMemberMessage(options: {
     return `Cloning ${name} onto ${machine} failed${why ? `: ${why}` : ""}. Send again to try once more.`;
   }
   if (!canClone) {
-    const out = inGroup ? ` or take ${name} out of the group` : "";
+    const out = inGroup ? ` or take ${name} out of the folder you picked` : "";
     return switchTo
       ? `${name} is a folder on ${switchTo} with no repository to clone, so it can't be put on ${machine}. Start the chat on ${switchTo}${out}.`
       : `${name} is a folder on another machine with no repository to clone, so it can't be put on ${machine}. Connect the machine that holds it${out}.`;

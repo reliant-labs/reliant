@@ -546,7 +546,7 @@ describe("the chat's projects", () => {
     renderWithQuery(<ChatInput onSend={vi.fn()} chatId="chat-started" />);
     const strip = screen.getByTestId("chat-scope-strip");
     expect(strip).toHaveAttribute("data-variant", "group-chat");
-    expect(strip).toHaveTextContent("Group: Platform · api, docs and web");
+    expect(strip).toHaveTextContent("Folder: Platform · api, docs and web");
   });
 
   it("shows the host's scope line on a new chat", () => {

@@ -2,14 +2,12 @@
 
 /**
  * The person's own projects in an org, the ones they can share or stop
- * sharing, and which of a group's members are still private: what Settings ›
- * Members › Shared and a group's page read.
+ * sharing: what Settings › Members › Shared and a folder's Share dialog read.
  */
 
 import { useMemo } from "react";
 
 import { useProjects } from "@/hooks/project-queries";
-import type { Project } from "@/store/projectStore";
 
 import { canShareProject } from "./shareTargets";
 
@@ -23,9 +21,4 @@ export function useOwnOrgProjects(orgId: string | null | undefined) {
     [view.projects, orgId],
   );
   return { projects, isLoading: view.isLoading, error: view.error, refetch: view.refetch };
-}
-
-/** Of `own`, the group's members its org cannot see: what sharing the group's projects would share. */
-export function privateGroupProjects(group: { memberIds: readonly string[] }, own: readonly Project[]): Project[] {
-  return group.memberIds.flatMap((id) => own.find((project) => project.id === id && project.visibility !== "org") ?? []);
 }
