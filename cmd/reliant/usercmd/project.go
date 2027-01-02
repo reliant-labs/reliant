@@ -85,7 +85,24 @@ RELIANT_TOKEN or the login 'reliant auth login' stored for that server.`,
 				// Idempotent-by-path: surface the existing project's ID instead
 				// of failing, so re-runs and scripts stay a clean one-liner.
 				if connect.CodeOf(err) == connect.CodeAlreadyExists {
-					id, ferr := findProjectIDByPath(cmd.Context(), client, absPath)
+					// The server's own answer first: it examined the folder.
+					// A second checkout of a project the machine has
+					// elsewhere is only that project, never another one
+					// found by path.
+					id, _, elsewhere := existingProject(err)
+					var ferr error
+					if id == "" || elsewhere {
+						var found string
+						found, ferr = findProjectIDByPath(cmd.Context(), client, absPath, "")
+						if id != "" && found != id {
+							found = ""
+						}
+						id = found
+					}
+					var shared *sharedFolderError
+					if errors.As(ferr, &shared) && !elsewhere {
+						return ferr
+					}
 					if ferr == nil && id != "" {
 						fmt.Fprintf(cmd.ErrOrStderr(), "Project already exists at %s\n", absPath)
 						fmt.Fprintln(cmd.OutOrStdout(), id)
@@ -163,8 +180,9 @@ RELIANT_TOKEN or the login 'reliant auth login' stored for that server.`,
 	return cmd
 }
 
-// projectDaemonLister is the slice of the ProjectService client that
-// CheckProjectOnDaemon needs; reliantv1connect.ProjectServiceClient satisfies it.
+// projectDaemonLister is the slice of the ProjectService client that reads
+// where projects are checked out; reliantv1connect.ProjectServiceClient
+// satisfies it.
 type projectDaemonLister interface {
 	ListProjectDaemons(context.Context, *connect.Request[reliantv1.ListProjectDaemonsRequest]) (*connect.Response[reliantv1.ListProjectDaemonsResponse], error)
 }
@@ -201,7 +219,7 @@ func CheckProjectOnDaemon(ctx context.Context, client projectDaemonLister, proje
 // testable with a small fake — reliantv1connect.ProjectServiceClient satisfies
 // it directly.
 type projectResolverClient interface {
-	ListProjects(context.Context, *connect.Request[reliantv1.ListProjectsRequest]) (*connect.Response[reliantv1.ListProjectsResponse], error)
+	projectFolderLister
 	CreateProject(context.Context, *connect.Request[reliantv1.CreateProjectRequest]) (*connect.Response[reliantv1.CreateProjectResponse], error)
 }
 
@@ -220,15 +238,15 @@ func resolveProjectPathToID(ctx context.Context, conn *cliconn.Connection, path 
 	return resolveProjectPathToIDOn(ctx, conn, path, "")
 }
 
-// findProjectPathToID is the ID of the caller's project at path, "" when the
-// folder is no project. Unlike resolveProjectPathToID it never creates one:
+// findProjectPathToID is the ID of the caller's project at path, on any machine
+// (findProjectIDByPath), "" when the folder is no project. Unlike resolveProjectPathToID it never creates one:
 // for commands that only read, or act only on, a project that already exists.
 func findProjectPathToID(ctx context.Context, conn *cliconn.Connection, path string) (string, error) {
 	absPath, err := filepath.Abs(path)
 	if err != nil {
 		return "", fmt.Errorf("resolving project path: %w", err)
 	}
-	return findProjectIDByPath(ctx, NewProjectServiceClient(conn), absPath)
+	return findProjectIDByPath(ctx, NewProjectServiceClient(conn), absPath, "")
 }
 
 // resolveProjectPathToIDOn is resolveProjectPathToID for the folder on one
@@ -278,8 +296,13 @@ func resolveProjectIDOn(ctx context.Context, client projectResolverClient, absPa
 		case id != "":
 			return id, nil
 		}
-		if id, ferr := findProjectIDByPath(ctx, client, absPath); ferr == nil && id != "" {
-			return id, nil
+		found, ferr := findProjectIDByPath(ctx, client, absPath, daemonID)
+		var shared *sharedFolderError
+		switch {
+		case errors.As(ferr, &shared):
+			return "", ferr
+		case ferr == nil && found != "":
+			return found, nil
 		}
 		return "", fmt.Errorf("project already exists at %s but could not be resolved to an ID (pass --project-id, from 'reliant project list'): %w", absPath, err)
 	}
@@ -363,24 +386,23 @@ func workspaceAt(ctx context.Context, client worktreeClient, projectID, absPath,
 	return nil, nil
 }
 
-// findProjectIDByPath returns the ID of the caller's project whose path exactly
-// matches absPath, or an empty string if none match.
-func findProjectIDByPath(ctx context.Context, client projectResolverClient, absPath string) (string, error) {
-	// Every page: the server answers 100 projects at most per call.
-	const page = 100
-	for offset := 0; ; offset += page {
-		resp, err := client.ListProjects(ctx, connect.NewRequest(&reliantv1.ListProjectsRequest{Limit: page, Offset: int32(offset)}))
-		if err != nil {
-			return "", err
-		}
-		projects := resp.Msg.GetProjects()
-		for _, p := range projects {
-			if p.GetPath() == absPath {
-				return p.GetId(), nil
-			}
-		}
-		if len(projects) < page {
-			return "", nil
-		}
+// findProjectIDByPath returns the ID of the caller's project that is at absPath:
+// a checkout of it, or its own path (projectOfFolder). Empty when none is.
+// daemonID names the machine the folder is on; "" is this computer.
+func findProjectIDByPath(ctx context.Context, client projectFolderLister, absPath, daemonID string) (string, error) {
+	projects, err := listAllProjects(ctx, client)
+	if err != nil {
+		return "", err
 	}
+	machines := map[string]bool{daemonID: true}
+	if daemonID == "" {
+		machines = localMachines()
+	}
+	p, err := projectOfFolder(ctx, client, projects, absPath, machines, func(dir string) int {
+		if filepath.Clean(dir) != absPath {
+			return -1
+		}
+		return 0
+	})
+	return p.GetId(), err
 }

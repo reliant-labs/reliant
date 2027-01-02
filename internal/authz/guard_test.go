@@ -328,10 +328,11 @@ var shareGuard = struct {
 	shareRPCs []string
 }{
 	visibilityWriters: map[string]string{
-		"internal/store/share_event_repo_ext.go": "ApplyShareChange, the one writer, and the shared lists' read predicates",
-		"internal/store/gtm_workflow_links.go":   "ListGTMWorkflowDrafts' read predicate; it writes nothing",
-		"internal/store/chat_repo_ext.go":        "moveChatToProjectSQL stores a following chat private as it moves; it never shares",
-		"internal/viewertest/viewertest.go":      "the viewer-matrix fixture seeds a shared row; imported by _test.go files only",
+		"internal/store/share_event_repo_ext.go":  "ApplyShareChange, the one writer, and the shared lists' read predicates",
+		"internal/store/gtm_workflow_links.go":    "ListGTMWorkflowDrafts' read predicate; it writes nothing",
+		"internal/store/app_audience_repo_ext.go": "ReadAppAudience' read of whether a project is shared, to tell the control plane; it writes nothing",
+		"internal/store/chat_repo_ext.go":         "moveChatToProjectSQL stores a following chat private as it moves; it never shares",
+		"internal/viewertest/viewertest.go":       "the viewer-matrix fixture seeds a shared row; imported by _test.go files only",
 		// control-plane docs/design/org-project-move.md §1.2, D7.
 		"internal/store/project_org_move_repo_ext.go": "MoveProjectOrg clears every share of a project moving to another org, with a share_events row (moved) each; it never shares",
 		// ProjectGroupService: project_groups.visibility is who sees the GROUP.
@@ -650,7 +651,7 @@ func TestChatMembersReadOnlyInAuthzAndStore(t *testing.T) {
 var projectMemberReadersAllowed = map[string]string{
 	"internal/store/":                    "the one reader of project_members, and the merge, move and list queries",
 	"internal/authz/":                    "the rule itself (Grants)",
-	"internal/db/core/project_member.go": "the row's limit (core.MaxProjectMembers)",
+	"internal/db/core/project_member.go": "the row's domain types (core.MaxProjectMembers, core.ProjectRole)",
 	"internal/accountpurge/":             "deletes a purged user's rows",
 	"internal/memory/scope.go":           "candidate projects for the Memory page, each then decided by ReadProjectAccess",
 	"internal/app/":                      "wires the store into authz (SetProcessGrants)",
@@ -658,8 +659,9 @@ var projectMemberReadersAllowed = map[string]string{
 }
 
 // projectMemberAccess matches a use of project_members: SQL naming the table,
-// or the store's API over it.
-var projectMemberAccess = regexp.MustCompile(`\bproject_members\b|\b(New)?ProjectMember(Ext)?Store\b|\bstore\.(NewGrants|ProjectGrants|ProjectMember\w*|\w+ProjectMember\w*)\b`)
+// or the store's API over it, the one list of a project's owners included
+// (store.ProjectOwners, reached through authz.Grants).
+var projectMemberAccess = regexp.MustCompile(`\bproject_members\b|\b(New)?ProjectMember(Ext)?Store\b|\bstore\.(NewGrants|ProjectGrants|ProjectOwners|ProjectMember\w*|\w+ProjectMember\w*)\b`)
 
 // TestProjectMembersReadOnlyInAuthzAndStore keeps the rule for people named on
 // a project in one place, as TestChatMembersReadOnlyInAuthzAndStore does for

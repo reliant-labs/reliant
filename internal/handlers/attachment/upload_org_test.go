@@ -213,3 +213,25 @@ func TestUploadsAndAgentMediaStampTheSameOrgs(t *testing.T) {
 		})
 	}
 }
+
+// Everything that shows or replays an attachment tells a video by its MIME
+// type, so an uploaded one always has a video's, whatever its client sent.
+func TestUploadedVideoHasAVideoMimeType(t *testing.T) {
+	repo, _, cleanup := db.SetupTestDBWithRawDB(t)
+	t.Cleanup(cleanup)
+	deps := RealDeps(repo)
+	deps.Orgs = memberOf("org-a")
+	svc := NewTestAttachment(t, WithAttachmentDeps(deps))
+	ctx := auth.WithUser(context.Background(), "uploader", "user", "")
+
+	for _, tc := range []struct{ filename, sent, want string }{
+		{"demo.mov", "", "video/quicktime"},
+		{"demo.mov", "application/octet-stream", "video/quicktime"},
+		{"demo.mp4", "video/x-m4v", "video/x-m4v"},
+		{"notes.md", "application/octet-stream", "application/octet-stream"},
+	} {
+		resp, err := svc.UploadAttachment(ctx, connect.NewRequest(&pb.UploadAttachmentRequest{Filename: tc.filename, MimeType: tc.sent, Content: []byte("bytes")}))
+		require.NoError(t, err)
+		require.Equal(t, tc.want, resp.Msg.GetAttachment().GetMimeType(), "%s sent as %q", tc.filename, tc.sent)
+	}
+}

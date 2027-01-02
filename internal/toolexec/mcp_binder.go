@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/mcp"
 	"github.com/reliant-labs/reliant/internal/nomachine"
@@ -45,8 +46,8 @@ func NewDaemonMCPContextBinder(router DaemonRouter) MCPContextBinder {
 	loads := newMCPLoads()
 	return MCPContextBinderFunc(func(toolCtx *rctx.ToolContext) *rctx.ToolContext {
 		// A run with no machine has no MCP servers: every user-configured
-		// server runs on the daemon.
-		if toolCtx == nil || router == nil || nomachine.Is(toolCtx.Context) {
+		// server runs on the daemon. A call refused a machine has none either.
+		if toolCtx == nil || router == nil || nomachine.Is(toolCtx.Context) || daemon.RefusalOf(toolCtx.Daemon) != nil {
 			return toolCtx
 		}
 		userID, ok := auth.GetUserIDFromContext(toolCtx.Context)

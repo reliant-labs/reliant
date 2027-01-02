@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"google.golang.org/protobuf/proto"
 
+	controlplanev1 "github.com/reliant-labs/reliant/gen/controlplane/controlplane/v1"
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
@@ -80,7 +81,7 @@ type machineWaker interface {
 // resizes with.
 type machineActions interface {
 	SuspendDaemon(ctx context.Context, jwt, daemonID string) error
-	ResizeDaemon(ctx context.Context, jwt, daemonID, size string) error
+	ResizeDaemon(ctx context.Context, jwt, daemonID, size string) (controlplanev1.DaemonStatus, error)
 }
 
 // Deps is what the controller acts through.
@@ -217,12 +218,19 @@ func (m *Controller) StopMachine(ctx context.Context, userID, daemonID string) e
 	return m.actions.SuspendDaemon(ctx, jwt, daemonID)
 }
 
-func (m *Controller) ResizeMachine(ctx context.Context, userID, daemonID, size string) error {
+func (m *Controller) ResizeMachine(ctx context.Context, userID, daemonID, size string) (tools.ResizeOutcome, error) {
 	jwt, err := m.ownerSession(ctx, userID, daemonID)
 	if err != nil {
-		return err
+		return tools.ResizeAtNextStart, err
 	}
-	return m.actions.ResizeDaemon(ctx, jwt, daemonID, size)
+	status, err := m.actions.ResizeDaemon(ctx, jwt, daemonID, size)
+	switch status {
+	case controlplanev1.DaemonStatus_DAEMON_STATUS_PENDING:
+		return tools.ResizeStarting, err
+	case controlplanev1.DaemonStatus_DAEMON_STATUS_FAILED:
+		return tools.ResizeNotStarted, err
+	}
+	return tools.ResizeAtNextStart, err
 }
 
 func (m *Controller) ListMachinePools(ctx context.Context, userID string) ([]tools.MachinePoolSummary, error) {

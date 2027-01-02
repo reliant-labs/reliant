@@ -351,6 +351,9 @@ func TestListForUser_DecodesMetadata(t *testing.T) {
 	if infos[0].ID != "t1" || infos[0].LastUsedAt == nil || infos[0].Resource == nil || infos[0].CreatedAt.IsZero() {
 		t.Fatalf("lost a field: %+v", infos[0])
 	}
+	if got := infos[0].Scopes; len(got) != 1 || got[0] != string(fat.ScopeDaemonConnect) {
+		t.Fatalf("scopes = %v, want daemon:connect alone", got)
+	}
 }
 
 func TestRevokeForUser_NotFoundIsRecognisable(t *testing.T) {

@@ -61,12 +61,20 @@ type MachinePreflightActivity struct {
 	triggers AttendanceTriggers
 	rows     WorkspaceRows
 	router   toolexec.DaemonRouter
+	// chatProjects lists the chat's attached projects (runMayUseMachine).
+	chatProjects ChatProjectLister
 }
 
 // NewMachinePreflightActivity builds the activity. router may be nil (a worker
 // with no daemons), and every machine then passes: there is none to check.
 func NewMachinePreflightActivity(repo PreflightDaemonCheckStore, triggers AttendanceTriggers, rows WorkspaceRows, router toolexec.DaemonRouter) *MachinePreflightActivity {
 	return &MachinePreflightActivity{repo: repo, triggers: triggers, rows: rows, router: router}
+}
+
+// WithChatProjects lets the check see the chat's attached projects.
+func (a *MachinePreflightActivity) WithChatProjects(l ChatProjectLister) *MachinePreflightActivity {
+	a.chatProjects = l
+	return a
 }
 
 func (a *MachinePreflightActivity) Name() string        { return "MachinePreflight" }
@@ -105,7 +113,13 @@ func (a *MachinePreflightActivity) Execute(ctx context.Context, input MachinePre
 	if selector != nil {
 		out.DaemonID = selector.ID
 	}
-	daemonID, err := toolexec.ResolveDaemonIDForSelector(ctx, a.router, project.UserID, selector)
+	if err := runMayUseMachine(ctx, a.chatProjects, a.rows, chat, project); err != nil {
+		if machineCheckFailed(err) {
+			return MachinePreflightOutput{}, err
+		}
+		return a.failed(ctx, input, out, machinepreflight.ReasonUnreachable, err.Error()), nil
+	}
+	daemonID, err := toolexec.ResolveDaemonIDForSelector(ctx, a.router, chat.UserID, selector)
 	if err != nil {
 		if daemonerr.Unreachable(err) {
 			return a.failed(ctx, input, out, machinepreflight.ReasonUnreachable, "the machine is not connected"), nil
@@ -121,7 +135,7 @@ func (a *MachinePreflightActivity) Execute(ctx context.Context, input MachinePre
 	if err != nil {
 		return MachinePreflightOutput{}, fmt.Errorf("encode the machine preflight: %w", err)
 	}
-	resp, err := a.router.SendDaemonCommandToDaemon(ctx, project.UserID, daemonID, machinepreflight.Command, payload, int32(machinePreflightCommandTimeout/time.Millisecond))
+	resp, err := a.router.SendDaemonCommandToDaemon(ctx, chat.UserID, daemonID, machinepreflight.Command, payload, int32(machinePreflightCommandTimeout/time.Millisecond))
 	switch {
 	case err != nil && daemonerr.IsOutdated(err):
 		return a.failed(ctx, input, out, machinepreflight.ReasonDaemonOutdated,

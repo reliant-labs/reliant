@@ -276,7 +276,7 @@ func (a *SaveMessageActivity) createInjectFileAttachment(ctx context.Context, ch
 
 	attType := attachment.GetAttachmentType(f.GetFilename())
 	attTypeStr := string(attType)
-	if attType != attachment.TypeImage {
+	if !attType.IsImage() && !attType.IsVideo() {
 		attTypeStr = string(attachment.TypeDocument)
 	}
 

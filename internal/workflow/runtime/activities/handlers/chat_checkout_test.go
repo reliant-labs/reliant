@@ -330,7 +330,7 @@ func TestResolveCallCheckout_NoMachineChosenPinsTheCallToTheCheckoutsMachine(t *
 	rows := checkoutRows{{DaemonID: "cloud", Path: "/srv/p", InstallState: core.ProjectInstallInstalled}}
 	project := &db.Project{ID: "p", UserID: "u", Name: "p", Path: "/Users/creator/p"}
 
-	c := resolveCallCheckout(context.Background(), rows, nil, project, nil, true)
+	c := resolveCallCheckout(context.Background(), rows, nil, project.UserID, project, nil, true)
 	require.NoError(t, c.missing)
 	assert.Equal(t, "/srv/p", c.main.Path)
 	sel := c.pin(nil)
@@ -340,7 +340,7 @@ func TestResolveCallCheckout_NoMachineChosenPinsTheCallToTheCheckoutsMachine(t *
 	// A selector by name is the caller's choice: it is never replaced by
 	// the oldest install's machine.
 	byName := &toolexec.DaemonSelector{Name: "build-box"}
-	assert.Same(t, byName, resolveCallCheckout(context.Background(), rows, nil, project, byName, true).pin(byName))
+	assert.Same(t, byName, resolveCallCheckout(context.Background(), rows, nil, project.UserID, project, byName, true).pin(byName))
 }
 
 // A run path in the call's branch worktree is never rebased, wherever the
@@ -349,7 +349,7 @@ func TestCallCheckoutPath_NeverRebasesTheBranchWorktree(t *testing.T) {
 	t.Parallel()
 	rows := checkoutRows{{DaemonID: "cloud", Path: "/srv/p", InstallState: core.ProjectInstallInstalled}}
 	project := &db.Project{ID: "p", UserID: "u", Name: "p", Path: "/Users/creator"}
-	c := resolveCallCheckout(context.Background(), rows, nil, project, nil, false)
+	c := resolveCallCheckout(context.Background(), rows, nil, project.UserID, project, nil, false)
 	require.Equal(t, "/srv/p", c.main.Path)
 
 	wt := "/Users/creator/worktrees/feature"

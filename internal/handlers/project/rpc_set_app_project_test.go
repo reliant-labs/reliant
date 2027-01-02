@@ -35,7 +35,8 @@ func appMoveFixture(t *testing.T) *appsMove {
 // signedIn is test-user in the app, in the orgs m answers for.
 func signedIn(t *testing.T, m authz.Membership) context.Context {
 	t.Helper()
-	return auth.WithCredential(authz.WithMembership(project.AuthedContext(t), m), auth.CredentialBrowserSession)
+	ctx := authz.WithGrants(authz.WithMembership(project.AuthedContext(t), m), soleOwners{})
+	return auth.WithCredential(ctx, auth.CredentialBrowserSession)
 }
 
 // plainMember is moveOrgs with test-user a member of acme, not an admin.

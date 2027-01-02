@@ -39,11 +39,17 @@ func (failingGrants) ChatMemberRole(context.Context, string, string) (core.ChatM
 	return "", errors.New("database down")
 }
 
-func (grantTable) ProjectGrants(context.Context, string, []string) (map[string]bool, error) {
+func (grantTable) ProjectGrants(context.Context, string, []string) (map[string]core.ProjectRole, error) {
 	return nil, nil
 }
 
-func (failingGrants) ProjectGrants(context.Context, string, []string) (map[string]bool, error) {
+func (grantTable) ProjectOwners(context.Context, string) ([]string, error) { return nil, nil }
+
+func (failingGrants) ProjectGrants(context.Context, string, []string) (map[string]core.ProjectRole, error) {
+	return nil, errors.New("database down")
+}
+
+func (failingGrants) ProjectOwners(context.Context, string) ([]string, error) {
 	return nil, errors.New("database down")
 }
 

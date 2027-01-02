@@ -284,3 +284,46 @@ func runInActivity(t *testing.T, h *IdempotencyTestHelper, fn func(context.Conte
 	_, err := h.env.ExecuteActivity(fn)
 	require.NoError(t, err)
 }
+
+// A queued message with an uploaded video is delivered like any other. So is
+// one with an attachment of a type no message holds: a save that failed on it
+// left the whole mailbox queued, and every later turn tried it again.
+func TestCallLLMDrain_DeliversAttachmentsOfAnyType(t *testing.T) {
+	t.Parallel()
+	for _, typ := range []string{"video", "hologram"} {
+		t.Run(typ, func(t *testing.T) {
+			t.Parallel()
+			f := setupDurableStatusFixture(t)
+			defer f.h.Cleanup()
+			ctx := context.Background()
+			now := time.Now().UTC()
+			chat, err := store.GetChat(ctx, f.h.Repo().ORM(), f.chatID)
+			require.NoError(t, err)
+			attID := uuid.NewString()
+			require.NoError(t, rowreads.Of(f.h.Repo()).CreateAttachment(ctx, &db.Attachment{
+				ID: attID, UserID: chat.UserID, Filename: "demo.mp4", MimeType: "video/mp4", AttachmentType: typ, Content: []byte("mp4"), CreatedAt: now, UpdatedAt: now,
+			}))
+			require.NoError(t, store.EnqueueAgentMessage(ctx, f.h.Repo().ORM(), &db.AgentMessage{
+				ID: uuid.NewString(), ChatID: f.chatID, FromThreadID: f.chatID, ToThreadID: f.chatID, Kind: core.AgentMessageKindHumanMessage,
+				Body: "what goes wrong in this clip?", Attachments: []string{attID}, Status: core.AgentMessageStatusQueued, CreatedAt: now,
+			}))
+
+			act := NewCallLLMActivity(CallLLMDeps{Store: catalogpintest.Repo(t, f.h.Repo()), Mailbox: store.NewAgentMessageExtStore(f.h.Repo().ORM()), Threads: newThreadsFor(f.h), Spawns: store.NewToolCallExtStore(f.h.Repo().ORM()), ConfigProvider: &staticConfigProvider{}})
+			runInActivity(t, f.h, func(actCtx context.Context) error {
+				act.drainAgentMailbox(actCtx, f.chatID, f.chatID)
+				return nil
+			})
+
+			want := attID // the block's content is the attachment's id
+			if typ != "video" {
+				want = core.UnavailableAttachmentNote(attID)
+			}
+			bodies := threadBodies(t, f.h.Repo(), f.chatID, f.chatID)
+			assert.Contains(t, bodies, "what goes wrong in this clip?")
+			assert.Contains(t, bodies, want)
+			queued, err := store.ListQueuedAgentMessagesForThread(ctx, f.h.Repo().ORM(), f.chatID)
+			require.NoError(t, err)
+			assert.Empty(t, queued, "a delivered message must not stay queued")
+		})
+	}
+}

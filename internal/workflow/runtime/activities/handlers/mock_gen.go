@@ -665,7 +665,7 @@ func (m *MockToolResultRecoveryStore) FindToolCallResultForMessageCalls() []Mock
 var _ ToolResultRecoveryStore = (*MockToolResultRecoveryStore)(nil)
 
 // forge:section MockMessageRepairStore
-// forge:hash=7dff514c4d765039c84a32536c5621813c25c3ddb700a9c6ea4dc25bac59a634
+// forge:hash=74371e9ef3b3dca748c48033e48219a2374b690eef6c5504ec2cde81a8d34bb7
 
 // MockMessageRepairStore is a test mock for the MessageRepairStore interface.
 //
@@ -676,10 +676,20 @@ var _ ToolResultRecoveryStore = (*MockToolResultRecoveryStore)(nil)
 // canonical "MockMessageRepairStore.<Method>Func not set" error.
 type MockMessageRepairStore struct {
 	contractkit.Recorder
+	GetAttachmentsByIDsFunc          func(context.Context, []string) ([]*db.Attachment, error)
 	ListContentBlocksFunc            func(context.Context, string) ([]*db.MessageContentBlock, error)
 	ListContentBlocksForMessagesFunc func(context.Context, []string) ([]*db.MessageContentBlock, error)
 	GetContextWindowFunc             func(context.Context, string) (*db.ContextWindow, error)
 	GetAttachmentFunc                func(context.Context, string) (*db.Attachment, error)
+}
+
+// GetAttachmentsByIDs records the call and delegates to GetAttachmentsByIDsFunc when set.
+func (m *MockMessageRepairStore) GetAttachmentsByIDs(ctx context.Context, ids []string) ([]*db.Attachment, error) {
+	m.Recorder.Record("GetAttachmentsByIDs", ctx, ids)
+	if m.GetAttachmentsByIDsFunc != nil {
+		return m.GetAttachmentsByIDsFunc(ctx, ids)
+	}
+	return nil, contractkit.MockNotSet("MockMessageRepairStore", "GetAttachmentsByIDs")
 }
 
 // ListContentBlocks records the call and delegates to ListContentBlocksFunc when set.
@@ -716,6 +726,26 @@ func (m *MockMessageRepairStore) GetAttachment(ctx context.Context, id string) (
 		return m.GetAttachmentFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockMessageRepairStore", "GetAttachment")
+}
+
+// MockMessageRepairStoreGetAttachmentsByIDsCall is one recorded call of MockMessageRepairStore.GetAttachmentsByIDs, one
+// field per parameter.
+type MockMessageRepairStoreGetAttachmentsByIDsCall struct {
+	Ctx context.Context
+	Ids []string
+}
+
+// GetAttachmentsByIDsCalls returns every recorded GetAttachmentsByIDs call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetAttachmentsByIDs").
+func (m *MockMessageRepairStore) GetAttachmentsByIDsCalls() []MockMessageRepairStoreGetAttachmentsByIDsCall {
+	var out []MockMessageRepairStoreGetAttachmentsByIDsCall
+	for _, c := range m.Recorder.Calls("GetAttachmentsByIDs") {
+		var r MockMessageRepairStoreGetAttachmentsByIDsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Ids, _ = c.Args[1].([]string)
+		out = append(out, r)
+	}
+	return out
 }
 
 // MockMessageRepairStoreListContentBlocksCall is one recorded call of MockMessageRepairStore.ListContentBlocks, one
