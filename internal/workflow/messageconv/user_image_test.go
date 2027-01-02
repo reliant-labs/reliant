@@ -22,7 +22,7 @@ func TestUserImageIncludesReferenceAndVisionBytes(t *testing.T) {
 		return &db.Attachment{ID: id, Filename: "portrait.jpg", MimeType: "image/jpeg", Content: photo}, nil
 	}}
 	block := &db.MessageContentBlock{BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_IMAGE, Content: &id}
-	result := buildMessage(context.Background(), &db.Message{Role: reliantv1.MessageRole_MESSAGE_ROLE_USER}, []*db.MessageContentBlock{block}, nil, repo)
+	result := buildMessage(context.Background(), &db.Message{Role: reliantv1.MessageRole_MESSAGE_ROLE_USER}, []*db.MessageContentBlock{block}, nil, repo, nil)
 	require.Len(t, result.Parts, 2)
 	ref, ok := result.Parts[0].(message.TextContent)
 	require.True(t, ok)
@@ -77,7 +77,7 @@ func TestUserOnlyMediaLeavesALine(t *testing.T) {
 			tc.att.ID, tc.att.Content = id, []byte("bytes")
 			repo := &MockAttachmentReader{GetAttachmentFunc: func(context.Context, string) (*db.Attachment, error) { return &tc.att, nil }}
 			block := &db.MessageContentBlock{BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_IMAGE, Content: &id}
-			result := buildMessage(context.Background(), &db.Message{Role: reliantv1.MessageRole_MESSAGE_ROLE_USER}, []*db.MessageContentBlock{block}, nil, repo)
+			result := buildMessage(context.Background(), &db.Message{Role: reliantv1.MessageRole_MESSAGE_ROLE_USER}, []*db.MessageContentBlock{block}, nil, repo, nil)
 			require.Len(t, result.Parts, 1)
 			line, ok := result.Parts[0].(message.TextContent)
 			require.True(t, ok)

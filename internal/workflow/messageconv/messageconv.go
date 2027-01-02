@@ -46,11 +46,17 @@ func DbMessageToMessage(ctx context.Context, dbMsg *db.Message, repo Store) (mes
 		return message.Message{}, fmt.Errorf("failed to get context window for message %s: %w", dbMsg.ID, err)
 	}
 
-	return buildMessage(ctx, dbMsg, blocks, cw, repo), nil
+	described, err := describeAttachments(ctx, blocks, repo)
+	if err != nil {
+		return message.Message{}, err
+	}
+
+	return buildMessage(ctx, dbMsg, blocks, cw, repo, described), nil
 }
 
-// DbMessagesToMessages converts a batch of DB messages, fetching content blocks
-// and context windows in bulk rather than per message.
+// DbMessagesToMessages converts a batch of DB messages, fetching content
+// blocks, context windows and what describes the attachments in bulk rather
+// than per message.
 //
 // The per-message path issues two queries for every message, so a long thread
 // becomes hundreds of sequential round trips. That is slow, and it holds the
@@ -76,6 +82,11 @@ func DbMessagesToMessages(ctx context.Context, dbMessages []*db.Message, repo St
 		blocksByMessage[block.MessageID] = append(blocksByMessage[block.MessageID], block)
 	}
 
+	described, err := describeAttachments(ctx, allBlocks, repo)
+	if err != nil {
+		return nil, err
+	}
+
 	// Context windows repeat heavily across a thread, so resolve each distinct
 	// one once.
 	windows := make(map[string]*db.ContextWindow)
@@ -92,16 +103,82 @@ func DbMessagesToMessages(ctx context.Context, dbMessages []*db.Message, repo St
 
 	msgs := make([]message.Message, 0, len(dbMessages))
 	for _, dbMsg := range dbMessages {
-		msgs = append(msgs, buildMessage(ctx, dbMsg, blocksByMessage[dbMsg.ID], windows[dbMsg.ContextWindowID], repo))
+		msgs = append(msgs, buildMessage(ctx, dbMsg, blocksByMessage[dbMsg.ID], windows[dbMsg.ContextWindowID], repo, described))
 	}
 	return msgs, nil
 }
 
-// buildMessage assembles a message.Message from already-loaded rows.
-func buildMessage(ctx context.Context, dbMsg *db.Message, blocks []*db.MessageContentBlock, cw *db.ContextWindow, repo AttachmentReader) message.Message {
+// describeAttachments reads the attachments the IMAGE and DOCUMENT blocks
+// name, by id and without their content, in one query. Most of a history's
+// bytes can be in files a model is never sent (a video, a PDF it reads page by
+// page), and they were all read again for every turn.
+//
+// An error fails the conversion, as one for the blocks themselves does, and
+// the step is tried again: without the descriptions every attachment of the
+// history would hang on this one read.
+func describeAttachments(ctx context.Context, blocks []*db.MessageContentBlock, repo Store) (map[string]*db.Attachment, error) {
+	var ids []string
+	seen := map[string]bool{}
+	for _, block := range blocks {
+		if block.Content == nil || seen[*block.Content] ||
+			(block.BlockType != reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_IMAGE &&
+				block.BlockType != reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_DOCUMENT) {
+			continue
+		}
+		seen[*block.Content] = true
+		ids = append(ids, *block.Content)
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	found, err := repo.GetAttachmentsByIDs(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load attachments: %w", err)
+	}
+	described := make(map[string]*db.Attachment, len(found))
+	for _, att := range found {
+		described[att.ID] = att
+	}
+	return described, nil
+}
+
+// describedAttachment answers a block's read with what describeAttachments
+// found.
+type describedAttachment struct{ att *db.Attachment }
+
+func (d describedAttachment) GetAttachment(context.Context, string) (*db.Attachment, error) {
+	return d.att, nil
+}
+
+// readerFor is what converting block reads its attachment from: the
+// description when no byte of it reaches the model, else repo. A described
+// attachment only ever saves a read, so one not in described (it does not
+// exist) is read, and fails, as it always was.
+func readerFor(role message.MessageRole, block *db.MessageContentBlock, repo AttachmentReader, described map[string]*db.Attachment) AttachmentReader {
+	if block.Content == nil {
+		return repo
+	}
+	att := described[*block.Content]
+	if att == nil {
+		return repo
+	}
+	// A document is a pointer to read_attachment, except in a tool's result,
+	// which carries the pages (foldToolResultMedia).
+	pointer := block.BlockType == reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_DOCUMENT && role != message.Tool
+	if pointer || userOnlyMedia(att.MimeType, att.AttachmentType) {
+		return describedAttachment{att}
+	}
+	return repo
+}
+
+// buildMessage assembles a message.Message from already-loaded rows. described
+// holds the attachments describeAttachments found; without it each one is read
+// whole.
+func buildMessage(ctx context.Context, dbMsg *db.Message, blocks []*db.MessageContentBlock, cw *db.ContextWindow, repo AttachmentReader, described map[string]*db.Attachment) message.Message {
 	role := ProtoMessageRoleToModelRole(dbMsg.Role)
 	parts := make([]message.ContentPart, 0, len(blocks))
 	for _, block := range blocks {
+		repo := readerFor(role, block, repo, described)
 		if role == message.Tool && foldToolResultMedia(ctx, dbMsg.ChatID, block, parts, repo) {
 			continue
 		}
@@ -158,7 +235,7 @@ func userMediaParts(ctx context.Context, chatID string, block *db.MessageContent
 	if attachment == nil {
 		return nil
 	}
-	if userOnlyMedia(attachment) {
+	if userOnlyMedia(attachment.MimeType, attachment.Type) {
 		return []message.ContentPart{message.TextContent{Text: userOnlyMediaReference(*block.Content, attachment)}}
 	}
 	image := message.BinaryContent{MIMEType: attachment.MimeType, Data: attachment.Content}
@@ -247,7 +324,7 @@ func foldToolResultMedia(ctx context.Context, chatID string, block *db.MessageCo
 	// Generated video and presented images are for the user, never the
 	// model (see ContentBlockToPart). The result's text already tells the
 	// model what the user was shown.
-	if userOnlyMedia(attachment) {
+	if userOnlyMedia(attachment.MimeType, attachment.Type) {
 		return true
 	}
 	result.BinaryParts = append(result.BinaryParts, message.BinaryContent{
@@ -279,7 +356,7 @@ func ContentBlockToPart(ctx context.Context, chatID string, block *db.MessageCon
 		// we route accepts it, and the bytes would bloat every replay.
 		// A presented image is the same: it was shown to a person.
 		attachment := loadImageBlock(ctx, chatID, block, repo)
-		if attachment == nil || userOnlyMedia(attachment) {
+		if attachment == nil || userOnlyMedia(attachment.MimeType, attachment.Type) {
 			return nil
 		}
 		return message.BinaryContent{
@@ -425,9 +502,9 @@ func LoadAttachment(ctx context.Context, chatID string, attachmentID string, rep
 // presented to the user (attachment.TypeDisplay). A presented image may be far
 // larger than a model accepts, and replaying it would charge its tokens on
 // every later turn for a picture the model never asked to see.
-func userOnlyMedia(att *message.Attachment) bool {
-	attType := attachutil.AttachmentType(att.Type)
-	return strings.HasPrefix(att.MimeType, "video/") || attType.IsVideo() || attType.IsDisplay()
+func userOnlyMedia(mimeType, attachmentType string) bool {
+	attType := attachutil.AttachmentType(attachmentType)
+	return strings.HasPrefix(mimeType, "video/") || attType.IsVideo() || attType.IsDisplay()
 }
 
 // LoadFileReference loads a file reference and returns its text content, from
