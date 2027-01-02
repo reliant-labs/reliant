@@ -4,6 +4,7 @@ package project
 
 import (
 	"context"
+	"log/slog"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/config"
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
@@ -26,7 +28,17 @@ func TestPersonNamedOnAProjectReadsItsCard(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	f := viewertest.New(t, repo)
-	svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Merges: &MockProjectMerges{}, Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Shared: store.NewShareEventExtStore(repo.ORM()), Orgs: f.Membership})))
+	o := repo.ORM()
+	svc := NewTestProject(t, WithProjectDeps(Deps{
+		Logger: slog.Default(), Config: &config.Config{},
+		Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Orgs: f.Membership,
+		ProjectRows: store.NewProjectExtStore(o), Lookups: store.NewProjectExtStore(o),
+		Machines: store.NewDaemonExtStore(o), Repos: store.NewRepoExtStore(o),
+		Installs: store.NewProjectDaemonExtStore(o), Detachments: store.NewProjectDaemonDetachmentExtStore(o),
+		ProjectConfigs: store.NewProjectConfigExtStore(o), Shared: store.NewShareEventExtStore(o),
+		// Neither read reaches these.
+		Purges: &MockProjectPurges{}, Merges: &MockProjectMerges{}, Ledger: &MockMoveLedger{},
+	}))
 	exec := func(q string, args ...any) {
 		t.Helper()
 		_, err := repo.ORM().Bun().NewRaw(q, args...).Exec(context.Background())
