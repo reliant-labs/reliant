@@ -14,6 +14,7 @@ const LOADED = { timeout: 20_000 };
 const DOCS = { ...PROJECT, id: 'proj_docs', name: 'docs-site', path: '/home/workspace/projects/docs-site', forgeProjectName: 'docs-site' };
 const GROUP = {
   id: 'grp_shop',
+  orgId: 'org_acme',
   createdByUserId: 'user_apps',
   name: 'Shopfront',
   visibility: 'RESOURCE_VISIBILITY_ORG',
