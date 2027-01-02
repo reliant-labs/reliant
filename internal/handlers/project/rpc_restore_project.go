@@ -34,6 +34,8 @@ func (s *Service) RestoreProject(
 		logging.InfoContext(ctx, "[project] restored a project scheduled for deletion", "project_id", project.ID,
 			"restored_by", userID, "triggers_resumed", len(resumed))
 	}
+	// The apps that stayed and moved out come back.
+	s.returnKeptApps(ctx, project.ID)
 	// The app deletions its delete scheduled are cancelled (a restore of a
 	// project not deleted finds none).
 	var apps []*pb.ProjectAppDeletion
