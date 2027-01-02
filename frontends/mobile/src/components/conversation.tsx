@@ -14,7 +14,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { FlatList, StyleSheet, Text, TextInput, View } from "react-native";
+import { FlatList, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { ApprovalService } from "../gen/reliant/v1/approval_pb";
 import { WaitService, WaitState, type Wait } from "../gen/reliant/v1/wait_pb";
 import {
@@ -162,6 +162,7 @@ function Transcript({
 }) {
   const colors = usePalette();
   const largeText = useLargeText();
+  const { fontScale } = useWindowDimensions();
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const status = useSyncExternalStore(session.subscribe, session.getConnectionStatus);
   const error = useSyncExternalStore(session.subscribe, session.getError);
@@ -1002,7 +1003,13 @@ function Transcript({
                       if (next !== text) pendingSend.current = null;
                       setText(next);
                     }}
-                    style={[styles.input, largeText && styles.inputStacked, { color: colors.ink }]}
+                    style={[
+                      styles.input,
+                      largeText && styles.inputStacked,
+                      // iOS can keep the height of a sent draft after its text is cleared.
+                      !text && !largeText && { maxHeight: 22 + 22 * fontScale },
+                      { color: colors.ink },
+                    ]}
                   />
                   {control ? (
                     <NativeIconButton

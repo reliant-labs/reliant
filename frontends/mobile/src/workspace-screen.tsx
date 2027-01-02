@@ -416,6 +416,9 @@ function Agents({
   const nativeHeader = Platform.OS === "ios";
   const duo = nativeHeader && isDuoDisplay(modelId, isDevice, width, height);
   const duoPortrait = duo && split && height > width;
+  // No tab bar is down there on the Duo, so a message box can rest as low as
+  // the rail beside it: 24 points up, 12 of them the box's own margin.
+  const bottomEdge = duo ? Math.min(bottom, 12) : bottom;
   const headerHeight = useHeaderHeight();
   const [screen, setScreen] = useState<Screen>(initialScreen);
   const restoreInitial = useRef(restore && (route === "chats" || route === null));
@@ -964,7 +967,7 @@ function Agents({
         // The app's rail is a gutter the jump controls share, as UIKit's is.
         paddingRight:
           right + (railInset || (duo && !useSystemGutter && screen === "conversation" ? 54 : 0)),
-        paddingBottom: bottom,
+        paddingBottom: bottomEdge,
       }
     : undefined;
 
@@ -1113,7 +1116,7 @@ function Agents({
         behavior={nativeHeader || Platform.OS === "android" ? "padding" : undefined}
         // Inside a tab the bottom safe area includes the tab bar, which the
         // keyboard covers: without this the composer would float that far up.
-        keyboardVerticalOffset={nativeHeader ? -bottom : 0}
+        keyboardVerticalOffset={nativeHeader ? -bottomEdge : 0}
       >
         <View style={styles.content}>
           {split ? (
@@ -1124,7 +1127,7 @@ function Agents({
                   width: listWidth + (nativeHeader ? left : 0),
                   paddingLeft: nativeHeader ? left : 0,
                   paddingTop: chromeTop,
-                  paddingBottom: nativeHeader ? bottom : 0,
+                  paddingBottom: nativeHeader ? bottomEdge : 0,
                   backgroundColor: c.rail,
                   borderColor: c.border,
                 },
@@ -1286,7 +1289,7 @@ function Agents({
                   readOnly={readOnly}
                   active={screen === "conversation" && !covered && agentsVisible}
                   preservePositionOnResize={duo}
-                  bottomInset={nativeHeader ? bottom : 0}
+                  bottomInset={nativeHeader ? bottomEdge : 0}
                   onContextUsage={showContextUsage}
                   onSessionChange={showSession}
                   onTranscriptNavigationChange={showTranscriptNavigation}

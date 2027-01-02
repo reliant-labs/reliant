@@ -769,6 +769,22 @@ it("publishes the jump to bottom, preserves the draft and resumes following", as
   expect(onNavigation).toHaveBeenLastCalledWith("chat", null);
 });
 
+it("is one line tall again once its draft is gone", async () => {
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<Conversation chat={mockChat} />);
+  });
+  const maxHeight = () =>
+    StyleSheet.flatten(tree.root.findByType(TextInput).props.style).maxHeight as number;
+  const empty = maxHeight();
+  await act(async () => tree.root.findByType(TextInput).props.onChangeText("One\nTwo\nThree"));
+  expect(maxHeight()).toBe(136);
+  await act(async () => tree.root.findByType(TextInput).props.onChangeText(""));
+  expect(maxHeight()).toBe(empty);
+  expect(empty).toBeLessThan(88);
+  act(() => tree.unmount());
+});
+
 it("stays at the end when the keyboard shortens the list, and only then", async () => {
   let tree!: ReturnType<typeof create>;
   await act(async () => {

@@ -57,7 +57,8 @@ export function DockNote({ style, ...props }: TextProps) {
 }
 
 const styles = StyleSheet.create({
-  dock: { position: "absolute", left: 0, right: 0, bottom: 0 },
+  // Against the bottom, so a dock measured too tall never leaves a gap under them.
+  dock: { position: "absolute", left: 0, right: 0, bottom: 0, justifyContent: "flex-end" },
   note: { width: "100%", maxWidth: 720, alignSelf: "center", borderRadius: 18 },
   noteText: { paddingHorizontal: 14, paddingVertical: 8 },
 });
