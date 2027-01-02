@@ -166,6 +166,7 @@ type renewableEnv struct {
 	writes   *hookedWrites
 	params   tools.ActivationParams
 	source   func() *connections.TokenSource
+	tokens   *connections.TokenSource
 }
 
 func setupRenewable(t *testing.T, integration string) *renewableEnv {
@@ -207,13 +208,15 @@ func setupRenewable(t *testing.T, integration string) *renewableEnv {
 	case "github":
 		// GitHub's refusal comes as a 200.
 		e.provider = &singleUseProvider{current: "refresh-0", rejectStatus: http.StatusOK, rejectCode: "bad_refresh_token"}
+		e.tokens = e.source()
 		api := netguardtest.NewServer(t, http.HandlerFunc(answerGitHub))
-		access = refresherAccess{ghaccess.New(grants, nil, ghaccess.NewSavedTokens(conns, e.source()), ghaccess.Options{APIBaseURL: api.URL, HTTPClient: api.Client()})}
+		access = refresherAccess{ghaccess.New(grants, nil, ghaccess.NewSavedTokens(conns, e.tokens), ghaccess.Options{APIBaseURL: api.URL, HTTPClient: api.Client()})}
 		env.saveWorkflow(t, "wf", orgGitHubWorkflowYAML)
 	case "linear":
 		e.provider = &singleUseProvider{current: "refresh-0", rejectStatus: http.StatusBadRequest, rejectCode: "invalid_grant"}
+		e.tokens = e.source()
 		api := netguardtest.NewServer(t, http.HandlerFunc(answerLinear))
-		access = linearRefresherAccess{linearaccess.New(grants, nil, conns, e.source(), linearaccess.Options{APIBaseURL: api.URL, HTTPClient: api.Client()})}
+		access = linearRefresherAccess{linearaccess.New(grants, nil, conns, e.tokens, linearaccess.Options{APIBaseURL: api.URL, HTTPClient: api.Client()})}
 		env.saveWorkflow(t, "wf", linearWorkflowYAML)
 	}
 	env.configure(t, func(d *Deps) {
@@ -252,15 +255,16 @@ func TestManageActivation_KeepsARenewedToken(t *testing.T) {
 				e := setupRenewable(t, integration)
 				hash := ""
 				if tc == "refused" {
-					// The token is valid at the preview and due a few seconds later.
-					validUntil := time.Now().Add(5 * time.Second)
-					e.due(t, time.Until(validUntil)+time.Minute)
+					// Keep the token valid during preview, then force renewal at application.
+					e.due(t, 24*time.Hour)
 					preview, err := e.svc.PrepareActivation(e.ctx, e.userID, tools.ToolCreateTriggerActivation, e.params)
 					require.NoError(t, err)
 					require.True(t, preview.CardRequired)
 					require.Empty(t, e.provider.presented, "no renewal at the preview")
 					hash = preview.Hash
-					testkit.Eventually(t, "the token to be due", func() bool { return time.Now().After(validUntil) })
+					e.due(t, -time.Minute)
+					// The preview cached the old expiry in its token source.
+					e.tokens.Forget(e.conn.ID)
 				} else {
 					e.setApprovalMode(t, nil, automationpolicy.ApprovalNever)
 					e.due(t, -time.Minute)
