@@ -26,15 +26,19 @@ import (
 const neverUpProbeName = "machine-never-up-probe"
 
 // neverUpProbe waits for its machine, takes one machine step and then waits for
-// "go". legacy is the code before neverUp.
-func neverUpProbe(legacy bool) func(workflow.Context) error {
-	return func(ctx workflow.Context) error {
+// "go". Before that step it uses another machine when elsewhere says so. legacy
+// is the code before neverUp.
+func neverUpProbe(legacy bool) func(workflow.Context, bool) error {
+	return func(ctx workflow.Context, elsewhere bool) error {
 		withoutMachine, err := waitForDaemon(ctx, map[string]interface{}{"chat_id": "chat"})
 		if err != nil {
 			return err
 		}
 		w := newMachineResumeWaker(ctx, map[string]interface{}{"chat_id": "chat"})
 		w.root.neverUp = withoutMachine && !legacy
+		if elsewhere {
+			w.beforeMachineStep(ctx, ctx, &DaemonSelectorValue{ID: "member", Placed: true}, nil, false)
+		}
 		w.beforeMachineStep(ctx, ctx, nil, nil, false)
 		actCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: time.Minute})
 		if err := workflow.ExecuteActivity(actCtx, "Step").Get(ctx, nil); err != nil {
@@ -69,12 +73,12 @@ func neverUpWorker(t *testing.T, s *canProbeServer, queue string, legacy, withou
 }
 
 // startNeverUpProbe starts the probe and returns once it waits for "go".
-func startNeverUpProbe(t *testing.T, s *canProbeServer, queue string) client.WorkflowRun {
+func startNeverUpProbe(t *testing.T, s *canProbeServer, queue string, elsewhere bool) client.WorkflowRun {
 	t.Helper()
 	ctx := context.Background()
 	run, err := s.client.ExecuteWorkflow(ctx, client.StartWorkflowOptions{
 		ID: queue, TaskQueue: queue, WorkflowExecutionTimeout: 2 * time.Minute,
-	}, neverUpProbeName)
+	}, neverUpProbeName, elsewhere)
 	require.NoError(t, err)
 	require.NoError(t, s.client.SignalWorkflow(ctx, run.GetID(), run.GetRunID(),
 		machinewait.SignalName, machinewait.Signal{Reason: machinewait.ReasonMachineConnected}))
@@ -94,7 +98,7 @@ func startNeverUpProbe(t *testing.T, s *canProbeServer, queue string) client.Wor
 // Only a run whose first step wakes a machine that was never up records the
 // marker, and only that one cannot go back to an older worker. A step that an
 // older worker took without the wake replays without it, also when a newer one
-// had answered the machine check.
+// had answered the machine check and the run had woken another machine before.
 func TestFirstWakeAfterPauseGate(t *testing.T) {
 	s := startCANProbeServer(t)
 	replay := func(h *historypb.History, legacy bool) error {
@@ -103,27 +107,33 @@ func TestFirstWakeAfterPauseGate(t *testing.T) {
 		return r.ReplayWorkflowHistory(tlog.NewStructuredLogger(slog.New(slog.NewTextHandler(io.Discard, nil))), h)
 	}
 	for name, tc := range map[string]struct {
-		legacy, withoutMachine bool
-		markers                int
+		legacy, withoutMachine, elsewhere bool
+		markers                           int
 	}{
 		"recorded before":                 {legacy: true},
 		"recorded before, answered newer": {legacy: true, withoutMachine: true},
+		"recorded before, woke another":   {legacy: true, withoutMachine: true, elsewhere: true},
 		"its machine was up":              {},
 		"its machine was never up":        {withoutMachine: true, markers: 1},
+		"never up, woke another":          {withoutMachine: true, elsewhere: true, markers: 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			queue := "never-up-" + strings.NewReplacer(" ", "-", ",", "").Replace(name)
 			var wakes atomic.Int32
 			w := neverUpWorker(t, s, queue, tc.legacy, tc.withoutMachine, &wakes)
 			defer w.Stop()
-			run := startNeverUpProbe(t, s, queue)
+			run := startNeverUpProbe(t, s, queue, tc.elsewhere)
 			ctx := context.Background()
 			require.NoError(t, s.client.SignalWorkflow(ctx, run.GetID(), run.GetRunID(), "go", nil))
 			require.NoError(t, run.Get(ctx, nil))
 
 			h := s.history(run.GetID(), run.GetRunID())
 			require.Equal(t, tc.markers, changeMarkers(h, firstWakeAfterPauseChangeID))
-			require.EqualValues(t, tc.markers, wakes.Load())
+			want := tc.markers
+			if tc.elsewhere {
+				want++
+			}
+			require.EqualValues(t, want, wakes.Load())
 			require.NoError(t, replay(h, false))
 			if tc.markers > 0 {
 				require.Error(t, replay(h, true))
@@ -142,7 +152,7 @@ func TestFirstWakeAfterPause_OlderWorkerLeavesTheRunOpen(t *testing.T) {
 	ctx := context.Background()
 	var wakes atomic.Int32
 	w := neverUpWorker(t, s, queue, false, true, &wakes)
-	run := startNeverUpProbe(t, s, queue)
+	run := startNeverUpProbe(t, s, queue, false)
 	w.Stop()
 
 	older := neverUpWorker(t, s, queue, true, true, &wakes)

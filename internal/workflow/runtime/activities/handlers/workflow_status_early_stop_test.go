@@ -84,7 +84,7 @@ type stoppingRepo struct {
 func (r *stoppingRepo) CompareAndSwapWorkflowStatus(ctx context.Context, id string, next, expected db.WorkflowStatus) (bool, error) {
 	if !r.done {
 		r.done = true
-		if err := r.Repo.UpdateWorkflowStatus(ctx, id, r.stop); err != nil {
+		if err := r.UpdateWorkflowStatus(ctx, id, r.stop); err != nil {
 			return false, err
 		}
 	}
