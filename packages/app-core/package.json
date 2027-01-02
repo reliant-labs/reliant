@@ -12,6 +12,7 @@
     "./sidebar-project-prefs": "./src/sidebar-project-prefs.ts",
     "./chat-snapshot": "./src/chat-snapshot.ts",
     "./daemon-retry": "./src/daemon-retry.ts",
+    "./format-figure": "./src/format-figure.ts",
     "./legacy-activity": "./src/legacy-activity.ts",
     "./machine-filter": "./src/machine-filter.ts",
     "./machine-filter-preference": "./src/machine-filter-preference.ts",

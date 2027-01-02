@@ -5,10 +5,10 @@ description: "Early access, by request. Reliant for ML brings releases, observab
 keywords: ["forge ml", "forge.MLStack", "GPU cluster", "ML early access", "forge.Adopt", "forge.Install", "kueue", "dcgm"]
 ---
 
-{/* verified: 2026-11-27 · sources: forge v1.13.0 kcl/ml.k (identical on main) and internal/cli/testdata/render_contract/ml-stack.k/.json (forge.MLStack, Adopt, Install, Accelerators, RecommendationDecision; rendered on forge main); control-plane#3747 (entitlement gate, merged, not in a release tag yet); forge docs/proposals/ml-workloads.md and reliant-for-ml.md (design, not features). Open and therefore NOT documented as available: forge#3030 (deprecates Adopt/Install scrape fields in favour of Observability.telemetry; they keep working), forge#2893 (forge ml discover), forge#2998, control-plane#3772/#3822/#3823, reliant#3693/#3726/#3779. */}
+{/* verified: 2027-01-02 · sources: forge v1.72.1 kcl/ml.k and internal/cli/ml*.go (discover since v1.24.0, eval v1.27.0, model v1.28.0; scrape fields deprecated in v1.14.0); reliant frontends/web/src/components/Forge/Ml (views and access page since v1.38.0); control-plane v1.53.0 (ML reads), ml entitlement since v1.34.0. */}
 
 <Warning>
-**Early access, by request.** ML is not generally available. It is switched on per organization, and most of what the design describes below is not built. This page says which parts exist today and which do not.
+**Early access, by request.** ML is not generally available, and the console's ML views are switched on per organization. This page says which parts exist today and which do not.
 </Warning>
 
 Teams that train and serve models run on GPU clusters they already operate, with scheduling, drivers and exporters they chose. Reliant for ML is aimed at the part that cluster does not give you: the same delivery and feedback loop a service gets from Forge. That means a release you can promote and judge, tests that gate it, observability that joins what the GPUs and the scheduler report, and alerts that an agent can pick up and act on.
@@ -17,13 +17,13 @@ Two boundaries shape everything else. **Reliant does not provision GPUs and does
 
 ## How access works
 
-ML is available by request. To ask for it, email [support@reliantlabs.io](mailto:support@reliantlabs.io) with your organization id, and Reliant staff enable the `ml` feature for the organization.
+ML is available by request. Open **ML** under **Insights** in the app and press **Request access**, or email [support@reliantlabs.io](mailto:support@reliantlabs.io) with your organization id. Reliant staff then enable the `ml` feature for the organization.
 
-**Coming in the next release:** the control plane side of that switch is merged but not in a release tag yet. It is a per-organization feature that staff turn on with an audited reason, and members can ask for access through the API. An in-console "Request access" step is still in review. Until all of it ships, the email is the way in.
+The `forge ml discover` command and the `forge.MLStack` declaration need no access: they work against a cluster you can already reach.
 
 ## What exists today: declare a cluster's ML stack
 
-`forge.MLStack` is available in forge v1.13.0. It lets an environment declare the ML components one cluster runs, as code in the same `deploy/kcl/<env>` files as the rest of the environment. The policy it encodes is **discover, then adopt, then install only what is missing**. For each component, the declaration says one of three things: forge reads it where it already runs (`forge.Adopt`), forge installs it from a pinned chart (`forge.Install`), or the slot is left out and forge does nothing.
+`forge.MLStack` is available since forge v1.13.0. [`reliant forge ml discover`](/reference/cli#reliant-forge-ml-discover) reads a cluster through your own kube context, without changing it, and proposes the `ml.k` for it, so you rarely start from an empty file. The stack lets an environment declare the ML components one cluster runs, as code in the same `deploy/kcl/<env>` files as the rest of the environment. The policy it encodes is **discover, then adopt, then install only what is missing**. For each component, the declaration says one of three things: forge reads it where it already runs (`forge.Adopt`), forge installs it from a pinned chart (`forge.Install`), or the slot is left out and forge does nothing.
 
 A stack belongs to one cluster, and only `cluster` is required. Every component slot is optional, so a stack of one component is valid and renders only that component. This example adopts the NVIDIA exporter the cluster already runs and scrapes the metrics you chose, installs Kueue because the cluster lacks a queue, and records a dismissed recommendation with a reason and an expiry:
 
@@ -60,7 +60,7 @@ ml_stacks = [forge.MLStack {
 }]
 ```
 
-Set it on the environment's bundle, as `ml_stacks = ml_stacks`, and check it with `forge env render <env>`. The Kueue chart from this example renders as a chart to deliver on that cluster,.
+Set it on the environment's bundle, as `ml_stacks = ml_stacks`, and check it with `forge env render <env>`. The Kueue chart from this example renders as a chart to deliver on that cluster.
 
 ### The slots
 
@@ -79,21 +79,25 @@ In forge v1.13.0, an `Adopt` or an `Install` that sets `selector` (pod labels th
 Render checks the combination: `port` needs a `selector`, `allow` and `service_name` need a `port`, and every `allow` entry must be a valid metric name. An `Adopt` with no `port` is an inventory statement only and scrapes nothing.
 
 <Note>
-**The preferred path is changing.** forge#3030 has not merged. It is being reworked to deprecate the scrape fields on `Adopt` and `Install`, keeping them working with a warning, and to point to the environment's regular `Observability.telemetry` instead. Once it lands, declare scrapes as `forge.Telemetry` entries in the environment's `observability`, and treat `Adopt` as the inventory statement of what runs. What this page describes is the released v1.13.0 behavior.
+**These scrape fields are deprecated since forge v1.14.0.** `selector`, `port`, `allow` and `service_name` still work as described here. For a new stack, declare the scrape as a `forge.Telemetry` entry in the environment's `Observability.telemetry` instead, and treat `Adopt` as the inventory statement of what runs.
 </Note>
 
 ### What render refuses
 
 The checks run at render, so a mistake fails before anything is applied. Forge refuses a component both adopted and installed, a kind installed twice, an `Install` of a kind listed in `observed` (adopt the running one, because two DCGM exporters on one node break each other's profiling counters), two `Accelerators` of one vendor, a recommendation id decided twice, and an `Install` chart bound to a different cluster than its stack. KubeRay is adopt-only: installing it needs a `reason`, because it is a whole platform with its own scheduler and a team's queue and training defaults are the better thing to install.
 
+## In the console
+
+With access, **ML** has views for training runs, evaluations, models, inference services, the fleet, queues, recommendations and setup. They draw what your clusters' telemetry and releases report, so a view stays empty until the component it reads from is declared and collected.
+
+## Models and evaluations
+
+- **Models in a release.** [`reliant forge ml model push`](/reference/cli#reliant-forge-ml-model-push) packs a model directory as an OCI artifact and prints its digest. Declared as a `forge.Model`, it is recorded in each release and promoted by digest with it.
+- **Evaluation gates.** [`reliant forge ml eval`](/reference/cli#reliant-forge-ml-eval) runs an eval suite, compares a candidate with a baseline, and records a verdict that a promotion can require.
+
 ## What is not available yet
 
-None of the following can be used today, and none has a date. They are in progress, and each depends on work that has not merged or has not been released.
-
-- **`forge ml discover`**, a read-only command that inventories a cluster through your own kube context and proposes the `ml.k` for it. Until it ships, you write the stack by hand, or from what your platform team already knows about the cluster.
-- **ML in the Forge console**: training runs, evaluations, models, inference services, fleet and setup views, and the in-console access request. These are in review and are not in a release.
-- **Cluster inventory and events from the collector**, which the fleet and setup views are meant to read.
-- **Releases, previews, tests and security for models**, and the resilience tooling for long training runs. These are the design direction, mirroring what Reliant does for services: releases promoted by digest and judged by a health check, a smoke training run per pull request, evaluation gates, signed artifacts, and traces joined across the GPU, the node and the queue. It is a direction, not a feature.
+A smoke training run per pull request, previews for models, and signed model artifacts are design direction. None can be used today, and none has a date.
 
 Support starts with NVIDIA. If your cluster is something else, the vendor field accepts it, but expect less to be read from it at first.
 

@@ -29,7 +29,7 @@ A forge project has two sources of truth: protobuf for the API and SQL migration
 
 ### Architecture: lint for whole classes of bugs
 
-Because forge knows what every RPC, table and boundary is, `forge lint` can check things a generic linter can't: a list filter that silently filters nothing, a server-owned field nothing writes, a trace cut by a missing context, a migration that rewrites a table under an exclusive lock. Every migration also declares whether the previous release survives it, and lint holds it to that. New rules warn for a release before they gate, so upgrading forge never turns your build red overnight.
+Because forge knows what every RPC, table and boundary is, `forge lint` can check things a generic linter can't: a list filter that silently filters nothing, a server-owned field nothing writes, a trace cut by a missing context, a migration that rewrites a table under an exclusive lock. A migration can also declare whether the previous release survives it, and one setting makes lint require that of every new migration. New rules warn for a release before they gate, so upgrading forge never turns your build red overnight.
 
 - [Linting overview](/forge/linting/overview)
 - [Migration safety rules](/forge/linting/rules-migrations)

@@ -201,6 +201,9 @@ func (t *tokenRefreshTransport) RoundTrip(req *http.Request) (*http.Response, er
 		if rerr != nil {
 			logging.WarnContext(req.Context(), "Claude API returned 401 and reloading persisted tokens failed",
 				"error", rerr, "user_id", t.opts.UserID)
+			if err := llm.UndecidedUnauthorized(resp, rerr); err != nil {
+				return nil, err
+			}
 			return resp, nil
 		}
 		if stored == nil || stored.AccessToken == "" {
@@ -224,7 +227,11 @@ func (t *tokenRefreshTransport) RoundTrip(req *http.Request) (*http.Response, er
 			// about the session (the coordinator may have failed
 			// transiently), so this 401 is not marked: only a retry with a
 			// genuinely new token that is refused again is.
-			changed = t.refreshAfterUnauthorized()
+			var refreshErr error
+			changed, refreshErr = t.refreshAfterUnauthorized()
+			if err := llm.UndecidedUnauthorized(resp, refreshErr); err != nil {
+				return nil, err
+			}
 			refreshed = changed
 		}
 		if !changed {
@@ -294,10 +301,11 @@ func (t *tokenRefreshTransport) refreshIfNeeded() {
 
 // refreshAfterUnauthorized forces a refresh in response to a 401 that the store
 // could not explain. It reports whether a genuinely different access token was
-// adopted, which is the only case where retrying is worthwhile.
-func (t *tokenRefreshTransport) refreshAfterUnauthorized() bool {
+// adopted, which is the only case where retrying is worthwhile. The error is
+// why the refresh failed.
+func (t *tokenRefreshTransport) refreshAfterUnauthorized() (bool, error) {
 	if t.opts.TokenRefresher == nil {
-		return false
+		return false, nil
 	}
 
 	t.mu.RLock()
@@ -309,23 +317,23 @@ func (t *tokenRefreshTransport) refreshAfterUnauthorized() bool {
 	t.mu.RUnlock()
 
 	if held.RefreshToken == "" {
-		return false
+		return false, nil
 	}
 
 	newState, err := t.opts.TokenRefresher(held)
 	if err != nil {
 		logging.Warn("Claude token refresh after 401 failed", "error", err, "user_id", t.opts.UserID)
-		return false
+		return false, err
 	}
 	if newState.AccessToken == "" || newState.AccessToken == held.AccessToken {
-		return false
+		return false, nil
 	}
 
 	t.mu.Lock()
 	t.adoptLocked(newState)
 	t.mu.Unlock()
 	logging.Info("Claude OAuth token refreshed after a 401", "new_expiry", newState.ExpiresAt, "user_id", t.opts.UserID)
-	return true
+	return true, nil
 }
 
 // adoptLocked installs a new token state on the options and rewrites the

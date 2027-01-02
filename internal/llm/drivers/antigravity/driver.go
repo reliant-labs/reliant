@@ -89,6 +89,15 @@ func NewClient(opts llm.DriverOptions) (*Client, error) {
 	return &Client{options: opts, httpClient: httpClient}, nil
 }
 
+// endpoint is the fixed Cloud Code endpoint. No driver config sets a base URL for
+// Antigravity; an explicit one points the client at a recorded backend in tests.
+func (c *Client) endpoint() string {
+	if url := strings.TrimSpace(c.options.BaseURL); url != "" {
+		return url
+	}
+	return endpointURL
+}
+
 // Name returns the driver name
 func (c *Client) Name() string {
 	return string(Family)

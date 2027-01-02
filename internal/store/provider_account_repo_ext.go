@@ -434,6 +434,8 @@ func ProviderAccountWitness(ctx context.Context, db orm.Context, userID, account
 // the witness. Every write re-seals the secret, so the witness changes whenever the row does:
 // of two writers holding one witness exactly one matches. It reports whether it wrote.
 func SwapProviderAccountTokens(ctx context.Context, db orm.Context, userID, accountID string, next ProviderAccountCredential, witnessSecret, witnessRefresh []byte) (bool, error) {
+	// The provider just issued these tokens, so a needs-reauth mark set for the ones they replace
+	// no longer holds.
 	res, err := db.Bun().NewRaw(`UPDATE provider_accounts SET
 			secret_sealed = ?2,
 			refresh_sealed = COALESCE(?3, refresh_sealed),
@@ -443,6 +445,8 @@ func SwapProviderAccountTokens(ctx context.Context, db orm.Context, userID, acco
 			organization_name = COALESCE(?7, organization_name),
 			plan = COALESCE(?8, plan),
 			plan_raw = COALESCE(?9, plan_raw),
+			needs_reauth_at = NULL,
+			needs_reauth_reason = NULL,
 			updated_at = ?10
 		WHERE id = ?0 AND user_id = ?1 AND secret_sealed = ?11 AND refresh_sealed IS NOT DISTINCT FROM ?12`,
 		accountID, userID, next.Secret, next.Refresh, next.IDToken, acctNullTime(next.ExpiresAt),

@@ -43,6 +43,7 @@
               "workflows/overview",
               "workflows/workflow-control",
               "features/chats",
+              "features/tasks",
               "features/branching",
               "features/worktrees",
               "features/git-integration",

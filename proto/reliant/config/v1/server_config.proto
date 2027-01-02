@@ -13,6 +13,7 @@ import "reliant/config/v1/llm_config.proto";
 import "reliant/config/v1/observability_config.proto";
 import "reliant/config/v1/preview_config.proto";
 import "reliant/config/v1/web_push_config.proto";
+import "reliant/config/v1/work_config.proto";
 
 option go_package = "github.com/reliant-labs/reliant/gen/reliant/config/v1;configv1";
 
@@ -100,6 +101,9 @@ message ServerProcessConfig {
   // (web_push_config.proto). The API server registers devices and sends the
   // test notification with it.
   WebPushConfig web_push = 20;
+  // Who gets Tasks (work_config.proto). Read by the API server and the
+  // worker.
+  WorkConfig work = 21;
 }
 
 // ReconcilerConfig holds the workflow reconciler's opt-in checks.

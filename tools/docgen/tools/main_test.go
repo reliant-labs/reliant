@@ -10,15 +10,21 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 )
 
-// The public tool reference never documents a feature-gated tool: neither
-// the shipped gated tools (GTM's) nor websearch, gated for the test.
+// The public tool reference never documents a tool gated behind a feature not
+// every org is offered: neither the shipped ones (GTM's) nor websearch, gated
+// for the test.
 func TestReferenceSkipsFeatureGatedTools(t *testing.T) {
 	tools.GateToolForTest(t, tools.ToolWebSearch, featuregate.GTM)
 
 	toolInfos, tagInfos := extractFromRegistry()
-	gated := tools.FeatureGatedTools()
+	gated := map[string]bool{}
+	for name := range tools.FeatureGatedTools() {
+		if tools.HiddenWithoutCaller(name) {
+			gated[name] = true
+		}
+	}
 	for _, info := range toolInfos {
-		if _, ok := gated[info.Name]; ok {
+		if gated[info.Name] {
 			t.Fatalf("the reference documents the gated tool %q", info.Name)
 		}
 	}
@@ -56,5 +62,16 @@ func TestReferenceMarksDeprecatedTools(t *testing.T) {
 	}
 	if !strings.Contains(markdown, "### gmail__message_send\n\n**Tags:** `integration`\n\n**Deprecated:** Use gmail__send_message.") {
 		t.Fatalf("the deprecated tool's section does not say it is deprecated")
+	}
+}
+
+// Tasks is offered to every org, so its tools and tag are public documentation.
+func TestReferenceDocumentsPublicFeatureTools(t *testing.T) {
+	toolInfos, tagInfos := extractFromRegistry()
+	markdown := generateMarkdown(toolInfos, tagInfos, true)
+	for _, want := range []string{"### " + tools.ToolClaimWorkTask + "\n", "### " + tools.ToolListWork + "\n", "`tag:" + string(tools.TagWork) + "`"} {
+		if !strings.Contains(markdown, want) {
+			t.Errorf("the reference does not have %q", want)
+		}
 	}
 }

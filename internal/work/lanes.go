@@ -163,6 +163,9 @@ func (s *service) CreateLane(ctx context.Context, actor Actor, in CreateLaneInpu
 		if err != nil {
 			return err
 		}
+		if len(all) >= MaxLanes {
+			return full(actor, fmt.Sprintf("The board has %d lanes, the most it may hold", MaxLanes), "Delete one to add another.", "ask a person.")
+		}
 		position := int32(0)
 		if len(all) > 0 {
 			position = all[len(all)-1].Position + 1

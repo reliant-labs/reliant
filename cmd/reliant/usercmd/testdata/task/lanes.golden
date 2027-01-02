@@ -1,0 +1,4 @@
+NAME      CATEGORY     ID
+Triage    triage       lane-triage
+Ready     ready        lane-ready
+Building  in_progress  lane-building
