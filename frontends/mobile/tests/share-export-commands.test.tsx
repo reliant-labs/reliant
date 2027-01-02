@@ -67,7 +67,12 @@ let commands: ReturnType<typeof useChatCommands>;
 let tree: ReactTestRenderer;
 let client: QueryClient;
 function Harness({ orgName }: { orgName?: string }) {
-  const current = useChatCommands({ isOpen: () => true, leave: () => {}, show: () => {} });
+  const current = useChatCommands({
+    isOpen: () => true,
+    place: () => "",
+    leave: () => {},
+    show: () => {},
+  });
   useLayoutEffect(() => {
     commands = current;
   });
