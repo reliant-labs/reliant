@@ -2,7 +2,8 @@ import type { JsonValue } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FAILED_SEND_PREFIX, isLocalOnlyMessageId } from "@reliantlabs/sdk/client";
-import { isPersonMessage } from "@reliantlabs/app-core/transcript-message";
+import { withQuote } from "@reliantlabs/app-core/quote-reply";
+import { isFromAgent, isPersonMessage } from "@reliantlabs/app-core/transcript-message";
 import { createFoldKeys, liveFoldIndex } from "@reliantlabs/app-core/transcript-timeline";
 import {
   useCallback,
@@ -12,9 +13,10 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ComponentRef,
   type ReactNode,
 } from "react";
-import { FlatList, StyleSheet, Text, TextInput, View } from "react-native";
+import { FlatList, Keyboard, StyleSheet, Text, TextInput, View } from "react-native";
 import { ApprovalService } from "../gen/reliant/v1/approval_pb";
 import { WaitService, WaitState, type Wait } from "../gen/reliant/v1/wait_pb";
 import {
@@ -56,6 +58,7 @@ import { NativeIconButton } from "./native-icon";
 import { WorkActivityFold } from "./work-activity";
 import { ActiveSpawnRoster, SpawnActivityRow } from "./spawn-activity";
 import { QueuedMessages } from "./queued-messages";
+import { ReplyToPartSheet } from "./reply-to-part-sheet";
 import {
   transcriptHorizontalPadding,
   transcriptMaxWidth,
@@ -163,6 +166,8 @@ function Transcript({
   const status = useSyncExternalStore(session.subscribe, session.getConnectionStatus);
   const error = useSyncExternalStore(session.subscribe, session.getError);
   const [text, setText] = useState("");
+  const composer = useRef<ComponentRef<typeof TextInput>>(null);
+  const [replyTo, setReplyTo] = useState<{ open: boolean; text: string }>();
   const list = useRef<FlatList<(typeof messages)[number]>>(null);
   const followLatest = useRef(true);
   const readingActivity = useRef(false);
@@ -653,6 +658,15 @@ function Transcript({
     }
   }
 
+  function addQuote(markdown: string) {
+    pendingSend.current = null;
+    setText(withQuote(text, markdown));
+  }
+  function focusComposer() {
+    composer.current?.focus();
+    composer.current?.setSelection?.(text.length, text.length);
+  }
+
   // Only its owner can branch a chat, from a message the server holds.
   const canBranch = canConfigure && !current.generalChat;
   const savedIds = useMemo(() => {
@@ -848,6 +862,15 @@ function Transcript({
                   time={time}
                   text={item.prose}
                   trailing={isYou}
+                  onReplyToPart={
+                    // A draft being sent is cleared once it is, and its quote with it.
+                    canWrite && !sending && !isFromAgent(item) && !state.streaming[item.messageId]
+                      ? () => {
+                          Keyboard.dismiss();
+                          setReplyTo({ open: true, text: item.prose });
+                        }
+                      : undefined
+                  }
                   onBranch={
                     onBranch && canBranch && savedIds.has(item.messageId)
                       ? () => onBranch(chat.id, item.messageId)
@@ -877,6 +900,15 @@ function Transcript({
           );
         }}
       />
+      {replyTo ? (
+        <ReplyToPartSheet
+          visible={replyTo.open}
+          text={replyTo.text}
+          onClose={() => setReplyTo({ ...replyTo, open: false })}
+          onReply={addQuote}
+          onReplied={focusComposer}
+        />
+      ) : null}
       {transcriptJumpControls}
       {!current.viewerAccess ? (
         <ChatActions
@@ -979,6 +1011,7 @@ function Transcript({
                 }}
               >
                 <TextInput
+                  ref={composer}
                   accessibilityLabel="Message"
                   placeholder="Describe a task…"
                   placeholderTextColor={colors.quiet}

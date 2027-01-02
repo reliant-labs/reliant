@@ -42,5 +42,5 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: 12,
   },
-  label: { fontSize: 14, fontWeight: "600" },
+  label: { fontSize: 14, fontWeight: "600", textAlign: "center" },
 });

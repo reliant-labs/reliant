@@ -7,19 +7,21 @@ import { useActionMenu, type MenuItem } from "./action-menu";
 import { NativeIcon } from "./native-icon";
 
 /**
- * The line under a message: when it was written, and a menu to copy it or
- * branch from it. A button, because holding a message selects its text.
+ * The line under a message: when it was written, and a menu to copy it,
+ * reply to part of it or branch from it. A button, because holding a message selects its text.
  */
 export function MessageActions({
   time,
   text,
   trailing = false,
+  onReplyToPart,
   onBranch,
 }: {
   time?: string;
   /** What Copy copies: all the message says, not only the part above. */
   text: string;
   trailing?: boolean;
+  onReplyToPart?: () => void;
   onBranch?: () => void;
 }) {
   const c = usePalette();
@@ -39,6 +41,8 @@ export function MessageActions({
   }
   const items: MenuItem[] = [];
   if (text) items.push({ label: "Copy message", icon: "doc.on.doc", onPress: () => void copy() });
+  if (text.trim() && onReplyToPart)
+    items.push({ label: "Reply to part", icon: "arrowshape.turn.up.left", onPress: onReplyToPart });
   if (onBranch)
     items.push({ label: "Branch from here", icon: "arrow.triangle.branch", onPress: onBranch });
   if (!time && !items.length) return null;
