@@ -168,20 +168,38 @@ export function WebRow({
 }
 
 /**
- * The one organization selection, as a single compact control: a native action
- * sheet on iOS, an inline list on Android.
+ * One choice as a compact control: a native action sheet on iOS, an inline list
+ * on Android. With nothing to choose between it is only the name.
  */
-export function OrganizationControl({ session }: { session: ShellSession }) {
+export function ChoiceControl({
+  name,
+  label,
+  hint,
+  icon,
+  options,
+  selected,
+  onSelect,
+}: {
+  /** What is being chosen, e.g. "Organization". */
+  name: string;
+  label: string;
+  hint: string;
+  icon: SFSymbol;
+  options: readonly { id: string; label: string }[];
+  selected?: string;
+  /** Gets an id from the list that was on screen; it may be gone by now. */
+  onSelect: (id: string) => void;
+}) {
   const c = usePalette();
   const scheme = useColorScheme();
   const [open, setOpen] = useState(false);
   const anchor = useRef<ComponentRef<typeof View>>(null);
-  const { organizations, orgId, selectOrg } = session;
-  if (organizations.length === 0) return null;
-  const current = organizations.find((org) => org.id === orgId);
-  const label = current?.name || current?.id || "Choose an organization";
-  if (organizations.length === 1)
-    return <Text style={[styles.singleOrg, { color: c.quiet }]}>{label}</Text>;
+  if (options.length === 1)
+    return (
+      <Text accessibilityLabel={`${name}: ${label}`} style={[styles.single, { color: c.quiet }]}>
+        {label}
+      </Text>
+    );
   const pick = () => {
     if (Platform.OS !== "ios") {
       setOpen((value) => !value);
@@ -189,58 +207,76 @@ export function OrganizationControl({ session }: { session: ShellSession }) {
     }
     ActionSheetIOS.showActionSheetWithOptions(
       {
-        title: "Organization",
+        title: name,
         options: [
-          ...organizations.map((org) => `${org.name || org.id}${org.id === orgId ? "  ✓" : ""}`),
+          ...options.map((option) => `${option.label}${option.id === selected ? "  ✓" : ""}`),
           "Cancel",
         ],
-        cancelButtonIndex: organizations.length,
+        cancelButtonIndex: options.length,
         anchor: findNodeHandle(anchor.current) ?? undefined,
         userInterfaceStyle: scheme === "dark" ? "dark" : "light",
       },
-      // Index into the list that was on screen; selectOrg re-checks membership.
       (index) => {
-        const picked = organizations[index];
-        if (picked) selectOrg(picked.id);
+        const picked = options[index];
+        if (picked) onSelect(picked.id);
       },
     );
   };
   return (
-    <View style={styles.section}>
+    <View style={[styles.choice, open && styles.choiceOpen]}>
       <Pressable
         ref={anchor}
         accessibilityRole="button"
-        accessibilityLabel={`Organization: ${label}`}
-        accessibilityHint="Changes which organization every tab shows"
+        accessibilityLabel={`${name}: ${label}`}
+        accessibilityHint={hint}
         accessibilityState={Platform.OS === "ios" ? undefined : { expanded: open }}
         onPress={pick}
         style={({ pressed }) => [
-          styles.orgButton,
+          styles.choiceButton,
           { backgroundColor: c.surface, opacity: pressed ? 0.7 : 1 },
         ]}
       >
-        <NativeIcon name="building.2" size={16} color={c.action} />
-        <Text numberOfLines={2} style={[styles.orgName, { color: c.action }]}>
+        <NativeIcon name={icon} size={16} color={c.action} />
+        <Text numberOfLines={2} style={[styles.choiceName, { color: c.action }]}>
           {label}
         </Text>
         <NativeIcon name="chevron.up.chevron.down" size={12} color={c.action} />
       </Pressable>
       {open ? (
         <View style={[styles.card, { backgroundColor: c.rail, borderColor: c.border }]}>
-          {organizations.map((org) => (
+          {options.map((option) => (
             <Row
-              key={org.id}
-              title={org.name || org.id}
-              icon={org.id === orgId ? { name: "checkmark", color: c.action } : undefined}
+              key={option.id}
+              title={option.label}
+              icon={option.id === selected ? { name: "checkmark", color: c.action } : undefined}
               onPress={() => {
                 setOpen(false);
-                selectOrg(org.id);
+                onSelect(option.id);
               }}
             />
           ))}
         </View>
       ) : null}
     </View>
+  );
+}
+
+/** The one organization selection, shared by every tab. */
+export function OrganizationControl({ session }: { session: ShellSession }) {
+  const { organizations, orgId, selectOrg } = session;
+  if (organizations.length === 0) return null;
+  const current = organizations.find((org) => org.id === orgId);
+  return (
+    <ChoiceControl
+      name="Organization"
+      label={current?.name || current?.id || "Choose an organization"}
+      hint="Changes which organization every tab shows"
+      icon="building.2"
+      options={organizations.map((org) => ({ id: org.id, label: org.name || org.id }))}
+      selected={orgId}
+      // selectOrg re-checks membership.
+      onSelect={selectOrg}
+    />
   );
 }
 
@@ -285,7 +321,9 @@ const styles = StyleSheet.create({
   section: { gap: 7 },
   sectionHeader: { paddingHorizontal: 16, gap: 1 },
   sectionTitle: { fontSize: 17, fontWeight: "600" },
-  orgButton: {
+  choice: { gap: 7, maxWidth: "100%", alignItems: "flex-start" },
+  choiceOpen: { width: "100%", alignItems: "stretch" },
+  choiceButton: {
     alignSelf: "flex-start",
     maxWidth: "100%",
     minHeight: 44,
@@ -296,8 +334,8 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 22,
   },
-  orgName: { flexShrink: 1, fontSize: 16, fontWeight: "600" },
-  singleOrg: { fontSize: 15, paddingHorizontal: 16 },
+  choiceName: { flexShrink: 1, fontSize: 16, fontWeight: "600" },
+  single: { fontSize: 15, paddingHorizontal: 16 },
   card: { borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
   row: {
     minHeight: 52,

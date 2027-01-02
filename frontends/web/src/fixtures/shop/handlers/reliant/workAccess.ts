@@ -1,9 +1,10 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * GetWorkAccess's answer as the pack boots: Tasks is enabled for no org, so
- * the world shows only what everyone has. The `work` overlay grants it to the
- * shop user's org and answers the rest (./work.ts).
+ * GetWorkAccess's answer as the pack boots: off, so the world needs no tasks of
+ * its own (a deployment turns Tasks off for an org with no `work` entitlement
+ * when RELIANT_WORK_ALL_ORGS is false; by default every org has it). The `work`
+ * overlay turns it on for the shop user's org and answers the rest (./work.ts).
  */
 import { WorkService } from "@/gen/reliant/v1/work_pb";
 

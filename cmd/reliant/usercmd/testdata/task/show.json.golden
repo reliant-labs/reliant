@@ -1,0 +1,95 @@
+{
+  "claims": [
+    {
+      "role": "build",
+      "holder_kind": "WORK_CLAIM_HOLDER_KIND_RUN",
+      "user_id": "user-2",
+      "workflow_name": "builder",
+      "state": "WORK_CLAIM_STATE_FAILED",
+      "reason": "tests failed\u001b[2J\u001b]52;c;ZXZpbA==\u0007\u009b31m\u202e\rX",
+      "created_at": "2027-01-02T03:04:00Z"
+    }
+  ],
+  "comment_count": 2,
+  "comments": [
+    {
+      "author": {
+        "kind": "WORK_ACTOR_KIND_PERSON",
+        "user_id": "user-2"
+      },
+      "body": "Newest.\u001b[2J\u001b]52;c;ZXZpbA==\u0007\u009b31m\u202e\rX",
+      "created_at": "2027-01-02T03:04:00Z"
+    }
+  ],
+  "links": [
+    {
+      "id": "link-pr",
+      "kind": "WORK_LINK_KIND_PULL_REQUEST",
+      "ref": "acme/app#7",
+      "url": "https://github.com/acme/app/pull/7",
+      "title": "Export\u001b[2J\u001b]52;c;ZXZpbA==\u0007\u009b31m\u202e\rX",
+      "status": "WORK_LINK_STATUS_MERGED"
+    },
+    {
+      "id": "link-task",
+      "kind": "WORK_LINK_KIND_TASK",
+      "ref": "task-9"
+    },
+    {
+      "id": "link-chat",
+      "kind": "WORK_LINK_KIND_CHAT",
+      "private": true
+    }
+  ],
+  "org_id": "org-acme",
+  "task": {
+    "id": "task-12",
+    "number": "12",
+    "title": "Export invoices\u001b[2J\u001b]52;c;ZXZpbA==\u0007\u009b31m\u202e\rX",
+    "description": "One file per month.\nLane: Done\u001b[2J\u001b]52;c;ZXZpbA==\u0007\u009b31m\u202e\rX",
+    "done_when": "The export matches the invoice page",
+    "lane_id": "lane-triage",
+    "category": "WORK_LANE_CATEGORY_TRIAGE",
+    "priority": "WORK_PRIORITY_HIGH",
+    "goal_id": "goal-1",
+    "assignee": {
+      "kind": "WORK_ASSIGNEE_KIND_PERSON",
+      "id": "user-me"
+    },
+    "tag_ids": [
+      "tag-billing"
+    ],
+    "projects": [
+      {
+        "project_id": "proj-1"
+      },
+      {
+        "private": true
+      }
+    ],
+    "created_by": {
+      "kind": "WORK_ACTOR_KIND_AGENT",
+      "user_id": "user-me",
+      "workflow_name": "triage"
+    },
+    "version": 4,
+    "created_at": "2027-01-02T03:04:00Z",
+    "updated_at": "2027-01-02T03:04:00Z",
+    "open_waits": [
+      {
+        "id": "wait-person",
+        "kind": "WORK_WAIT_KIND_PERSON",
+        "note": "Which currency?\u001b[2J\u001b]52;c;ZXZpbA==\u0007\u009b31m\u202e\rX"
+      },
+      {
+        "id": "wait-task",
+        "kind": "WORK_WAIT_KIND_TASK",
+        "on_task": {
+          "number": "9",
+          "title": "Other"
+        }
+      }
+    ]
+  },
+  "url": "https://app.example.test/o/org-acme/tasks/12"
+}

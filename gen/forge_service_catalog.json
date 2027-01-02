@@ -91255,6 +91255,21 @@
               "Name": "enabled",
               "ProtoType": "bool",
               "IsOptional": false
+            },
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "user_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "app_url",
+              "ProtoType": "string",
+              "IsOptional": false
             }
           ],
           "GetWorkGoalRequest": [
@@ -92410,6 +92425,18 @@
             {
               "name": "enabled",
               "kind": "bool"
+            },
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "user_id",
+              "kind": "string"
+            },
+            {
+              "name": "app_url",
+              "kind": "string"
             }
           ],
           "reliant.v1.GetWorkGoalRequest": [

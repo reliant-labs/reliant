@@ -71,3 +71,25 @@ func TestNoOrgAccountError_SaysWhatIsMissingAndWhoCanFixIt(t *testing.T) {
 	assert.ErrorIs(t, fmt.Errorf("failed to stream LLM response: %w", err), drivererrors.ErrNoServableProvider)
 	assert.Contains(t, noOrgAccountError(resolveErr, models.ModelSelector{Tags: []string{"flagship"}}).Error(), "can run the flagship model.")
 }
+
+// A model id Reliant does not have is not a missing account or provider: the
+// failure names the id and sends nobody to connect one, whoever pays.
+func TestUnknownModelError_NamesTheIDNotTheAccounts(t *testing.T) {
+	t.Parallel()
+	selector := models.ModelSelector{ID: "claude-nine"}
+	_, resolveErr := models.MustGetRegistry().Resolve(selector, []string{"anthropic"})
+	require.Error(t, resolveErr)
+
+	want := `failed to resolve model: unknown model "claude-nine". Reliant has no model with this id: ` +
+		"correct it where the workflow or chat names it, or pick another model"
+	for name, err := range map[string]error{
+		"org accounts only": noOrgAccountError(resolveErr, selector),
+		"any account":       resolutionError(resolveErr, models.AvailableDrivers{}),
+		"rejected provider": resolutionError(resolveErr, models.AvailableDrivers{Unavailable: map[models.DriverID]string{
+			"codex": "Codex (ChatGPT) rejected the saved credential (HTTP 401: revoked)",
+		}}),
+	} {
+		assert.Equal(t, want, err.Error(), name)
+		assert.NotErrorIs(t, err, drivererrors.ErrNoServableProvider, name)
+	}
+}

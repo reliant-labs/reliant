@@ -291,13 +291,14 @@ func extractInfrastructureSummary(errLower string) string {
 	case strings.Contains(errLower, "driver: bad connection"):
 		return "Lost the database connection — retrying automatically"
 
+	// A restart, failover or maintenance window: the step waits for the
+	// database and carries on (db_outage.go). Before the timeout, whose words
+	// the driver also uses for a call an outage cut short.
+	case dbconn.UnavailableText(errLower):
+		return databaseUnavailableSummary
+
 	case isDatabaseTimeout(errLower):
 		return databaseTimeoutSummary
-
-	// A restart, failover or maintenance window: the step waits for the
-	// database and carries on (db_outage.go).
-	case dbconn.UnavailableText(errLower):
-		return "The database is briefly unavailable — retrying automatically"
 	}
 
 	// Deliberately NOT handled here: "context deadline exceeded" and bare
@@ -307,6 +308,18 @@ func extractInfrastructureSummary(errLower string) string {
 	// network diagnosis as a database problem and send the user the wrong way.
 	// Only the database's own timeout wording (isDatabaseTimeout) is claimed.
 	return ""
+}
+
+// retryingSuffix ends the summary of a failure the step retries on its own.
+const retryingSuffix = " — retrying automatically"
+
+// databaseUnavailableSummary is a database that did not answer.
+const databaseUnavailableSummary = "The database is briefly unavailable" + retryingSuffix
+
+// pausedSummary is summary once the retries are used up and the run has paused:
+// the step is not tried again until the run resumes.
+func pausedSummary(summary string) string {
+	return strings.TrimSuffix(summary, retryingSuffix) + ". Workflow paused — send a message to retry."
 }
 
 // transactionConflictSummary is a serialization failure or deadlock: a

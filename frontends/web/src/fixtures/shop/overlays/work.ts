@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * `?fixtures=work`: Tasks granted to the shop user's org, with shop's tasks
+ * `?fixtures=work`: Tasks on for the shop user's org, with shop's tasks
  * and goals (../handlers/reliant/work.ts, writes in memory), and the agents
  * those tasks name among the project's workflows.
  */
