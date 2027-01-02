@@ -14,7 +14,7 @@ import (
 )
 
 // ListSharedProjects lists the projects other members shared with an org
-// the caller is a live member of, each decided by the viewer rule and in the
+// the caller is a live member of, or named the caller on, each decided by the viewer rule and in the
 // viewer's shape (no path).
 func (s *Service) ListSharedProjects(
 	ctx context.Context,
@@ -39,7 +39,7 @@ func (s *Service) ListSharedProjects(
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to list shared projects"))
 	}
-	ctx = authz.WithViewerReads(ctx)
+	ctx = authz.PrefetchProjectGrants(authz.WithViewerReads(ctx), userID, projects)
 	for _, p := range authz.SharedProjectsFor(ctx, userID, projects) {
 		out.Projects = append(out.Projects, projectproto.ForViewer(projectproto.Project(p)))
 	}

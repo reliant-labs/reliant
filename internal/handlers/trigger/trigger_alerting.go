@@ -22,7 +22,9 @@ import (
 // webhook and every path below is the ordinary one.
 
 // AlertingProvisioner wires the control plane's alert receiver of a managed
-// webhook trigger. *triggers.Alerting satisfies it.
+// webhook trigger. *triggers.Alerting satisfies it. Provision succeeds without
+// connecting a trigger whose project has nothing to receive alerts for; the
+// trigger's health says so.
 type AlertingProvisioner interface {
 	Manages(t *core.Trigger) bool
 	Provision(ctx context.Context, t *core.Trigger, keepPrevious bool) error

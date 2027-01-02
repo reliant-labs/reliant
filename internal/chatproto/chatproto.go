@@ -180,7 +180,7 @@ func UsageLimitWaitReason(provider string) *reliantv1.UsageLimitWaitReason {
 // level, so a client that predates collaboration shows the chat read-only.
 //
 // readsProject is whether the caller reads the chat's project too
-// (authz.ChatProjectShared). One who does not is told nothing of it: not its
+// (authz.ChatReadsProject). One who does not is told nothing of it: not its
 // id, nor the app or project group the chat was started on.
 func ForMember(out *reliantv1.Chat, role core.ChatMemberRole, readsProject bool) *reliantv1.Chat {
 	out = ForViewer(out)

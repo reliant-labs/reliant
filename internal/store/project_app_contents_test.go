@@ -64,6 +64,7 @@ var appProjectContentRows = map[string]string{
 	"presets.project_id":      `INSERT INTO presets (id, user_id, project_id, name, slug, tag, params, created_at, updated_at) VALUES ('ps-1', $2, $1, 'Fast', 'fast', 'agent', '{}', now(), now())`,
 	"command_favorites.project_id": `INSERT INTO command_favorites (id, user_id, project_id, command_key, created_at)
 		VALUES ('f-1', $2, $1, 'npm:test', now())`,
+	"project_members.project_id": `INSERT INTO project_members (project_id, user_id, granted_by) VALUES ($1, 'erin', $2)`,
 	"project_group_members.project_id": `WITH g AS (INSERT INTO project_groups (id, created_by, name) VALUES ('g-1', $2, 'Shop') RETURNING id)
 		INSERT INTO project_group_members (group_id, project_id, position) SELECT id, $1, 0 FROM g`,
 	"work_task_projects.project_id": `WITH l AS (

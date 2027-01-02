@@ -34,6 +34,10 @@ const qOrg = "org-q"
 // qGrants is the chat's grants: dana at reply, sam at manage, vic at view.
 type qGrants struct{}
 
+func (qGrants) ProjectGrants(context.Context, string, []string) (map[string]bool, error) {
+	return nil, nil
+}
+
 func (qGrants) ChatMemberRole(_ context.Context, _, userID string) (core.ChatMemberRole, error) {
 	return map[string]core.ChatMemberRole{"dana": core.ChatMemberReply, "sam": core.ChatMemberManage, "vic": core.ChatMemberView}[userID], nil
 }

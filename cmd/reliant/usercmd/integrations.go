@@ -129,7 +129,7 @@ func connectionRowOf(c *reliantv1.Connection) connectionRow {
 		Integration:  c.GetIntegrationId(),
 		Name:         c.GetName(),
 		Account:      c.GetAccountLabel(),
-		Status:       ConnectionStatusLabel(c.GetStatus()),
+		Status:       connectionStatusLabel(c.GetStatus()),
 		StatusReason: c.GetStatusReason(),
 		Default:      c.GetIsDefault(),
 		Owner:        "you",
@@ -143,9 +143,9 @@ func connectionRowOf(c *reliantv1.Connection) connectionRow {
 	return row
 }
 
-// ConnectionStatusLabel is ConnectionStatus in lower-case words; an older
+// connectionStatusLabel is ConnectionStatus in lower-case words; an older
 // server's UNSPECIFIED reads as active, which is what it stored.
-func ConnectionStatusLabel(s reliantv1.ConnectionStatus) string {
+func connectionStatusLabel(s reliantv1.ConnectionStatus) string {
 	if s == reliantv1.ConnectionStatus_CONNECTION_STATUS_UNSPECIFIED {
 		return "active"
 	}
