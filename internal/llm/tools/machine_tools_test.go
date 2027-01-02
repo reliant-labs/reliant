@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"strings"
@@ -23,6 +24,9 @@ type fakeMachines struct {
 	calls      []machineCall
 	activation string
 	listErr    error
+	// state is cicd's, "suspended" when empty; resized what a resize answers.
+	state   string
+	resized ResizeOutcome
 	// labels are each machine's labels, by id; pools the user's pools.
 	labels map[string]map[string]string
 	pools  []MachinePoolSummary
@@ -53,7 +57,7 @@ func (f *fakeMachines) ListMachines(context.Context, string) ([]MachineSummary, 
 		return nil, f.listErr
 	}
 	return []MachineSummary{
-		{ID: "cicd-id", Name: "cicd", Type: "managed", State: "suspended", Size: "xl", Labels: f.labels["cicd-id"]},
+		{ID: "cicd-id", Name: "cicd", Type: "managed", State: cmp.Or(f.state, "suspended"), Size: "xl", Labels: f.labels["cicd-id"]},
 		{ID: "default-id", Name: "default", Type: "managed", State: "ready", Size: "xl", Labels: f.labels["default-id"], Load: "CPU 98% busy"},
 	}, nil
 }
@@ -87,9 +91,9 @@ func (f *fakeMachines) StopMachine(_ context.Context, user, id string) error {
 	f.calls = append(f.calls, machineCall{op: "stop", user: user, id: id})
 	return nil
 }
-func (f *fakeMachines) ResizeMachine(_ context.Context, user, id, size string) error {
+func (f *fakeMachines) ResizeMachine(_ context.Context, user, id, size string) (ResizeOutcome, error) {
 	f.calls = append(f.calls, machineCall{op: "resize", user: user, id: id, size: size})
-	return nil
+	return f.resized, nil
 }
 func (f *fakeMachines) ActivationMachine(context.Context, string) (string, error) {
 	return f.activation, nil
@@ -104,6 +108,35 @@ func machineToolCtx(exec automationpolicy.Execution) *rctx.ToolContext {
 func newTestMachineTool(f *fakeMachines) Tool {
 	own := "default-id"
 	return NewManageMachineTool(triggerCallerStore{chat: &db.Chat{UserID: "owner", ActiveDaemonID: &own}}, f)
+}
+
+// A machine that was never created starts as soon as it is resized: the card
+// says so before, and the answer says what happened.
+func TestManageMachineResizeSaysWhetherTheMachineStarts(t *testing.T) {
+	call := ToolCall{ID: "call", Name: ToolManageMachine, Input: `{"machine_id":"cicd-id","action":"resize","size":"2xl"}`}
+	approved := automationpolicy.Execution{Approvals: map[string]string{"call": machineApprovalHash("resize", "cicd-id", "2xl")}}
+	for _, tc := range []struct {
+		state        string
+		resized      ResizeOutcome
+		card, answer string
+	}{
+		{"suspended", ResizeAtNextStart, "It takes effect when the machine next starts.", "it takes effect when it next starts."},
+		{"failed", ResizeStarting, "and start it now? Compute is billed while it runs.", "is starting now."},
+		{"failed", ResizeNotStarted, "and start it now? Compute is billed while it runs.", "Saved, but the machine didn't start."},
+	} {
+		t.Run(tc.answer, func(t *testing.T) {
+			tool := newTestMachineTool(&fakeMachines{state: tc.state, resized: tc.resized})
+			preview, ask, err := tool.(AutomationApprovalTool).PrepareAutomation(machineToolCtx(automationpolicy.Execution{}), call, false)
+			require.NoError(t, err)
+			require.True(t, ask)
+			require.Contains(t, preview.Title, tc.card)
+
+			resp, err := tool.Run(machineToolCtx(approved), call)
+			require.NoError(t, err)
+			require.False(t, resp.IsError, resp.Content)
+			require.Contains(t, resp.Content, tc.answer)
+		})
+	}
 }
 
 // start and resize spend money: they run only with an approval for exactly

@@ -346,6 +346,14 @@ type orgKeyTokens interface {
 	RevokeForUser(ctx context.Context, userID, tokenID string) error
 }
 
+// isOrgKeyToken reports whether t is a token as mintOrgKey mints them: by name,
+// with llm:invoke and no other scope, and bound to no resource. One listed
+// without its scopes is not taken for a key.
+func isOrgKeyToken(t accesstokenclient.TokenInfo) bool {
+	return t.Name == controlplane.ReliantOrgProviderKeyName && t.DisplayPrefix != "" && t.Resource == nil &&
+		len(t.Scopes) == 1 && t.Scopes[0] == string(fat.ScopeLLMInvoke)
+}
+
 // liveOrgKeyTokens is userID's live per-org managed key tokens, every org's.
 func (h *ReliantKeyHealer) liveOrgKeyTokens(ctx context.Context, userID string) (orgKeyTokens, []accesstokenclient.TokenInfo, error) {
 	tokens, ok := h.minter.(orgKeyTokens)
@@ -358,7 +366,7 @@ func (h *ReliantKeyHealer) liveOrgKeyTokens(ctx context.Context, userID string) 
 	}
 	var out []accesstokenclient.TokenInfo
 	for _, t := range all {
-		if t.Name == controlplane.ReliantOrgProviderKeyName && t.DisplayPrefix != "" {
+		if isOrgKeyToken(t) {
 			out = append(out, t)
 		}
 	}

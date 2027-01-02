@@ -5,6 +5,7 @@ package gmail_test
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"mime"
 	"net/http"
 	"strings"
@@ -255,26 +256,28 @@ func TestSendStillRequiresARecipient(t *testing.T) {
 
 func TestListPaginatesAndRepeatsLabelIDs(t *testing.T) {
 	f := newFakeGmail(t)
-	for _, id := range []string{"18c1a1", "18c1a2", "18c1a3", "18c1a4", "18c1a5"} {
-		f.addMessage(id, "t-"+id, []string{"INBOX"}, nil, nil)
+	for i := range 612 {
+		f.addMessage(fmt.Sprintf("18c1%03d", i), fmt.Sprintf("t-%03d", i), []string{"INBOX"}, nil, nil)
 	}
-	res := f.run("message.list", map[string]any{"q": "from:ann newer_than:2d", "label_ids": []any{"INBOX", "UNREAD"}, "page_size": 2.0})
+	res := f.run("message.list", map[string]any{"q": "from:ann newer_than:2d", "label_ids": []any{"INBOX", "UNREAD"}, "page_size": 100.0})
 	require.False(t, res.IsError, res.Content)
 	items, _ := res.Data["items"].([]any)
-	require.Len(t, items, 5, "three pages of two, two, one")
-	assert.Equal(t, map[string]any{"id": "18c1a5", "thread_id": "t-18c1a5"}, items[0])
+	require.Len(t, items, 500, "five pages of page_size")
+	assert.Equal(t, true, res.Data["truncated"])
+	assert.True(t, res.Truncated)
+	assert.Equal(t, map[string]any{"id": "18c1611", "thread_id": "t-611"}, items[0])
 
 	reqs := f.requests()
-	require.Len(t, reqs, 3)
+	require.Len(t, reqs, 3, "two pages, and the lookup of Reliant's own mails")
 	first := reqs[0]
 	assert.Equal(t, "/gmail/v1/users/me/messages", first.Path)
 	assert.Equal(t, []string{"INBOX", "UNREAD"}, first.Query["labelIds"], "one labelIds per label, as Gmail takes them")
 	assert.Equal(t, "from:ann newer_than:2d", first.Query.Get("q"))
-	assert.Equal(t, "2", first.Query.Get("maxResults"))
+	assert.Equal(t, "500", first.Query.Get("maxResults"))
 	assert.Equal(t, "false", first.Query.Get("includeSpamTrash"))
 	assert.Empty(t, first.Query.Get("pageToken"))
-	assert.Equal(t, "2", reqs[1].Query.Get("pageToken"))
-	assert.Equal(t, []string{"INBOX", "UNREAD"}, reqs[2].Query["labelIds"], "later pages keep the filter")
+	assert.Equal(t, "500", reqs[1].Query.Get("pageToken"))
+	assert.Equal(t, []string{"INBOX", "UNREAD"}, reqs[1].Query["labelIds"], "later pages keep the filter")
 
 	// An empty mailbox: Gmail omits `messages`.
 	empty := newFakeGmail(t)

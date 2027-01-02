@@ -30,6 +30,7 @@ import (
 	"net/http"
 	"time"
 
+	controlplanev1 "github.com/reliant-labs/reliant/gen/controlplane/controlplane/v1"
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 )
 
@@ -129,9 +130,11 @@ type Service interface {
 
 	// ResizeDaemon changes a SUSPENDED managed daemon's size (small, medium,
 	// large, xl, 2xl); it takes effect when the daemon next starts. A running
-	// daemon is FailedPrecondition. jwt is the owner's session token, as for
-	// SuspendDaemon.
-	ResizeDaemon(ctx context.Context, jwt, daemonID, size string) error
+	// daemon is FailedPrecondition. A failed daemon that was never created
+	// starts right away, so the daemon's status after the change is returned:
+	// pending when it is starting, failed when it did not start. jwt is the
+	// owner's session token, as for SuspendDaemon.
+	ResizeDaemon(ctx context.Context, jwt, daemonID, size string) (controlplanev1.DaemonStatus, error)
 
 	// SetDaemonIdleTimeout replaces how long one of the caller's managed
 	// daemons may sit idle before it suspends (a duration such as "10m", at
