@@ -28,7 +28,7 @@ func (e *weightRecordingExecutor) Close() error { return nil }
 // run node's command (the run executor: every PR check).
 func TestToolRequestsCarryTheRunsCPUWeight(t *testing.T) {
 	ctx := context.WithValue(context.Background(), runCPUWeightKey{}, 600)
-	tec := &toolExecutionContext{chat: &db.Chat{ID: "c"}, project: &db.Project{ID: "p", UserID: "u"}, worktree: &rctx.WorktreeInfo{}, cpuWeight: runCPUWeightOf(ctx)}
+	tec := &toolExecutionContext{chat: &db.Chat{ID: "c", UserID: "u"}, project: &db.Project{ID: "p", UserID: "u"}, worktree: &rctx.WorktreeInfo{}, cpuWeight: runCPUWeightOf(ctx)}
 	assert.Equal(t, 600, tec.buildToolRequest().CPUWeight, "a model's tool call")
 	assert.Zero(t, runCPUWeightOf(context.Background()), "a batch with no weight")
 
@@ -43,7 +43,7 @@ func TestToolRequestsCarryTheRunsCPUWeight(t *testing.T) {
 // Both ways carry the run's CPU tier too.
 func TestToolRequestsCarryTheRunsCPUTier(t *testing.T) {
 	ctx := context.WithValue(context.Background(), runCPUTierKey{}, "pr")
-	tec := &toolExecutionContext{chat: &db.Chat{ID: "c"}, project: &db.Project{ID: "p", UserID: "u"}, worktree: &rctx.WorktreeInfo{}, cpuTier: runCPUTierOf(ctx)}
+	tec := &toolExecutionContext{chat: &db.Chat{ID: "c", UserID: "u"}, project: &db.Project{ID: "p", UserID: "u"}, worktree: &rctx.WorktreeInfo{}, cpuTier: runCPUTierOf(ctx)}
 	assert.Equal(t, "pr", tec.buildToolRequest().CPUTier, "a model's tool call")
 	assert.Empty(t, runCPUTierOf(context.Background()), "a batch with no tier")
 

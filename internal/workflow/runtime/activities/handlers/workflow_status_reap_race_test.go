@@ -57,6 +57,14 @@ func (r *reapingRepo) UpdateWorkflowStatus(ctx context.Context, id string, statu
 	return r.around(func() error { return r.Repo.UpdateWorkflowStatus(ctx, id, status) })
 }
 
+func (r *reapingRepo) CompareAndSwapWorkflowStatus(ctx context.Context, id string, newStatus, expected db.WorkflowStatus) (swapped bool, err error) {
+	err = r.around(func() error {
+		swapped, err = r.Repo.CompareAndSwapWorkflowStatus(ctx, id, newStatus, expected)
+		return err
+	})
+	return swapped, err
+}
+
 // reapingWorkflows is the activity's workflow role with a reconciler pass around
 // the descendants' cascade, as reapingRepo has around its own writes.
 type reapingWorkflows struct {

@@ -5,7 +5,8 @@
 // of comparing user ids itself, so the rule can change in one place.
 //
 // The rule today is ownership: the caller is the resource's owner
-// (`user_id`). A missing resource and one the caller may not see are the same
+// (`user_id`), or, for a project, holds the owner's role on it (PROJECT
+// OWNERS). A missing resource and one the caller may not see are the same
 // answer, false, and every call site turns false into NotFound (or the
 // PermissionDenied it already returned), so a caller cannot probe which ids
 // exist.
@@ -100,11 +101,11 @@
 //
 // ── NAMED PEOPLE ON A PROJECT ─────────────────────────────────────────
 //
-// A project's owner may name people who read it (project_members; control-plane
-// docs/design/per-person-sharing.md §2.1), whether or not it is shared with the
-// org. A named person reads the project, its team memory, and the chats that
-// follow it (stored 'project'), as a VIEWER, and nothing more: never a write, a
-// new chat in it or a private chat in it. The grant admits them only as a chat
+// A project's owner may name people who read it (project_members, role viewer;
+// control-plane docs/design/per-person-sharing.md §2.1), whether or not it is
+// shared with the org. A named person reads the project, its team memory, and
+// the chats that follow it (stored 'project'), as a VIEWER, and nothing more:
+// never a write, a new chat in it or a private chat in it. The grant admits them only as a chat
 // grant does: a live member of the project's org, acting as a person, through
 // no credential bound to another org, at a site that serves viewers. It is read
 // uncached from Grants, once per decision, or once per list
@@ -114,6 +115,25 @@
 // org-shared project may do more than read it, a named person may not
 // (ReadsProjectByGrantOnly). Only this package and internal/store read a
 // project_members row (guard_test).
+//
+// ── PROJECT OWNERS ────────────────────────────────────────────────────
+//
+// A project may have more than one owner, all equal: its user_id, and the
+// people holding the owner role on it (project_members, core.ProjectRoleOwner).
+// An added owner owns the PROJECT: they read, write and manage it as its owner
+// does, through any credential of its org (a command line, an agent, a
+// machine), while a live member of that org. A role only this package
+// recognises as owner admits; any other value is a viewer's. It is asked only
+// of someone who is not the project's user_id, and only for a project resource
+// (resource.ownedProjectID), never for a chat in the project: owning a project
+// is not owning its chats, which an added owner, and its user_id too, reads
+// only when they follow the project, as a viewer. A role that cannot be read
+// widens nothing: a project shared with the org still reads as a viewer's, and
+// a write is ErrMembershipUnavailable.
+//
+// Two questions are asked of a project, and both mean owner today: may the
+// caller work in it (CanWriteProject), and may they manage it
+// (CanManageProject).
 //
 // ── END USERS ─────────────────────────────────────────────────────────
 //
@@ -409,6 +429,11 @@ type resource struct {
 	// follows its project, that project's while both are in one org. ""
 	// otherwise. Only readDecision reads it, as it does visibility.
 	projectID string
+	// ownedProjectID is the project's id on a PROJECT resource alone, set
+	// only by liveProjectResource: the one kind with owners besides
+	// ownerUserID. A chat that follows a project carries projectID and never
+	// this, so owning a project never makes anyone its chat's owner.
+	ownedProjectID string
 	// visibility is VisibilityOrg for a row its owner shared with its org.
 	// Only denyRead reads it; deny (the write rule) and memberDeny never do.
 	visibility core.Visibility
@@ -450,12 +475,16 @@ func decide(ctx context.Context, userID string, r resource) bool {
 }
 
 // deny is the rule: the owner, and, for a resource in an org, only while
-// they are a live member of it. A caller with no id never owns anything, so
-// an empty caller and an unowned row are not a match. nil allows; otherwise
-// the denial is ErrDenied, ErrNotOrgMember or ErrMembershipUnavailable.
+// they are a live member of it. A project's other owners pass it too
+// (addedOwnerDeny). A caller with no id never owns anything, so an empty
+// caller and an unowned row are not a match. nil allows; otherwise the denial
+// is ErrDenied, ErrNotOrgMember or ErrMembershipUnavailable.
 func deny(ctx context.Context, userID string, r resource) error {
-	if !r.present || userID == "" || r.ownerUserID != userID || endUserRefuses(ctx, r) {
+	if !r.present || userID == "" || endUserRefuses(ctx, r) {
 		return ErrDenied
+	}
+	if r.ownerUserID != userID {
+		return addedOwnerDeny(ctx, userID, r)
 	}
 	if bound, ok := boundOrg(ctx); ok && !r.orgless && !credentialReaches(ctx, userID, bound, r.orgID) {
 		return ErrDenied
@@ -478,6 +507,49 @@ func deny(ctx context.Context, userID string, r resource) error {
 		return nil
 	}
 	return ErrNotOrgMember
+}
+
+// addedOwnerDeny is deny for a caller who is not the row's user_id: nil only
+// for a project of an org on which they hold the owner role, while a live
+// member of that org, through no credential bound to another. Membership must
+// have an answer: where the row's own user_id is kept without one (no orgs), a
+// role admits no one. The role is asked first, so a caller who holds none is
+// refused exactly as before roles existed, and membership is never asked about
+// them. An owner who left the org is ErrNotOrgMember; a role or membership
+// that cannot be read is ErrMembershipUnavailable.
+func addedOwnerDeny(ctx context.Context, userID string, r resource) error {
+	if r.ownedProjectID == "" || r.orgID == "" {
+		return ErrDenied
+	}
+	role, err := projectRole(ctx, userID, r.ownedProjectID)
+	if err != nil {
+		return err
+	}
+	if role != core.ProjectRoleOwner {
+		return ErrDenied
+	}
+	if bound, ok := boundOrg(ctx); ok && bound != r.orgID {
+		logging.InfoContext(ctx, "[authz] a credential bound to another org; denying", "user_id", userID, "credential_org", bound, "org_id", r.orgID)
+		recordCredentialRefusal(ctx, r.orgID)
+		return ErrDenied
+	}
+	m := membershipOf(ctx)
+	if m == nil {
+		logging.ErrorContext(ctx, "[authz] no membership on the context; denying an org resource (a path was never wired with authz.WithMembership)",
+			"user_id", userID, "org_id", r.orgID)
+		return ErrMembershipUnavailable
+	}
+	member, ok, err := m.IsMember(ctx, userID, r.orgID)
+	switch {
+	case err != nil:
+		logging.WarnContext(ctx, "[authz] could not check org membership; denying", "user_id", userID, "org_id", r.orgID, "error", err)
+		return ErrMembershipUnavailable
+	case !ok:
+		return ErrDenied
+	case !member:
+		return ErrNotOrgMember
+	}
+	return nil
 }
 
 // credentialReaches reports whether a credential bound to org bound may act
@@ -532,7 +604,8 @@ func denyRead(ctx context.Context, userID string, r resource) error {
 // shared chat's org-wide viewer reads whether or not their grant can be read,
 // because the org-wide view never depended on one: a grant that cannot be
 // read (an outage, no Grants wired) adds nothing, and is logged. Without
-// level, a shared row's read asks no grant at all.
+// level, a shared chat's read asks no grant at all. A project is asked first
+// whether the caller owns it (addedOwnerDeny), shared or not.
 func readDecision(ctx context.Context, userID string, r resource, level bool) (Access, error) {
 	if !r.present || userID == "" || r.ownerUserID == userID {
 		if err := deny(ctx, userID, r); err != nil {
@@ -545,6 +618,33 @@ func readDecision(ctx context.Context, userID string, r resource, level bool) (A
 	if r.orgID == "" || r.orgless || endUserBound(ctx) {
 		return AccessNone, ErrDenied
 	}
+	// A project's other owners read it as its owner does, through any
+	// credential and at any site, as they write it (deny). It is asked before
+	// every viewer rule, a shared project's included, or an owner would read
+	// their own project as a viewer.
+	var unread error
+	if r.ownedProjectID != "" {
+		// Read once for both questions: do they own it, are they named on it.
+		ctx = prefetchGrants(ctx, userID, []string{r.ownedProjectID})
+		switch err := addedOwnerDeny(ctx, userID, r); {
+		case err == nil:
+			return AccessOwner, nil
+		case errors.Is(err, ErrMembershipUnavailable):
+			unread = err
+		}
+	}
+	access, err := viewerDecision(ctx, userID, r, level)
+	// A role that could not be read adds nothing to what a viewer reads, and
+	// where a viewer's rule refuses, the refusal is not an answer.
+	if unread != nil && errors.Is(err, ErrDenied) {
+		return AccessNone, unread
+	}
+	return access, err
+}
+
+// viewerDecision is readDecision for a caller who does not own the row, of an
+// org: a viewer's or a member's read, or a refusal.
+func viewerDecision(ctx context.Context, userID string, r resource, level bool) (Access, error) {
 	shared := r.visibility == core.VisibilityOrg
 	if !shared && r.chatID == "" && r.projectID == "" {
 		return AccessNone, ErrDenied
@@ -634,9 +734,15 @@ func servesViewers(ctx context.Context) bool {
 	return v
 }
 
-// isViewer is denyRead allowing a caller who is not the owner.
+// isViewer is denyRead allowing a caller who does not own the row. It goes by
+// the decided access: a project's added owner is not its user_id and is no
+// viewer of it.
 func isViewer(ctx context.Context, userID string, r resource) bool {
-	return r.present && userID != "" && r.ownerUserID != userID && denyRead(ctx, userID, r) == nil
+	if !r.present || userID == "" || r.ownerUserID == userID {
+		return false
+	}
+	access, err := readDecision(ctx, userID, r, false)
+	return err == nil && access.Viewer()
 }
 
 // Access is how a caller reads a chat or project: as its owner, as a member
@@ -996,7 +1102,7 @@ func projectResource(p *core.Project) resource {
 	return liveProjectResource(p)
 }
 
-// CanReadProject reports whether userID may see project: its owner, or a
+// CanReadProject reports whether userID may see project: an owner, or a
 // viewer: anyone in its org once shared with it, or a person named on it (see
 // denyRead). A viewer sees the project card and its shared and following
 // chats, never a private chat in it. nil is false.
@@ -1026,8 +1132,9 @@ func ReadsProjectByGrantOnly(access Access, project *core.Project) bool {
 	return access != AccessOwner && ProjectVisibility(project) != core.VisibilityOrg
 }
 
-// CanWriteProject reports whether userID may change project or run work in
-// it: its worktrees, terminals, checkouts and chats. nil is false.
+// CanWriteProject reports whether userID may work in project: its worktrees,
+// terminals, checkouts, chats and team memory. nil is false. To change the
+// project itself, ask CanManageProject.
 func CanWriteProject(ctx context.Context, userID string, project *core.Project) bool {
 	return decide(ctx, userID, projectResource(project))
 }
@@ -1038,6 +1145,26 @@ func CanWriteProject(ctx context.Context, userID string, project *core.Project) 
 // trigger whose creator left its org but must not on an outage) asks this.
 func WriteProjectDenial(ctx context.Context, userID string, project *core.Project) error {
 	return deny(ctx, userID, projectResource(project))
+}
+
+// CanManageProject reports whether userID may manage project: delete, move,
+// share, file, tag or merge it, say which apps it holds and which of its
+// repositories the pipeline works on. nil is false.
+func CanManageProject(ctx context.Context, userID string, project *core.Project) bool {
+	return ManageProjectDenial(ctx, userID, project) == nil
+}
+
+// ManageProjectDenial is why CanManageProject is false: nil when it is true,
+// else as WriteProjectDenial answers.
+func ManageProjectDenial(ctx context.Context, userID string, project *core.Project) error {
+	return manageDeny(ctx, userID, projectResource(project))
+}
+
+// manageDeny is the rule for managing a row. It takes an owner, as working
+// does today; a role that works in a project without managing it will differ
+// here. Delete and share, which read the project their own way, ask it too.
+func manageDeny(ctx context.Context, userID string, r resource) error {
+	return deny(ctx, userID, r)
 }
 
 func machineResource(d *core.Daemon) resource {
@@ -1453,8 +1580,9 @@ var (
 // (control-plane docs/design/org-sharing.md §2): the change to apply, with its
 // action, or why it is refused.
 //
-//   - The owner (CanOwnChat) may make it private with any credential, and
-//     may share it only as a person and only when it belongs to an org.
+//   - The owner (CanOwnChat; for a project, any owner) may make it private
+//     with any credential, and may share it only as a person and only when it
+//     belongs to an org.
 //   - Anyone who may not read it is ErrDenied (NotFound: it does not exist for
 //     them).
 //   - A viewer may never share it (ErrOnlyOwnerShares); a viewer who is an
@@ -1496,7 +1624,8 @@ func shareChange(ctx context.Context, userID string, r resource, kind core.Share
 		return core.ShareChange{}, ErrPersonRequired
 	}
 	c := core.ShareChange{Kind: kind, ResourceID: id, OrgID: r.orgID, OwnerUserID: r.ownerUserID, ActorUserID: userID}
-	if err := deny(ctx, userID, r); err == nil {
+	err := manageDeny(ctx, userID, r)
+	if err == nil {
 		if to == core.VisibilityPrivate {
 			c.Action = core.ShareActionUnshare
 			return c, nil
@@ -1509,6 +1638,11 @@ func shareChange(ctx context.Context, userID string, r resource, kind core.Share
 		}
 		c.Action = core.ShareActionShare
 		return c, nil
+	}
+	if r.ownedProjectID != "" && r.ownerUserID != userID && errors.Is(err, ErrMembershipUnavailable) {
+		// Whether the caller owns the project could not be read: they are not
+		// told that only an owner may.
+		return core.ShareChange{}, ErrMembershipUnavailable
 	}
 	if r.ownerUserID == userID || !isViewer(ctx, userID, r) {
 		// The owner who may not write it (removed from its org) and every

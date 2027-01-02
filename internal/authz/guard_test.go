@@ -650,7 +650,7 @@ func TestChatMembersReadOnlyInAuthzAndStore(t *testing.T) {
 var projectMemberReadersAllowed = map[string]string{
 	"internal/store/":                    "the one reader of project_members, and the merge, move and list queries",
 	"internal/authz/":                    "the rule itself (Grants)",
-	"internal/db/core/project_member.go": "the row's limit (core.MaxProjectMembers)",
+	"internal/db/core/project_member.go": "the row's domain types (core.MaxProjectMembers, core.ProjectRole)",
 	"internal/accountpurge/":             "deletes a purged user's rows",
 	"internal/memory/scope.go":           "candidate projects for the Memory page, each then decided by ReadProjectAccess",
 	"internal/app/":                      "wires the store into authz (SetProcessGrants)",
@@ -658,8 +658,9 @@ var projectMemberReadersAllowed = map[string]string{
 }
 
 // projectMemberAccess matches a use of project_members: SQL naming the table,
-// or the store's API over it.
-var projectMemberAccess = regexp.MustCompile(`\bproject_members\b|\b(New)?ProjectMember(Ext)?Store\b|\bstore\.(NewGrants|ProjectGrants|ProjectMember\w*|\w+ProjectMember\w*)\b`)
+// or the store's API over it, the one list of a project's owners included
+// (store.ProjectOwners, reached through authz.Grants).
+var projectMemberAccess = regexp.MustCompile(`\bproject_members\b|\b(New)?ProjectMember(Ext)?Store\b|\bstore\.(NewGrants|ProjectGrants|ProjectOwners|ProjectMember\w*|\w+ProjectMember\w*)\b`)
 
 // TestProjectMembersReadOnlyInAuthzAndStore keeps the rule for people named on
 // a project in one place, as TestChatMembersReadOnlyInAuthzAndStore does for

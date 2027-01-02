@@ -24,7 +24,7 @@ flowchart LR
 1. **Save it into the current thread** on a prior node, using either the `save_message` hook available on every node or a standalone `save_message` node.
 2. **Inject it into a fresh child thread** via `thread.inject.attachments` on a structural `workflow`, `loop`, or `router` node.
 
-Once an attachment is on a message in the thread, the provider driver does the rest. Image types (jpg, png, gif, webp) are rendered as image content blocks for vision-capable models; text and source files are inlined as text content. Unsupported types are rejected at save time.
+Once an attachment is on a message in the thread, the provider driver does the rest. Image types (jpg, png, gif, webp) are rendered as image content blocks for vision-capable models; text and source files are inlined as text content. A video (mp4, webm, mov) plays in the chat but is never sent to the model, which gets one line naming the file and its attachment ID. An attachment of a type no message can hold is left out, with a note in its place.
 
 There is no workflow-level mechanism to attach a file to a single `call_llm` invocation in isolation — ad-hoc one-shot attachments aren't currently expressible in the workflow model.
 
@@ -268,12 +268,18 @@ The one pattern that simply doesn't work is per-item dynamic `inject.attachments
 
 ## Supported file types
 
-Reliant's attachment type registry lives in `internal/attachment/filetypes.go` and divides files into three buckets: images (sent as image content blocks), text/file references (inlined as text), and unsupported (rejected).
+Reliant's attachment type registry lives in `internal/attachment/filetypes.go` and sorts files into images (sent as image content blocks), videos (shown to the user, named to the model), text/file references (inlined as text), documents (PDFs, read on demand), and unsupported.
 
 **Images** are binary files the provider driver renders as image content blocks on vision-capable models:
 
 ```
 .jpg  .jpeg  .png  .gif  .webp
+```
+
+**Videos** play in the chat. No model is sent the clip: it gets the file name and attachment ID, and can copy the file to the machine with the `save_attachment` tool:
+
+```
+.mp4  .webm  .mov
 ```
 
 **Text and file references** are read and inlined as text content. The list is broad, covering:
@@ -286,7 +292,7 @@ Reliant's attachment type registry lives in `internal/attachment/filetypes.go` a
 
 There's also a list of **special filenames** that are treated as text regardless of extension: `Dockerfile`, `Makefile`, `Gemfile`, `Rakefile`, `LICENSE`, `README`, `CHANGELOG`, `.gitignore`, `.editorconfig`, and similar. Call `attachment.SupportedExtensions()` or read `internal/attachment/filetypes.go` for the exhaustive list.
 
-Anything outside these lists is classified as `TypeUnsupported` and will be rejected at save time with an `invalid attachment type` error. If you need an extension added, that's a change to `filetypes.go`, not to any workflow config.
+Anything outside these lists is classified as `TypeUnsupported` and the upload is refused. If you need an extension added, that's a change to `filetypes.go`, not to any workflow config.
 
 ## Parallel loops and attachments
 

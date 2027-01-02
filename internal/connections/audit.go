@@ -135,12 +135,7 @@ func auditDenied(ctx context.Context, sink eventLog, connectionID string, ev cor
 	ev.Kind, ev.ConnectionID = core.ConnectionEventDenied, connectionID
 	ev.Outcome, ev.Reason = core.ConnectionOutcomeDenied, reason
 	ev.Host = auditHost(host)
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditInsertTimeout)
-	defer cancel()
-	// Written directly, so the deadline set above holds.
-	if err := sink.AppendConnectionEvent(ctx, ev); err != nil {
-		slog.WarnContext(ctx, "connection audit event not recorded", "kind", ev.Kind, "connection_id", ev.ConnectionID, "error", err)
-	}
+	appendBestEffort(ctx, sink, ev)
 }
 
 // auditHost is a host as it is stored: lower-case, no port, bounded.

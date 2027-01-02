@@ -13,7 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/controlplane"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -43,7 +42,7 @@ func previewWithFacts(t *testing.T, facts project.MoveFacts) (*pb.ProjectOrgMove
 		},
 	}
 	svc := project.NewTestProject(t, withDeps(project.Deps{Merges: &project.MockProjectMerges{}, Repo: store, Projects: projectaccesstest.For(store), Ledger: storeLedger, MoveFacts: facts}))
-	ctx := authz.WithCredentialKind(authz.WithMembership(project.AuthedContext(t), moveOrgs{}), authz.CredentialKindPerson)
+	ctx := personIn(t, moveOrgs{})
 	resp, err := svc.PreviewProjectOrgMove(ctx, connect.NewRequest(&pb.PreviewProjectOrgMoveRequest{ProjectId: "p-mine", ToOrgId: "globex"}))
 	if err != nil {
 		return nil, err

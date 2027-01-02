@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/attachment"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
+	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
 	"github.com/reliant-labs/reliant/internal/llm/drivers/videogen"
@@ -671,6 +672,9 @@ func (t *generateVideoTool) storeAttachment(ctx context.Context, chat *db.Chat, 
 func (t *generateVideoTool) saveToDaemon(tc *rctx.ToolContext, params GenerateVideoParams, content []byte) (string, error) {
 	if tc.Daemon == nil {
 		return "", fmt.Errorf("writing a file requires a connected daemon")
+	}
+	if why := daemon.RefusalOf(tc.Daemon); why != nil {
+		return "", why
 	}
 	path := params.SaveTo
 	if !filepath.IsAbs(path) {

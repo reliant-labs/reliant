@@ -8,6 +8,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/chathold"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/launch"
@@ -240,11 +241,22 @@ func (s *Service) ResumePausedForMachine(ctx context.Context, chatID string) (bo
 		return false, nil
 	}
 
+	may, err := s.mayUseItsMachine(ctx, chat)
+	if err != nil {
+		return false, err
+	}
 	claimed, err := s.chatRows().SetChatPausedForMachine(ctx, chatID, false)
 	if err != nil {
 		return false, err
 	}
 	if !claimed {
+		return false, nil
+	}
+	if !may {
+		// The run would meet the same refusal and be marked again on every
+		// connect, so the mark goes and the chat says why it stays paused.
+		logging.WarnContext(ctx, authz.ChatMachineRefusedLog, "chat_id", chatID, "project_id", chat.ProjectID, "run_id", root.ID)
+		s.noteOnce(ctx, chatID, root, "not-project-owners", authz.ErrChatNotProjectOwners.Error())
 		return false, nil
 	}
 	restore := func(why error) {

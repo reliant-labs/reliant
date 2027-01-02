@@ -88,6 +88,12 @@ set -euo pipefail
 
 die() { echo "::error::$*" >&2; exit 1; }
 
+# Every mktemp below lands in one folder that goes on any exit: die skips a
+# function's own rm and its RETURN trap. So no other EXIT trap in this script.
+SCRATCH="$(mktemp -d)"
+trap 'rm -rf "$SCRATCH"' EXIT
+export TMPDIR="$SCRATCH"
+
 # R2 refuses the CRC checksums aws-cli >= 2.23 attaches to multipart uploads by
 # default (CompleteMultipartUpload: InvalidPart); send and check them only where
 # an operation requires one. scripts/release-prebuild.sh carries the same fix.
@@ -479,8 +485,6 @@ cmd_sbom_published() {
   check_tag "$tag"
   gh_signed "$tag" || die "the GitHub Release $tag has no $SIGNATURE"
   stored="$(mktemp -d)"
-  # shellcheck disable=SC2064 # expand now: stored is local
-  trap "rm -rf '$stored'" EXIT
   gh_get_set "$tag" "$stored"
   check_set "$tag" "$stored"
   cmd_sbom "$tag" "$stored" "$out"

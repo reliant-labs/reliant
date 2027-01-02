@@ -100,7 +100,7 @@ func TestWorktreeReap_ReapsEveryRepositoryOnItsScheduleFromTheReaperTick(t *test
 	w := watcherOn(t, fs, env, &now)
 	var mu sync.Mutex
 	var reaped []string
-	w.worktreeReap.run = func(_ context.Context, repo string) (reaperRun, error) {
+	w.worktreeReap.run = func(_ context.Context, repo string, _ *os.File) (reaperRun, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		reaped = append(reaped, repo)
@@ -156,7 +156,7 @@ func TestWorktreeReap_SweepReplacesForgesReaperOnlyInModeOn(t *testing.T) {
 			now := time.Now()
 			w := watcherOn(t, fs, env, &now)
 			forge := 0
-			w.worktreeReap.run = func(context.Context, string) (reaperRun, error) { forge++; return reaperRun{}, nil }
+			w.worktreeReap.run = func(context.Context, string, *os.File) (reaperRun, error) { forge++; return reaperRun{}, nil }
 			var sweeps []string
 			w.ConfigureWorktreeSweep(WorktreeSweep{Mode: tc.mode, Run: func(_ context.Context, trigger string, _, approvedOnly bool) {
 				sweeps = append(sweeps, trigger)
@@ -200,7 +200,7 @@ func TestWorktreeReap_ModeOnRunsWithoutTheStorageReaper(t *testing.T) {
 			now := time.Now()
 			w := watcherOn(t, fs, env, &now)
 			forge := 0
-			w.worktreeReap.run = func(context.Context, string) (reaperRun, error) { forge++; return reaperRun{}, nil }
+			w.worktreeReap.run = func(context.Context, string, *os.File) (reaperRun, error) { forge++; return reaperRun{}, nil }
 			cacheRuns := 0
 			w.reaper.run = func(context.Context, string, bool) (reaperRun, error) { cacheRuns++; return reaperRun{}, nil }
 			ctx, cancel := context.WithCancel(context.Background())
@@ -255,7 +255,7 @@ func TestWorktreeReap_ApprovalRunsAnApprovedOnlySweepBetweenPasses(t *testing.T)
 	env := Environment{Getenv: func(string) string { return "" }, Home: home, GOOS: "test"}
 	now := time.Now()
 	w := watcherOn(t, fs, env, &now)
-	w.worktreeReap.run = func(context.Context, string) (reaperRun, error) { return reaperRun{}, nil }
+	w.worktreeReap.run = func(context.Context, string, *os.File) (reaperRun, error) { return reaperRun{}, nil }
 	approvedAt := time.Time{}
 	var passes []bool
 	w.ConfigureWorktreeSweep(WorktreeSweep{
@@ -333,7 +333,7 @@ func TestWorktreeReap_RunsForgesReaperWithRemovalOverTheRootsCheckouts(t *testin
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("args = %v, want %v", got, want)
 	}
-	if _, err := execWorktreeReap(context.Background(), "/r"); err != errReaperUnderTest {
+	if _, err := execWorktreeReap(context.Background(), "/r", nil); err != errReaperUnderTest {
 		t.Fatalf("execWorktreeReap under test = %v, want errReaperUnderTest", err)
 	}
 }

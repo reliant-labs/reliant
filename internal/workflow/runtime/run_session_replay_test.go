@@ -197,7 +197,7 @@ func machineSessionProbe(legacy bool) func(workflow.Context, string) error {
 		if !legacy {
 			ctx = withRunSession(ctx, &ExecutionContext{UserJWT: session})
 		}
-		if err := waitForDaemon(ctx, map[string]interface{}{"chat_id": "chat"}); err != nil {
+		if _, err := waitForDaemon(ctx, map[string]interface{}{"chat_id": "chat"}); err != nil {
 			return err
 		}
 		wakeMachineForResume(ctx, ctx, map[string]interface{}{"chat_id": "chat"}, nil, false)
