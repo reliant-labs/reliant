@@ -43,13 +43,14 @@ func (s *Service) ListChatsGrantedToMe(
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to list the chats you were invited to"))
 	}
-	ctx = authz.WithViewerReads(ctx)
+	// The rows' project grants are read once, for the whole page.
+	ctx = authz.PrefetchChatProjectGrants(authz.WithViewerReads(ctx), userID, chats)
 	for _, c := range chats {
 		access, err := authz.ReadChatAccess(ctx, userID, c)
 		if err != nil || !access.Viewer() {
 			continue
 		}
-		row := chatproto.ForMember(chatproto.Chat(c), access.Role(), authz.ChatProjectShared(c))
+		row := chatproto.ForMember(chatproto.Chat(c), access.Role(), authz.ChatReadsProject(ctx, userID, c))
 		// A member who may write here reads a wait by its reason code, as
 		// GetChat answers them, never the owner's provider or its limits.
 		if access.AtLeast(authz.AccessReply) {

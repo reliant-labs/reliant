@@ -124,6 +124,15 @@ func TestListChatsGrantedToMeNamesNoPrivateProject(t *testing.T) {
 	assert.Nil(t, chats[0].UsageLimitProvider)
 	assert.Nil(t, chats[0].UsageLimitResumesAt)
 	assert.Equal(t, pb.ChatAccessLevel_CHAT_ACCESS_LEVEL_REPLY, chats[0].GetAccessLevel())
+
+	// Someone also named on the project reads it, shared with the org or
+	// not, so it is named. Nothing in the product writes the row yet.
+	exec(`INSERT INTO project_members (project_id, user_id, granted_by) VALUES (?, ?, ?)`, f.ProjectID, f.ViewerID, f.OwnerID)
+	chats = grantedChats(t, svc, f.Viewer, nil)
+	require.Len(t, chats, 1)
+	assert.Equal(t, f.ProjectID, chats[0].GetProjectId())
+	assert.Equal(t, "storefront", chats[0].GetAppName())
+	assert.Equal(t, "group-1", chats[0].GetProjectGroupId())
 }
 
 // Archived chats and those of a project being deleted are not listed.
