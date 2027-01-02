@@ -104,7 +104,11 @@ jest.mock("@tanstack/react-query", () => {
     useQueryClient: () => client,
   };
 });
-jest.mock("@reliantlabs/sdk/client", () => ({ FAILED_SEND_PREFIX: "failed:" }));
+jest.mock("@reliantlabs/sdk/client", () => ({
+  FAILED_SEND_PREFIX: "failed:",
+  isLocalOnlyMessageId: (id: string) => id.startsWith("failed:"),
+}));
+jest.mock("expo-clipboard", () => ({ setStringAsync: async () => true }));
 jest.mock("../src/lib/connect", () => ({ connectClient: () => ({}) }));
 jest.mock("../src/lib/chats", () => ({
   chats: { pauseChat: (args: { chatId: string }) => mockPause(args) },

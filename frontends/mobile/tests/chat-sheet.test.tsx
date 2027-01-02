@@ -37,3 +37,24 @@ it("uses UIKit's form sheet and closes the whole sheet on native dismissal", asy
   expect(close).toHaveBeenCalledTimes(1);
   act(() => tree.unmount());
 });
+
+it("names its close button Done unless closing throws something away", async () => {
+  const close = jest.fn();
+  const sheet = (closeLabel?: "Cancel") => (
+    <ChatSheet visible onClose={close} title="Rename chat" closeLabel={closeLabel}>
+      <Text>Content</Text>
+    </ChatSheet>
+  );
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(sheet());
+  });
+  const words = () => tree.root.findAllByType(Text).map((node) => node.props.children);
+  expect(words()).toContain("Done");
+  await act(async () => tree.update(sheet("Cancel")));
+  expect(words()).toContain("Cancel");
+  expect(words()).not.toContain("Done");
+  await act(async () => tree.root.findByProps({ accessibilityLabel: "Cancel" }).props.onPress());
+  expect(close).toHaveBeenCalledTimes(1);
+  await act(async () => tree.unmount());
+});

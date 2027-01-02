@@ -2,17 +2,18 @@ import { useState } from "react";
 import {
   ActivityIndicator,
   Linking,
+  Platform,
   Pressable,
   Share,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import type { SFSymbol } from "expo-symbols";
 
 import {
   ChatActivity,
+  ChatState,
   WorkflowState,
   WorkflowStopReason,
   type Chat,
@@ -20,10 +21,12 @@ import {
 import { activityLabel } from "../lib/agent-history";
 import { chatWebUrl } from "../lib/chat-action-link";
 import { webBaseUrl } from "../lib/chat-web-origin";
-import { chats, type openConversation } from "../lib/chats";
+import type { openConversation } from "../lib/chats";
 import { useLargeText } from "../lib/large-text";
 import { usePalette } from "../lib/theme";
+import type { MenuItem } from "./action-menu";
 import { AgentRuns } from "./agent-runs";
+import { ChatRenameForm } from "./chat-rename-form";
 import { ChatSheet } from "./chat-sheet";
 import { NativeIcon, NativeIconButton } from "./native-icon";
 
@@ -61,6 +64,7 @@ export function ChatHeader({
   sidebarVisible,
   readOnly,
   onRenamed,
+  manage,
   contextUsage,
   session,
   trailingClearance = 0,
@@ -72,6 +76,8 @@ export function ChatHeader({
   sidebarVisible?: boolean;
   readOnly?: boolean;
   onRenamed?: (chat: Chat) => void;
+  /** What the owner can do to the chat: mark unread and archive, or restore and delete. */
+  manage?: readonly MenuItem[];
   contextUsage?: { used: number; limit: number } | null;
   session?: ReturnType<typeof openConversation>;
   trailingClearance?: number;
@@ -79,8 +85,7 @@ export function ChatHeader({
   const c = usePalette();
   const largeText = useLargeText();
   const [panel, setPanel] = useState<"details" | "rename" | "agents">();
-  const [draft, setDraft] = useState("");
-  const [saving, setSaving] = useState(false);
+  const [afterDismiss, setAfterDismiss] = useState<{ run: () => void }>();
   const [error, setError] = useState("");
   const url = chatWebUrl(webBaseUrl, chat.id);
   const workflowName = chat.selection?.workflowName || chat.workflowName;
@@ -96,7 +101,8 @@ export function ChatHeader({
     .filter(Boolean)
     .join(" · ");
   const summary = [workflowName, startedAgo(chat.createdAt)].filter(Boolean).join(" · ");
-  const canRename = !readOnly && !chat.viewerAccess && !!onRenamed;
+  const owner = !readOnly && !chat.viewerAccess;
+  const canRename = owner && !!onRenamed && chat.state !== ChatState.ARCHIVED;
   const close = () => {
     setPanel(undefined);
     setError("");
@@ -113,37 +119,29 @@ export function ChatHeader({
       : contextUsage && contextUsage.used === 0
         ? "No context used yet"
         : undefined;
-  async function rename() {
-    const next = draft.trim();
-    if (!next || saving || !canRename) return;
-    if (next === chat.title) {
-      setPanel("details");
-      return;
-    }
-    setSaving(true);
-    setError("");
-    try {
-      const result = await chats.updateChat({ chatId: chat.id, title: next });
-      if (!result.chat || result.chat.id !== chat.id) throw new Error("Chat unavailable");
-      onRenamed?.(result.chat);
-      setPanel("details");
-    } catch {
-      setError("Could not rename this chat. Try again.");
-    } finally {
-      setSaving(false);
-    }
-  }
-  function row(icon: SFSymbol, label: string, action: () => void, detail?: string) {
+  // The sheet goes first: what follows can ask a question or leave the chat.
+  const choose = (action: () => void) => {
+    close();
+    if (Platform.OS === "ios") setAfterDismiss({ run: action });
+    else action();
+  };
+  function row(
+    icon: SFSymbol,
+    label: string,
+    action: () => void,
+    { detail, danger }: { detail?: string; danger?: boolean } = {},
+  ) {
     return (
       <Pressable
+        key={label}
         accessibilityRole="button"
         accessibilityLabel={label}
         style={[styles.menuItem, { borderColor: c.border }]}
         onPress={action}
       >
-        <NativeIcon name={icon} size={18} color={c.quiet} />
+        <NativeIcon name={icon} size={18} color={danger ? c.danger : c.quiet} />
         <View style={styles.rowText}>
-          <Text style={[styles.rowLabel, { color: c.ink }]}>{label}</Text>
+          <Text style={[styles.rowLabel, { color: danger ? c.danger : c.ink }]}>{label}</Text>
           {detail ? <Text style={[styles.detail, { color: c.quiet }]}>{detail}</Text> : null}
         </View>
       </Pressable>
@@ -196,18 +194,18 @@ export function ChatHeader({
       <ChatSheet
         visible={!!panel}
         onClose={close}
-        onBack={(panel === "rename" && !saving) || panel === "agents" ? open : undefined}
+        closeLabel={panel === "rename" ? "Cancel" : "Done"}
+        onBack={panel === "rename" || panel === "agents" ? open : undefined}
+        onDismiss={() => {
+          setAfterDismiss(undefined);
+          afterDismiss?.run();
+        }}
         title={panel === "rename" ? "Rename chat" : panel === "agents" ? "Agent runs" : title}
       >
         {panel === "details" ? (
           <>
             {summary ? <Text style={[styles.summary, { color: c.quiet }]}>{summary}</Text> : null}
-            {canRename
-              ? row("pencil", "Rename chat", () => {
-                  setDraft(title);
-                  setPanel("rename");
-                })
-              : null}
+            {canRename ? row("pencil", "Rename chat", () => setPanel("rename")) : null}
             {workflowName || contextDetail ? (
               <View style={[styles.group, { borderColor: c.border }]}>
                 {workflowName ? (
@@ -261,31 +259,25 @@ export function ChatHeader({
                   })
                 : null}
             </View>
+            {owner && manage?.length ? (
+              <View style={[styles.group, { borderColor: c.border }]}>
+                {manage.map(({ icon, label, danger, onPress }) =>
+                  row(icon, label, () => choose(onPress), { danger }),
+                )}
+              </View>
+            ) : null}
           </>
         ) : null}
         {panel === "agents" && session && !readOnly && !chat.viewerAccess ? (
           <AgentRuns key={session.chatId} session={session} rootWorkflowId={chat.workflowId} />
         ) : null}
         {panel === "rename" ? (
-          <>
-            <TextInput
-              accessibilityLabel="Chat title"
-              value={draft}
-              onChangeText={setDraft}
-              editable={!saving && canRename}
-              style={[styles.input, { color: c.ink, borderColor: c.border }]}
-            />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Save chat title"
-              accessibilityState={{ disabled: saving || !canRename || !draft.trim() }}
-              disabled={saving || !canRename || !draft.trim()}
-              style={styles.menuItem}
-              onPress={() => void rename()}
-            >
-              <Text style={{ color: c.action }}>{saving ? "Saving…" : "Save"}</Text>
-            </Pressable>
-          </>
+          <ChatRenameForm
+            chat={chat}
+            title={title}
+            onRenamed={(renamed) => onRenamed?.(renamed)}
+            onDone={() => setPanel("details")}
+          />
         ) : null}
         {error ? (
           <Text accessibilityRole="alert" style={{ color: c.danger }}>
@@ -333,10 +325,4 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, minWidth: 0 },
   rowLabel: { fontSize: 15, fontWeight: "500" },
   detail: { fontSize: 12, marginTop: 2 },
-  input: {
-    minHeight: 44,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-  },
 });

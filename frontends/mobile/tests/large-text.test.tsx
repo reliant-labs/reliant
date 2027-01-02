@@ -1,8 +1,10 @@
 import { beforeEach, expect, it, jest } from "@jest/globals";
 import { useEffect, useState } from "react";
-import { StyleSheet, Text, TextInput, View } from "react-native";
+import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { act, create } from "react-test-renderer";
 import { ChatHeader } from "../src/components/chat-header";
+import { ChatNoticeBar } from "../src/components/chat-notice-bar";
+import { ChatSheet } from "../src/components/chat-sheet";
 import { ComposerOptions } from "../src/components/composer-options";
 import type { Chat } from "../src/gen/reliant/v1/chat_pb";
 
@@ -119,3 +121,65 @@ it("gives the message field its own line at large text, without remounting it", 
   expect(mounted).toHaveBeenCalledTimes(1);
   await act(async () => tree.unmount());
 });
+
+it("puts the notice's button under its message at large text, beside it otherwise", async () => {
+  const notice = { message: "Chat archived", action: { label: "Undo", onPress: () => {} } };
+  const bar = () => <ChatNoticeBar notice={notice} onDismiss={() => {}} />;
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(bar());
+  });
+  const direction = () =>
+    StyleSheet.flatten(tree.root.findAllByType(View)[0].props.style).flexDirection;
+  // A message that shares a row takes the width left over, and wraps in it.
+  const takesRow = () =>
+    StyleSheet.flatten(
+      tree.root.findAllByType(Text).find((node) => node.props.children === "Chat archived")!.props
+        .style,
+    ).flex === 1;
+  for (const [scales, expected] of [
+    [DEFAULTISH, ["row", true]],
+    [LARGE, ["column", false]],
+  ] as const) {
+    for (const scale of scales) {
+      mockFontScale = scale;
+      await act(async () => tree.update(bar()));
+      expect([scale, direction(), takesRow()]).toEqual([scale, ...expected]);
+    }
+  }
+  await act(async () => tree.unmount());
+});
+
+it.each([true, false])(
+  "moves a sheet's title out of the button row at large text (scrolling content: %s)",
+  async (scroll) => {
+    const sheet = () => (
+      <ChatSheet visible onClose={() => {}} title="A very long chat title" scroll={scroll}>
+        <Text>Content</Text>
+      </ChatSheet>
+    );
+    let tree!: ReturnType<typeof create>;
+    await act(async () => {
+      tree = create(sheet());
+    });
+    const headings = () =>
+      tree.root.findAllByType(Text).filter((node) => node.props.accessibilityRole === "header");
+    const inScroll = () =>
+      tree.root
+        .findAllByType(ScrollView)
+        .flatMap((node) => node.findAllByType(Text))
+        .filter((node) => node.props.accessibilityRole === "header").length;
+    // Whether the title shares its row with the close button.
+    const besideDone = () =>
+      headings()[0].parent!.parent!.findAllByProps({ accessibilityLabel: "Done" }).length > 0;
+    expect([headings().length, inScroll(), besideDone()]).toEqual([1, 0, true]);
+    expect(headings()[0].props.numberOfLines).toBeUndefined();
+    mockFontScale = 2;
+    await act(async () => tree.update(sheet()));
+    // Pinned where nothing scrolls, so there it is held to two lines.
+    expect([headings().length, inScroll()]).toEqual([1, scroll ? 1 : 0]);
+    expect(headings()[0].props.numberOfLines).toBe(scroll ? undefined : 2);
+    expect(headings()[0].props.children).toBe("A very long chat title");
+    await act(async () => tree.unmount());
+  },
+);

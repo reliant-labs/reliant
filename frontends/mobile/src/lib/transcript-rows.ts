@@ -16,6 +16,10 @@ type Block = Message["contentBlocks"][number];
 export type TranscriptMessage = Message & {
   body: string;
   kind: "message" | "notice" | "compaction";
+  /** The message this row is from. `id` can be a slice's or a fold's key instead. */
+  messageId: string;
+  /** All the message says, on the row that carries its time; else empty. */
+  prose: string;
   /** An earlier slice of a message: its time and attachments are on a later row. */
   continuation: boolean;
   surfaced?: SurfacedKind;
@@ -108,7 +112,9 @@ export function transcriptRows(
   const project = createWorkProjection(state, ownerDetails && !viewer);
   const row = (message: Message, over: Partial<TranscriptMessage>): TranscriptMessage => ({
     ...message,
+    messageId: message.id,
     body: "",
+    prose: "",
     kind: "message",
     continuation: false,
     surfacedSpawn: false,
@@ -165,6 +171,7 @@ export function transcriptRows(
       id: key,
       kind,
       body: textOf(shown),
+      prose: chrome ? textOf(segments) : "",
       attachments: chrome ? message.attachments : [],
       contentBlocks: slice
         ? shown.flatMap((segment) => segment.blocks ?? [])

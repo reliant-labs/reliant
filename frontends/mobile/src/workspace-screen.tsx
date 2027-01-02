@@ -26,6 +26,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   View,
@@ -35,7 +36,11 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { chatSearchResults, MOBILE_CHAT_SEARCH_POLICY } from "@reliantlabs/app-core/chat-search";
 
 import { Action } from "../src/components/action";
+import { useActionMenu } from "../src/components/action-menu";
 import { ChatHeader } from "../src/components/chat-header";
+import { ChatNoticeBar } from "../src/components/chat-notice-bar";
+import { ChatRenameForm } from "../src/components/chat-rename-form";
+import { ChatSheet } from "../src/components/chat-sheet";
 import { ChatSearch } from "../src/components/chat-search";
 import { Conversation, type TranscriptNavigation } from "../src/components/conversation";
 import { CreateWorkspace } from "../src/components/create-workspace";
@@ -49,7 +54,7 @@ import { ProjectPicker, RunsPanel } from "../src/components/workspace-panels";
 import { WorkspaceSidebar } from "../src/components/workspace-sidebar";
 import { useRecentMachineFilter } from "../src/lib/recent-machine-filter";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import type { Chat } from "../src/gen/reliant/v1/chat_pb";
+import { ChatState, type Chat } from "../src/gen/reliant/v1/chat_pb";
 import { useAuth } from "../src/lib/auth/use-auth";
 import { PERSON_MODE } from "../src/lib/auth/person";
 import {
@@ -65,11 +70,18 @@ import {
   loadOrganizationPreference,
   saveOrganizationPreference,
 } from "../src/lib/organization-preference";
+import { chatWebUrl } from "../src/lib/chat-action-link";
+import { webBaseUrl } from "../src/lib/chat-web-origin";
+import { useChatCommands } from "../src/lib/use-chat-commands";
 import { chatLayout, isDuoDisplay } from "../src/lib/chat-layout";
 import { chats, projects, type openConversation } from "../src/lib/chats";
 import { ControlPlaneReadError } from "../src/lib/control-plane-read";
 import type { ReviewFocus } from "../src/lib/inbox-item";
-import { loadLastConversation, saveLastConversation } from "../src/lib/last-conversation";
+import {
+  forgetLastConversation,
+  loadLastConversation,
+  saveLastConversation,
+} from "../src/lib/last-conversation";
 import {
   subscribeNotificationTarget,
   type NotificationTarget,
@@ -159,7 +171,8 @@ function Organizations({
   const [switchDestination, setSwitchDestination] = useState<Screen>();
   const [pendingRoute, setPendingRoute] = useState<"inbox" | "chats">();
   const [runScope, setRunScope] = useState<{ route: Route; orgId: string; retired?: true }>();
-  // A chat left open in another organization while the Agents tab was hidden.
+  // An open chat left behind while the Agents tab was hidden: another
+  // organization's, or one just archived or deleted.
   const [retiredRoute, setRetiredRoute] = useState<Route>();
   const agentsVisible = useShell()?.agentsVisible ?? true;
   useEffect(() => {
@@ -346,6 +359,9 @@ function Organizations({
       route={activeRoute}
       navigate={navigate}
       replace={replace}
+      retireRoute={(open) => {
+        if (open?.startsWith("chat:")) setRetiredRoute(open);
+      }}
       restore={transition.restore}
     />
   );
@@ -388,6 +404,7 @@ function Agents({
   route,
   navigate,
   replace,
+  retireRoute,
   restore,
 }: {
   subject: string;
@@ -403,6 +420,8 @@ function Agents({
   route: Route | null;
   navigate?: (path: RoutePath) => void;
   replace?: (path: "/") => void;
+  /** Leave the open chat's address without navigating to Agents. */
+  retireRoute: (open: Route | null) => void;
   restore: boolean;
 }) {
   const { width, height } = useWindowDimensions();
@@ -798,6 +817,98 @@ function Agents({
     void client.invalidateQueries({ queryKey: ["recent-chats"] });
   }
 
+  // Read after a server call answers, when the screen or the tab may have changed since.
+  const onScreen = useRef<{ chatId?: string; screen?: Screen; visible: boolean }>({
+    visible: agentsVisible,
+  });
+  useLayoutEffect(() => {
+    onScreen.current = {
+      chatId: screen === "conversation" ? selected?.id : undefined,
+      screen,
+      visible: agentsVisible,
+    };
+    // Another organization's workspace may be showing once this one is gone.
+    return () => {
+      onScreen.current = { visible: false };
+    };
+  }, [screen, selected?.id, agentsVisible]);
+  const commands = useChatCommands({
+    isOpen: (chatId) => onScreen.current.visible && onScreen.current.chatId === chatId,
+    place: () => JSON.stringify(onScreen.current),
+    leave: (chatId, gone) => {
+      if (onScreen.current.chatId === chatId) {
+        if (onScreen.current.visible) showScreen("new");
+        else {
+          // Navigating now would pull the person over to Agents.
+          setScreen("new");
+          retireRoute(routeState.current.route);
+        }
+      }
+      if (!gone) return;
+      setSelected((current) => (current?.id === chatId ? undefined : current));
+      if (subject)
+        void forgetLastConversation(orgId ? JSON.stringify([subject, orgId]) : subject, chatId);
+    },
+    show: (chat) => {
+      if (onScreen.current.visible) showChat(chat);
+    },
+  });
+  function renamed(chat: Chat) {
+    client.setQueryData<Chat>(["chat-detail", chat.id], (current) =>
+      current ? { ...current, title: chat.title } : current,
+    );
+    setSelected((current) =>
+      current?.id === chat.id ? { ...current, title: chat.title } : current,
+    );
+    client.setQueriesData<{ chats: Chat[] }>({ queryKey: ["recent-chats"] }, (data) =>
+      data
+        ? {
+            ...data,
+            chats: data.chats.map((item) =>
+              item.id === chat.id ? { ...item, title: chat.title } : item,
+            ),
+          }
+        : data,
+    );
+    void client.invalidateQueries({ queryKey: ["recent-chats"] });
+    void client.invalidateQueries({ queryKey: ["search-chats"] });
+  }
+  const chatMenu = useActionMenu();
+  const [renaming, setRenaming] = useState<Chat>();
+  function showChatMenu(chat: Chat, anchor?: number) {
+    Keyboard.dismiss();
+    const url = chatWebUrl(webBaseUrl, chat.id);
+    const archived = chat.state === ChatState.ARCHIVED;
+    chatMenu.show({
+      title: chat.title || "Untitled chat",
+      anchor,
+      items: [
+        ...(archived
+          ? []
+          : [
+              {
+                label: "Rename chat",
+                icon: "pencil" as const,
+                onPress: () => setRenaming(chat),
+              },
+            ]),
+        ...(url && !archived
+          ? [
+              {
+                label: "Share chat link",
+                icon: "square.and.arrow.up" as const,
+                onPress: () => void Share.share({ message: url }).catch(() => undefined),
+              },
+            ]
+          : []),
+        ...commands.manageItems(chat),
+      ],
+    });
+  }
+  const notice = commands.notice ? (
+    <ChatNoticeBar notice={commands.notice} onDismiss={commands.dismissNotice} />
+  ) : null;
+
   const sidebarVisible = split ? splitSidebar : drawer;
   const openSidebar = useCallback(() => {
     stopOpening();
@@ -893,6 +1004,7 @@ function Agents({
           scopeProjectIds={scopeProjectIds}
           pinned={pinned}
           orgId={orgId}
+          onMenu={readOnly ? undefined : showChatMenu}
           mainWorktrees={recent.data?.mainWorktrees}
           selected={screen === "conversation" ? selected?.id : undefined}
           loading={recent.isPending}
@@ -912,6 +1024,7 @@ function Agents({
           onRuns={readOnly ? undefined : () => showScreen("runs")}
           onRetry={() => void recent.refetch()}
         />
+        {!split && !searching ? notice : null}
       </View>
     );
   // Share the Conversation query so details follow refreshed access and run metadata.
@@ -1107,6 +1220,22 @@ function Agents({
           onClose={() => setCreatingWorkspace(undefined)}
         />
       ) : null}
+      {chatMenu.element}
+      <ChatSheet
+        visible={!!renaming}
+        onClose={() => setRenaming(undefined)}
+        title="Rename chat"
+        closeLabel="Cancel"
+      >
+        {renaming ? (
+          <ChatRenameForm
+            chat={renaming}
+            title={renaming.title}
+            onRenamed={renamed}
+            onDone={() => setRenaming(undefined)}
+          />
+        ) : null}
+      </ChatSheet>
       <KeyboardAvoidingView
         style={styles.shell}
         // Android draws edge to edge, so its window does not resize either.
@@ -1206,32 +1335,17 @@ function Agents({
                     : null
                 }
                 readOnly={readOnly || chatDetails.isError}
-                onRenamed={(chat) => {
-                  client.setQueryData<Chat>(["chat-detail", chat.id], (current) =>
-                    current ? { ...current, title: chat.title } : current,
-                  );
-                  setSelected((current) =>
-                    current?.id === chat.id ? { ...current, title: chat.title } : current,
-                  );
-                  client.setQueriesData<{ chats: Chat[] }>(
-                    { queryKey: ["recent-chats"] },
-                    (data) =>
-                      data
-                        ? {
-                            ...data,
-                            chats: data.chats.map((item) =>
-                              item.id === chat.id ? { ...item, title: chat.title } : item,
-                            ),
-                          }
-                        : data,
-                  );
-                  void client.invalidateQueries({ queryKey: ["recent-chats"] });
-                  void client.invalidateQueries({ queryKey: ["search-chats"] });
-                }}
+                onRenamed={renamed}
+                manage={
+                  readOnly || headerChat.viewerAccess || chatDetails.isError
+                    ? undefined
+                    : commands.manageItems(headerChat)
+                }
                 onToggleSidebar={nativeHeader ? undefined : toggleSidebar}
                 sidebarVisible={sidebarVisible}
               />
             ) : null}
+            {covered ? null : notice}
             {screen === "conversation" && moved ? (
               <View style={[styles.banner, { borderColor: c.border }]}>
                 <Text style={{ flex: 1, color: c.ink }}>
@@ -1286,6 +1400,7 @@ function Agents({
                   preservePositionOnResize={duo}
                   onContextUsage={showContextUsage}
                   onSessionChange={showSession}
+                  onBranch={readOnly ? undefined : commands.branch}
                   onTranscriptNavigationChange={showTranscriptNavigation}
                   transcriptJumpControls={
                     !duo && !covered && transcriptJumps ? (
@@ -1353,7 +1468,9 @@ function Agents({
                 onRetry={() => void (term && !readOnly ? search.refetch() : recent.refetch())}
                 projectNames={projectNames}
                 scopeLabel={readOnly ? "Recent chats only" : projectName}
+                onMenu={readOnly ? undefined : showChatMenu}
               />
+              {notice}
             </View>
           ) : null}
         </View>
