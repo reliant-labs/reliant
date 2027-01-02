@@ -50,7 +50,7 @@ it("opens lazily, shares revalidation, and synchronously aborts old scope on env
     tree = create(<ForgeSelector org={org} />);
   });
   await act(async () => {
-    find(tree, "Forge app and environment").props.onPress();
+    find(tree, "Vulnerabilities and test runs").props.onPress();
   });
   await act(async () => {
     find(tree, "App app").props.onPress();
@@ -98,7 +98,7 @@ it("preserves both current environment results when prior reads finish late", as
     tree = create(<ForgeSelector org={org} />);
   });
   await act(async () => {
-    find(tree, "Forge app and environment").props.onPress();
+    find(tree, "Vulnerabilities and test runs").props.onPress();
   });
   await act(async () => {
     find(tree, "App app").props.onPress();
@@ -185,7 +185,7 @@ it("retirement of an environment ID clears both sections without a feature read"
     tree = create(<ForgeSelector org={org} />);
   });
   await act(async () => {
-    find(tree, "Forge app and environment").props.onPress();
+    find(tree, "Vulnerabilities and test runs").props.onPress();
   });
   await act(async () => {
     find(tree, "App app").props.onPress();

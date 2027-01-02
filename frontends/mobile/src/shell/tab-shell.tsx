@@ -1,7 +1,7 @@
 import { isDevice, modelId } from "expo-device";
 import { usePathname, useRouter, type Href } from "expo-router";
 import { NativeTabs } from "expo-router/native-tabs";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Platform, StyleSheet, View, useWindowDimensions } from "react-native";
 import type { TopLevelDestination } from "@reliantlabs/app-core/navigation";
 import { isDuoDisplay } from "../lib/chat-layout";
@@ -11,6 +11,8 @@ import { SideRail, SIDE_RAIL } from "./side-rail";
 import { isAgentsPath, selectedTab, tabs } from "./tabs";
 
 const android = Platform.OS === "android";
+const unsubscribe = () => {};
+const subscribe = () => unsubscribe;
 
 /**
  * The four top-level destinations, drawn by the system wherever it can place
@@ -24,6 +26,16 @@ export function TabShell() {
   const router = useRouter();
   const selected = selectedTab(pathname);
   const { width, height } = useWindowDimensions();
+  // False in the web build's pre-rendered page, whose light colors survive
+  // hydration: a style set only afterwards takes the system's.
+  const hydrated = useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false,
+  );
+  // The web build's tabs float over the page, 24 to 64 pt from its top.
+  const webBar = Platform.OS === "web" &&
+    hydrated && { paddingTop: 72, backgroundColor: c.background };
   const rail = android
     ? width >= 600
     : Platform.OS === "ios" &&
@@ -62,7 +74,7 @@ export function TabShell() {
     <ShellContext.Provider value={shell}>
       <View style={[styles.root, { backgroundColor: c.background }]}>
         {rail && android ? <SideRail selected={selected} onSelect={select} /> : null}
-        <View key="tabs" style={styles.tabs}>
+        <View key="tabs" style={[styles.tabs, webBar]}>
           <NativeTabs
             hidden={rail}
             disableHiddenAnimation
