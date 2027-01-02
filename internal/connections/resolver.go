@@ -101,14 +101,19 @@ type resolverStore interface {
 	GetConnection(ctx context.Context, userID, id string) (*core.Connection, error)
 	DefaultConnection(ctx context.Context, userID, integrationID string) (*core.Connection, error)
 	TouchOwnedConnectionUsed(ctx context.Context, owner core.ConnectionOwner, id string) error
+	// GetLiveConnection reads a connection whoever owns it. Only recording a
+	// refusal uses it, never deciding a use.
+	GetLiveConnection(ctx context.Context, id string) (*core.Connection, error)
 }
 
 // actor is who a use acts as: the user a run, trigger or picker belongs to,
 // and the org it runs in ("" for none). The org decides which org's
-// connections the use may name; the user is the one it is attributed to.
+// connections the use may name; the user is the one it is attributed to. The
+// chat ("" for none) is the run's, as its row says: no caller states it.
 type actor struct {
 	userID string
 	orgID  string
+	chatID string
 }
 
 // Resolver turns (run, connection reference) into an authenticated request
@@ -125,6 +130,8 @@ type Resolver struct {
 	// grantGate decides whether the connection may be used at all, after
 	// ownership. Nil is refuseGrantsMode. Only tests set it.
 	grantGate func(*core.Connection) error
+	// refusals records the uses lookup refuses.
+	refusals *refusals
 }
 
 // ResolverDeps is what NewResolver needs.
@@ -140,7 +147,7 @@ type ResolverDeps struct {
 // NewResolver builds the resolver. Credential placement comes from the
 // integrations the token source's registry was compiled from.
 func NewResolver(d ResolverDeps) *Resolver {
-	return &Resolver{owners: d.Owners, runs: d.Runs, store: d.Store, tokens: d.Tokens, now: time.Now, unpinnedAfter: UnpinnedRefuseAfter}
+	return &Resolver{owners: d.Owners, runs: d.Runs, store: d.Store, tokens: d.Tokens, now: time.Now, unpinnedAfter: UnpinnedRefuseAfter, refusals: newRefusals(d.Store)}
 }
 
 // Resolved is a connection ready to authenticate one call. The plaintext is
@@ -421,10 +428,10 @@ func (r *Resolver) actorOfWorkflow(ctx context.Context, run *core.Workflow) (act
 		if org == "" {
 			org = r.actorOfChat(ctx, run.ChatID).orgID
 		}
-		return actor{userID: *run.OwnerUserID, orgID: org}, nil
+		return actor{userID: *run.OwnerUserID, orgID: org, chatID: run.ChatID}, nil
 	}
 	if chat := r.actorOfChat(ctx, run.ChatID); chat.userID != "" {
-		return actor{userID: chat.userID, orgID: derefOr(run.OrgID, chat.orgID)}, nil
+		return actor{userID: chat.userID, orgID: derefOr(run.OrgID, chat.orgID), chatID: run.ChatID}, nil
 	}
 	return actor{}, newError(CodeFailedPrecondition, "run %q has no owner", run.ID)
 }
@@ -434,7 +441,7 @@ func (r *Resolver) actorOfChat(ctx context.Context, chatID string) actor {
 		return actor{}
 	}
 	if chat, err := r.owners.GetChat(ctx, chatID); err == nil && chat != nil {
-		return actor{userID: chat.UserID, orgID: derefOr(chat.OrgID, "")}
+		return actor{userID: chat.UserID, orgID: derefOr(chat.OrgID, ""), chatID: chat.ID}
 	}
 	return actor{}
 }
@@ -562,9 +569,9 @@ func (r *Resolver) Usable(ctx context.Context, call CallSite, refs []Ref) (map[R
 	}
 	out := make(map[Ref]error, len(refs))
 	for _, ref := range refs {
-		// Quiet: asked before every model turn with no use behind it, so it
-		// applies the org's integrations policy without counting it.
-		found, err := r.lookup(ctx, a, ref, true)
+		// Asked before every model turn with no use behind it, so it applies
+		// the org's integrations policy without counting it.
+		found, err := r.lookup(ctx, a, ref, nil)
 		if err == nil {
 			err = auditPreflight(found.conn)
 		}
@@ -585,7 +592,7 @@ func (r *Resolver) UsableBy(ctx context.Context, userID, orgID string, ref Ref) 
 	if userID == "" {
 		return newError(CodeFailedPrecondition, "no user to resolve a connection for")
 	}
-	found, err := r.lookup(ctx, actor{userID: userID, orgID: orgID}, ref, true)
+	found, err := r.lookup(ctx, actor{userID: userID, orgID: orgID}, ref, nil)
 	if err != nil {
 		return err
 	}
@@ -603,7 +610,7 @@ func (r *Resolver) OrgConnectionUsable(ctx context.Context, userID, orgID string
 	if userID == "" || orgID == "" {
 		return noConnection(ref)
 	}
-	found, err := r.lookup(ctx, actor{userID: userID, orgID: orgID}, ref, true)
+	found, err := r.lookup(ctx, actor{userID: userID, orgID: orgID}, ref, nil)
 	if err != nil {
 		return err
 	}
@@ -687,8 +694,11 @@ type usableConnection struct {
 // IntegrationNotAllowed before any connection is looked for, so the refusal
 // is never mistaken for "no connection" and redirected to a delegated
 // authority. A ref that names only a connection id is judged by the
-// connection's integration once it is found. quiet applies the policy
-// without counting the decision (Usable).
+// connection's integration once it is found.
+//
+// use is the use being resolved, or nil when nothing is used yet (Usable): then
+// the policy is applied without counting the decision, and no refusal is
+// recorded.
 //
 // A ref for an integration that connects through another's grant
 // (connection.use; use.go) resolves the owner's connection instead: the
@@ -696,7 +706,8 @@ type usableConnection struct {
 // connection must carry every scope the use needs (else ReasonMissingScopes),
 // and the credential is pinned to the consumer's hosts, not the owner's. The
 // policy admits the use by the consumer's id, the integration it is for.
-func (r *Resolver) lookup(ctx context.Context, a actor, ref Ref, quiet bool) (*usableConnection, error) {
+func (r *Resolver) lookup(ctx context.Context, a actor, ref Ref, use *core.ConnectionEvent) (*usableConnection, error) {
+	quiet := use == nil
 	if ref.IntegrationID != "" {
 		if _, err := admitIntegration(ctx, a, ref.IntegrationID, quiet); err != nil {
 			return nil, err
@@ -735,6 +746,9 @@ func (r *Resolver) lookup(ctx context.Context, a actor, ref Ref, quiet bool) (*u
 	}
 	if err != nil {
 		if isNotFound(err) {
+			if use != nil && connRef.ConnectionID != "" {
+				r.refusals.notFound(ctx, a, connRef.ConnectionID, *use)
+			}
 			return nil, noConnection(connRef)
 		}
 		return nil, mapStoreErr(err)
@@ -746,6 +760,9 @@ func (r *Resolver) lookup(ctx context.Context, a actor, ref Ref, quiet bool) (*u
 		return nil, noConnection(connRef)
 	}
 	if err := r.gate(conn); err != nil {
+		if use != nil {
+			r.refusals.notGranted(ctx, a, conn, *use)
+		}
 		return nil, err
 	}
 	if connRef.IntegrationID != "" && conn.IntegrationID != connRef.IntegrationID {
@@ -926,7 +943,8 @@ func mayUse(ctx context.Context, a actor, conn *core.Connection) error {
 // the acting user, also for an org's connection, so an admin can answer "who
 // posted as our bot".
 func (r *Resolver) resolve(ctx context.Context, a actor, ref Ref, use core.ConnectionEvent) (*Resolved, error) {
-	found, err := r.lookup(ctx, a, ref, false)
+	use.ChatID = a.chatID
+	found, err := r.lookup(ctx, a, ref, &use)
 	if err != nil {
 		return nil, err
 	}

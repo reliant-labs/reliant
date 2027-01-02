@@ -49,6 +49,10 @@
 // own rows: each PurgeUser joins the transaction the ctx carries, so their rows go in
 // the same all-or-nothing unit, last, and only for the one person.
 //
+// The audit trail of connections follows after the commit (eraseConnectionHistory):
+// it can be long, an organization keeps its part of it without the person, and
+// slow bookkeeping must not fail a deletion.
+//
 // # temporal_payload_blobs is deliberately not purged here
 //
 // That table holds claim-checked Temporal payloads (internal/temporal/claimcheck):
@@ -68,9 +72,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
 
+	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -88,12 +94,23 @@ type Deps struct {
 	// DB is the forge ORM handle the purge's transaction opens on.
 	DB DB
 	// Automation, Accounts and Connections own the person's credential rows: automation tokens,
-	// provider accounts and their grants, and connections with their OAuth flows and events.
+	// provider accounts and their grants, and connections with their OAuth flows.
 	// Every table that holds a credential belongs to exactly one of them; a new one is added here
 	// and to credentials() below, or its rows outlive the account.
 	Automation  Credentials
 	Accounts    Credentials
 	Connections Credentials
+	// ConnectionHistory takes the person out of the audit trail of connections,
+	// after the purge committed.
+	ConnectionHistory ConnectionHistory
+}
+
+// ConnectionHistory erases a deleted account from the audit trail of connections.
+type ConnectionHistory interface {
+	// EraseUserConnectionEvents deletes the rows of the connections that went with the account and
+	// clears the person from those of an organization's. It commits in batches of its own, and
+	// what one call leaves the next one finds.
+	EraseUserConnectionEvents(ctx context.Context, userID string) (int64, error)
 }
 
 // Purger previews and purges one user's data.
@@ -113,6 +130,8 @@ func New(deps Deps) (*Purger, error) {
 		return nil, errors.New("accountpurge: Deps.Accounts is required")
 	case deps.Connections == nil:
 		return nil, errors.New("accountpurge: Deps.Connections is required")
+	case deps.ConnectionHistory == nil:
+		return nil, errors.New("accountpurge: Deps.ConnectionHistory is required")
 	}
 	return &Purger{deps: deps}, nil
 }
@@ -186,6 +205,10 @@ type step struct {
 	name string
 	sql  string
 }
+
+// lockChatsStep is the one step that removes and changes nothing: its rows are
+// not counted.
+const lockChatsStep = "chats_lock"
 
 // purgeSteps is the ordered delete sequence. Read it top to bottom as
 // "innermost RESTRICT-ing children first, cascade roots last".
@@ -372,6 +395,21 @@ var purgeSteps = []step{
 
 	// --- Depth 4: the cascade roots. ---
 
+	// FOR UPDATE, in id order as a project's purge and merge take them: a use
+	// of a connection being recorded holds a key share on its chat
+	// (store.InsertConnectionEvent), so this waits for it and the next step
+	// sees its row, and one that comes later waits for the purge and finds no
+	// chat.
+	{lockChatsStep, `SELECT id FROM chats WHERE user_id = $1 ORDER BY id FOR UPDATE`},
+	// What someone else's run did in one of the user's chats with an
+	// organization's connection is that connection's history and stays, without
+	// chat_id. Its run_id stays too, because it groups what one run did; for a
+	// chat's main run that is the chat's own id. The user's own rows are
+	// cleared after the commit, run_id included (eraseConnectionHistory).
+	{"connection_events_chat", `
+		UPDATE connection_events SET chat_id = NULL
+		WHERE user_id <> $1 AND chat_id IN (SELECT id FROM chats WHERE user_id = $1)`},
+
 	// Safe now: every RESTRICT-ing referent above is gone, so the remaining
 	// CASCADEs (threads, messages, tool_calls, user_updates) have nothing left
 	// to trip over.
@@ -554,7 +592,9 @@ func (p *Purger) releaseWorkClaims(ctx context.Context, userID string) (int64, e
 var vaultKeysStep = step{"vault_keys", `DELETE FROM vault_keys WHERE tenant_kind = 'user' AND tenant_id = $1`}
 
 // Purge deletes every row owned by userID, in one transaction, and returns the
-// total number of rows removed. Either everything goes or nothing does.
+// total number of rows removed. Either everything goes or nothing does. Once it
+// committed, the person is taken out of connections' audit trail, which cannot
+// fail it (eraseConnectionHistory).
 //
 // The transaction is READ COMMITTED and one attempt, never retried: the user's LLM-usage advisory
 // lock taken first is what serializes this against the ledger's writers, and the delete is a fixed
@@ -590,7 +630,9 @@ func (p *Purger) Purge(ctx context.Context, userID string) (int64, error) {
 			if err != nil {
 				return err
 			}
-			total += n
+			if s.name != lockChatsStep {
+				total += n
+			}
 		}
 
 		released, err := p.releaseWorkClaims(ctx, userID)
@@ -619,7 +661,26 @@ func (p *Purger) Purge(ctx context.Context, userID string) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	return total, nil
+	return total + p.eraseConnectionHistory(ctx, userID), nil
+}
+
+// connectionHistoryTimeout bounds the erasure a deletion waits for.
+const connectionHistoryTimeout = 30 * time.Second
+
+// eraseConnectionHistory takes the person out of connections' audit trail, now
+// that the purge committed, and returns how many rows changed. A failure, or a
+// server that stops before this, does not fail the deletion: the person is on
+// the list of deleted accounts the purge wrote in its transaction, and the
+// audit retention job works that list off.
+func (p *Purger) eraseConnectionHistory(ctx context.Context, userID string) int64 {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), connectionHistoryTimeout)
+	defer cancel()
+	n, err := p.deps.ConnectionHistory.EraseUserConnectionEvents(ctx, userID)
+	if err != nil {
+		logging.WarnContext(ctx, "accountpurge: erasing the connection history failed; the audit retention job finishes it",
+			"user_id", userID, "changed", n, "error", err)
+	}
+	return n
 }
 
 func (p *Purger) exec(ctx context.Context, s step, userID string) (int64, error) {

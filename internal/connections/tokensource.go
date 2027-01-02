@@ -445,7 +445,7 @@ func (s *TokenSource) refreshLocked(ctx context.Context, conn *core.Connection, 
 			// could echo a credential.
 			slog.WarnContext(ctx, "connection token refresh failed", "connection_id", conn.ID, "class", refreshFailureClass(err))
 			transient = newError(CodeUnavailable, "token refresh for connection %q is temporarily unavailable", conn.Name)
-			return tx.AppendEvent(ctx, workerEvent(core.ConnectionEventRefreshFailed, conn.UserID))
+			return tx.AppendEvent(ctx, workerEvent(core.ConnectionEventRefreshFailed, conn))
 		}
 
 		nextAccess, err := s.vault.Seal(ctx, tenantOf(conn), []byte(next.Token.AccessToken), SecretAAD(conn.ID, core.SecretFieldAccessToken))
@@ -477,7 +477,7 @@ func (s *TokenSource) refreshLocked(ctx context.Context, conn *core.Connection, 
 		if err := tx.Replace(ctx, access.Generation, updates, expires); err != nil {
 			return err
 		}
-		if err := tx.AppendEvent(ctx, workerEvent(core.ConnectionEventRefreshed, conn.UserID)); err != nil {
+		if err := tx.AppendEvent(ctx, workerEvent(core.ConnectionEventRefreshed, conn)); err != nil {
 			return err
 		}
 		result = refreshed{tok: vault.NewSecret([]byte(next.Token.AccessToken)), gen: access.Generation + 1}
@@ -506,7 +506,7 @@ func (s *TokenSource) markNeedsReauth(ctx context.Context, tx *connectionvault.S
 	if err := tx.MarkStatus(ctx, core.ConnectionStatusNeedsReauth, reason); err != nil {
 		return err
 	}
-	if err := tx.AppendEvent(ctx, workerEvent(core.ConnectionEventNeedsReauth, conn.UserID)); err != nil {
+	if err := tx.AppendEvent(ctx, workerEvent(core.ConnectionEventNeedsReauth, conn)); err != nil {
 		return err
 	}
 	return newError(CodeNeedsReauth, "connection %q needs to be reconnected", conn.Name)

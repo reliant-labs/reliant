@@ -948,6 +948,39 @@ func GetChatRow(ctx context.Context, db orm.Context, id string) (*core.ChatRow, 
 	if err != nil {
 		return nil, fmt.Errorf("failed to get chat: %w", err)
 	}
+	project, err := readChatProject(ctx, db, row.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	return chatRowToCore(row, project), nil
+}
+
+// ListChatRowsByID is GetChatRow for each of ids that exists, by id, in two
+// statements.
+func ListChatRowsByID(ctx context.Context, db orm.Context, ids []string) (map[string]*core.ChatRow, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := ListChat(ctx, db, orm.WhereIn(ChatFieldID, ids))
+	if err != nil {
+		return nil, fmt.Errorf("failed to list chats: %w", err)
+	}
+	projectIDs := make([]string, 0, len(rows))
+	for _, row := range rows {
+		projectIDs = append(projectIDs, row.ProjectID)
+	}
+	projects, err := readChatProjects(ctx, db, projectIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]*core.ChatRow, len(rows))
+	for _, row := range rows {
+		out[row.ID] = chatRowToCore(row, projects[row.ProjectID])
+	}
+	return out, nil
+}
+
+func chatRowToCore(row *Chat, project chatProject) *core.ChatRow {
 	out := &core.ChatRow{
 		GeneralChat:    row.GeneralChat,
 		ID:             row.ID,
@@ -977,12 +1010,8 @@ func GetChatRow(ctx context.Context, db orm.Context, id string) (*core.ChatRow, 
 	if hasEndUser(out.EndUserID) {
 		out.NoMachine, out.ActiveDaemonID = true, nil
 	}
-	project, err := readChatProject(ctx, db, out.ProjectID)
-	if err != nil {
-		return nil, err
-	}
 	out.ProjectDeleted, out.ProjectVisibility, out.ProjectOrgID = project.deleted, project.visibility, project.orgID
-	return out, nil
+	return out
 }
 
 // GetChatRowWithUserCheck is GetChatRow for userID's chat only: any

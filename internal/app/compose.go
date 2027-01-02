@@ -1453,10 +1453,11 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 // reliant has no platform account to delete.
 func (g *Graph) newAccount() (*account.Service, error) {
 	purger, err := accountpurge.New(accountpurge.Deps{
-		DB:          g.ORM(),
-		Automation:  g.CredentialsAutomationtokens(),
-		Accounts:    g.CredentialsProvideraccounts(),
-		Connections: g.CredentialsConnectionvault(),
+		DB:                g.ORM(),
+		Automation:        g.CredentialsAutomationtokens(),
+		Accounts:          g.CredentialsProvideraccounts(),
+		Connections:       g.CredentialsConnectionvault(),
+		ConnectionHistory: g.CredentialsConnectionvault(),
 	})
 	if err != nil {
 		return nil, err
@@ -1528,6 +1529,7 @@ func (g *Graph) newConnection() (*connection.Service, error) {
 		Logger:        g.Log,
 		Config:        g.Cfg,
 		Connections:   g.APIConnections().Service,
+		Chats:         store.NewChatExtStore(g.ORM()),
 		OrgGitHubApps: nil, // optional — no provider
 		Grants:        nil, // optional — no provider
 		Gate:          g.FeatureGate(),
