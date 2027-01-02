@@ -11,6 +11,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/connectionrpc"
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
@@ -50,11 +51,59 @@ func (s *Service) ListConnectionEvents(ctx context.Context, req *connect.Request
 		evs = evs[:f.Limit-1]
 		next = encodePageToken(evs[len(evs)-1].ID)
 	}
+	chats, err := s.eventChats(ctx, userID, evs)
+	if err != nil {
+		return nil, svcerr.WrapOr(err, svcerr.Internal("connection service error"))
+	}
 	out := make([]*reliantv1.ConnectionEvent, 0, len(evs))
 	for _, e := range evs {
-		out = append(out, connectionEventToProto(e))
+		ev := connectionEventToProto(e)
+		if chat, recorded := chats[e.ChatID]; recorded {
+			ev.ChatId, ev.ChatTitle, ev.ChatHidden = chat.id, chat.title, chat.hidden
+		}
+		out = append(out, ev)
 	}
 	return connect.NewResponse(&reliantv1.ListConnectionEventsResponse{Events: out, NextPageToken: next}), nil
+}
+
+// eventChat is what one caller is told about a chat: which one it is, or only
+// that there is one.
+type eventChat struct {
+	id, title string
+	hidden    bool
+}
+
+// eventChats answers for each chat evs name, by id, whether userID may open it
+// now: the chat's own read decision (authz.ReadChatAccess, viewer reads on),
+// made afresh for every page. Seeing the connection's history opens no chat. A
+// decision that cannot be made hides the chat, and one that is gone is left
+// out.
+func (s *Service) eventChats(ctx context.Context, userID string, evs []core.ConnectionEvent) (map[string]eventChat, error) {
+	named := map[string]bool{}
+	var ids []string
+	for _, e := range evs {
+		if e.ChatID != "" && !named[e.ChatID] {
+			named[e.ChatID] = true
+			ids = append(ids, e.ChatID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := s.deps.Chats.ListChatRowsByID(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	reads := authz.WithMembershipOnce(authz.WithViewerReads(ctx))
+	out := make(map[string]eventChat, len(rows))
+	for id, row := range rows {
+		if _, denied := authz.ReadChatAccess(reads, userID, row); denied != nil {
+			out[id] = eventChat{hidden: true}
+			continue
+		}
+		out[id] = eventChat{id: id, title: row.Title}
+	}
+	return out, nil
 }
 
 // eventFilter is the request as the store's filter, with Limit one more than
@@ -119,7 +168,7 @@ func connectionEventToProto(e core.ConnectionEvent) *reliantv1.ConnectionEvent {
 		Id: e.ID, ConnectionId: e.ConnectionID, Kind: e.Kind, RunId: e.RunID, NodeId: e.NodeID,
 		ToolCallId: e.ToolCallID, Actor: e.Actor, At: e.At.UTC().Format(time.RFC3339), UserId: e.UserID,
 		Host: e.Host, Method: e.Method, HttpStatus: int32(e.HTTPStatus), Outcome: e.Outcome,
-		GrantId: e.GrantID, Reason: e.Reason,
+		GrantId: e.GrantID, Reason: e.Reason, PersonDeleted: e.PersonDeleted,
 	}
 	if p := e.Principal; p != nil && p.Kind == core.GrantPrincipalWorkflow {
 		ev.Principal = &reliantv1.WorkflowPrincipal{

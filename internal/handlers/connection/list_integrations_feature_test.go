@@ -40,14 +40,14 @@ func TestListIntegrations_FeatureGated(t *testing.T) {
 	}
 	withGate := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{
 		Logger: slog.Default(), Config: &config.Config{},
-		Connections: &connection.StubConnections{ListIntegrationsFunc: list, OrgIntegrationPoliciesFunc: func(context.Context, string, string, []string) (map[string]connections.IntegrationPolicy, error) {
+		Chats: &connection.StubChats{}, Connections: &connection.StubConnections{ListIntegrationsFunc: list, OrgIntegrationPoliciesFunc: func(context.Context, string, string, []string) (map[string]connections.IntegrationPolicy, error) {
 			return nil, nil
 		}},
 		Gate: gate,
 	}))
 	noGate := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{
 		Logger: slog.Default(), Config: &config.Config{},
-		Connections: &connection.StubConnections{ListIntegrationsFunc: list},
+		Chats: &connection.StubChats{}, Connections: &connection.StubConnections{ListIntegrationsFunc: list},
 	}))
 
 	ids := func(resp *connect.Response[pb.ListIntegrationsResponse]) []string {

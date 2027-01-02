@@ -22,6 +22,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/integrations/catalog"
+	ormstore "github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/vault"
 )
 
@@ -95,6 +96,12 @@ var responseFieldAllowList = map[string]bool{
 	"reliant.v1.Connection.last_used_at":                   true,
 	"reliant.v1.Connection.created_at":                     true,
 	"reliant.v1.Connection.updated_at":                     true,
+	// A chat's id and title, only to a caller who may open the chat, and two
+	// flags.
+	"reliant.v1.ConnectionEvent.chat_id":        true,
+	"reliant.v1.ConnectionEvent.chat_title":     true,
+	"reliant.v1.ConnectionEvent.chat_hidden":    true,
+	"reliant.v1.ConnectionEvent.person_deleted": true,
 	// Non-secret by declaration: the manifest loader refuses a connection
 	// param whose name reads like a credential, and a secret goes in
 	// connection_secrets through CreateApiKeyConnectionRequest.fields.
@@ -277,8 +284,9 @@ func TestConnectionServiceRequestSecretsAreDebugRedacted(t *testing.T) {
 // ---- handler behaviour over a real DB ----
 
 type connectionFixture struct {
-	svc *Service
-	raw *sql.DB
+	svc  *Service
+	raw  *sql.DB
+	repo *db.TestDB
 	// conns is the connections service svc serves, for a test that builds a
 	// Service with more deps over the same store.
 	conns *connections.Service
@@ -309,8 +317,8 @@ func newConnectionFixtureWithEnv(t *testing.T, getenv func(string) string) *conn
 	broker := connections.NewBroker(store, v, providers, nil, "https://api.reliant.example").
 		WithAppOrigins([]string{"https://app.reliant.example", "*", "app://bundle"})
 	conns := connections.NewService(store, v, providers, tokens, broker, nil).WithOrgConnections(true)
-	svc := NewTestConnection(t, WithConnectionDeps(Deps{Connections: conns}))
-	return &connectionFixture{svc: svc, raw: raw, conns: conns}
+	svc := NewTestConnection(t, WithConnectionDeps(Deps{Connections: conns, Chats: ormstore.NewChatExtStore(repo.ORM())}))
+	return &connectionFixture{svc: svc, raw: raw, repo: repo, conns: conns}
 }
 
 // StartOAuth relays the provider's redirect back to the web app the request

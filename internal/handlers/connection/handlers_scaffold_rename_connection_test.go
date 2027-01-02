@@ -21,7 +21,7 @@ func TestRenameConnection_Generated(t *testing.T) {
 	t.Parallel()
 
 	// The caller owns no connection.
-	svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Connections: &connection.StubConnections{
+	svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Chats: &connection.StubChats{}, Connections: &connection.StubConnections{
 		RenameFunc: func(context.Context, string, string, string) (*core.Connection, error) {
 			return nil, &connections.Error{Code: connections.CodeNotFound, Message: "connection not found"}
 		},
