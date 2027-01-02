@@ -7,6 +7,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	reliantv1connect "github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/config"
 )
@@ -21,6 +22,11 @@ type Deps struct {
 	// Domain is the tasks-and-goals domain (internal/work), which asks the
 	// feature gate on every call.
 	Domain Domain
+	// Notifications carries the web app's origin (app_url), which the links
+	// a client builds from GetWorkAccess start with. Without it app_url is
+	// empty.
+	// forge:optional-dep
+	Notifications *configv1.NotificationsConfig
 }
 
 // validateDeps returns an error if any required Deps field is nil. The
