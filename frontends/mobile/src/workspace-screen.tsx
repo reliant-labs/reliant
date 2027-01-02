@@ -1140,6 +1140,8 @@ function Agents({
             style={[
               styles.pane,
               contentInsets,
+              // A chat scrolls on under its message box, to the edge of the screen.
+              screen === "conversation" && styles.toBottomEdge,
               nativeHeader && splitSidebar && split && { paddingLeft: 0 },
             ]}
             accessibilityElementsHidden={covered}
@@ -1284,14 +1286,14 @@ function Agents({
                   readOnly={readOnly}
                   active={screen === "conversation" && !covered && agentsVisible}
                   preservePositionOnResize={duo}
+                  bottomInset={nativeHeader ? bottom : 0}
                   onContextUsage={showContextUsage}
                   onSessionChange={showSession}
                   onTranscriptNavigationChange={showTranscriptNavigation}
                   transcriptJumpControls={
-                    !duo && !covered && transcriptJumps ? (
-                      <View style={styles.inlineJumps}>
-                        <TranscriptJumpControls {...transcriptJumps} />
-                      </View>
+                    // Over the text, so only when there is somewhere to go.
+                    !duo && !covered && transcriptJumps?.canJumpToBottom ? (
+                      <TranscriptJumpControls {...transcriptJumps} />
                     ) : undefined
                   }
                 />
@@ -1456,13 +1458,7 @@ const styles = StyleSheet.create({
   sidebar: { minHeight: 0, borderRightWidth: StyleSheet.hairlineWidth },
   pane: { flex: 1, minWidth: 0, minHeight: 0 },
   hidden: { display: "none" },
-  inlineJumps: {
-    width: "100%",
-    maxWidth: 752,
-    alignSelf: "center",
-    alignItems: "flex-end",
-    paddingHorizontal: 16,
-  },
+  toBottomEdge: { paddingBottom: 0 },
   jumpRail: { position: "absolute", zIndex: 2 },
   appBar: {
     minHeight: 53,

@@ -157,6 +157,13 @@ afterEach(() => {
   mockState.pagination.hasMore = false;
 });
 
+/** The end a transcript goes to is the native scroll view's, not FlatList's estimate of it. */
+function mockNativeEnd(list: unknown) {
+  const native = { scrollToEnd: jest.fn() };
+  (list as { getNativeScrollRef: () => unknown }).getNativeScrollRef = () => native;
+  return native;
+}
+
 it("filters stale scalar edits on schema shrink and definition failure before a fresh send", async () => {
   const number = (max: number) => createMessage(InputSchema, { type: "number", config: { case: "numberInput", value: { max } } });
   mockDefinition = { workflow: { inputs: { count: number(10), other: number(10) } } };
@@ -733,8 +740,7 @@ it("publishes the jump to bottom, preserves the draft and resumes following", as
     );
   });
   const list = tree.root.findByType(FlatList);
-  const instance = list.instance as unknown as { scrollToEnd: jest.Mock };
-  instance.scrollToEnd = jest.fn();
+  const instance = mockNativeEnd(list.instance);
   await act(async () => tree.root.findByType(TextInput).props.onChangeText("Draft"));
   expect(navigation!.canJumpToBottom).toBe(false);
   expect(
@@ -761,6 +767,46 @@ it("publishes the jump to bottom, preserves the draft and resumes following", as
   expect(tree.root.findByType(TextInput).props.value).toBe("Draft");
   act(() => tree.unmount());
   expect(onNavigation).toHaveBeenLastCalledWith("chat", null);
+});
+
+it("stays at the end when the keyboard shortens the list, and only then", async () => {
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<Conversation chat={mockChat} bottomInset={34} />);
+  });
+  const list = tree.root.findByType(FlatList);
+  mockNativeEnd(list.instance);
+  const scrollToOffset = jest.fn();
+  (list.instance as unknown as { scrollToOffset: unknown }).scrollToOffset = scrollToOffset;
+  const layout = (height: number) =>
+    list.props.onLayout({ nativeEvent: { layout: { width: 400, height } } });
+  const at = (height: number, y: number) => ({
+    nativeEvent: {
+      contentOffset: { y },
+      contentSize: { height: 1000 },
+      layoutMeasurement: { width: 400, height },
+      velocity: { y: 0 },
+    },
+  });
+  act(() => {
+    list.props.onContentSizeChange(400, 1000);
+    layout(600);
+    list.props.onScroll(at(600, 400));
+  });
+  expect(scrollToOffset).not.toHaveBeenCalled();
+  act(() => {
+    // The scroll view can report its new height before layout does.
+    list.props.onScroll(at(300, 400));
+    layout(300);
+  });
+  expect(scrollToOffset.mock.calls).toEqual([[{ offset: 700, animated: true }]]);
+  act(() => {
+    list.props.onScrollBeginDrag();
+    list.props.onScrollEndDrag(at(300, 100));
+    layout(600);
+  });
+  expect(scrollToOffset.mock.calls).toEqual([[{ offset: 700, animated: true }]]);
+  act(() => tree.unmount());
 });
 
 it("offers no jump in a chat with no messages", async () => {
@@ -796,11 +842,10 @@ it("bounds unmeasured row retries and cancels them when jumping to bottom", asyn
     const instance = list.instance as unknown as {
       scrollToIndex: jest.Mock;
       scrollToOffset: jest.Mock;
-      scrollToEnd: jest.Mock;
     };
     instance.scrollToIndex = jest.fn();
     instance.scrollToOffset = jest.fn();
-    instance.scrollToEnd = jest.fn();
+    mockNativeEnd(instance);
     const scroll = (width: number, height: number, y: number) => ({
       nativeEvent: {
         layoutMeasurement: { width, height },
@@ -857,8 +902,7 @@ it("does not treat a resized viewport landing at the bottom as user scroll", asy
     tree = create(<Conversation chat={mockChat} preservePositionOnResize />);
   });
   const flat = tree.root.findByType(FlatList);
-  const list = flat.instance as unknown as { scrollToEnd: jest.Mock };
-  list.scrollToEnd = jest.fn();
+  const list = mockNativeEnd(flat.instance);
   const scroll = (width: number, height: number) => ({
     nativeEvent: {
       layoutMeasurement: { width, height },
@@ -888,9 +932,9 @@ it("preserves the leading message through Duo reflow without resuming live-follo
   });
   try {
     const flat = tree.root.findByType(FlatList);
-    const list = flat.instance as unknown as { scrollToOffset: jest.Mock; scrollToEnd: jest.Mock };
+    const list = flat.instance as unknown as { scrollToOffset: jest.Mock };
     list.scrollToOffset = jest.fn();
-    list.scrollToEnd = jest.fn();
+    const { scrollToEnd } = mockNativeEnd(list);
     const cell = tree.root
       .findAllByType(flat.props.CellRendererComponent)
       .find((node) => node.props.item.id === "reply")!;
@@ -923,7 +967,7 @@ it("preserves the leading message through Duo reflow without resuming live-follo
     expect(list.scrollToOffset).not.toHaveBeenCalled();
     act(() => measure(650, 200, 80));
     expect(list.scrollToOffset).toHaveBeenLastCalledWith({ offset: 220, animated: false });
-    expect(list.scrollToEnd).not.toHaveBeenCalled();
+    expect(scrollToEnd).not.toHaveBeenCalled();
     act(() => {
       // Reverse fold: this time layout precedes the native bounce, as observed
       // on the Duo. Neither requestAnimationFrame nor a timer is required.
@@ -935,14 +979,14 @@ it("preserves the leading message through Duo reflow without resuming live-follo
     });
     expect(list.scrollToOffset).toHaveBeenLastCalledWith({ offset: 325, animated: false });
     expect(list.scrollToOffset).toHaveBeenCalledTimes(2);
-    expect(list.scrollToEnd).not.toHaveBeenCalled();
+    expect(scrollToEnd).not.toHaveBeenCalled();
     act(() => {
       flat.props.onScrollBeginDrag();
       flat.props.onScrollEndDrag(scroll(400, 360, 840, 1200));
       layout(650, 700);
       flat.props.onScroll(scroll(650, 700, 300, 1100));
     });
-    expect(list.scrollToEnd).toHaveBeenCalledTimes(1);
+    expect(scrollToEnd).toHaveBeenCalledTimes(1);
   } finally {
     act(() => tree.unmount());
   }
