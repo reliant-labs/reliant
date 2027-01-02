@@ -127,6 +127,25 @@ func TestAppAudienceKeepsTheLastKnownAppID(t *testing.T) {
 	assert.Equal(t, 1, w.count(`SELECT count(*) FROM app_audience_outbox WHERE app_name = 'shop' AND hosted_app_id = 'app-1'`))
 }
 
+// An app that stays when its project is deleted is marked when it moves to its
+// home, and again when a restore brings it back.
+func TestAppAudienceIsMarkedByAKeptAppsMoveAndReturn(t *testing.T) {
+	t.Parallel()
+	w := audienceWorld(t)
+	w.scheduleBy("p", linkOwner)
+	w.sent()
+
+	w.rehome("p")
+	require.NotEqual(t, "p", w.link("shop").ProjectID, "the app moved")
+	assert.True(t, w.due("shop"), "moved out of the deleted project")
+
+	w.restore("p")
+	w.sent()
+	w.bringBack("p")
+	require.Equal(t, "p", w.link("shop").ProjectID, "the app returned")
+	assert.True(t, w.due("shop"), "brought back")
+}
+
 // A change that is rolled back marks nothing.
 func TestAppAudienceIsNotMarkedByARolledBackChange(t *testing.T) {
 	t.Parallel()
