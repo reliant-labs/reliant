@@ -549,6 +549,14 @@ func MoveProjectOrg(ctx context.Context, db orm.Context, c core.ProjectOrgMoveCo
 	}
 	counts.SharesCleared += int(people)
 
+	// Chats that follow it, its own and those it is attached to, before the
+	// project's share goes and while they still name the source org.
+	following, err := makeFollowingChatsPrivate(ctx, db, move.ProjectID, move.ActorUserID, core.ShareActionMoved, at)
+	if err != nil {
+		return nil, err
+	}
+	counts.SharesCleared += int(following)
+
 	// The project.
 	var old []struct {
 		OrgID      *string `bun:"org_id"`
@@ -814,7 +822,9 @@ SELECT
     (SELECT count(*) FROM chats c WHERE c.project_id = ?0 AND c.visibility IS NOT NULL)
         + (SELECT count(*) FROM projects p WHERE p.id = ?0 AND p.visibility IS NOT NULL)
         + (SELECT count(*) FROM chat_members m JOIN chats c ON c.id = m.chat_id WHERE c.project_id = ?0)
-        + (SELECT count(*) FROM project_members m WHERE m.project_id = ?0) AS shares,
+        + (SELECT count(*) FROM project_members m WHERE m.project_id = ?0)
+        + (SELECT count(*) FROM chat_projects cp JOIN chats c ON c.id = cp.chat_id
+           WHERE cp.project_id = ?0 AND c.project_id <> ?0 AND c.visibility = 'project') AS shares,
     (SELECT COALESCE(p.forge_project_name, '') FROM projects p WHERE p.id = ?0) AS forge_project_name`
 
 // projectOrgMoveMachinesSQL is every machine the project is attached to or

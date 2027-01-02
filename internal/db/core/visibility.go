@@ -27,8 +27,9 @@ const (
 	VisibilityProject Visibility = "project"
 )
 
-// Valid reports whether v is a visibility the share rpcs may set.
-// VisibilityProject is not: nothing here sets it.
+// Valid reports whether v is a visibility SetChatVisibility and the other
+// share rpcs may set. VisibilityProject is not: it is set only by following
+// (ShareChange.Follow, NewChatVisibility), which needs the project shared.
 func (v Visibility) Valid() bool {
 	return v == VisibilityPrivate || v == VisibilityOrg
 }
@@ -68,12 +69,18 @@ type ShareChange struct {
 	// (ShareActionAdminUnshare).
 	ActorUserID string
 	Action      ShareAction
-	At          time.Time
+	// Follow makes a chat's share "the same as its project"
+	// (VisibilityProject) instead of org: a ShareActionShare of a chat only.
+	Follow bool
+	At     time.Time
 }
 
 // To is the visibility the change leaves the resource with.
 func (c ShareChange) To() Visibility {
 	if c.Action == ShareActionShare {
+		if c.Follow {
+			return VisibilityProject
+		}
 		return VisibilityOrg
 	}
 	return VisibilityPrivate

@@ -233,7 +233,7 @@ func (s *Service) CreateProjectFromRepo(
 		"queued", cloneResult.Queued, "nested_repos", len(nested), "repo", gitremote.Redacted(cloneURL))
 
 	return connect.NewResponse(&reliantv1.CreateProjectFromRepoResponse{
-		Project:       projectToProto(project),
+		Project:       s.projectToProto(project),
 		ProjectDaemon: projectDaemonToProto(pd),
 		Queued:        cloneResult.Queued,
 		DaemonName:    cloneResult.DaemonName,

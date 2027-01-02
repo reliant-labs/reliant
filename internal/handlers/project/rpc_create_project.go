@@ -502,7 +502,7 @@ func (s *Service) CreateProject(
 		}
 	}
 
-	resp := &reliantv1.CreateProjectResponse{Project: projectToProto(project)}
+	resp := &reliantv1.CreateProjectResponse{Project: s.projectToProto(project)}
 	if pinned != "" {
 		// The path the caller named on this machine (the project row was just
 		// made from it): the checkout it records.
@@ -669,7 +669,7 @@ func (s *Service) attachExisting(ctx context.Context, userID, daemonID string, e
 	projectfacts.LearnForgeName(ctx, s.deps.Router, s.deps.Repo, userID, daemonID, existing.ID, path)
 	projectfacts.RefreshForgeApps(ctx, s.deps.Router, s.deps.Repo, userID, daemonID, existing.ID, path, 0)
 	return connect.NewResponse(&reliantv1.CreateProjectResponse{
-		Project:       projectToProto(existing),
+		Project:       s.projectToProto(existing),
 		ProjectDaemon: s.checkoutProto(ctx, justRecorded(existing.ID, daemonID, path, existing.DefaultBranch)),
 		Attached:      true,
 	}), nil
@@ -752,5 +752,5 @@ func (s *Service) createNoCheckoutProject(ctx context.Context, userID string, ms
 		logging.ErrorContext(ctx, "Failed to seed project config record", "error", err, "project_id", project.ID)
 	}
 	logging.InfoContext(ctx, "Created a project with no checkout", "project_id", project.ID, "user_id", userID)
-	return connect.NewResponse(&reliantv1.CreateProjectResponse{Project: projectToProto(project)}), nil
+	return connect.NewResponse(&reliantv1.CreateProjectResponse{Project: s.projectToProto(project)}), nil
 }
