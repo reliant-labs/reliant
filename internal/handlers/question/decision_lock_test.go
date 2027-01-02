@@ -5,6 +5,7 @@ import (
 	"context"
 	"testing"
 
+	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/client"
 
@@ -149,5 +150,59 @@ func TestAnswerSavedAgain_HoldsNoLock(t *testing.T) {
 		require.Equal(t, fixAnswer, *f.status(t, "q").ResponseData)
 		require.Len(t, f.messages.mainSends, 2)
 		require.False(t, f.owed(t, "q"))
+	})
+}
+
+// lateAnswer saves and then runs out of time, so its caller sees an error over
+// an answer that is saved.
+type lateAnswer struct {
+	*runSignals
+	late bool
+}
+
+func (l *lateAnswer) SaveDecision(ctx context.Context, chatID string, save func(context.Context) error) error {
+	if err := l.runSignals.SaveDecision(ctx, chatID, save); err != nil || !l.late {
+		return err
+	}
+	return context.DeadlineExceeded
+}
+
+// An answer whose time ran out after its commit stands: answering again changes
+// nothing, and it reaches its run, or its chat, once.
+func TestAnswer_TimeRunsOutAfterItsCommit(t *testing.T) {
+	setUp := func(t *testing.T) (*asyncAnswerFixture, *lateAnswer) {
+		t.Helper()
+		f, signals := newWaitingAnswerFixture(t)
+		late := &lateAnswer{runSignals: signals, late: true}
+		f.svc.deps.Signals = late
+		return f, late
+	}
+	t.Run("to a run that waits", func(t *testing.T) {
+		f, late := setUp(t)
+		f.askWaiting(t, "q")
+		require.Error(t, f.answer(t, "q", styleAnswer))
+		late.late = false
+		err := f.answer(t, "q", styleAnswer)
+		require.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err), "%v", err)
+		require.Equal(t, styleAnswer, *f.status(t, "q").ResponseData)
+		require.Equal(t, 1, f.replies(t))
+		require.Empty(t, late.sent)
+		f.due(t)
+		require.Equal(t, 1, f.deliverOwed(t))
+		require.Len(t, late.sent, 1)
+	})
+	t.Run("continues a run", func(t *testing.T) {
+		f, late := setUp(t)
+		f.askNodeContinue(t, "q", "k")
+		require.Error(t, f.answer(t, "q", fixAnswer))
+		require.Empty(t, f.messages.mainSends)
+		late.late = false
+		require.NoError(t, f.answer(t, "q", fixAnswer), "the same answer again sends the one that is saved")
+		require.Len(t, f.messages.mainSends, 1)
+		require.False(t, f.owed(t, "q"))
+		err := f.answer(t, "q", approveAnswer)
+		require.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err), "%v", err)
+		require.Equal(t, fixAnswer, *f.status(t, "q").ResponseData)
+		require.Len(t, f.messages.mainSends, 1)
 	})
 }

@@ -84,3 +84,40 @@ func TestEveryDecision_TakesTheChatsLockOnce(t *testing.T) {
 		require.Equal(t, 1, watch.saves)
 	})
 }
+
+// lateAnswer saves and then runs out of time, so its caller sees an error over a
+// decision that is saved.
+type lateAnswer struct {
+	*runSignals
+	late bool
+}
+
+func (l *lateAnswer) SaveDecision(ctx context.Context, chatID string, save func(context.Context) error) error {
+	if err := l.runSignals.SaveDecision(ctx, chatID, save); err != nil || !l.late {
+		return err
+	}
+	return context.DeadlineExceeded
+}
+
+// A decision whose time ran out after its commit stands. Deciding again, either
+// way, says what was decided and changes nothing, and its run is told once.
+func TestDecision_TimeRunsOutAfterItsCommit(t *testing.T) {
+	f := newOwedFixture(t)
+	late := &lateAnswer{runSignals: f.signals, late: true}
+	f.svc.deps.Signals = late
+	require.Error(t, f.approve())
+	requireApproved(t, f.repo, f.card.ID)
+	require.Empty(t, f.signals.sent)
+
+	late.late = false
+	require.Equal(t, "This request was already approved.", notActionableErr(t, f.approve()))
+	_, err := f.svc.Deny(approvalTestCtx(), connect.NewRequest(&reliantv1.DenyRequest{RequestId: f.card.ID}))
+	require.Equal(t, "This request was already approved.", notActionableErr(t, err))
+	requireApproved(t, f.repo, f.card.ID)
+	require.Empty(t, f.signals.sent)
+
+	require.Equal(t, 1, f.pass(), "the reconciler tells the run")
+	require.Zero(t, f.pass())
+	require.Len(t, f.signals.sent, 1)
+	require.Equal(t, "approved", f.signals.sent[0]["status"])
+}
