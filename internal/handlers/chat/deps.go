@@ -338,6 +338,9 @@ type ChatRows interface {
 	// ReleaseEndedChatHolds ends the hold on a chat if every reason for it
 	// has ended.
 	ReleaseEndedChatHolds(ctx context.Context, chatID string) error
+	// ListHeldLiveChats lists the held chats that still run, chatID's alone
+	// when it is named.
+	ListHeldLiveChats(ctx context.Context, chatID string, limit int) ([]core.HeldLiveChat, error)
 	// FindNoMachineBranches is the user's live branches with no machine forked
 	// at one of these messages, newest first.
 	FindNoMachineBranches(ctx context.Context, userID string, forkPointIDs []string) ([]string, error)

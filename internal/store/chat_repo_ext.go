@@ -1242,3 +1242,43 @@ DELETE FROM chat_holds WHERE chat_id = ?0 AND ended_at IS NOT NULL
 	}
 	return nil
 }
+
+// ListHeldLiveChats lists up to limit held chats with something that reads
+// pending or running, those never sent a pause first: chatID's alone, or every
+// chat's when it is "".
+func ListHeldLiveChats(ctx context.Context, db orm.Context, chatID string, limit int) ([]core.HeldLiveChat, error) {
+	var rows []struct {
+		ChatID      string     `bun:"chat_id"`
+		UserID      string     `bun:"user_id"`
+		WorkflowID  string     `bun:"workflow_id"`
+		RunID       string     `bun:"run_id"`
+		RootLive    bool       `bun:"root_live"`
+		Lasting     bool       `bun:"lasting"`
+		PauseSent   *time.Time `bun:"pause_sent"`
+		Overdue     bool       `bun:"overdue"`
+		SendSettled bool       `bun:"send_settled"`
+	}
+	if err := db.Bun().NewRaw(`
+SELECT c.id AS chat_id, c.user_id, root.id AS workflow_id, COALESCE(c.run_id, '') AS run_id,
+  EXISTS (SELECT 1 FROM workflows w WHERE w.id = root.id AND w.state IN (1, 2)) AS root_live,
+  held.lasting, held.pause_sent, held.since < now() - interval '10 minutes' AS overdue,
+  COALESCE(held.pause_sent < now() - interval '1 minute', true) AS send_settled
+FROM (SELECT chat_id, bool_or(ended_at IS NULL) AS lasting, max(pause_sent_at) AS pause_sent,
+        COALESCE(min(created_at) FILTER (WHERE ended_at IS NULL), max(ended_at)) AS since
+      FROM chat_holds WHERE ?0::text = '' OR chat_id = ?0::text GROUP BY chat_id) held
+JOIN chats c ON c.id = held.chat_id
+CROSS JOIN LATERAL (SELECT COALESCE(NULLIF(c.workflow_id, ''), c.id) AS id) root
+WHERE EXISTS (SELECT 1 FROM workflows w WHERE w.chat_id = c.id AND w.state IN (1, 2))
+ORDER BY held.pause_sent NULLS FIRST, c.id LIMIT ?1`, chatID, orm.Arg(limit)).Scan(ctx, &rows); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("list the held chats that still run: %w", err)
+	}
+	out := make([]core.HeldLiveChat, len(rows))
+	for i, r := range rows {
+		out[i] = core.HeldLiveChat{ChatID: r.ChatID, UserID: r.UserID, WorkflowID: r.WorkflowID, RunID: r.RunID,
+			RootLive: r.RootLive, Lasting: r.Lasting, Overdue: r.Overdue, SendSettled: r.SendSettled}
+		if r.PauseSent != nil {
+			out[i].PauseSent = r.PauseSent.UTC()
+		}
+	}
+	return out, nil
+}

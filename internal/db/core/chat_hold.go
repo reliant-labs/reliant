@@ -20,8 +20,7 @@ type ChatHold struct {
 }
 
 // HeldLiveChat is a held chat something of which still reads pending or
-// running: one to pause, or to settle once every reason has ended. Two reads of
-// it are equal while nothing about it changed.
+// running: one to pause, or to settle once every reason has ended.
 type HeldLiveChat struct {
 	ChatID, UserID string
 	// WorkflowID is the chat's root run and RunID its current execution, ""
@@ -40,4 +39,11 @@ type HeldLiveChat struct {
 	Overdue bool
 	// SendSettled: a pause about to be sent then has arrived or never will.
 	SendSettled bool
+}
+
+// Same reports whether nothing happened to the chat between two reads of it.
+// What only the clock changes does not count.
+func (c HeldLiveChat) Same(other HeldLiveChat) bool {
+	return c.ChatID == other.ChatID && c.WorkflowID == other.WorkflowID && c.RunID == other.RunID &&
+		c.RootLive == other.RootLive && c.Lasting == other.Lasting && c.PauseSent.Equal(other.PauseSent)
 }

@@ -9,11 +9,13 @@ import (
 	"time"
 
 	enums "go.temporal.io/api/enums/v1"
+	"go.temporal.io/api/serviceerror"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/chathold"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/terminaltx"
 	"github.com/reliant-labs/reliant/internal/workflow"
@@ -122,6 +124,44 @@ func (s *Service) Pause(ctx context.Context, chatID string) error {
 		return err
 	}
 	return s.pause.PauseWorkflow(ctx, workflowID, chatID, "manual")
+}
+
+// SettleEndedHold settles held, a chat whose owner continues it: every reason
+// for its hold has ended, and its run reads live. goesOn is that the run was
+// never paused (workflow.PauseService.SettleEndedHold). Called under the
+// run-control lock, for at most the seconds a read of the run's history may
+// take.
+func (s *Service) SettleEndedHold(ctx context.Context, held core.HeldLiveChat) (goesOn bool, err error) {
+	settler, ok := s.pause.(HoldSettler)
+	if !ok {
+		return false, errors.New("the pause controller cannot settle a hold")
+	}
+	standing, err := settler.PauseStanding(ctx, held.WorkflowID)
+	if err != nil {
+		return false, err
+	}
+	return settler.SettleEndedHold(ctx, held, standing)
+}
+
+// CancelCompaction stops chatID's compaction, if one is under way; the
+// conversation stays as it was. Called under the run-control lock: a compaction
+// recorded and not yet started is not there to cancel. One that Temporal does
+// not know is no error, for it has ended.
+func (s *Service) CancelCompaction(ctx context.Context, chatID string) error {
+	id := core.CompactionWorkflowID(chatID)
+	row, err := s.workflows.LoadWorkflow(ctx, id)
+	if svcerr.IsNotFound(err) || (err == nil && (row == nil || !row.Status.Live())) {
+		return nil
+	}
+	canceller, ok := s.temporal.(TemporalCanceller)
+	if !ok {
+		return errors.New("temporal client cannot cancel workflows")
+	}
+	var notFound *serviceerror.NotFound
+	if err := canceller.CancelWorkflow(ctx, id, ""); err != nil && !errors.As(err, &notFound) {
+		return fmt.Errorf("cancel compaction %s: %w", id, err)
+	}
+	return nil
 }
 
 // Terminate ends a chat's run for good and makes the next message start a
