@@ -10,7 +10,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
-	"github.com/reliant-labs/reliant/internal/projectproto"
 )
 
 // MergeProjects folds one of the caller's projects (source) into another
@@ -55,7 +54,7 @@ func (s *Service) MergeProjects(
 		return nil, svcerr.WrapOr(err, svcerr.Internal("the projects were merged, but the merged project could not be read"))
 	}
 	return connect.NewResponse(&pb.MergeProjectsResponse{
-		Project: projectproto.Project(merged),
+		Project: s.projectToProto(merged),
 		Counts:  s.projectMergeCountsProto(ctx, result.Counts),
 	}), nil
 }

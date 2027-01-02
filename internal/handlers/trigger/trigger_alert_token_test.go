@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/controlplane"
 	"github.com/reliant-labs/reliant/internal/dblock"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/triggers"
 	"github.com/reliant-labs/reliant/internal/vault"
 )
@@ -92,6 +93,10 @@ func TestTheFirstEditAfterSwitchingOnKeepsTheOldAlertToken(t *testing.T) {
 				d.Alerting = triggers.NewAlerting(triggers.AlertingDeps{Receivers: cp, Store: stores, Sealer: cp, Locker: cp, PublicURL: "https://api.example.com"})
 			})
 			env.saveWorkflow(t, "oncall", alertTriageYAML)
+			// A forge name, so the project has environments to receive
+			// alerts for.
+			_, err := store.SetProjectForgeName(t.Context(), env.repo.ORM(), env.projectID, env.userID, "shop")
+			require.NoError(t, err)
 			mux := http.NewServeMux()
 			webhook.NewHooksReceiver(webhook.HooksOptions{Store: webhook.NewStores(env.repo), Inbox: webhook.NewStores(env.repo),
 				Intake: triggers.NewIntake(stores, cp, "test-queue")}).Register(mux.Handle)

@@ -34,7 +34,9 @@
  * only those, at once, to delete through BulkDeleteDialog. Apps scheduled for
  * deletion are not listed at all, except to an owner or admin, under a folded
  * "Recently deleted" with each one's purge date and a link to its Cancel
- * deletion (ProjectsFolds.tsx).
+ * deletion. The same section lists first the deleted projects the server lets
+ * the person restore, whatever their role, each with Restore
+ * (ProjectsFolds.tsx); what came back is said in a notice above it.
  *
  * A row opens the project's page (projectPath), or for an app-only row the
  * app's console (appPath). One responsive page: no `/m` twin (§10.5). A
@@ -44,7 +46,8 @@
  * Each row has a checkbox, and Select all takes the rows the filter and
  * search list now. A selection can be hidden in one write, or deleted
  * (BulkDeleteDialog): your own projects, and app-only apps for an org owner
- * or admin. A row Delete leaves out says why, and can still be hidden.
+ * or admin. A row Delete leaves out says why, and can still be hidden. While
+ * anything is selected the bar that acts on it stays in sight.
  *
  * In the one shell (U6) this is the nav's Projects entry. With several
  * projects chosen it is their Home, the summary rows alone (ProjectsOverview),
@@ -83,6 +86,7 @@ import Tooltip from "@/components/forge-ui/tooltip";
 import { isCloudDaemon } from "@/components/Projects/picker/format";
 import { useProjectCatalog } from "@/hooks/project-catalog-queries";
 import { useActiveOrg } from "@/hooks/useOrgs";
+import { useDeletedProjects } from "@/hooks/project-queries";
 import { useSidebarProjectPrefs } from "@/hooks/sidebar-project-queries";
 import { useDaemonStatus } from "@/hooks/useDaemonStatus";
 import { useDaemonList } from "@/hooks/useOnboardingQueries";
@@ -106,6 +110,7 @@ import {
 import { bulkSelectionOf, deleteBlockOf, type BulkTarget } from "@/services/projects/bulkDelete";
 import { mergeTargetLabel, mergeTargets } from "@/services/projects/projectMerge";
 import { appSourceRemote, appTally, appTallyLabel, cloneUrlOf, projectsPageSections, visibleRows, type ProjectsSection } from "@/services/projects/projectsPage";
+import { deletedProjectsMatching, type RestoreReport } from "@/services/projects/restore";
 import { openAddProject } from "@/store/addProjectDialogStore";
 
 import { ClaimedBanner, useClaimedApp, WaitingOnBillingBesideClaim } from "../Apps/ClaimedBanner";
@@ -297,6 +302,12 @@ export function ProjectsBody() {
   const visible = useMemo(() => visibleRows(sections, foldOpen), [sections, foldOpen]);
   // Only an org owner or admin may cancel a deletion (control-plane roleDeleteApp).
   const scheduled = useMemo(() => (catalog && authority === "admin" ? listScheduled(catalog, { filter, query }) : []), [catalog, authority, filter, query]);
+  // Who may restore a project is the server's to say: what it lists is shown.
+  const deleted = useDeletedProjects();
+  const deletedProjects = useMemo(() => deletedProjectsMatching(deleted.projects, query), [deleted.projects, query]);
+  const [restored, setRestored] = useState<RestoreReport | null>(null);
+  // A search that only finds something in Recently deleted has not found nothing.
+  const foundDeleted = query.trim() !== "" && deletedProjects.length + scheduled.length > 0;
   // One repository as two of the person's projects: each row offers "Merge into" the other.
   const merges = useMemo(() => mergeTargets(catalog), [catalog]);
   const [merging, setMerging] = useState<{ source: ProjectCatalogRow; target: ProjectCatalogRow } | null>(null);
@@ -542,7 +553,7 @@ export function ProjectsBody() {
             />
           )}
 
-          {sections.length === 0 ? (
+          {sections.length === 0 && !foundDeleted ? (
             <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border px-4 py-10 text-center" data-testid="projects-no-match">
               <p className="text-ui text-muted-foreground">
                 {query.trim() ? `Nothing matches “${query.trim()}”` : "Nothing in this filter"}
@@ -588,13 +599,58 @@ export function ProjectsBody() {
           )}
         </>
       ) : null}
-      {catalog && <RecentlyDeletedSection rows={scheduled} open={foldOpen("recently_deleted")} onToggle={() => toggleFold("recently_deleted")} />}
+      {restored && <RestoredNotice report={restored} onDismiss={() => setRestored(null)} />}
+      {catalog && deleted.failed && (
+        <AlertBanner
+          role="status"
+          variant="warning"
+          title="Couldn’t load your deleted projects"
+          message="Any you deleted in the last days can still be restored once this list loads."
+          action={{ label: "Try again", onClick: deleted.refetch }}
+          data-testid="projects-deleted-error"
+        />
+      )}
+      {catalog && (
+        <RecentlyDeletedSection
+          projects={deletedProjects}
+          rows={scheduled}
+          open={foldOpen("recently_deleted")}
+          onToggle={() => toggleFold("recently_deleted")}
+          onRestored={setRestored}
+        />
+      )}
       {share.dialog}
       {merging && <MergeProjectsDialog source={merging.source} target={merging.target} onClose={() => setMerging(null)} />}
       {deleteTargets && (
         <BulkDeleteDialog open={deleting} targets={deleteTargets} onClose={() => setDeleting(false)} onFinished={onDeleteFinished} />
       )}
     </div>
+  );
+}
+
+/**
+ * What a restore brought back, and what it did not. It takes focus: the row
+ * and button it was asked from are gone.
+ */
+function RestoredNotice({ report, onDismiss }: { report: RestoreReport; onDismiss: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.focus();
+  }, [report]);
+  return (
+    <AlertBanner
+      ref={ref}
+      tabIndex={-1}
+      role="status"
+      variant={report.complete ? "success" : "warning"}
+      title={report.title}
+      message={report.lines.map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+      dismissible
+      onDismiss={onDismiss}
+      data-testid="projects-restored"
+    />
   );
 }
 
@@ -832,7 +888,8 @@ function CatalogRowItem({ entry, highlighted = false, writable, onPin, onHide, o
     <li
       ref={ref}
       className={cn(
-        "group flex min-h-14 items-center gap-1 pr-2 hover:bg-foreground/5",
+        // The scroll margin: a control focused by keyboard must not scroll in under the sticky bulk bar.
+        "group flex min-h-14 items-center gap-1 pr-2 hover:bg-foreground/5 [&_:is(a,button,input)]:scroll-mt-20",
         hidden && "opacity-60",
         highlighted && "bg-accent-surface",
         selection?.selected && "bg-foreground/5",
@@ -943,7 +1000,18 @@ function BulkBar({ listed, selected, authority, writable, onSelectAll, onHide, o
   const unhide = chosen.length > 0 && toHide.length === 0;
   const reasons = [...new Set(blocked.map((b) => b.reason))];
   return (
-    <div role="toolbar" aria-label="Selected projects and apps" className="flex min-h-9 flex-wrap items-center gap-2 px-4" data-testid="projects-bulk-bar">
+    <div
+      role="toolbar"
+      aria-label="Selected projects and apps"
+      // With a selection it sticks to the top: a fold's select button ticks rows far below, and Delete must stay in sight.
+      // Ring and shadow, not a border or padding: selecting must not move the rows.
+      className={cn("flex min-h-9 flex-wrap items-center gap-2 px-4", chosen.length > 0 && "sticky top-0 z-20 rounded-lg bg-card shadow-md ring-1 ring-border")}
+      data-testid="projects-bulk-bar"
+    >
+      {/* Always there, so a screen reader hears the count change. */}
+      <span role="status" className="sr-only" data-testid="projects-selected-announcement">
+        {chosen.length > 0 ? `${chosen.length} ${chosen.length === 1 ? "row" : "rows"} selected` : ""}
+      </span>
       <label className="inline-flex cursor-pointer items-center gap-2 text-ui text-muted-foreground">
         <input
           ref={selectAll}

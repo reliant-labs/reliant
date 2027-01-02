@@ -3096,6 +3096,89 @@ func (m *MockApprovalResolveStore) ResolvePendingApprovalCalls() []MockApprovalR
 // Compile-time check.
 var _ ApprovalResolveStore = (*MockApprovalResolveStore)(nil)
 
+// forge:section MockApprovalCloser
+// forge:hash=5a33fccfd9bc71ff1fdc63653409650011065efa73a178fa9e90c0726619a756
+
+// MockApprovalCloser is a test mock for the ApprovalCloser interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockApprovalCloser.<Method>Func not set" error.
+type MockApprovalCloser struct {
+	contractkit.Recorder
+	GetApprovalFunc            func(context.Context, string) (*db.Approval, error)
+	ResolvePendingApprovalFunc func(context.Context, string, int32, string, string) (bool, error)
+}
+
+// GetApproval records the call and delegates to GetApprovalFunc when set.
+func (m *MockApprovalCloser) GetApproval(ctx context.Context, id string) (*db.Approval, error) {
+	m.Recorder.Record("GetApproval", ctx, id)
+	if m.GetApprovalFunc != nil {
+		return m.GetApprovalFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockApprovalCloser", "GetApproval")
+}
+
+// ResolvePendingApproval records the call and delegates to ResolvePendingApprovalFunc when set.
+func (m *MockApprovalCloser) ResolvePendingApproval(ctx context.Context, id string, status int32, reason string, actionTaken string) (bool, error) {
+	m.Recorder.Record("ResolvePendingApproval", ctx, id, status, reason, actionTaken)
+	if m.ResolvePendingApprovalFunc != nil {
+		return m.ResolvePendingApprovalFunc(ctx, id, status, reason, actionTaken)
+	}
+	return false, contractkit.MockNotSet("MockApprovalCloser", "ResolvePendingApproval")
+}
+
+// MockApprovalCloserGetApprovalCall is one recorded call of MockApprovalCloser.GetApproval, one
+// field per parameter.
+type MockApprovalCloserGetApprovalCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetApprovalCalls returns every recorded GetApproval call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetApproval").
+func (m *MockApprovalCloser) GetApprovalCalls() []MockApprovalCloserGetApprovalCall {
+	var out []MockApprovalCloserGetApprovalCall
+	for _, c := range m.Recorder.Calls("GetApproval") {
+		var r MockApprovalCloserGetApprovalCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockApprovalCloserResolvePendingApprovalCall is one recorded call of MockApprovalCloser.ResolvePendingApproval, one
+// field per parameter.
+type MockApprovalCloserResolvePendingApprovalCall struct {
+	Ctx         context.Context
+	ID          string
+	Status      int32
+	Reason      string
+	ActionTaken string
+}
+
+// ResolvePendingApprovalCalls returns every recorded ResolvePendingApproval call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ResolvePendingApproval").
+func (m *MockApprovalCloser) ResolvePendingApprovalCalls() []MockApprovalCloserResolvePendingApprovalCall {
+	var out []MockApprovalCloserResolvePendingApprovalCall
+	for _, c := range m.Recorder.Calls("ResolvePendingApproval") {
+		var r MockApprovalCloserResolvePendingApprovalCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		r.Status, _ = c.Args[2].(int32)
+		r.Reason, _ = c.Args[3].(string)
+		r.ActionTaken, _ = c.Args[4].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ ApprovalCloser = (*MockApprovalCloser)(nil)
+
 // forge:section MockThreadMemoryRepos
 // forge:hash=466d50a9f08d44437f5c15a88fdb1102e33f8f09d4d1d086c4d94ad660dcbdb1
 
@@ -10773,7 +10856,7 @@ func (m *MockQuestionResolveStore) GetQuestionByIDCalls() []MockQuestionResolveS
 var _ QuestionResolveStore = (*MockQuestionResolveStore)(nil)
 
 // forge:section MockQuestionWriter
-// forge:hash=75ce2d3569def36e22e1d719b719645281db8689e37562992d6ce5de5bcc5c63
+// forge:hash=a5b701ab45aac891a46f4f10684c7677a5bda88690eedfb2d07cc176a41793f0
 
 // MockQuestionWriter is a test mock for the QuestionWriter interface.
 //
@@ -10786,6 +10869,7 @@ type MockQuestionWriter struct {
 	contractkit.Recorder
 	CreateQuestionFunc  func(context.Context, *db.Question) error
 	ResolveQuestionFunc func(context.Context, string, *string) error
+	EnsureReplyFunc     func(context.Context, *db.Question) error
 }
 
 // CreateQuestion records the call and delegates to CreateQuestionFunc when set.
@@ -10804,6 +10888,15 @@ func (m *MockQuestionWriter) ResolveQuestion(ctx context.Context, id string, res
 		return m.ResolveQuestionFunc(ctx, id, responseData)
 	}
 	return contractkit.MockNotSet("MockQuestionWriter", "ResolveQuestion")
+}
+
+// EnsureReply records the call and delegates to EnsureReplyFunc when set.
+func (m *MockQuestionWriter) EnsureReply(ctx context.Context, question *db.Question) error {
+	m.Recorder.Record("EnsureReply", ctx, question)
+	if m.EnsureReplyFunc != nil {
+		return m.EnsureReplyFunc(ctx, question)
+	}
+	return contractkit.MockNotSet("MockQuestionWriter", "EnsureReply")
 }
 
 // MockQuestionWriterCreateQuestionCall is one recorded call of MockQuestionWriter.CreateQuestion, one
@@ -10843,6 +10936,26 @@ func (m *MockQuestionWriter) ResolveQuestionCalls() []MockQuestionWriterResolveQ
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
 		r.ResponseData, _ = c.Args[2].(*string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockQuestionWriterEnsureReplyCall is one recorded call of MockQuestionWriter.EnsureReply, one
+// field per parameter.
+type MockQuestionWriterEnsureReplyCall struct {
+	Ctx      context.Context
+	Question *db.Question
+}
+
+// EnsureReplyCalls returns every recorded EnsureReply call, oldest first, with
+// its arguments typed. It reads the same log as Calls("EnsureReply").
+func (m *MockQuestionWriter) EnsureReplyCalls() []MockQuestionWriterEnsureReplyCall {
+	var out []MockQuestionWriterEnsureReplyCall
+	for _, c := range m.Recorder.Calls("EnsureReply") {
+		var r MockQuestionWriterEnsureReplyCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Question, _ = c.Args[1].(*db.Question)
 		out = append(out, r)
 	}
 	return out

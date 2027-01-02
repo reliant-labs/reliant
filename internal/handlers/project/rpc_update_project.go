@@ -48,6 +48,6 @@ func (s *Service) UpdateProject(
 	}
 
 	return connect.NewResponse(&reliantv1.UpdateProjectResponse{
-		Project: projectToProto(project),
+		Project: s.projectToProto(project),
 	}), nil
 }

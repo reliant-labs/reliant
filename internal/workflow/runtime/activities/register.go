@@ -343,7 +343,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	// APPROVAL ACTIVITIES
 	// ========================================================================
 
-	var approvals handlers.ApprovalResolveStore
+	var approvals handlers.ApprovalCloser
 	var approvalWrites handlers.ApprovalWriter
 	var runEvents runevents.Store
 	if deps.Repo != nil {

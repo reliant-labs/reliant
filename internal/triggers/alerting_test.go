@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/forge/pkg/release"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -30,6 +32,7 @@ type fakeReceivers struct {
 	// appliedErr is an upsert error returned AFTER the receiver was
 	// written: a response lost on the way back.
 	appliedErr error
+	deleteErr  error
 	calls      []string // "list", "upsert:<id>", "delete:<id>"
 }
 
@@ -44,6 +47,9 @@ func (f *fakeReceivers) UpsertAutopilotReceiver(_ context.Context, r controlplan
 
 func (f *fakeReceivers) DeleteAutopilotReceiver(_ context.Context, id string) error {
 	f.calls = append(f.calls, "delete:"+id)
+	if f.deleteErr != nil {
+		return f.deleteErr
+	}
 	delete(f.held, id)
 	return nil
 }
@@ -52,9 +58,37 @@ func (f *fakeReceivers) ListAutopilotReceivers(context.Context) ([]controlplane.
 	f.calls = append(f.calls, "list")
 	var out []controlplane.ListedAutopilotReceiver
 	for _, id := range f.ids() {
-		out = append(out, controlplane.ListedAutopilotReceiver{ActivationID: id, Severities: f.held[id].Severities})
+		r := f.held[id]
+		var repos []string
+		for _, u := range r.Repos {
+			if c := release.CanonicalRepo(u); c != "" {
+				repos = append(repos, c)
+			}
+		}
+		out = append(out, controlplane.ListedAutopilotReceiver{ActivationID: id, Severities: r.Severities,
+			Projects: storedList(r.Projects), Repos: storedList(repos)})
 	}
 	return out, nil
+}
+
+// storedList is a scope list as the control plane stores it: trimmed, once
+// each, sorted.
+func storedList(in []string) []string {
+	var out []string
+	for _, v := range in {
+		if v = strings.TrimSpace(v); v != "" {
+			out = append(out, v)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// fixtureScope is r holding the scope of newAlertingFixture's project.
+func fixtureScope(r controlplane.AutopilotReceiver) controlplane.AutopilotReceiver {
+	r.Projects = []string{"shop"}
+	r.Repos = []string{"git@github.com:acme/shop.git", "https://github.com/acme/infra"}
+	return r
 }
 
 // ids are the held receivers' activation ids, sorted.
@@ -74,8 +108,12 @@ type fakeAlertingStore struct {
 	activations   []*core.Trigger
 	project       *core.Project
 	repos         []*core.Repo
-	locked        bool
-	listed        *[]string // the receivers' call log, to order the two listings
+	links         []core.ProjectHostedAppLink
+	// projectErr, reposErr and linksErr fail that read.
+	projectErr, reposErr, linksErr error
+	tokenErr                       error // fails SetTriggerWebhookTokenHash
+	locked                         bool
+	listed                         *[]string // the receivers' call log, to order the two listings
 	// promoteFails fails that many PromoteTriggerWebhookPendingToken calls.
 	promoteFails int
 	// beforeStage runs before a staging write: another provision racing.
@@ -172,10 +210,22 @@ func (s *fakeAlertingStore) opens(id, token string) bool {
 	return WebhookTokenMatches(s.hashes[id], token) || WebhookTokenMatches(s.pending[id], token)
 }
 func (s *fakeAlertingStore) GetProject(context.Context, string) (*core.Project, error) {
-	return s.project, nil
+	return s.project, s.projectErr
 }
 func (s *fakeAlertingStore) ListReposByProject(context.Context, string) ([]*core.Repo, error) {
-	return s.repos, nil
+	return s.repos, s.reposErr
+}
+func (s *fakeAlertingStore) ListProjectHostedAppLinks(context.Context, []string) ([]core.ProjectHostedAppLink, error) {
+	return s.links, s.linksErr
+}
+func (s *fakeAlertingStore) SetTriggerWebhookTokenHash(_ context.Context, id string, h []byte) error {
+	if s.tokenErr != nil {
+		return s.tokenErr
+	}
+	s.hashes[id] = h
+	delete(s.pending, id)
+	delete(s.pendingSealed, id)
+	return nil
 }
 func (s *fakeAlertingStore) ListAllWorkflowTriggerActivations(context.Context) ([]*core.Trigger, error) {
 	*s.listed = append(*s.listed, "activations")
@@ -247,11 +297,11 @@ func TestSweepReprovisionsAReceiverWhoseSeveritiesChanged(t *testing.T) {
 		return tr
 	}
 	rec.held = map[string]controlplane.AutopilotReceiver{
-		"changed":   {Severities: []string{"critical", "error"}},
-		"same":      {Severities: []string{"error", "critical", "warning"}},
-		"in-grace":  {Severities: []string{"critical", "error"}},
-		"unknown":   {},
-		"defaulted": {Severities: []string{"critical", "error"}},
+		"changed":   fixtureScope(controlplane.AutopilotReceiver{Severities: []string{"critical", "error"}}),
+		"same":      fixtureScope(controlplane.AutopilotReceiver{Severities: []string{"error", "critical", "warning"}}),
+		"in-grace":  fixtureScope(controlplane.AutopilotReceiver{Severities: []string{"critical", "error"}}),
+		"unknown":   fixtureScope(controlplane.AutopilotReceiver{}),
+		"defaulted": fixtureScope(controlplane.AutopilotReceiver{Severities: []string{"critical", "error"}}),
 	}
 	st.activations = []*core.Trigger{
 		withSeverities("changed", old, `["*"]`),
@@ -448,7 +498,7 @@ func TestSweepConvergesReceiversOntoEnabledAlertingActivations(t *testing.T) {
 	a, rec, st := newAlertingFixture()
 	old := a.now().Add(-time.Hour)
 	recent := a.now().Add(-time.Minute)
-	rec.held = map[string]controlplane.AutopilotReceiver{"kept": {}, "gone": {}, "paused": {}, "plain-now": {}}
+	rec.held = map[string]controlplane.AutopilotReceiver{"kept": fixtureScope(controlplane.AutopilotReceiver{}), "gone": {}, "paused": {}, "plain-now": {}}
 	plain := alertingTrigger("plain-now", true, old)
 	plain.Config = []byte(`{}`) // its declaration no longer says source: alerting
 	st.activations = []*core.Trigger{
@@ -464,6 +514,7 @@ func TestSweepConvergesReceiversOntoEnabledAlertingActivations(t *testing.T) {
 	assert.Equal(t, 3, rep.Removed, "gone, paused and plain-now")
 	assert.Equal(t, 1, rep.Provisioned, "missing")
 	assert.Equal(t, []string{"kept", "missing"}, rec.ids(), "just-enabled is inside the grace its own enable is still writing in")
+	assert.NotContains(t, rec.calls, "upsert:kept", "one that holds its project's scope is left alone")
 	assert.Equal(t, "list", rec.calls[0], "receivers are listed before the activations")
 	assert.Equal(t, "activations", rec.calls[1])
 }

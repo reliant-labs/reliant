@@ -49,6 +49,35 @@ func (r raceCheckouts) WithMachineCheckoutsLocked(ctx context.Context, _ string,
 	return r.repo.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(1), fn)
 }
 
+// A create that loses to a project of another repository at the same path
+// does not take the folder for that project's.
+func TestDiscoveryThatLosesTheCreateRace_ToOtherCodeRecordsNothing(t *testing.T) {
+	repo := db.NewTestRepo(t)
+	ctx := context.Background()
+	userID := "race-user-" + uuid.NewString()
+	machine := "machine-" + uuid.NewString()
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: machine, UserID: userID}))
+	path := "/home/workspace/projects/race-" + uuid.NewString()
+	winnerRemote := shopRemote
+
+	winnerID := uuid.NewString()
+	racing := &createRaceRepo{TestDB: repo, Reads: rowreads.Of(repo), Updates: rowreads.UpdatesOf(repo), winner: func() {
+		require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{ID: winnerID, UserID: userID, Name: "race", Path: path,
+			RemoteURL: &winnerRemote, CreatedAt: fixedNow, UpdatedAt: fixedNow, LastActive: fixedNow}))
+	}}
+	svc := newTestService(racing, raceCheckouts{MachineCheckouts: store.NewProjectDaemonDetachmentExtStore(repo.ORM()), repo: repo})
+	defer svc.Close()
+
+	got, err := svc.ensureOwnedProjectForPath(ctx, newTestConn(userID, machine, nil), path,
+		&reliantv1.DiscoveredProject{Path: path, Name: "race", IsGitRepo: true, RemoteUrl: otherRemote})
+
+	require.ErrorIs(t, err, errProjectDetached)
+	assert.Nil(t, got)
+	rows, err := rowreads.Of(repo).ListProjectDaemonsForProject(ctx, winnerID)
+	require.NoError(t, err)
+	assert.Empty(t, rows)
+}
+
 // Review round 9 (B1): two machines discover the same new folder at once. The
 // one whose create loses the race recovers the winner's project, and records
 // its own checkout of it as well, so its config snapshot is stored at once,

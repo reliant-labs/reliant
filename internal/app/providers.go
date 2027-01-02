@@ -123,7 +123,7 @@ func NewDBPools(d DBPoolsDeps) (*DBPools, error) {
 	// Every decision this process makes reads a caller's grants on a chat
 	// (chat_members) from this database, uncached, whichever edge it came
 	// through: its requests, its activities and its background alike.
-	authz.SetProcessGrants(store.NewChatMemberExtStore(client))
+	authz.SetProcessGrants(store.NewGrants(client))
 	return &DBPools{Client: client, Sessions: sessions}, nil
 }
 

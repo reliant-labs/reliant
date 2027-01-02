@@ -117,7 +117,7 @@ func (s *alertSender) UpsertAutopilotReceiver(_ context.Context, r controlplane.
 func (s *alertSender) DeleteAutopilotReceiver(context.Context, string) error { return nil }
 
 func (s *alertSender) ListAutopilotReceivers(context.Context) ([]controlplane.ListedAutopilotReceiver, error) {
-	return []controlplane.ListedAutopilotReceiver{{ActivationID: s.held.ActivationID, Severities: s.held.Severities}}, nil
+	return []controlplane.ListedAutopilotReceiver{{ActivationID: s.held.ActivationID, Severities: s.held.Severities, Projects: s.held.Projects}}, nil
 }
 
 func (s *alertSender) Seal(_ context.Context, _ vault.Tenant, plaintext, _ []byte) ([]byte, error) {
@@ -143,7 +143,8 @@ func TestThePreviousAlertTokenOfAMovedProject(t *testing.T) {
 		_, err := f.SQL.ExecContext(ctx, query)
 		require.NoError(t, err)
 	}
-	exec(`UPDATE projects SET org_id = 'acme' WHERE id = 'receipt-project'`)
+	// A forge name, so the project has environments to receive alerts for.
+	exec(`UPDATE projects SET org_id = 'acme', forge_project_name = 'shop' WHERE id = 'receipt-project'`)
 	oncall := &core.Trigger{ID: "oncall", Name: "oncall", UserID: "alice", OrgID: ptr.Of("acme"), WorkflowTrigger: ptr.Of("alerts"),
 		ProjectID: "receipt-project", Kind: core.TriggerKindWebhook, Enabled: true, Workflow: "builtin://agent",
 		Config: json.RawMessage(`{"source":"alerting"}`), NoMachine: true, CreatedAt: f.now, UpdatedAt: f.now}

@@ -53,6 +53,7 @@ type (
 	ChatProject                              = sdk.ChatProject
 	ChatPullRequest                          = sdk.ChatPullRequest
 	ChatSelection                            = sdk.ChatSelection
+	ChatStartAccess                          = sdk.ChatStartAccess
 	ChatState                                = sdk.ChatState
 	ChatUpdate                               = sdk.ChatUpdate
 	CleanupMetadata                          = sdk.CleanupMetadata
@@ -616,6 +617,9 @@ const (
 	ChatOrigin_CHAT_ORIGIN_MANUAL_RUN                                          = sdk.ChatOrigin_CHAT_ORIGIN_MANUAL_RUN
 	ChatOrigin_CHAT_ORIGIN_UNSPECIFIED                                         = sdk.ChatOrigin_CHAT_ORIGIN_UNSPECIFIED
 	ChatOrigin_CHAT_ORIGIN_USER                                                = sdk.ChatOrigin_CHAT_ORIGIN_USER
+	ChatStartAccess_CHAT_START_ACCESS_FOLLOW_PROJECT                           = sdk.ChatStartAccess_CHAT_START_ACCESS_FOLLOW_PROJECT
+	ChatStartAccess_CHAT_START_ACCESS_PRIVATE                                  = sdk.ChatStartAccess_CHAT_START_ACCESS_PRIVATE
+	ChatStartAccess_CHAT_START_ACCESS_UNSPECIFIED                              = sdk.ChatStartAccess_CHAT_START_ACCESS_UNSPECIFIED
 	ChatState_CHAT_STATE_ARCHIVED                                              = sdk.ChatState_CHAT_STATE_ARCHIVED
 	ChatState_CHAT_STATE_IDLE                                                  = sdk.ChatState_CHAT_STATE_IDLE
 	ChatState_CHAT_STATE_UNSPECIFIED                                           = sdk.ChatState_CHAT_STATE_UNSPECIFIED
@@ -901,6 +905,8 @@ var (
 	ChatKindFilter_value                 = sdk.ChatKindFilter_value
 	ChatOrigin_name                      = sdk.ChatOrigin_name
 	ChatOrigin_value                     = sdk.ChatOrigin_value
+	ChatStartAccess_name                 = sdk.ChatStartAccess_name
+	ChatStartAccess_value                = sdk.ChatStartAccess_value
 	ChatState_name                       = sdk.ChatState_name
 	ChatState_value                      = sdk.ChatState_value
 	CleanupStorageOutcome_name           = sdk.CleanupStorageOutcome_name

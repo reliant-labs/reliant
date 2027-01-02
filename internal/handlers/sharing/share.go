@@ -36,10 +36,20 @@ func (s *Service) applyShareChange(ctx context.Context, c core.ShareChange) (boo
 	var changed bool
 	err := s.deps.Tx.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
 		var err error
-		changed, err = s.deps.Shares.ApplyShareChange(ctx, c)
+		changed, err = s.applyChange(ctx, c)
 		return err
 	})
 	return changed, err
+}
+
+// applyChange is applyShareChange inside the transaction ctx already carries.
+func (s *Service) applyChange(ctx context.Context, c core.ShareChange) (bool, error) {
+	// A row with no org cannot be shared, so making it private (the only
+	// change authz allows on one) has nothing to clear.
+	if c.OrgID == "" && c.To() == core.VisibilityPrivate {
+		return false, nil
+	}
+	return s.deps.Shares.ApplyShareChange(ctx, c)
 }
 
 // visibilityFrom is the visibility a request asks for.

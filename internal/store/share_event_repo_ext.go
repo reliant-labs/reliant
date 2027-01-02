@@ -37,6 +37,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -73,6 +75,19 @@ var shareTables = map[core.ShareKind]string{
 // last_active, unread) moves, so changing who may read a resource is not
 // activity on it.
 func ApplyShareChange(ctx context.Context, db orm.Context, c core.ShareChange) (bool, error) {
+	var changed bool
+	// Joins the caller's transaction. Opened here too so that a project's
+	// following chats can never be reset without its change, or it without
+	// them.
+	err := db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		var err error
+		changed, err = applyShareChange(ctx, db, c)
+		return err
+	})
+	return changed, err
+}
+
+func applyShareChange(ctx context.Context, db orm.Context, c core.ShareChange) (bool, error) {
 	table, ok := shareTables[c.Kind]
 	if !ok {
 		return false, fmt.Errorf("share: unknown resource kind %q", c.Kind)
@@ -81,6 +96,9 @@ func ApplyShareChange(ctx context.Context, db orm.Context, c core.ShareChange) (
 	case core.ShareActionShare, core.ShareActionUnshare, core.ShareActionAdminUnshare:
 	default:
 		return false, fmt.Errorf("share: unknown action %q", c.Action)
+	}
+	if c.Follow && (c.Kind != core.ShareKindChat || c.Action != core.ShareActionShare) {
+		return false, fmt.Errorf("share: only sharing a chat can follow its project")
 	}
 	if c.ResourceID == "" || c.OrgID == "" || c.OwnerUserID == "" || c.ActorUserID == "" {
 		return false, fmt.Errorf("share: resource, org, owner and actor are required")
@@ -91,18 +109,34 @@ func ApplyShareChange(ctx context.Context, db orm.Context, c core.ShareChange) (
 	}
 	at = at.UTC()
 
+	// A project's sharing decides who reads the chats that follow it, so they
+	// are made private before it changes (makeFollowersPrivate).
+	if c.Kind == core.ShareKindProject {
+		applies, err := makeFollowersPrivate(ctx, db, c, at)
+		if err != nil || !applies {
+			return false, err
+		}
+	}
+
 	q := db.Bun().NewUpdate().TableExpr(table).
 		Where("id = ?", c.ResourceID).
 		Where("user_id = ?", c.OwnerUserID).
 		Where("org_id = ?", c.OrgID)
-	if c.To() == core.VisibilityOrg {
-		q = q.Set("visibility = ?", string(core.VisibilityOrg)).
-			Set("shared_at = ?", at).
-			Where("visibility IS NULL")
-	} else {
+	switch to := c.To(); {
+	case to == core.VisibilityPrivate:
 		q = q.Set("visibility = NULL").
 			Set("shared_at = NULL").
 			Where("visibility IS NOT NULL")
+	case c.Kind == core.ShareKindChat:
+		// Compared with what is stored, not with who reads it now: sharing a
+		// following chat stores 'org', and following a shared one 'project'.
+		q = q.Set("visibility = ?", string(to)).
+			Set("shared_at = ?", at).
+			Where("visibility IS DISTINCT FROM ?", string(to))
+	default:
+		q = q.Set("visibility = ?", string(to)).
+			Set("shared_at = ?", at).
+			Where("visibility IS NULL")
 	}
 	res, err := q.Exec(ctx)
 	if err != nil {
@@ -128,6 +162,179 @@ func ApplyShareChange(ctx context.Context, db orm.Context, c core.ShareChange) (
 		return false, fmt.Errorf("share: recording the change: %w", err)
 	}
 	return true, nil
+}
+
+// A CHAT THAT FOLLOWS ITS PROJECT (chats.visibility 'project') is stored so
+// only while every project of it, its own and the attached ones, is shared
+// with its org. Whatever ends that stores the chat private in the same
+// transaction (never behind the chat_follow switch), so sharing a project
+// never reveals a chat that was already there.
+
+// followingChatsOfSQL locks, in id order, the following chats that have
+// project ?0 as their own or an attached one.
+const followingChatsOfSQL = `
+SELECT id FROM chats
+WHERE id IN (SELECT id FROM chats WHERE project_id = ?0
+             UNION SELECT chat_id FROM chat_projects WHERE project_id = ?0)
+  AND visibility = 'project'
+ORDER BY id FOR NO KEY UPDATE`
+
+// makeChatsPrivateSQL stores private each chat of ?0 that follows its
+// project, recording each in share_events as ?2 by ?1 (empty: its owner).
+const makeChatsPrivateSQL = `
+WITH cleared AS (
+    UPDATE chats SET visibility = NULL, shared_at = NULL
+    WHERE id IN (?0) AND visibility = 'project'
+    RETURNING id, org_id, user_id
+)
+INSERT INTO share_events (id, org_id, resource_kind, resource_id, owner_user_id, actor_user_id, action, created_at)
+SELECT gen_random_uuid()::text, org_id, 'chat', id, user_id, COALESCE(NULLIF(?1, ''), user_id), ?2, ?3
+FROM cleared`
+
+// makeChatsPrivate stores private those of chatIDs that follow their project,
+// and reports how many did.
+func makeChatsPrivate(ctx context.Context, db orm.Context, chatIDs []string, actorUserID string, action core.ShareAction, at time.Time) (int64, error) {
+	if len(chatIDs) == 0 {
+		return 0, nil
+	}
+	res, err := db.Bun().NewRaw(makeChatsPrivateSQL, bun.List(chatIDs), actorUserID, string(action), at.UTC()).Exec(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("share: making following chats private: %w", err)
+	}
+	return res.RowsAffected()
+}
+
+// makeFollowingChatsPrivate stores private every following chat that has
+// projectID as its own or an attached project, and reports how many. It runs
+// in the caller's transaction, which already holds the project's row lock.
+func makeFollowingChatsPrivate(ctx context.Context, db orm.Context, projectID, actorUserID string, action core.ShareAction, at time.Time) (int64, error) {
+	var ids []string
+	if err := db.Bun().NewRaw(followingChatsOfSQL, projectID).Scan(ctx, &ids); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("share: locking following chats: %w", err)
+	}
+	return makeChatsPrivate(ctx, db, ids, actorUserID, action, at)
+}
+
+// makeFollowersPrivate is what a project's share change does to the following
+// chats before the project changes: it locks the project row and, when the
+// change applies to it (ApplyShareChange's own predicate), stores them
+// private. On an unshare that is what the org feed reports. On a share there
+// is none to lose; one left behind (a race, an older release) must not be
+// revealed by the share. applies is false when the change would write
+// nothing.
+func makeFollowersPrivate(ctx context.Context, db orm.Context, c core.ShareChange, at time.Time) (applies bool, err error) {
+	shared, action := "IS NOT NULL", c.Action
+	if c.To() != core.VisibilityPrivate {
+		shared, action = "IS NULL", core.ShareActionUnshare
+	}
+	var ids []string
+	if err := db.Bun().NewRaw("SELECT id FROM projects WHERE id = ?0 AND user_id = ?1 AND org_id = ?2 AND visibility "+shared+" FOR NO KEY UPDATE",
+		c.ResourceID, c.OwnerUserID, c.OrgID).Scan(ctx, &ids); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return false, fmt.Errorf("share: locking the project: %w", err)
+	}
+	if len(ids) == 0 {
+		return false, nil
+	}
+	if _, err := makeFollowingChatsPrivate(ctx, db, c.ResourceID, c.ActorUserID, action, at); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// LockSharedProjects reads those of projectIDs that are shared, holding their
+// rows FOR SHARE until ctx's transaction ends, so none can stop being shared
+// between that read and a chat being stored as following it. A project that is
+// private or gone is left out and not locked: a chat of it stays private,
+// which needs no lock. It runs in a transaction, before any chat lock.
+func LockSharedProjects(ctx context.Context, db orm.Context, projectIDs []string) ([]*core.Project, error) {
+	if len(projectIDs) == 0 {
+		return nil, nil
+	}
+	var rows []*Project
+	if err := db.Bun().NewSelect().Model(&rows).Where("id IN (?)", bun.List(projectIDs)).
+		Where("visibility = ?", string(core.VisibilityOrg)).
+		OrderExpr("id").For("SHARE").Scan(ctx); err != nil {
+		return nil, fmt.Errorf("share: locking the chat's projects: %w", err)
+	}
+	out := make([]*core.Project, len(rows))
+	for i, row := range rows {
+		out[i] = projectToCore(row)
+	}
+	return out, nil
+}
+
+// chatProjectIDsSQL is each chat of ?0 with each of its projects, its own and
+// the attached ones.
+const chatProjectIDsSQL = `
+SELECT id AS chat_id, project_id FROM chats WHERE id IN (?0)
+UNION ALL SELECT chat_id, project_id FROM chat_projects WHERE chat_id IN (?0)`
+
+// LockChatsForAccess locks, for a transaction that changes chats' access,
+// their shared projects (LockSharedProjects) and then the chats in id order,
+// before the first write: a change's org-feed row lock is never held while
+// another chat's row is waited for. It returns every project id of each chat
+// as it is under those locks, and the shared projects it holds: a chat may be
+// set to follow only when all of its ids are among them.
+func LockChatsForAccess(ctx context.Context, db orm.Context, chatIDs []string) (map[string][]string, []*core.Project, error) {
+	if len(chatIDs) == 0 {
+		return map[string][]string{}, nil, nil
+	}
+	type chatProject struct {
+		ChatID    string `bun:"chat_id"`
+		ProjectID string `bun:"project_id"`
+	}
+	read := func() ([]chatProject, error) {
+		var rows []chatProject
+		if err := db.Bun().NewRaw(chatProjectIDsSQL, bun.List(chatIDs)).Scan(ctx, &rows); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf("share: reading the chats' projects: %w", err)
+		}
+		return rows, nil
+	}
+	before, err := read()
+	if err != nil {
+		return nil, nil, err
+	}
+	projectIDs := make([]string, len(before))
+	for i, r := range before {
+		projectIDs[i] = r.ProjectID
+	}
+	shared, err := LockSharedProjects(ctx, db, projectIDs)
+	if err != nil {
+		return nil, nil, err
+	}
+	if _, err := db.Bun().NewRaw(`SELECT id FROM chats WHERE id IN (?0) ORDER BY id FOR NO KEY UPDATE`, bun.List(chatIDs)).Exec(ctx); err != nil {
+		return nil, nil, fmt.Errorf("share: locking the chats: %w", err)
+	}
+	// Read again, in a statement of its own: it sees a move or attach that
+	// committed while the locks were waited for.
+	after, err := read()
+	if err != nil {
+		return nil, nil, err
+	}
+	out := make(map[string][]string, len(chatIDs))
+	for _, r := range after {
+		out[r.ChatID] = append(out[r.ChatID], r.ProjectID)
+	}
+	return out, shared, nil
+}
+
+// followingChat is the chat's org and owner while it follows its project, nil
+// otherwise.
+func followingChat(ctx context.Context, db orm.Context, chatID string) (*followingChatRow, error) {
+	var rows []followingChatRow
+	if err := db.Bun().NewRaw(`SELECT org_id, user_id FROM chats WHERE id = ?0 AND visibility = 'project'`, chatID).
+		Scan(ctx, &rows); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("share: reading the chat's access: %w", err)
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	return &rows[0], nil
+}
+
+type followingChatRow struct {
+	OrgID  string `bun:"org_id"`
+	UserID string `bun:"user_id"`
 }
 
 // ListShareEvents lists the visibility changes recorded for one resource,
@@ -156,10 +363,11 @@ func ListShareEvents(ctx context.Context, db orm.Context, kind core.ShareKind, r
 	return out, nil
 }
 
-// ListSharedChats lists the chats of f.OrgID shared with the org, most
-// recently active first, leaving out f.ViewerUserID's own (those are in their
-// own list) and archived chats: those their owners shared, and those that
-// follow a project shared with the org (whereChatSharedWithOrg). It is a
+// ListSharedChats lists the chats of f.OrgID shared with the org or with
+// f.ViewerUserID, most recently active first, leaving out f.ViewerUserID's own
+// (those are in their own list) and archived chats: those their owners shared,
+// those that follow a project shared with the org, and those that follow a
+// project the viewer was named on (whereChatShared). It is a
 // visibility predicate, not a decision: the caller still passes each row
 // through authz (a viewer must be a live member of the org). Every row carries
 // its project's sharing. An empty org or viewer lists nothing.
@@ -174,17 +382,32 @@ func ListSharedChats(ctx context.Context, db orm.Context, f core.SharedChatFilte
 	return withChatProjects(ctx, db, chatsFromView(rows), nil)
 }
 
-// whereChatSharedWithOrg keeps the chats of orgID that its members read
-// without a grant: shared by their owner, or following a project shared with
-// that org. The list's org_id predicate is what makes the two orgs one.
+// whereChatShared keeps the chats of orgID that viewerUserID may read without
+// a grant on the chat itself: shared by their owner, following a project
+// shared with that org, or following a project of that org the viewer was named
+// on. The list's org_id predicate is what makes the chat's org and the
+// project's one.
 //
 // The IN stands beside the rule, not in it: it is the predicate of
 // chats_shared_or_following_by_org, which the planner must be able to prove.
-func whereChatSharedWithOrg(orgID string) orm.QueryOption {
+func whereChatShared(orgID, viewerUserID string) orm.QueryOption {
 	return func(q *bun.SelectQuery) {
-		q.Where("? IN ('org', 'project')", bun.Ident(ChatsWithActivityFieldVisibility)).
-			Where("(? = 'org' OR EXISTS (SELECT 1 FROM projects sp WHERE sp.id = ? AND sp.org_id = ? AND sp.visibility = 'org'))",
-				bun.Ident(ChatsWithActivityFieldVisibility), bun.Ident(ChatsWithActivityFieldProjectID), orgID)
+		visibility := bun.Ident(ChatsWithActivityFieldVisibility)
+		project := bun.Ident(ChatsWithActivityFieldProjectID)
+		q.Where("? IN ('org', 'project')", visibility).
+			Where(`(? = 'org' OR EXISTS (SELECT 1 FROM projects sp WHERE sp.id = ? AND sp.org_id = ? AND (sp.visibility = 'org'
+				OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = sp.id AND pm.user_id = ?))))`,
+				visibility, project, orgID, viewerUserID)
+	}
+}
+
+// whereProjectShared keeps the projects viewerUserID may read as a viewer:
+// shared with their org, or naming them. The list's org_id predicate bounds
+// both. The named ids are an array so that each arm has its own index
+// (projects_shared_by_org, the primary key).
+func whereProjectShared(viewerUserID string) orm.QueryOption {
+	return func(q *bun.SelectQuery) {
+		q.Where("(visibility = 'org' OR id = ANY(ARRAY(SELECT project_id FROM project_members WHERE user_id = ?)))", viewerUserID)
 	}
 }
 
@@ -196,7 +419,7 @@ func sharedChatsOptions(f core.SharedChatFilters) []orm.QueryOption {
 	}
 	opts := []orm.QueryOption{
 		orm.WhereEq(ChatsWithActivityFieldOrgID, f.OrgID),
-		whereChatSharedWithOrg(f.OrgID),
+		whereChatShared(f.OrgID, f.ViewerUserID),
 		orm.WhereNotEq(ChatsWithActivityFieldUserID, f.ViewerUserID),
 		orm.WhereNotEq(ChatsWithActivityFieldState, core.ChatStateArchived),
 		whereProjectLive(ChatsWithActivityFieldProjectID),
@@ -218,27 +441,15 @@ func sharedChatsOptions(f core.SharedChatFilters) []orm.QueryOption {
 }
 
 // ListSharedProjects lists the projects of f.OrgID their owners shared with
-// the org, most recently active first, leaving out f.ViewerUserID's own. Like
+// the org or named f.ViewerUserID on, most recently active first, leaving out
+// f.ViewerUserID's own. Like
 // ListSharedChats it is a visibility predicate; the caller decides each row
 // through authz. An empty org or viewer lists nothing.
 func ListSharedProjects(ctx context.Context, db orm.Context, f core.SharedProjectFilters) ([]*core.Project, error) {
 	if f.OrgID == "" || f.ViewerUserID == "" {
 		return []*core.Project{}, nil
 	}
-	limit := f.Limit
-	if limit <= 0 {
-		limit = 100
-	}
-	rows, err := ListProject(ctx, db,
-		orm.WhereEq(ProjectFieldOrgID, f.OrgID),
-		orm.WhereEq(ProjectFieldVisibility, string(core.VisibilityOrg)),
-		orm.WhereNotEq(ProjectFieldUserID, f.ViewerUserID),
-		orm.WhereIsNull(ProjectFieldDeleteAfter),
-		orm.WhereIsNull(ProjectFieldKind), // never an Engine app project
-		orm.WithOrderBy(ProjectFieldLastActive, orm.Desc),
-		orm.WithOrderBy(ProjectFieldID, orm.Asc),
-		orm.WithLimit(limit),
-		orm.WithOffset(f.Offset))
+	rows, err := ListProject(ctx, db, sharedProjectsOptions(f)...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list shared projects: %w", err)
 	}
@@ -249,10 +460,29 @@ func ListSharedProjects(ctx context.Context, db orm.Context, f core.SharedProjec
 	return out, nil
 }
 
+// sharedProjectsOptions is ListSharedProjects' query.
+func sharedProjectsOptions(f core.SharedProjectFilters) []orm.QueryOption {
+	limit := f.Limit
+	if limit <= 0 {
+		limit = 100
+	}
+	return []orm.QueryOption{
+		orm.WhereEq(ProjectFieldOrgID, f.OrgID),
+		whereProjectShared(f.ViewerUserID),
+		orm.WhereNotEq(ProjectFieldUserID, f.ViewerUserID),
+		orm.WhereIsNull(ProjectFieldDeleteAfter),
+		orm.WhereIsNull(ProjectFieldKind), // never an Engine app project
+		orm.WithOrderBy(ProjectFieldLastActive, orm.Desc),
+		orm.WithOrderBy(ProjectFieldID, orm.Asc),
+		orm.WithLimit(limit),
+		orm.WithOffset(f.Offset),
+	}
+}
+
 // ProjectCandidates selects the projects of one org a viewer may be able to
-// read, for a caller that decides each one through authz: the viewer's own
-// and those shared with the org (visibility 'org'), never one scheduled for
-// deletion. OrgID "" (a deployment without orgs) selects the viewer's own
+// read, for a caller that decides each one through authz: the viewer's own,
+// those shared with the org (visibility 'org') and those naming the viewer,
+// never one scheduled for deletion. OrgID "" (a deployment without orgs) selects the viewer's own
 // projects that have no org.
 type ProjectCandidates struct {
 	OrgID        string
@@ -278,7 +508,8 @@ func ListTaggedProjectCandidates(ctx context.Context, db orm.Context, f ProjectC
 	} else {
 		q = q.Where("org_id = ?", f.OrgID).
 			WhereGroup(" AND ", func(sq *bun.SelectQuery) *bun.SelectQuery {
-				return sq.Where("user_id = ?", f.ViewerUserID).WhereOr("visibility = ?", string(core.VisibilityOrg))
+				return sq.Where("user_id = ?", f.ViewerUserID).WhereOr("visibility = ?", string(core.VisibilityOrg)).
+					WhereOr("id = ANY(ARRAY(SELECT project_id FROM project_members WHERE user_id = ?))", f.ViewerUserID)
 			})
 	}
 	if len(f.AnyTag) > 0 {

@@ -245,6 +245,15 @@ type Spec struct {
 	// only; resuming an already-recorded launch never consults it.
 	Guard func(ctx context.Context) (declineReason string, err error)
 
+	// FollowProject asks for a new chat to be read as its project is
+	// (StartChatRequest.start_access). authz.NewChatVisibility decides, in the
+	// launch transaction; the chat is private unless every condition holds.
+	// Ignored for an existing chat.
+	FollowProject bool
+	// AttachedProjectIDs are the projects OnChatCreated attaches: a chat
+	// follows only when each of them is shared too.
+	AttachedProjectIDs []string
+
 	// OnChatCreated runs INSIDE the launch transaction, right after a new
 	// chat's row is written and before its run exists, with the row as
 	// written (its machine pin decided). It writes what must exist before the

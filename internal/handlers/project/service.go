@@ -128,6 +128,11 @@ type Deps struct {
 	// time.Now.
 	// forge:optional-dep
 	Now func() time.Time
+	// ChatFollow is the switch Project.new_chats_can_follow reports
+	// (chat_follow.enabled). nil is off.
+	//
+	// forge:optional-dep
+	ChatFollow *configv1.ChatFollowConfig
 }
 
 // validateDeps returns an error if any required Deps field is nil. The

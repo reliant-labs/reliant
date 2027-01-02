@@ -11,6 +11,7 @@ import { ChatActivity } from "@/gen/reliant/v1/chat_pb";
 const state = vi.hoisted(() => ({
   activeOrgId: "acme" as string | null,
   chats: [] as Array<Record<string, unknown>>,
+  invited: [] as Array<Record<string, unknown>>,
 }));
 const mocks = vi.hoisted(() => ({
   useOrgFeed: vi.fn(),
@@ -29,6 +30,7 @@ vi.mock("@/hooks/sharing-queries", () => ({
   useSharedChats: () => ({ data: state.chats }),
   useOrgMemberNames: () => new Map([["dana", "Dana"]]),
 }));
+vi.mock("@/hooks/chat-member-queries", () => ({ useChatsGrantedToMe: () => state.invited }));
 vi.mock("@/store/openChat", () => ({ openSharedChat: mocks.openSharedChat }));
 
 const { SharedWithOrgSection } = await import("../SharedWithOrgSection");
@@ -36,6 +38,7 @@ const { SharedWithOrgSection } = await import("../SharedWithOrgSection");
 beforeEach(() => {
   vi.clearAllMocks();
   state.activeOrgId = "acme";
+  state.invited = [];
   state.chats = [
     { id: "c1", title: "Fix the flaky deploy", userId: "dana", activity: ChatActivity.RUNNING },
     { id: "c2", title: "", userId: "someone-left", activity: ChatActivity.IDLE },
@@ -66,6 +69,13 @@ describe("SharedWithOrgSection", () => {
     render(<SharedWithOrgSection activeChatId={null} />);
     fireEvent.click(screen.getByTestId("shared-chat-c3"));
     expect(mocks.openSharedChat).toHaveBeenCalledWith(expect.objectContaining({ id: "c3", projectId: "" }));
+  });
+
+  it("leaves out a chat listed under Shared with you", () => {
+    state.invited = [{ id: "c1" }];
+    render(<SharedWithOrgSection activeChatId={null} />);
+    expect(screen.queryByTestId("shared-chat-c1")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Shared with Acme/ })).toHaveTextContent("1");
   });
 
   it("marks the open shared chat", () => {

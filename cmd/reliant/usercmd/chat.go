@@ -59,7 +59,7 @@ var chatClients = func(cmd *cobra.Command) (chatClient, machineLister, *cliconn.
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	return reliantv1connect.NewChatServiceClient(conn.HTTPClient(), conn.ServerURL), newDaemonRegistryClient(conn), conn, nil
+	return reliantv1connect.NewChatServiceClient(conn.HTTPClient(), conn.ServerURL), NewDaemonRegistryClient(conn), conn, nil
 }
 
 func newChatListCmd() *cobra.Command {

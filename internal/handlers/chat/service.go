@@ -143,6 +143,15 @@ type Deps struct {
 	// off, and every send is the owner's alone, as before.
 	// forge:optional-dep
 	Collaboration *configv1.ChatCollaborationConfig
+	// ChatFollow gates starting a chat that follows its project
+	// (chat_follow.enabled), and Follow reads and locks the projects that
+	// decision is made on (store.ShareEventExtStore). Without both, every
+	// new chat is private: the worker's chat service has neither.
+	//
+	// forge:optional-dep
+	ChatFollow *configv1.ChatFollowConfig
+	// forge:optional-dep
+	Follow launch.ProjectFollowLocks
 	// Members names the people who write in a chat: their display name in
 	// its org, recorded on each message they send (messages.author_name).
 	// *orgs.Resolver satisfies it. Without it, names are not recorded and the
@@ -581,7 +590,7 @@ func New(deps Deps) (*Service, error) {
 // disagree.
 func (s *Service) launcher() *launch.Launcher {
 	s.launcherOnce.Do(func() {
-		s.launcherImpl = launch.New(launch.Deps{Store: s.deps.Repo, Locks: s.locks(), Messages: s.deps.Writer, Chats: s.chatViews(), MachineBinding: s.chatRows(), Workflows: s.deps.Workflows, Worktrees: s.deps.Worktrees, Installs: s.deps.Repo, ProjectRows: s.deps.ProjectRows, TriggerEvents: s.deps.TriggerEvents, Projects: s.deps.Projects, Selections: s.deps.Selections, Threads: threads.New(threads.Deps{Repo: s.deps.Repo}), Temporal: s.deps.Temporal, Runs: s.runs, TaskQueue: workflow.SharedTaskQueue, Pinner: s.chatPinner()})
+		s.launcherImpl = launch.New(launch.Deps{Store: s.deps.Repo, Locks: s.locks(), Messages: s.deps.Writer, Chats: s.chatViews(), MachineBinding: s.chatRows(), Workflows: s.deps.Workflows, Worktrees: s.deps.Worktrees, Installs: s.deps.Repo, ProjectRows: s.deps.ProjectRows, TriggerEvents: s.deps.TriggerEvents, Projects: s.deps.Projects, Selections: s.deps.Selections, Threads: threads.New(threads.Deps{Repo: s.deps.Repo}), Temporal: s.deps.Temporal, Runs: s.runs, TaskQueue: workflow.SharedTaskQueue, Pinner: s.chatPinner(), ChatFollow: s.deps.ChatFollow, Follow: s.deps.Follow})
 	})
 	return s.launcherImpl
 }
