@@ -248,6 +248,18 @@ func (e *RemoteExecutor) ExecuteTool(ctx context.Context, req *ToolRequest) (*To
 				EndTime:      time.Now(),
 			}, nil
 		}
+		// The same for a call refused a machine for its project.
+		if req.MachineRefused != "" {
+			return &ToolResult{
+				Success:      false,
+				IsError:      true,
+				Content:      req.MachineRefused,
+				ErrorMessage: req.MachineRefused,
+				ErrorCode:    "NO_MACHINE",
+				StartTime:    startTime,
+				EndTime:      time.Now(),
+			}, nil
+		}
 		return e.executeOnDaemon(ctx, req, startTime)
 	case tools.PlacementPreferDaemon:
 		return e.executePreferDaemon(ctx, req, startTime)
@@ -262,7 +274,7 @@ func (e *RemoteExecutor) ExecuteTool(ctx context.Context, req *ToolRequest) (*To
 // tools.PlacementPreferDaemon. It never fails a call for want of a daemon.
 func (e *RemoteExecutor) executePreferDaemon(ctx context.Context, req *ToolRequest, startTime time.Time) (*ToolResult, error) {
 	switch {
-	case nomachine.Is(ctx):
+	case nomachine.Is(ctx), req.MachineRefused != "":
 		return e.runPreferDaemonOnServer(ctx, req, startTime, FallbackNoMachine)
 	case e.router == nil:
 		return e.runPreferDaemonOnServer(ctx, req, startTime, FallbackNoRouter)
@@ -358,7 +370,13 @@ func (e *RemoteExecutor) executeOnServer(ctx context.Context, req *ToolRequest, 
 	// the user's files through it, and must reach the machine every other
 	// tool of the run executes on.
 	var daemonClient daemon.Client
-	if e.daemonFactory != nil && !nomachine.Is(ctx) {
+	switch {
+	case nomachine.Is(ctx):
+	case req.MachineRefused != "":
+		// A tool that would save to a machine, or read a file there, is told
+		// why it can't.
+		daemonClient = daemon.Refused(errors.New(req.MachineRefused))
+	case e.daemonFactory != nil:
 		daemonClient = e.daemonFactory(req.UserID, req.DaemonSelector)
 	}
 	// MCP tools bind a daemon-backed runtime from this context; carrying the

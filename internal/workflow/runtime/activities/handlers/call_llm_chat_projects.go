@@ -3,9 +3,11 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 )
@@ -181,6 +183,8 @@ func (a *CallLLMActivity) chatProjectsNote(ctx context.Context, projects []chatP
 		}
 		target := folderTarget(p, checkout)
 		switch {
+		case errors.Is(p.machineErr, authz.ErrChatNotProjectOwners):
+			b.WriteString(": this chat can't use a machine for it, so calls to it are refused")
 		case folder != nil && target != "" && i < len(folder.ready) && folder.ready[i]:
 			b.WriteString(": ./" + folder.names[i] + " -> " + target)
 		case folder != nil && target != "":
@@ -193,7 +197,7 @@ func (a *CallLLMActivity) chatProjectsNote(ctx context.Context, projects []chatP
 			b.WriteString(": not checked out on this chat's machine, so calls to it are refused until it is")
 		}
 		switch {
-		case scope == notGroupChat:
+		case scope == notGroupChat, p.machineErr != nil:
 		case p.branch != nil:
 			b.WriteString(" (this chat's branch workspace, branch `" + p.branch.Branch + "`)")
 		case onBranches && folder != nil && target != "":

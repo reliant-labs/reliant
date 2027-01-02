@@ -15,6 +15,7 @@ import (
 	"github.com/invopop/jsonschema"
 	"github.com/reliant-labs/reliant/internal/attachment"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
 	"github.com/reliant-labs/reliant/internal/llm/drivers/imagegen"
@@ -370,6 +371,9 @@ func (t *generateImageTool) storeAttachment(ctx context.Context, chat *db.Chat, 
 func (t *generateImageTool) saveToDaemon(tc *rctx.ToolContext, params GenerateImageParams, content []byte) (string, error) {
 	if tc.Daemon == nil {
 		return "", fmt.Errorf("writing a file requires a connected daemon")
+	}
+	if why := daemon.RefusalOf(tc.Daemon); why != nil {
+		return "", why
 	}
 
 	path := params.SaveTo
