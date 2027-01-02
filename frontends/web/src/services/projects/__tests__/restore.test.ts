@@ -13,6 +13,20 @@ describe("restoreReport", () => {
     expect(restoreReport("notes", 0, [])).toEqual({ title: "Restored notes", lines: ["Its chats and automations are back."], complete: true });
   });
 
+  it("is complete when an app's deletion was already cancelled before restoring the project", () => {
+    // The RPC maps the internal not-scheduled outcome to CANCELLED as well.
+    const report = restoreReport("notes", 0, [app("web", ProjectAppDeletionStatus.CANCELLED)]);
+    expect(report).toEqual({
+      title: "Restored notes",
+      lines: [
+        "Its chats and automations are back.",
+        "The deletion of web that came with the project is cancelled. Restoring doesn’t restart environments the delete stopped: start them from the app’s page.",
+        "An app that was already purged is gone for good, and isn’t named here.",
+      ],
+      complete: true,
+    });
+  });
+
   it("names every app that is back together, and each that is not with why", () => {
     const report = restoreReport("notes", 1, [
       app("web", ProjectAppDeletionStatus.CANCELLED),
