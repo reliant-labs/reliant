@@ -41,6 +41,11 @@ const (
 	// shortly. Not a connecting reason: the machine is up.
 	WorktreeRecovering = "worktree_recovering"
 
+	// WorkLimit: a create past what an organization, or one task or goal, may
+	// hold (work.ErrLimit). ResourceExhausted; the message says what is full
+	// and what makes room. Retrying does not help.
+	WorkLimit = "work_limit"
+
 	// ChatNotStarted: SendMessage on a chat whose root run has not started.
 	// FailedPrecondition; the client calls StartChat.
 	ChatNotStarted = "chat_not_started"

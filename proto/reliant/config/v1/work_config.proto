@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package reliant.config.v1;
+
+import "forge/v1/forge.proto";
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/config/v1;configv1";
+
+// WorkConfig is who gets Tasks (the `work` feature: tasks and goals,
+// dev-docs/design/work.md). It is on ServerProcessConfig because the API
+// server (nav, WorkService) and the worker (the agent's work tools) must give
+// one answer from one setting; the gateway serves neither. The rules every
+// config here follows are in config.proto's header.
+message WorkConfig {
+  // Whether every organization has Tasks, for its live members. On by
+  // default. Off, only the orgs holding control-plane's "work" org
+  // entitlement have it (DeployAdminService.GrantOrgEntitlement there); the
+  // rows of the others are kept. Either way a deployment with no orgs (no
+  // control plane) has no Tasks. A change takes a restart.
+  bool all_orgs = 1 [(forge.v1.config) = {
+    env_var: "RELIANT_WORK_ALL_ORGS"
+    default_value: "true"
+    description: "Tasks for every organization (default true; false: only orgs holding the work org entitlement)"
+  }];
+}

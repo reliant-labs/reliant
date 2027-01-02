@@ -17,6 +17,7 @@ import {
 import { listMyOrganizations, type Organization } from "../lib/organizations";
 import { usePalette } from "../lib/theme";
 import { Action } from "./action";
+import { NativeIcon } from "./native-icon";
 
 // This is a verified selection, not a credential or authorization grant. Consumers must
 // still authorize their own reads. It exists only while this selector is mounted.
@@ -29,11 +30,14 @@ export function ForgeSelector({ org }: { org: Organization }) {
   const [initialEpoch] = useState(getIdentityEpoch);
   const epoch = useSyncExternalStore(onSessionTokenChange, getIdentityEpoch, getIdentityEpoch);
   if (epoch !== initialEpoch) return null;
+  const scope = `${org.name || org.id} · Not saved`;
+  const title = `${navigation.vulnerabilities.label} and test runs`;
   return (
     <View style={styles.section}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Forge app and environment"
+        accessibilityLabel={title}
+        accessibilityValue={{ text: scope }}
         accessibilityState={{ expanded: open }}
         style={styles.trigger}
         onPress={() => {
@@ -41,10 +45,13 @@ export function ForgeSelector({ org }: { org: Organization }) {
           setOpen((value) => !value);
         }}
       >
-        <Text style={[styles.heading, { color: c.ink }]}>
-          Forge app and environment {open ? "−" : "+"}
-        </Text>
-        <Text style={{ color: c.quiet }}>{org.name || org.id} · Not saved</Text>
+        <View style={styles.headingCopy}>
+          <Text style={[styles.heading, { color: c.ink }]}>{title}</Text>
+          <Text style={{ color: c.quiet }}>
+            Choose an app and environment to see them. Your choice isn’t saved.
+          </Text>
+        </View>
+        <NativeIcon name={open ? "chevron.down" : "chevron.right"} size={14} color={c.quiet} />
       </Pressable>
       {open ? <Selector key={org.id} orgId={org.id} retireRef={retire} /> : null}
     </View>
@@ -272,7 +279,15 @@ function EnvironmentPanels({
 
 const styles = StyleSheet.create({
   section: { marginTop: 24, gap: 12 },
-  trigger: { minHeight: 44, justifyContent: "center" },
+  trigger: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 12,
+    paddingVertical: 8,
+  },
+  headingCopy: { flexShrink: 1, flexGrow: 1 },
   heading: { fontSize: 16, fontWeight: "600" },
   list: { gap: 10 },
   row: { minHeight: 44, justifyContent: "center", borderBottomWidth: StyleSheet.hairlineWidth },

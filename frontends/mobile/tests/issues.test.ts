@@ -70,6 +70,17 @@ it("sends only the fixed org-wide 24-hour request and projects safe fields", asy
   );
 });
 
+it("tells an organization with nothing deployed apart from a failed read", async () => {
+  const refused = (status: number, code: string) =>
+    ({ ok: false, status, headers: { get: () => null }, json: async () => ({ code }) }) as never;
+  request.mockResolvedValueOnce(refused(400, "failed_precondition"));
+  await expect(listOrganizationIssues(org, signal())).rejects.toMatchObject({ kind: "not-set-up" });
+  request.mockResolvedValueOnce(refused(503, "unavailable"));
+  await expect(listOrganizationIssues(org, signal())).rejects.toMatchObject({
+    kind: "unavailable",
+  });
+});
+
 it("does not read without an explicitly selected organization", async () => {
   await expect(listOrganizationIssues(null, signal())).rejects.toThrow("Organization not ready");
   await expect(listOrganizationIssues({ ...org, id: " " }, signal())).rejects.toThrow(

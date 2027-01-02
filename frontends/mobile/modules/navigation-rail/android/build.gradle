@@ -1,0 +1,14 @@
+apply plugin: 'com.android.library'
+apply plugin: 'expo-module-gradle-plugin'
+
+group = 'expo.modules.navigationrail'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.navigationrail"
+}
+
+dependencies {
+  // The version react-native-screens already ships for the bottom bar.
+  implementation 'com.google.android.material:material:1.13.0'
+}

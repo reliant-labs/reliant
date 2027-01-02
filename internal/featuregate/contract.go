@@ -4,7 +4,8 @@
 // feature: may this person use feature f in this org? Nav, the feature's
 // RPCs and the agent's tools all ask the same Gate, so they cannot disagree.
 //
-// An org has a feature when control-plane granted it the feature's org
+// Every org has the Public features (NewMembers). Any other, an org has when
+// control-plane granted it the feature's org
 // entitlement (the "gtm" entitlement, granted by Reliant staff with
 // DeployAdminService.GrantOrgEntitlement there; owner, 2026-11-29: "Unify on
 // entitlements") OR the deployment lists it in the deprecated
@@ -47,9 +48,9 @@ const Engine Feature = "engine"
 const Wait Feature = "wait"
 
 // Work is tasks and goals: its nav item, every reliant.v1.WorkService rpc and
-// the agent's work tools (dev-docs/design/work.md). An org holds it only once
-// staff grant it (control-plane's org_entitlements, feature "work"), so it
-// ships dark.
+// the agent's work tools (dev-docs/design/work.md). It is Public: every org has
+// it. A deployment that turns WorkConfig.all_orgs off gives it only to the
+// orgs holding control-plane's "work" org entitlement.
 const Work Feature = "work"
 
 // Gate decides whether a person may use a feature.

@@ -7,7 +7,7 @@ description: |
 
   Loop: implement → checks → review → [refactor?] → loop back
     1. implement — Build the requested changes (the only node that writes code).
-    2. checks — Parallel lint/test/build. If any fail, skip review and loop back immediately.
+    2. checks — Parallel lint/test/build. The review sees the results; a failed check can't pass.
     3. review — Evaluate the implementation. Decide: pass, continue, refactor, or stuck.
     4. refactor — (conditional) Undo the problematic work. Does NOT reimplement —
        the next implement iteration handles that.

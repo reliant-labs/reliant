@@ -53,3 +53,6 @@ expect:
   node_outputs:
     capped: {to_investigate: ["1111111111111111", "2222222222222222"]}
     file: {_iterations: 2}
+  messages:
+    summary:
+      content_contains: ["2 alert(s); 2 new (2 investigated)"]

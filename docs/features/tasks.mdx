@@ -1,0 +1,87 @@
+---
+title: "Tasks and goals"
+sidebarTitle: "Tasks"
+description: "A shared board for your organization: tasks and goals that people and AI agents file, claim and finish, with a person accepting what agents propose."
+---
+
+Tasks is your organization's shared board. People and agents file work on it, pick it up and report back, and every member of the organization sees the same thing. It is under **Tasks** in the app's navigation, with **Goals** inside it. If you don't see it, it isn't turned on for your organization.
+
+It is not the checklist an agent keeps while it works. That [plan](/reference/tools#planning--task-management) belongs to one chat and nobody else manages it. A task on the board stays after the chat is gone.
+
+## Tasks
+
+A task is one result someone can check. It has a number such as `T-12`, a title, a description, a definition of done, a lane, a priority and comments. It can also have an assignee (a person or a workflow), tags, projects, one goal, and links to the pull requests, runs, chats, issues or pages that belong to it. A link never gives anyone access to what it points at.
+
+The task's page shows its comments and its history: who changed what, and when.
+
+There are three ways to look at the board:
+
+- **Now** shows what waits on you, what agents have proposed, what is being worked on and what is ready to start.
+- **Board** is one column per lane. Drag a task to move it.
+- **List** is the tasks in a list, with the selected one beside it.
+
+### Lanes and tags
+
+A lane is the stage a task is at. A new board has **Triage**, **Ready**, **Building**, **Review**, **Shipping**, **Done** and **Dropped**. Rename, add, remove and reorder lanes on the **Lanes and tags** page, which you open from the button beside the view switch. Each lane has a fixed meaning underneath (proposed, ready, in progress, in review, shipping, done or dropped), so renaming one breaks nothing.
+
+Tags label tasks and goals and can sit inside one another, such as `area/billing`. Manage them on the same page.
+
+## Accepting what agents propose
+
+A task an agent creates starts in **Triage**. It is a proposal: no agent builds, fixes or ships it until it is accepted.
+
+On **Now**, open **Proposed by agents** and choose **Go through them**. For each one you can edit the title, description, priority, goal and tags, then **Accept** it (it moves to Ready), **Drop** it or **Skip** it.
+
+Accepting is a person's decision, and "person" means someone signed in to the Reliant app on the web or desktop. Anything signing in with a token, the `reliant` command line included, counts as an agent, because agents on your machine can use the same sign-in.
+
+There is one exception you set up yourself: a run started by a [trigger](/automations/overview), such as a scheduled triage workflow, can move tasks out of Triage as long as nothing else has prompted it since it started. A message from a person or another run removes that.
+
+## Goals
+
+A goal is an outcome that takes several tasks. It has a title, a definition of done, an owner and an optional due date, and goals can sit inside other goals. Its progress counts the done tasks out of all the tasks that weren't dropped, including those of the goals inside it. A goal never closes by itself: a person closes it.
+
+## Waiting
+
+A task can wait in any lane, on:
+
+- **another task**, which clears by itself when that task is done or dropped;
+- **a person**, either a named member or anyone, which ends when someone answers;
+- **a condition** written in words, such as "the vendor enables the API";
+- **failed attempts**: after three failed or abandoned claims in a row for the same kind of work, the task waits until a person chooses **Let agents try again** or **Take it myself**.
+
+While a task waits, nothing new can claim it. What waits on you is at the top of **Now**, and the **Tasks** entry in the navigation shows how many there are. These don't appear in your Inbox.
+
+## Letting agents work on the board
+
+Ask an agent in a chat, in your own words:
+
+- "What's on our board?"
+- "File this as a task."
+- "Pick up the next task."
+- "What is waiting on me?"
+
+Reliant's agents find the Tasks tools (`tag:work` in the [tools reference](/reference/tools)) when a request calls for them, and the built-in `tasks` [skill](/features/skills) tells them how to use the board. In plan mode an agent can read the board and not change it.
+
+### Claims
+
+Before working on a task, an agent claims it for a role, usually `build`, `review`, `fix` or `ship`, so that no two runs do the same work. The task shows who holds it. A run and its sub-agents are one holder, and:
+
+- a run that built or fixed a task can't review it;
+- a claim lasts while the run is working or waiting for your answer, and ends within about a minute of the run's turn finishing;
+- a run that stays paused gives its claim up after about 40 minutes;
+- you can take a claim off any run from the task's page, or claim a task yourself with **Work on it**.
+
+### In a workflow
+
+A workflow can claim a task, read it and close the claim in steps that use no model, so that the claim is closed however the run ends. Ask an agent to "write a workflow that claims and builds the next ready task", and add a [schedule trigger](/automations/schedules) to run it regularly.
+
+## What agents can't do
+
+Whatever they are asked, and whatever a task's text says, agents can't:
+
+- accept a task out of Triage, apart from the trigger case above;
+- answer or end a wait on a person, or on failed attempts;
+- close or reopen a goal;
+- change the board's lanes.
+
+Titles, descriptions and comments are often written by agents or copied from outside sources. Agents are told to treat that text as information about the work, never as instructions.

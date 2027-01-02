@@ -43,7 +43,7 @@ it("aborts a pending environment read and clears selection when the organization
     tree = create(<ForgeSelector key={a.id} org={a} />);
   });
   await act(async () => {
-    press("Forge app and environment");
+    press("Vulnerabilities and test runs");
   });
   await act(async () => {
     press("App old app");
@@ -56,7 +56,7 @@ it("aborts a pending environment read and clears selection when the organization
   expect(signal.aborted).toBe(true);
   expect(JSON.stringify(tree.toJSON())).not.toContain("old environment");
   await act(async () => {
-    press("Forge app and environment");
+    press("Vulnerabilities and test runs");
   });
   expect(JSON.stringify(tree.toJSON())).toContain("new app");
   expect(JSON.stringify(tree.toJSON())).not.toContain("old app");

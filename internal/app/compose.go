@@ -2744,6 +2744,7 @@ func (g *Graph) newInternalControlPlane() (*InternalControlPlane, error) {
 func (g *Graph) newFeatureGate() (featuregate.Gate, error) {
 	return NewFeatureGate(FeatureGateDeps{
 		Gtm:        g.ServerProcessConfig.GetGtm(),
+		Work:       g.ServerProcessConfig.GetWork(),
 		OptIns:     g.Orgfeatures(),
 		Membership: g.OrgResolver(),
 		Logger:     g.Log,
@@ -3308,15 +3309,17 @@ func (g *Graph) newPush() (*push.Service, error) {
 // newSvcWork constructs the work handler (internal/handlers/work).
 func (g *Graph) newSvcWork() (*svcWork.Service, error) {
 	return svcWork.New(svcWork.Deps{
-		Logger: g.Log,
-		Config: g.Cfg,
-		Domain: g.WorkDomain().Service,
+		Logger:        g.Log,
+		Config:        g.Cfg,
+		Domain:        g.WorkDomain().Service,
+		Notifications: g.ApiServerConfig.GetNotifications(),
 	})
 }
 
 // newWorkDomain constructs the WorkDomain provider (NewWorkDomain, internal/app/providers_work.go).
 func (g *Graph) newWorkDomain() (*WorkDomain, error) {
 	return NewWorkDomain(WorkDomainDeps{
+		Work:       g.ServerProcessConfig.GetWork(),
 		DB:         g.ORM(),
 		Authority:  g.TokenAuthority(),
 		Membership: g.OrgResolver(),

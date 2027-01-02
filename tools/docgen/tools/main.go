@@ -73,9 +73,9 @@ func extractFromRegistry() ([]ToolInfo, []TagInfo) {
 	var toolInfos []ToolInfo
 
 	for _, def := range registry {
-		// A feature-gated tool exists only for callers entitled to its
-		// feature, so the public reference never documents it.
-		if _, gated := tools.FeatureGate(def.Name); gated {
+		// A tool not every org is offered exists only for callers entitled
+		// to its feature, so the public reference never documents it.
+		if tools.HiddenWithoutCaller(def.Name) {
 			continue
 		}
 		// Instantiate tool to get Description and ParamSchema
@@ -115,9 +115,9 @@ func extractFromRegistry() ([]ToolInfo, []TagInfo) {
 	// removed readonly tier never actually guaranteed.
 	tagInfos := make([]TagInfo, 0, len(tools.TagDescriptions))
 	for tag, desc := range tools.TagDescriptions {
-		// A tag made only of feature-gated tools is as absent from the
-		// public reference as its tools are.
-		if (*tools.Capabilities)(nil).HidesTag(tag) {
+		// A tag made only of hidden tools is as absent from the public
+		// reference as its tools are.
+		if tools.TagHiddenWithoutCaller(tag) {
 			continue
 		}
 		tagInfos = append(tagInfos, TagInfo{Name: string(tag), Description: desc})

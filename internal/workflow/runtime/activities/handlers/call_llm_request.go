@@ -520,6 +520,12 @@ func (a *CallLLMActivity) buildRequest(ctx context.Context, src requestSource) (
 	// a fresh tool for every call.
 	caps.RecordBoundParams(toolbindings.WithShellLimits(toolbindings.Recorded(availableTools, bindingScopes), bindingScopes))
 
+	// The server's own skills go with tools only some callers have, so they
+	// join the catalog once this turn's reach is known.
+	if !chat.GeneralChat && !args.GetExcludeSkillCatalog() {
+		projectCfg = withServerSkills(projectCfg, caps)
+	}
+
 	// Generate system prompts
 	// Always include base prompts for the driver (claude-code requires specific prompts for sk-ant-oat keys)
 
@@ -576,6 +582,7 @@ func (a *CallLLMActivity) buildRequest(ctx context.Context, src requestSource) (
 		repos,
 		celStringValuePtr(args.GetSystemPrompt()),
 		caps.CanLoad(tools.ToolWorktree),
+		caps.CanLoad(tools.ToolListWork),
 	)
 	if note := subAgentScratchNote(chat, rtx.Thread, rtx.SpawnDepth, projectPath != "" || worktreePath != ""); !chat.GeneralChat && note != "" {
 		systemPrompts = append(systemPrompts, note)
@@ -799,4 +806,24 @@ func (r *llmRequest) failedCall(chat *db.Chat, thread string, policy types.Failo
 		ModelID: definitionID(r.resolved.Definition), Account: r.resolved.Account, Policy: policy,
 		ChatID: chat.ID, Plan: r.resolved.plan,
 	}
+}
+
+// withServerSkills is cfg with the server's own skills that caps can use
+// (tools.WithServerSkills). The config may be shared between calls, so it is
+// copied when anything is added.
+func withServerSkills(cfg *cfgpkg.Config, caps *tools.Capabilities) *cfgpkg.Config {
+	var have []cfgpkg.StoredSkill
+	if cfg != nil {
+		have = cfg.Skills
+	}
+	skills := tools.WithServerSkills(have, caps)
+	if len(skills) == len(have) {
+		return cfg
+	}
+	var out cfgpkg.Config
+	if cfg != nil {
+		out = *cfg
+	}
+	out.Skills = skills
+	return &out
 }

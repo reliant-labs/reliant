@@ -18,7 +18,7 @@ func TestSystemPrompt_SaysToCompareACheckoutWithOriginBeforeAnalysingIt(t *testi
 
 	activity := &CallLLMActivity{}
 	for _, workingDir := range []string{"/p", ""} {
-		first := activity.getSystemPrompts(nil, workingDir, "", nil, nil, nil, false)[0]
+		first := activity.getSystemPrompts(nil, workingDir, "", nil, nil, nil, false, false)[0]
 		assert.Contains(t, first, "run `git fetch` and compare it with origin's default branch", "working dir %q", workingDir)
 		assert.Contains(t, first, "hundreds of commits behind")
 		assert.Contains(t, first, "rather than pulling into a checkout you do not own")
