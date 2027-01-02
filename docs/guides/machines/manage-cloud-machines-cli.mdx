@@ -53,7 +53,7 @@ By the end of this guide you can manage your Reliant cloud machines from a termi
     reliant machine resize my-box l
     ```
 
-    It prints `my-box (<id>) is now l; it takes effect when it next starts.` A running machine is refused with `hint: stop it first: reliant machine stop my-box`, so the order is always stop, resize, start. A size your plan does not allow is refused here, with the same answer a start would give. Disks only grow: moving to a smaller size keeps the larger disk.
+    It prints `my-box (<id>) is now l; it takes effect when it next starts.` A failed machine that was never created starts right away, and the command says so. A running machine is refused with `hint: stop it first: reliant machine stop my-box`, so the order is always stop, resize, start. A size your plan does not allow is refused here, with the same answer a start would give. Disks only grow: moving to a smaller size keeps the larger disk.
   </Step>
 
   <Step title="Start it">

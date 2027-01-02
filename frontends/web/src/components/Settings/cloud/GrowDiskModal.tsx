@@ -11,7 +11,8 @@
  *   - running: the disk grows now, but the running guest keeps the size it
  *     booted with. So the default is to restart it straight away, the same
  *     disruption Restart warns about, and the alternative is to grow now and
- *     use the space after the next restart.
+ *     use the space after the next restart;
+ *   - failed and never created: the disk grows now, and the machine starts.
  *
  * The policy (steps, limit, price, status) is ./diskGrow; this file only
  * renders it.
@@ -51,6 +52,8 @@ export interface GrowDiskModalProps {
   running: boolean;
   /** Whether a restart can be offered now (see lifecyclePlan). */
   restartable: boolean;
+  /** Whether the grow also starts the machine (see startsAfterChange). */
+  starts: boolean;
   pricing?: DaemonPricingLike;
   isPending: boolean;
   stage: GrowStage | null;
@@ -71,6 +74,7 @@ export function GrowDiskModal({
   limitLoading,
   running,
   restartable,
+  starts,
   pricing,
   isPending,
   stage,
@@ -197,7 +201,12 @@ export function GrowDiskModal({
             />
           </fieldset>
         )}
-        {range && running && !restartable && (
+        {range && starts && (
+          <p className="text-sm text-muted-foreground">
+            The disk grows now, and {machineName} starts.
+          </p>
+        )}
+        {range && running && !restartable && !starts && (
           <p className="text-sm text-muted-foreground">
             The disk grows now. {machineName} can use the space after its next restart.
           </p>

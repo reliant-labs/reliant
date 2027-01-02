@@ -781,6 +781,7 @@ type WorkflowStatusStore interface {
 	GetThread(ctx context.Context, id string) (*db.Thread, error)
 	CreateWorkflow(ctx context.Context, workflow *db.Workflow) error
 	UpdateWorkflowStatus(ctx context.Context, id string, status db.WorkflowStatus) error
+	CompareAndSwapWorkflowStatus(ctx context.Context, id string, newStatus, expectedStatus db.WorkflowStatus) (bool, error)
 	CascadeTerminalStatusToThreadSubtree(ctx context.Context, workflowID string, reason db.WorkflowStopReason) error
 	PauseRunningWorkflowsByChat(ctx context.Context, chatID string) error
 	ResumeWorkflowsByChat(ctx context.Context, chatID string) error

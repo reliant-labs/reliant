@@ -10,6 +10,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	controlplanev1 "github.com/reliant-labs/reliant/gen/controlplane/controlplane/v1"
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/automationpolicy"
@@ -78,15 +79,19 @@ func (f *fakeWaker) Wake(_ context.Context, _ string, s *toolexec.DaemonSelector
 	return toolexec.WakeResult{DaemonID: s.ID, Resumed: true}, f.err
 }
 
-type fakeMachineActions struct{ calls []string }
+type fakeMachineActions struct {
+	calls []string
+	// resized is the machine's status after a resize.
+	resized controlplanev1.DaemonStatus
+}
 
 func (f *fakeMachineActions) SuspendDaemon(_ context.Context, jwt, id string) error {
 	f.calls = append(f.calls, "suspend "+id+" as "+jwt)
 	return nil
 }
-func (f *fakeMachineActions) ResizeDaemon(_ context.Context, jwt, id, size string) error {
+func (f *fakeMachineActions) ResizeDaemon(_ context.Context, jwt, id, size string) (controlplanev1.DaemonStatus, error) {
 	f.calls = append(f.calls, "resize "+id+" "+size+" as "+jwt)
-	return nil
+	return f.resized, nil
 }
 
 func TestMachineControllerActsOnlyOnTheUsersMachinesAsTheUser(t *testing.T) {
@@ -110,9 +115,11 @@ func TestMachineControllerActsOnlyOnTheUsersMachinesAsTheUser(t *testing.T) {
 	require.Empty(t, waker.woke)
 
 	auth.SetUserJWT("machine-owner", "")
-	require.ErrorContains(t, m.ResizeMachine(ctx, "machine-owner", "cicd", "2xl"), "no live sign-in")
+	_, err = m.ResizeMachine(ctx, "machine-owner", "cicd", "2xl")
+	require.ErrorContains(t, err, "no live sign-in")
 	auth.SetUserJWT("machine-owner", "owner-session")
-	require.NoError(t, m.ResizeMachine(ctx, "machine-owner", "cicd", "2xl"))
+	_, err = m.ResizeMachine(ctx, "machine-owner", "cicd", "2xl")
+	require.NoError(t, err)
 	require.NoError(t, m.StopMachine(ctx, "machine-owner", "cicd"))
 	require.Equal(t, []string{"resize cicd 2xl as owner-session", "suspend cicd as owner-session"}, actions.calls)
 	require.NoError(t, m.StartMachine(ctx, "machine-owner", "cicd", true))
@@ -122,6 +129,22 @@ func TestMachineControllerActsOnlyOnTheUsersMachinesAsTheUser(t *testing.T) {
 	own := auth.WithRunSession(ctx, "machine-owner", "")
 	require.ErrorContains(t, m.StopMachine(own, "machine-owner", "cicd"), "no live sign-in")
 	require.Len(t, actions.calls, 2)
+}
+
+// The status the control plane answers a resize with says what the machine does.
+func TestMachineControllerResizeReportsWhetherTheMachineStarts(t *testing.T) {
+	repo := &fakeMachineRegistry{daemons: map[string]*db.Daemon{"cicd": {ID: "cicd", UserID: "machine-owner", Name: "cicd"}}}
+	auth.SetUserJWT("machine-owner", "owner-session")
+	for status, want := range map[controlplanev1.DaemonStatus]tools.ResizeOutcome{
+		controlplanev1.DaemonStatus_DAEMON_STATUS_SUSPENDED: tools.ResizeAtNextStart,
+		controlplanev1.DaemonStatus_DAEMON_STATUS_PENDING:   tools.ResizeStarting,
+		controlplanev1.DaemonStatus_DAEMON_STATUS_FAILED:    tools.ResizeNotStarted,
+	} {
+		m := New(Deps{Registry: repo, PoolRows: repo, Waker: &fakeWaker{}, Actions: &fakeMachineActions{resized: status}, Pools: &daemon_registry.Service{}})
+		got, err := m.ResizeMachine(context.Background(), "machine-owner", "cicd", "2xl")
+		require.NoError(t, err)
+		require.Equal(t, want, got, status)
+	}
 }
 
 // A run with nothing to wake a machine with is told how it gets a sign-in,

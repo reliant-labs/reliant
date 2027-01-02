@@ -4,6 +4,7 @@ package diskwatch
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/worktreereclaim"
 )
 
 // The worktree reap: the daemon reclaims the git worktrees nobody registered
@@ -45,6 +47,14 @@ import (
 // worst recreated from its branch by worktree.ensure on its chat's next tool
 // call, since forge only removes what is clean, pushed and idle.
 //
+// Forge does not know the scratch directories (~/.reliant/scratch), where a
+// .keep file keeps everything and a worktree is promised two days. So while it
+// runs over a repository, the worktrees there are locked too
+// (worktreereclaim.GuardReap): all of them where the idle reclaim
+// (internal/idlereclaim), which knows both rules, removes them itself, else
+// those a .keep file keeps. A repository whose worktrees cannot be locked is
+// not reaped.
+//
 // It rides the storage reaper's schedule and single-flight
 // (RELIANT_STORAGE_REAPER), at its own slower cadence: one pass runs git over
 // every worktree of every repository. It never runs without the reaper.
@@ -72,6 +82,9 @@ const (
 	WorktreeReapPressureInterval = 30 * time.Minute
 	// worktreeReapRepoWall bounds one repository's pass, for a wedged child.
 	worktreeReapRepoWall = 30 * time.Minute
+	// reapLocksErrEvery is how often the same failure to clear a killed
+	// pass's locks is logged.
+	reapLocksErrEvery = time.Hour
 	// worktreeRootDepth bounds the discovery walk: a Reliant workspace is
 	// <root>/<project>/<name>-<id>/<repo>; agent checkouts sit higher.
 	worktreeRootDepth = 4
@@ -80,8 +93,9 @@ const (
 )
 
 // worktreeReapRunner reaps one repository's worktrees and returns once it has
-// exited; like reaperRunner, a non-zero exit is a result, not an error.
-type worktreeReapRunner func(ctx context.Context, repo string) (reaperRun, error)
+// exited; like reaperRunner, a non-zero exit is a result, not an error. The
+// process it starts inherits lock (worktreereclaim.ReapGuard.LockFile).
+type worktreeReapRunner func(ctx context.Context, repo string, lock *os.File) (reaperRun, error)
 
 // worktreeReapState is the worktree reap's state on a Watcher.
 type worktreeReapState struct {
@@ -91,6 +105,15 @@ type worktreeReapState struct {
 	sweep WorktreeSweep
 	// lastApproval is when the last approved-only sweep started.
 	lastApproval time.Time
+	// scratchReclaimed: the idle reclaim removes scratch worktrees here.
+	scratchReclaimed bool
+	// locksCleared: no killed pass's locks are left to clear
+	// (reapLocksTick).
+	locksCleared bool
+	// locksErr is the last failure to clear them that was logged, at
+	// locksErrAt (reapLocksErrDue).
+	locksErr   string
+	locksErrAt time.Time
 }
 
 // WorktreeSweep is the daemon's in-process, machine-wide worktree reclaim
@@ -118,6 +141,74 @@ func (w *Watcher) ConfigureWorktreeSweep(s WorktreeSweep) {
 	}
 	w.mu.Lock()
 	w.worktreeReap.sweep = s
+	w.mu.Unlock()
+}
+
+// ConfigureScratchReclaim says whether the idle reclaim removes the worktrees
+// in scratch directories on this daemon. The reap then leaves every one of
+// them to it, else only those a .keep file keeps. Call before RunReaper.
+// Nil-safe.
+func (w *Watcher) ConfigureScratchReclaim(removes bool) {
+	if w == nil {
+		return
+	}
+	w.mu.Lock()
+	w.worktreeReap.scratchReclaimed = removes
+	w.mu.Unlock()
+}
+
+// reapScope is what a worktree reap must leave alone.
+func (w *Watcher) reapScope() worktreereclaim.ReapScope {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return worktreereclaim.ReapScope{
+		ScratchRoot: filepath.Join(w.env.Home, ".reliant", "scratch"),
+		StateDir:    filepath.Join(w.env.Home, ".reliant", "reclaim"),
+		KeptOnly:    !w.worktreeReap.scratchReclaimed,
+	}
+}
+
+// reapLocksTick unlocks the worktrees a killed daemon's reap left locked. It
+// runs on every poll, whatever the modes, until none is left: that daemon's
+// forge may still be running, and its locks stay until it has ended.
+func (w *Watcher) reapLocksTick(ctx context.Context) {
+	w.mu.Lock()
+	done := w.worktreeReap.locksCleared
+	w.mu.Unlock()
+	if done || w.env.Home == "" {
+		return
+	}
+	cleared, pending, err := worktreereclaim.ClearReapLocks(w.reapScope().StateDir)
+	if cleared > 0 {
+		logging.InfoContext(ctx, "[diskwatch] Unlocked worktrees an interrupted worktree reap had left locked", "worktrees", cleared)
+	}
+	if w.reapLocksErrDue(err) {
+		logging.WarnContext(ctx, "[diskwatch] Could not unlock the worktrees of an interrupted worktree reap; trying again", "error", err)
+	}
+	w.setReapLocksCleared(pending == 0)
+}
+
+// reapLocksErrDue reports whether reapLocksTick should log err: when it is not
+// the one logged last, else once per reapLocksErrEvery. The tick tries again
+// on every poll, for as long as a repository cannot be read.
+func (w *Watcher) reapLocksErrDue(err error) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if err == nil {
+		w.worktreeReap.locksErr = ""
+		return false
+	}
+	now := w.now()
+	if err.Error() == w.worktreeReap.locksErr && now.Sub(w.worktreeReap.locksErrAt) < reapLocksErrEvery {
+		return false
+	}
+	w.worktreeReap.locksErr, w.worktreeReap.locksErrAt = err.Error(), now
+	return true
+}
+
+func (w *Watcher) setReapLocksCleared(cleared bool) {
+	w.mu.Lock()
+	w.worktreeReap.locksCleared = cleared
 	w.mu.Unlock()
 }
 
@@ -156,7 +247,7 @@ func worktreeReapCommandArgs(repo string) []string {
 }
 
 // execWorktreeReap runs `<this binary> forge machine storage worktrees ...` for repo.
-func execWorktreeReap(ctx context.Context, repo string) (reaperRun, error) {
+func execWorktreeReap(ctx context.Context, repo string, lock *os.File) (reaperRun, error) {
 	if testing.Testing() {
 		return reaperRun{}, errReaperUnderTest
 	}
@@ -164,7 +255,7 @@ func execWorktreeReap(ctx context.Context, repo string) (reaperRun, error) {
 	if err != nil {
 		return reaperRun{}, fmt.Errorf("resolve own executable: %w", err)
 	}
-	return runReaperProcess(ctx, self, worktreeReapCommandArgs(repo))
+	return runReaperProcess(ctx, self, worktreeReapCommandArgs(repo), lock)
 }
 
 // worktreeReapDue reports whether a worktree reap should run now.
@@ -265,21 +356,47 @@ func (w *Watcher) worktreeReapPass(ctx context.Context, trigger string, forgeRea
 		if ctx.Err() != nil {
 			return reaped
 		}
-		rctx, cancel := context.WithTimeout(ctx, worktreeReapRepoWall)
-		run, err := w.worktreeReap.run(rctx, repo)
-		cancel()
-		reaped++
-		removed := strings.Count(run.Stdout, "removed worktree: ")
-		switch {
-		case err != nil:
-			logging.WarnContext(ctx, "[diskwatch] Worktree reap failed", "repo", repo, "removed", removed, "error", err, "stderr", run.Stderr)
-		case run.ExitCode != 0:
-			logging.WarnContext(ctx, "[diskwatch] Worktree reap exited non-zero", "repo", repo, "removed", removed, "exit_code", run.ExitCode, "stderr", run.Stderr)
-		default:
-			logging.InfoContext(ctx, "[diskwatch] Worktree reap finished", "repo", repo, "removed", removed)
+		if w.reapRepo(ctx, repo) {
+			reaped++
 		}
 	}
 	return reaped
+}
+
+// reapRepo reaps one repository's worktrees with those the reap must leave
+// alone locked, and reports whether it ran.
+func (w *Watcher) reapRepo(ctx context.Context, repo string) bool {
+	guard, err := worktreereclaim.GuardReap(repo, w.reapScope())
+	if errors.Is(err, worktreereclaim.ErrReapRunning) {
+		logging.InfoContext(ctx, "[diskwatch] Worktree reap skipped: another clean-up of the repository is running", "repo", repo)
+		return false
+	}
+	if err != nil {
+		logging.WarnContext(ctx, "[diskwatch] Worktree reap skipped: the scratch worktrees could not be locked", "repo", repo, "error", err)
+		w.setReapLocksCleared(false)
+		return false
+	}
+	defer func() {
+		if err := guard.Release(); err != nil {
+			logging.WarnContext(ctx, "[diskwatch] Could not unlock the scratch worktrees after the worktree reap; trying again", "repo", repo, "error", err)
+			w.setReapLocksCleared(false)
+		}
+	}()
+
+	began := time.Now()
+	rctx, cancel := context.WithTimeout(ctx, worktreeReapRepoWall)
+	defer cancel()
+	run, err := w.worktreeReap.run(rctx, repo, guard.LockFile())
+	attrs := []any{"repo", repo, "removed", strings.Count(run.Stdout, "removed worktree: "), "locked", guard.Locked(), "duration", time.Since(began).Round(time.Second)}
+	switch {
+	case err != nil:
+		logging.WarnContext(ctx, "[diskwatch] Worktree reap failed", append(attrs, "error", err, "stderr", run.Stderr)...)
+	case run.ExitCode != 0:
+		logging.WarnContext(ctx, "[diskwatch] Worktree reap exited non-zero", append(attrs, "exit_code", run.ExitCode, "stderr", run.Stderr)...)
+	default:
+		logging.InfoContext(ctx, "[diskwatch] Worktree reap finished", attrs...)
+	}
+	return true
 }
 
 // worktreeRepos is the main checkout of every repository a linked worktree

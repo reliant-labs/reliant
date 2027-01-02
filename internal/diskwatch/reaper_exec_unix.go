@@ -4,6 +4,7 @@
 package diskwatch
 
 import (
+	"os"
 	"os/exec"
 	"syscall"
 )
@@ -24,3 +25,6 @@ func prepareReaperCmd(cmd *exec.Cmd) {
 		return nil
 	}
 }
+
+// inheritFiles gives cmd its own descriptor of each file.
+func inheritFiles(cmd *exec.Cmd, files []*os.File) { cmd.ExtraFiles = files }

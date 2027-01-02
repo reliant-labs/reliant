@@ -82,18 +82,43 @@ func TestEnsureWorkflowRunningWritesOnlyAStoppedRow(t *testing.T) {
 		"completed": {ID: "completed", ChatID: "c1", Status: core.Completed()},
 	}
 	f.workflows.LoadWorkflowFunc = func(_ context.Context, id string) (*core.Workflow, error) { return rows[id], nil }
-	f.workflows.UpdateWorkflowStatusFunc = func(context.Context, string, core.WorkflowStatus) error { return nil }
+	f.workflows.CompareAndSwapWorkflowStatusFunc = func(_ context.Context, id string, _, expected core.WorkflowStatus) (bool, error) {
+		return expected == rows[id].Status, nil
+	}
 
 	f.svc.EnsureWorkflowRunning(context.Background(), "", "c1")
 	f.svc.EnsureWorkflowRunning(context.Background(), "active", "c1")
 	f.svc.EnsureWorkflowRunning(context.Background(), "paused", "c1")
 	f.svc.EnsureWorkflowRunning(context.Background(), "missing", "c1")
-	require.Empty(t, f.workflows.UpdateWorkflowStatusCalls())
+	require.Empty(t, f.workflows.CompareAndSwapWorkflowStatusCalls())
 
 	f.svc.EnsureWorkflowRunning(context.Background(), "completed", "c1")
-	require.Len(t, f.workflows.UpdateWorkflowStatusCalls(), 1)
-	require.Equal(t, "completed", f.workflows.UpdateWorkflowStatusCalls()[0].ID)
-	require.Equal(t, core.Active(), f.workflows.UpdateWorkflowStatusCalls()[0].Status)
+	swaps := f.workflows.CompareAndSwapWorkflowStatusCalls()
+	require.Len(t, swaps, 1)
+	require.Equal(t, "completed", swaps[0].ID)
+	require.Equal(t, core.Active(), swaps[0].NewStatus)
+	require.Equal(t, core.Completed(), swaps[0].Expected)
+	require.Len(t, f.activity.EmitChatActivityIfChangedCalls(), 1)
+
+	// Paused or cancelled between the read and the write: that stays, and the
+	// write is not tried again.
+	for i, between := range []core.WorkflowStatus{core.Paused(), core.Cancelled()} {
+		row := core.Pending()
+		rows["moved"] = &core.Workflow{ID: "moved", ChatID: "c1", Status: row}
+		f.workflows.CompareAndSwapWorkflowStatusFunc = func(_ context.Context, _ string, to, expected core.WorkflowStatus) (bool, error) {
+			row = between
+			if expected != row {
+				return false, nil
+			}
+			row = to
+			return true, nil
+		}
+		f.svc.EnsureWorkflowRunning(context.Background(), "moved", "c1")
+		require.Equal(t, between, row)
+		require.Len(t, f.workflows.CompareAndSwapWorkflowStatusCalls(), 2+i)
+		require.Len(t, f.activity.EmitChatActivityIfChangedCalls(), 1)
+	}
+	require.Empty(t, f.workflows.UpdateWorkflowStatusCalls())
 }
 
 // A thread that completed or was cancelled closes its pending questions and

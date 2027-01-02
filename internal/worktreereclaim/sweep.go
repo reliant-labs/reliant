@@ -50,8 +50,9 @@ import (
 //   - A Reliant workspace's checkout is restored automatically, capture
 //     included, the next time its chat runs a tool (worktree.ensure).
 //
-// Never touched: main checkouts, bare repositories, a worktree locked by
-// anything but Reliant, one Reliant's archive protocol owns, one with a
+// Never touched: main checkouts, bare repositories, a worktree in a scratch
+// directory with a .keep file (scratch.go), a worktree locked by anything but
+// Reliant, one Reliant's archive protocol owns, one with a
 // nested repository, one holding ignored files that are not rebuildable
 // output, one a process or daemon work is using, and the daemon's own.
 //
@@ -231,6 +232,8 @@ const (
 	// ReasonCaptureMissing: the capture a reclaim made is gone (or no longer
 	// the commit it made) before the files were deleted, so nothing was.
 	ReasonCaptureMissing HeldReason = "capture_missing"
+	// ReasonKeepFile: its scratch directory has a KeepFile at its top.
+	ReasonKeepFile HeldReason = "keep_file"
 )
 
 // SweepEntry is one worktree in a report.
@@ -621,6 +624,10 @@ func (r *Reclaimer) precheckInto(ctx context.Context, e *SweepEntry, opts SweepO
 		e.Bytes = r.cachedSize(ctx, e.Path)
 		return
 	}
+	if why := r.scratchKeep(e.Path); why != "" {
+		e.hold(ReasonKeepFile, why)
+		return
+	}
 	if _, err := os.Lstat(e.Path); err != nil {
 		e.hold(ReasonUnverified, "its directory cannot be read: "+err.Error())
 		return
@@ -647,7 +654,7 @@ func (r *Reclaimer) precheckInto(ctx context.Context, e *SweepEntry, opts SweepO
 		return
 	}
 	e.LastActivity = last
-	if now.Sub(last) < opts.CleanIdle {
+	if now.Sub(last) < r.cleanIdleFor(e.Path, opts) {
 		e.hold(ReasonRecentlyActive, fmt.Sprintf("committed or checked out %s ago", now.Sub(last).Round(time.Minute)))
 		return
 	}
@@ -704,7 +711,7 @@ func (r *Reclaimer) evaluateDeepWith(ctx context.Context, e *SweepEntry, opts Sw
 	e.LastActivity = last
 	idle := now.Sub(last)
 	e.IdleSeconds = int64(idle / time.Second)
-	if idle < opts.CleanIdle {
+	if idle < r.cleanIdleFor(e.Path, opts) {
 		e.hold(ReasonRecentlyActive, fmt.Sprintf("a file changed %s ago", idle.Round(time.Minute)))
 		return
 	}

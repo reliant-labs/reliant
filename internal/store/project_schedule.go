@@ -104,6 +104,19 @@ func lockProjectDecision(ctx context.Context, db orm.Context, id string, decided
 // whose owner or org is no longer decided's is ErrOrgChanged
 // (lockProjectDecision). Run it in a transaction, first.
 func ScheduleProjectDeletion(ctx context.Context, db orm.Context, id, by string, deleteAfter time.Time, decided core.ProjectDecision) (core.ProjectDeletion, error) {
+	return scheduleProjectDeletion(ctx, db, id, by, deleteAfter, decided, recordProjectAppDeletion)
+}
+
+// recordAppsOnDelete records, in a schedule's transaction, what the deletion
+// wants for the project's apps.
+type recordAppsOnDelete func(ctx context.Context, db orm.Context, id, actor string, at time.Time) error
+
+// recordNoAppDeletion is a schedule that takes no app along, whoever's
+// credential runs it: the removal of a home a restore emptied.
+func recordNoAppDeletion(context.Context, orm.Context, string, string, time.Time) error { return nil }
+
+func scheduleProjectDeletion(ctx context.Context, db orm.Context, id, by string, deleteAfter time.Time, decided core.ProjectDecision,
+	recordApps recordAppsOnDelete) (core.ProjectDeletion, error) {
 	if err := lockProjectDecision(ctx, db, id, decided); err != nil {
 		return core.ProjectDeletion{}, err
 	}
@@ -123,7 +136,7 @@ func ScheduleProjectDeletion(ctx context.Context, db orm.Context, id, by string,
 		if err != nil {
 			return core.ProjectDeletion{}, err
 		}
-		if err := recordProjectAppDeletion(ctx, db, id, by, *rows[0].DeleteAfter); err != nil {
+		if err := recordApps(ctx, db, id, by, *rows[0].DeleteAfter); err != nil {
 			return core.ProjectDeletion{}, err
 		}
 		return core.ProjectDeletion{DeleteAfter: rows[0].DeleteAfter.UTC(), AlreadyScheduled: true, PausedTriggerIDs: paused}, nil
@@ -136,7 +149,7 @@ func ScheduleProjectDeletion(ctx context.Context, db orm.Context, id, by string,
 	if err != nil {
 		return core.ProjectDeletion{}, err
 	}
-	if err := recordProjectAppDeletion(ctx, db, id, by, deleteAfter); err != nil {
+	if err := recordApps(ctx, db, id, by, deleteAfter); err != nil {
 		return core.ProjectDeletion{}, err
 	}
 	return core.ProjectDeletion{DeleteAfter: deleteAfter.UTC(), PausedTriggerIDs: paused}, nil

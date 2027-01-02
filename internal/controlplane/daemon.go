@@ -37,15 +37,18 @@ func (c *client) SuspendDaemon(ctx context.Context, jwt, daemonID string) error 
 }
 
 // ResizeDaemon implements Service; see its contract.
-func (c *client) ResizeDaemon(ctx context.Context, jwt, daemonID, size string) error {
+func (c *client) ResizeDaemon(ctx context.Context, jwt, daemonID, size string) (controlplanev1.DaemonStatus, error) {
 	pbSize, ok := daemonSizes[strings.ToLower(strings.TrimSpace(size))]
 	if !ok {
-		return fmt.Errorf("unknown machine size %q: want one of s1, s2, m, l, xl, 2xl, 3xl", size)
+		return controlplanev1.DaemonStatus_DAEMON_STATUS_UNSPECIFIED, fmt.Errorf("unknown machine size %q: want one of s1, s2, m, l, xl, 2xl, 3xl", size)
 	}
 	req := connect.NewRequest(&daemonv1.ResizeDaemonRequest{DaemonId: daemonID, Size: pbSize})
 	attachAuthorization(req, "Bearer "+strings.TrimSpace(jwt))
-	_, err := c.daemons.ResizeDaemon(ctx, req)
-	return err
+	resp, err := c.daemons.ResizeDaemon(ctx, req)
+	if err != nil {
+		return controlplanev1.DaemonStatus_DAEMON_STATUS_UNSPECIFIED, err
+	}
+	return resp.Msg.GetDaemon().GetStatus(), nil
 }
 
 // SetDaemonIdleTimeout implements Service; see its contract.

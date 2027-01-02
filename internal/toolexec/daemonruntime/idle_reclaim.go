@@ -105,6 +105,14 @@ func idleRecoveryLease(staleWork time.Duration) func(context.Context, []string) 
 	}
 }
 
+// idleReclaimRemoves reports whether the idle reclaim removes anything on this
+// daemon. Off Linux it runs and holds everything: it cannot tell there whether
+// a process uses a directory (worktreereclaim.CheckProcessUse).
+func idleReclaimRemoves(cfg idlereclaim.Config, reaperEnabled bool, goos string) bool {
+	run, dryRun := cfg.Effective(reaperEnabled)
+	return run && !dryRun && goos == "linux"
+}
+
 // runIdleReclaim runs the idle reclaim until ctx is done, when its mode says
 // it runs on this daemon (mode auto: where the storage reaper runs).
 func runIdleReclaim(ctx context.Context, cfg idlereclaim.Config, reaperEnabled bool, sweepMode worktreereclaim.SweepMode) {

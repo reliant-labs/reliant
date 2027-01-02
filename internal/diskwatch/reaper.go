@@ -258,6 +258,7 @@ func (w *Watcher) RunReaper(ctx context.Context) {
 	ticker := time.NewTicker(reaperPollInterval)
 	defer ticker.Stop()
 	for {
+		w.reapLocksTick(ctx)
 		w.reaperTick(ctx)
 		// The caches the daemon alone creates, in both modes (owncaches.go).
 		w.ownCachesTick(ctx)
@@ -329,6 +330,7 @@ func (w *Watcher) runReaperOff(ctx context.Context) {
 	ticker := time.NewTicker(reaperPollInterval)
 	defer ticker.Stop()
 	for {
+		w.reapLocksTick(ctx)
 		w.reaperOffTick(ctx)
 		select {
 		case <-ctx.Done():

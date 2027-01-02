@@ -437,6 +437,12 @@ func newTriggerListCmd() *cobra.Command {
 					// scratch directory) a project (2026-12-15). A folder that
 					// is no project lists every project's triggers.
 					id, err := findProjectPathToID(cmd.Context(), conn, ".")
+					// Two projects at this folder are refused, not
+					// answered with every project's triggers.
+					var shared *sharedFolderError
+					if errors.As(err, &shared) {
+						return fmt.Errorf("%w with --project-id, or --all for every project's triggers", err)
+					}
 					if err == nil && id != "" {
 						projectID = id
 					}

@@ -63,7 +63,7 @@ func (m *MockAttachmentReader) GetAttachmentCalls() []MockAttachmentReaderGetAtt
 var _ AttachmentReader = (*MockAttachmentReader)(nil)
 
 // forge:section MockStore
-// forge:hash=b82f9ab1baaf5e24cbbcd2d8dac01c76877477d888fa443c8f4c46e6d9cff1f3
+// forge:hash=1f93c1dbf7eb70462909ca2ea79ecfe5b5df59e065cd42386cadfea34cd943c6
 
 // MockStore is a test mock for the Store interface.
 //
@@ -74,10 +74,20 @@ var _ AttachmentReader = (*MockAttachmentReader)(nil)
 // canonical "MockStore.<Method>Func not set" error.
 type MockStore struct {
 	contractkit.Recorder
+	GetAttachmentsByIDsFunc          func(context.Context, []string) ([]*db.Attachment, error)
 	ListContentBlocksFunc            func(context.Context, string) ([]*db.MessageContentBlock, error)
 	ListContentBlocksForMessagesFunc func(context.Context, []string) ([]*db.MessageContentBlock, error)
 	GetContextWindowFunc             func(context.Context, string) (*db.ContextWindow, error)
 	GetAttachmentFunc                func(context.Context, string) (*db.Attachment, error)
+}
+
+// GetAttachmentsByIDs records the call and delegates to GetAttachmentsByIDsFunc when set.
+func (m *MockStore) GetAttachmentsByIDs(ctx context.Context, ids []string) ([]*db.Attachment, error) {
+	m.Recorder.Record("GetAttachmentsByIDs", ctx, ids)
+	if m.GetAttachmentsByIDsFunc != nil {
+		return m.GetAttachmentsByIDsFunc(ctx, ids)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "GetAttachmentsByIDs")
 }
 
 // ListContentBlocks records the call and delegates to ListContentBlocksFunc when set.
@@ -114,6 +124,26 @@ func (m *MockStore) GetAttachment(ctx context.Context, id string) (*db.Attachmen
 		return m.GetAttachmentFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockStore", "GetAttachment")
+}
+
+// MockStoreGetAttachmentsByIDsCall is one recorded call of MockStore.GetAttachmentsByIDs, one
+// field per parameter.
+type MockStoreGetAttachmentsByIDsCall struct {
+	Ctx context.Context
+	Ids []string
+}
+
+// GetAttachmentsByIDsCalls returns every recorded GetAttachmentsByIDs call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetAttachmentsByIDs").
+func (m *MockStore) GetAttachmentsByIDsCalls() []MockStoreGetAttachmentsByIDsCall {
+	var out []MockStoreGetAttachmentsByIDsCall
+	for _, c := range m.Recorder.Calls("GetAttachmentsByIDs") {
+		var r MockStoreGetAttachmentsByIDsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Ids, _ = c.Args[1].([]string)
+		out = append(out, r)
+	}
+	return out
 }
 
 // MockStoreListContentBlocksCall is one recorded call of MockStore.ListContentBlocks, one

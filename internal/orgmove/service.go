@@ -52,6 +52,8 @@ const (
 	// DetailOwnsHostedApp: the project owns a hosted app, which cannot
 	// move with it.
 	DetailOwnsHostedApp = core.ReasonProjectOwnsHostedApp
+	// DetailOtherOwners: the project has a second owner, who would lose it.
+	DetailOtherOwners = core.ReasonProjectHasOtherOwners
 	// DetailControlPlaneUnavailable: this deployment's control plane cannot
 	// take a move (no service, or no identity to call it with).
 	DetailControlPlaneUnavailable = "control_plane_unavailable"
@@ -164,6 +166,8 @@ func (s *service) Commit(ctx context.Context, moveID string) (Outcome, error) {
 		return Outcome{Abort: true, Detail: DetailPipelineEnrolled}, nil
 	case errors.Is(err, core.ErrProjectOwnsHostedApp):
 		return Outcome{Abort: true, Detail: DetailOwnsHostedApp}, nil
+	case errors.Is(err, core.ErrProjectHasOtherOwners):
+		return Outcome{Abort: true, Detail: DetailOtherOwners}, nil
 	case errors.Is(err, core.ErrProjectOrgMoveState):
 		m, getErr := s.deps.Store.GetProjectOrgMove(ctx, moveID)
 		if getErr != nil {

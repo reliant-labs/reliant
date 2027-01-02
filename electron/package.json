@@ -1,6 +1,6 @@
 {
   "name": "reliant",
-  "version": "1.101.0",
+  "version": "1.103.0",
   "description": "AI-powered coding assistant with intelligent agents for professional software development",
   "author": "Reliant Labs <support@reliantlabs.io>",
   "homepage": "https://reliantlabs.io",
@@ -43,7 +43,7 @@
   },
   "dependencies": {
     "@opentelemetry/api": "^1.10.0",
-    "@reliantlabs/forge-web-runtime": "^0.14.16",
+    "@reliantlabs/forge-web-runtime": "^0.14.17",
     "dotenv": "^17.4.2",
     "electron-log": "^5.5.0",
     "electron-updater": "^6.8.11",

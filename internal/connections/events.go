@@ -43,8 +43,11 @@ type eventLog interface {
 	AppendConnectionEvent(ctx context.Context, ev core.ConnectionEvent) error
 }
 
+// appendBestEffort outlives the caller's request, but not auditInsertTimeout.
 func appendBestEffort(ctx context.Context, log eventLog, ev core.ConnectionEvent) {
-	if err := log.AppendConnectionEvent(context.WithoutCancel(ctx), ev); err != nil {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditInsertTimeout)
+	defer cancel()
+	if err := log.AppendConnectionEvent(ctx, ev); err != nil {
 		slog.WarnContext(ctx, "connection audit event not recorded", "kind", ev.Kind, "connection_id", ev.ConnectionID, "error", err)
 	}
 }
