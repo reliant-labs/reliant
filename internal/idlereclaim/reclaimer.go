@@ -4,7 +4,6 @@ package idlereclaim
 import (
 	"context"
 	"fmt"
-	"os"
 	"path/filepath"
 	"sync"
 	"time"
@@ -98,13 +97,7 @@ func (r *Reclaimer) floors() Config {
 
 // DefaultScratchRoot is ~/.reliant/scratch, the directory the system prompt
 // gives each chat a directory under.
-func DefaultScratchRoot() (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(home, ".reliant", "scratch"), nil
-}
+func DefaultScratchRoot() (string, error) { return worktreereclaim.DefaultScratchRoot() }
 
 // NewReclaimer returns a reclaimer over the default roots with the default
 // dependencies: the ones a CLI process can have (no lease, no recorded use).

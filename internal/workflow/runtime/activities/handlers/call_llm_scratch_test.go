@@ -2,13 +2,16 @@
 package handlers
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/idlereclaim"
+	"github.com/reliant-labs/reliant/internal/worktreereclaim"
 )
 
 // A sub-agent gets a scratch subdirectory of its own, named by its agent id,
@@ -62,8 +65,13 @@ func TestScratchDirGuidance_IsTheSameForEveryAgent(t *testing.T) {
 func TestScratchDirGuidance_NamesTheLifecycleAndTheKeepMarker(t *testing.T) {
 	t.Parallel()
 	guidance := scratchDirGuidance(&db.Chat{ID: "chat-123"})
-	assert.Contains(t, guidance, "after 2 days unused")
-	assert.Contains(t, guidance, "after 7 days unused")
+	// The limits the clean-ups apply, not numbers of this test's own: the
+	// idle reclaim's defaults, and the machine sweep's for a scratch worktree
+	// (worktreereclaim, TestSweepWaitsThePromisedTimeInScratch).
+	days := func(d time.Duration) string { return fmt.Sprintf("after %g days unused", d.Hours()/24) }
+	assert.Equal(t, idlereclaim.DefaultScratchStripIdle, worktreereclaim.DefaultScratchStripIdle)
+	assert.Contains(t, guidance, days(worktreereclaim.DefaultScratchStripIdle)+" it deletes the node_modules, build output and clean, pushed git worktrees")
+	assert.Contains(t, guidance, days(idlereclaim.DefaultScratchRemoveIdle))
 	assert.Contains(t, guidance, "`"+idlereclaim.KeepFile+"`")
 }
 
