@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package cmd
+package usercmd
 
 import (
 	"context"
@@ -17,8 +17,8 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
-	"github.com/reliant-labs/reliant/cmd/reliant/usercmd"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/workflow/builtin"
 )
 
 // `reliant trigger activate` turns on the triggers a workflow declares in its
@@ -225,7 +225,7 @@ pause. Resume with activate; remove one activation with delete.`,
 			if projectID == "" && projectPath != "" {
 				// Found, never created: a folder that is no project has
 				// no activations to pause.
-				id, err := usercmd.FindProjectPathToID(cmd.Context(), conn, projectPath)
+				id, err := findProjectPathToID(cmd.Context(), conn, projectPath)
 				if err != nil {
 					return fmt.Errorf("resolving project %q: %w", projectPath, err)
 				}
@@ -285,7 +285,7 @@ func (f *activateFlags) resolve(ctx context.Context, cmd *cobra.Command, conn *c
 		if path == "" {
 			path = "."
 		}
-		id, err := usercmd.ResolveProjectPathToID(ctx, conn, path)
+		id, err := resolveProjectPathToID(ctx, conn, path)
 		if err != nil {
 			return nil, fmt.Errorf("resolving project %q: %w", path, err)
 		}
@@ -301,9 +301,9 @@ func (f *activateFlags) resolve(ctx context.Context, cmd *cobra.Command, conn *c
 	if f.machine != "" {
 		lister := f.daemonLister
 		if lister == nil {
-			lister = newDaemonRegistryClient(conn)
+			lister = NewDaemonRegistryClient(conn)
 		}
-		id, err := resolveTriggerDaemon(ctx, lister, f.machine)
+		id, err := ResolveTriggerDaemon(ctx, lister, f.machine)
 		if err != nil {
 			return nil, err
 		}
@@ -312,7 +312,7 @@ func (f *activateFlags) resolve(ctx context.Context, cmd *cobra.Command, conn *c
 	if f.machinePool != "" {
 		lister := f.poolLister
 		if lister == nil {
-			lister = newDaemonRegistryClient(conn)
+			lister = NewDaemonRegistryClient(conn)
 		}
 		id, err := resolveMachinePool(ctx, lister, f.machinePool)
 		if err != nil {
@@ -541,7 +541,7 @@ func workflowOutcomeLabel(o reliantv1.WorkflowTriggerOutcome) string {
 // is named autopilot-oncall" and no word of builtin://autopilot-oncall
 // (TL-45). Empty when the name has a scheme or no built-in has it.
 func builtinRefHint(workflow string) string {
-	if ref := normalizeRunWorkflowRef(workflow); ref != workflow {
+	if ref := NormalizeRunWorkflowRef(workflow); ref != workflow {
 		return fmt.Sprintf("\n  a built-in workflow is named %q: did you mean --workflow %s?", workflow, ref)
 	}
 	return ""
@@ -559,4 +559,18 @@ func activateFailure(workflow string, results []*reliantv1.WorkflowTriggerResult
 			workflow, strings.Join(left, ", "))
 	}
 	return fmt.Errorf("workflow %q was not enabled; nothing new is running (see the reasons above)", workflow)
+}
+
+// NormalizeRunWorkflowRef maps bare builtin names ("forge-one-shot") to the
+// builtin://<name> refs the web app sends. Refs that already carry a scheme,
+// and names that do not match a builtin (user drafts / project workflows,
+// which StartChat resolves by slug), pass through unchanged.
+func NormalizeRunWorkflowRef(name string) string {
+	if strings.Contains(name, "://") {
+		return name
+	}
+	if _, err := builtin.BuiltinWorkflowsFS.ReadFile(name + ".yaml"); err == nil {
+		return "builtin://" + name
+	}
+	return name
 }

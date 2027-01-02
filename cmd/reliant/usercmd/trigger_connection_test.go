@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package cmd
+package usercmd
 
 import (
 	"context"
@@ -12,18 +12,19 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn/cliconntest"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 )
 
-// fakeConnections is the ConnectionService read behind `trigger get`'s
+// fakeTriggerConnections is the ConnectionService read behind `trigger get`'s
 // Connection line.
-type fakeConnections struct {
+type fakeTriggerConnections struct {
 	reliantv1connect.UnimplementedConnectionServiceHandler
 	conns []*reliantv1.Connection
 }
 
-func (f *fakeConnections) GetConnection(_ context.Context, r *connect.Request[reliantv1.GetConnectionRequest]) (*connect.Response[reliantv1.GetConnectionResponse], error) {
+func (f *fakeTriggerConnections) GetConnection(_ context.Context, r *connect.Request[reliantv1.GetConnectionRequest]) (*connect.Response[reliantv1.GetConnectionResponse], error) {
 	for _, c := range f.conns {
 		if c.GetId() != r.Msg.GetId() {
 			continue
@@ -54,10 +55,10 @@ func (f *oneTriggerService) ListTriggers(context.Context, *connect.Request[relia
 	return connect.NewResponse(&reliantv1.ListTriggersResponse{Triggers: []*reliantv1.Trigger{f.trigger}}), nil
 }
 
-func newConnectionsServer(t *testing.T, trigger *reliantv1.Trigger) {
+func newTriggerConnectionServer(t *testing.T, trigger *reliantv1.Trigger) {
 	t.Helper()
-	isolateCLI(t)
-	fake := &fakeConnections{conns: []*reliantv1.Connection{
+	cliconntest.Isolate(t)
+	fake := &fakeTriggerConnections{conns: []*reliantv1.Connection{
 		{Id: "conn-gh", IntegrationId: "github", Name: "work", AccountLabel: "octocat", IsDefault: true,
 			Status: reliantv1.ConnectionStatus_CONNECTION_STATUS_ACTIVE, OwnerKind: reliantv1.ConnectionOwnerKind_CONNECTION_OWNER_KIND_USER},
 		{Id: "conn-slack", IntegrationId: "slack", Name: "acme-slack", AccountLabel: "acme",
@@ -72,7 +73,7 @@ func newConnectionsServer(t *testing.T, trigger *reliantv1.Trigger) {
 	mux.Handle(p, h)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	loginFor(t, srv.URL, fakeLoginToken)
+	cliconntest.LoginFor(t, srv.URL, fakeLoginToken)
 	t.Setenv(cliconn.EnvServerURL, srv.URL)
 }
 
@@ -84,22 +85,22 @@ func TestTriggerGetNamesTheConnection(t *testing.T) {
 	trig := &reliantv1.Trigger{Id: "trg-1", Name: "pr-review · opened", ProjectId: "p", Enabled: true, ConnectionId: &connID,
 		ActingIdentity: reliantv1.ActingIdentity_ACTING_IDENTITY_APP,
 		Source:         &reliantv1.Trigger_Integration{Integration: &reliantv1.IntegrationSource{Integration: "github"}}}
-	newConnectionsServer(t, trig)
+	newTriggerConnectionServer(t, trig)
 
-	stdout, stderr, err := executeRootSplit(t, "trigger", "get", "trg-1")
+	stdout, stderr, err := execute(t, "trigger", "get", "trg-1")
 	require.NoError(t, err, stderr)
 	assert.Regexp(t, `Connection: +github · octocat \("work"\) conn-gh\n`, stdout)
 	assert.Regexp(t, `Acting as: +app \(the Reliant GitHub App's bot\)`, stdout)
 
 	orgConn, org := "conn-org", "org-1"
 	trig.ConnectionId, trig.OrgId = &orgConn, &org
-	stdout, stderr, err = executeRootSplit(t, "trigger", "get", "trg-1")
+	stdout, stderr, err = execute(t, "trigger", "get", "trg-1")
 	require.NoError(t, err, stderr)
 	assert.Contains(t, stdout, `slack · acme-bot ("acme bot") conn-org, the organization's`)
 
 	gone := "conn-deleted"
 	trig.ConnectionId = &gone
-	stdout, stderr, err = executeRootSplit(t, "trigger", "get", "trg-1")
+	stdout, stderr, err = execute(t, "trigger", "get", "trg-1")
 	require.NoError(t, err, stderr)
 	assert.Regexp(t, `Connection: +conn-deleted\n`, stdout, "a connection that does not read degrades to its id")
 }
