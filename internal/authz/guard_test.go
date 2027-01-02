@@ -641,6 +641,7 @@ var projectMemberReadersAllowed = map[string]string{
 	"internal/authz/":                    "the rule itself (Grants)",
 	"internal/db/core/project_member.go": "the row's limit (core.MaxProjectMembers)",
 	"internal/accountpurge/":             "deletes a purged user's rows",
+	"internal/memory/scope.go":           "candidate projects for the Memory page, each then decided by ReadProjectAccess",
 	"internal/app/":                      "wires the store into authz (SetProcessGrants)",
 	"internal/viewertest/":               "the viewer-matrix fixture; imported by _test.go files only",
 }

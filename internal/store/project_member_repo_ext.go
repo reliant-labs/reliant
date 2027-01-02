@@ -39,6 +39,24 @@ func ProjectGrants(ctx context.Context, db orm.Context, userID string, projectID
 	return held, nil
 }
 
+// ProjectMemberProjectIDs is the projects userID was named on, newest name
+// first, at most 200: candidates for a list that crosses organizations. Like
+// ProjectGrants it says nothing of whether a name admits anyone; the caller
+// decides each project through authz.
+func ProjectMemberProjectIDs(ctx context.Context, db orm.Context, userID string) ([]string, error) {
+	if userID == "" {
+		return nil, nil
+	}
+	var ids []string
+	if err := db.Bun().NewSelect().TableExpr(ProjectMemberTableName).Column(ProjectMemberFieldProjectID).
+		Where("user_id = ?", userID).
+		OrderExpr("created_at DESC").Limit(200).
+		Scan(ctx, &ids); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("project member: reading the projects naming a person: %w", err)
+	}
+	return ids, nil
+}
+
 // ProjectMemberExtra carries fields on ProjectMember that are NOT columns —
 // computed values, transient state, anything derived rather than stored.
 //

@@ -278,10 +278,11 @@ func (s *service) projectGrant(ctx context.Context, g *memscope.Grant, projectID
 }
 
 // ownSurfacesGrant is the actor reading their own memory with no chat (the
-// Memory page, a run acting for its owner): every personal fact, every
-// project they can read (their own, those shared with their orgs and those
-// they were named on), and their orgs' facts. Their orgs are the ones membership names (membershipOrgs)
-// and those of what they own, each kept only while they are a live member.
+// Memory page, a run acting for its owner): every personal fact; the projects
+// they own, those shared with the orgs below and those they were named on, in
+// any org; and their orgs' facts. Their orgs are the ones membership names
+// (membershipOrgs), those of what they own and those of the projects naming
+// them, each kept only while they are a live member.
 func (s *service) ownSurfacesGrant(ctx context.Context, g *memscope.Grant) ([]*core.Project, error) {
 	own, err := store.ListProjects(ctx, s.deps.DB, core.ProjectFilters{UserID: g.Actor, All: true})
 	if err != nil {
@@ -303,12 +304,20 @@ func (s *service) ownSurfacesGrant(ctx context.Context, g *memscope.Grant) ([]*c
 		}
 		candidates = append(candidates, projectIDs(shared)...)
 	}
-	projects, err := s.readableProjects(ctx, g.Actor, candidates)
+	// A name may be on a project of an org none of the above finds. It is
+	// only a candidate: authz decides it like any other.
+	namedOn, err := store.ProjectMemberProjectIDs(ctx, s.deps.DB, g.Actor)
+	if err != nil {
+		return nil, err
+	}
+	projects, err := s.readableProjects(ctx, g.Actor, append(candidates, namedOn...))
 	if err != nil {
 		return nil, err
 	}
 	g.Personal = true
-	g.Orgs = orgs
+	// Taken from the projects authz admitted, so a name that admits nothing (a
+	// software credential, an org the person has left) adds no org's facts.
+	g.Orgs = memberOrgs(ctx, g.Actor, append(orgs, projectOrgs(projects)...))
 	g.Projects = projectIDs(projects)
 	// The Memory page's Review tab shows an org's proposals to its
 	// administrators, who approve them there.
