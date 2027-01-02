@@ -41,7 +41,7 @@ func TestToolsFactory_PlanningAnnouncesThroughRefetch(t *testing.T) {
 	repo, cleanup := setupTestDB(t)
 	defer cleanup()
 	chatID := uuid.NewString()
-	createTestChat(t, repo, chatID)
+	createPlanChat(t, repo, chatID)
 	rc := createTestContext(t, chatID)
 	refetch := &toolRefetchRecorder{}
 	plans := planningtest.New(t, repo)

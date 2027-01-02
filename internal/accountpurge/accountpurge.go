@@ -255,6 +255,14 @@ var purgeSteps = []step{
 	{"threads_fork_pointers", `
 		UPDATE threads SET fork_at_message_id = NULL WHERE chat_id IN (
 			SELECT id FROM chats WHERE user_id = $1) AND fork_at_message_id IS NOT NULL`},
+	// The agent's plans for the user's chats, found through the chats' threads
+	// (or by a chat's own id) while those are still there; their tasks and the
+	// tasks' dependencies cascade. Plans of the user's projects go with them
+	// below.
+	{"plans_of_chats", `
+		DELETE FROM plans WHERE thread_id = ANY(ARRAY(
+			SELECT t.id FROM threads t JOIN chats c ON c.id = t.chat_id WHERE c.user_id = $1
+			UNION ALL SELECT id FROM chats WHERE user_id = $1))`},
 	{"messages", `
 		DELETE FROM messages WHERE chat_id IN (SELECT id FROM chats WHERE user_id = $1)`},
 	{"threads", `
@@ -403,6 +411,13 @@ var purgeSteps = []step{
 	{"worktrees", `
 		DELETE FROM worktrees WHERE project_id IN (SELECT id FROM projects WHERE user_id = $1)`},
 	{"projects", `DELETE FROM projects WHERE user_id = $1`},
+	// The org feed keeps its rows, so its sequence has no gaps, and loses the
+	// titles and data under the user's id. Deleting a chat or project empties
+	// its own (org_feed_empty_deleted); this also reaches the rows of ones the
+	// user deleted before. After both, whose deletes wait for any writer.
+	{"org_updates", `
+		UPDATE org_updates SET title = NULL, data = '{}'
+		WHERE owner_user_id = $1 AND (title IS NOT NULL OR data <> '{}')`},
 	// A person's private project groups are theirs alone (their members
 	// went with the projects above, or are other people's projects, which
 	// a member row only names). An org group they created holds other

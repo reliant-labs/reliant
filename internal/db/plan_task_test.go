@@ -63,6 +63,10 @@ func createTestChat(t *testing.T, repo *TestDB) string {
 	if err := store.InsertChat(context.Background(), repo.ORM(), chat); err != nil {
 		t.Fatalf("failed to create chat: %v", err)
 	}
+	// Its root thread, under the chat's own id: the plans here are written on it.
+	if _, err := store.InsertThread(context.Background(), repo.ORM(), &Thread{ID: chatID, ChatID: chatID, CreatedAt: time.Now()}); err != nil {
+		t.Fatalf("failed to create thread: %v", err)
+	}
 	return chatID
 }
 

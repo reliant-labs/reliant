@@ -137,9 +137,10 @@ func ListPlansByChatID(ctx context.Context, db orm.Context, chatID string) ([]*c
 //
 // Both source CTEs are MATERIALIZED (each is read twice, and carries a
 // volatile gen_random_uuid()), so every row's new id is drawn once and the
-// task inserts see the same plan ids the plan inserts wrote. tasks.plan_id and
-// tasks.parent_task_id carry no foreign key, so the order of the two inserts
-// does not matter.
+// task inserts see the same plan ids the plan inserts wrote. The foreign key
+// on tasks.plan_id is checked after the whole statement, and
+// tasks.parent_task_id has none, so the order of the two inserts does not
+// matter.
 const copyChatPlansToThreadSQL = `
 WITH src_plans AS MATERIALIZED (
     SELECT p.id, p.title, p.description, p.complexity,
@@ -266,8 +267,8 @@ func ReplacePlan(ctx context.Context, db orm.Context, p *core.Plan) error {
 	return nil
 }
 
-// RemovePlan deletes the plan row alone (tasks.plan_id has no foreign key).
-// A missing plan is not an error.
+// RemovePlan deletes the plan; its tasks and their dependencies go with it
+// (ON DELETE CASCADE). A missing plan is not an error.
 func RemovePlan(ctx context.Context, db orm.Context, id string) error {
 	if err := DeletePlan(ctx, db, id); err != nil && !errors.Is(err, orm.ErrNoRows) {
 		return err

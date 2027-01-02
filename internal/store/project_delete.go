@@ -210,6 +210,16 @@ var chatPurgeSteps = []struct{ name, sql string }{
 	// Lists the files the messages named as it deletes them (deleteAgentMessages).
 	{"agent_messages", deleteAgentMessages(`chat_id = ANY(?0)`)},
 
+	// The agent's plans, on any of these chats' threads or stored under a
+	// chat's own id; their tasks and the tasks' dependencies cascade. Before
+	// threads, which is how they are found. A branch's copies are on the
+	// branch's threads and stay.
+	{"plans", `
+		DELETE FROM plans
+		WHERE thread_id = ANY(ARRAY(
+			SELECT id FROM threads WHERE chat_id = ANY(?0)
+			UNION ALL SELECT unnest(?0::text[])))`},
+
 	// messages.thread_id RESTRICTs threads, so messages precede threads.
 	{"messages", `DELETE FROM messages WHERE chat_id = ANY(?0)`},
 	{"threads", `DELETE FROM threads WHERE chat_id = ANY(?0)`},

@@ -75,7 +75,9 @@ func (b *dependencyBoards) plan(ctx *rctx.ToolContext, titles ...string) depende
 
 func (b *dependencyBoards) board(userID, orgID string, titles ...string) dependencyBoard {
 	b.t.Helper()
-	return b.plan(createTestContext(b.t, b.chat(userID, orgID)), titles...)
+	chat := b.chat(userID, orgID)
+	ensureThread(b.t, b.repo, chat, chat)
+	return b.plan(createTestContext(b.t, chat), titles...)
 }
 
 func (b *dependencyBoards) add(ctx *rctx.ToolContext, from, to string) string {

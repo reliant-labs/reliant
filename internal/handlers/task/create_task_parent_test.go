@@ -26,7 +26,7 @@ func TestCreateTaskParentIsATaskOfThePlan(t *testing.T) {
 	plans := planningtest.New(t, repo)
 	now := time.Now().UTC().Truncate(time.Second)
 
-	otherPlan := &db.Plan{ID: uuid.NewString(), ThreadID: uuid.NewString(), Title: "other", CreatedAt: now, UpdatedAt: now}
+	otherPlan := &db.Plan{ID: uuid.NewString(), ThreadID: f.Transcript.ThreadID, Title: "other", CreatedAt: now, UpdatedAt: now}
 	require.NoError(t, plans.CreatePlan(context.Background(), otherPlan))
 	task := func(planID string) string {
 		id := uuid.NewString()

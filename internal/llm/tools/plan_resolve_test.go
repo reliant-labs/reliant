@@ -32,6 +32,14 @@ func ensureThread(t *testing.T, repo *db.TestDB, chatID, threadID string) {
 	require.NoError(t, err)
 }
 
+// createPlanChat is createTestChat with the chat's root thread, under the
+// chat's own id: the thread createTestContext's plans are written on.
+func createPlanChat(t *testing.T, repo *db.TestDB, chatID string) {
+	t.Helper()
+	createTestChat(t, repo, chatID)
+	ensureThread(t, repo, chatID, chatID)
+}
+
 // spawnChildThread creates a thread parented to parentID, the shape the spawn
 // path produces: a fresh thread of its own, linked to the thread that spawned
 // it.
@@ -67,7 +75,7 @@ func TestPlanReadThrough_SubAgentSeesParentBoard(t *testing.T) {
 	defer cleanup()
 
 	chatID := uuid.New().String()
-	createTestChat(t, repo, chatID)
+	createPlanChat(t, repo, chatID)
 	parentCtx := createTestContext(t, chatID)
 
 	// The parent plans and delegates: three tasks that share no dependency.
@@ -142,7 +150,7 @@ func TestPlanReadThrough_OwnPlanWins(t *testing.T) {
 	defer cleanup()
 
 	chatID := uuid.New().String()
-	createTestChat(t, repo, chatID)
+	createPlanChat(t, repo, chatID)
 	parentCtx := createTestContext(t, chatID)
 
 	_, err := (&CreatePlanTool{repo: repo, plans: planningtest.New(t, repo)}).Execute(parentCtx, CreatePlanParams{
@@ -183,7 +191,7 @@ func TestPlanReadThrough_ReadySetIsStatedAsFanOut(t *testing.T) {
 	defer cleanup()
 
 	chatID := uuid.New().String()
-	createTestChat(t, repo, chatID)
+	createPlanChat(t, repo, chatID)
 	ctx := createTestContext(t, chatID)
 
 	// Fan-out: three tasks blocked by one, then all ready together.

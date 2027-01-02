@@ -33,7 +33,7 @@ func TestUpdateTask_SubAgentsUpdateOnlyTheirOwnTask(t *testing.T) {
 	defer cleanup()
 
 	chatID := uuid.New().String()
-	createTestChat(t, repo, chatID)
+	createPlanChat(t, repo, chatID)
 	parentCtx := createTestContext(t, chatID)
 
 	_, err := (&CreatePlanTool{repo: repo, plans: planningtest.New(t, repo)}).Execute(parentCtx, CreatePlanParams{
@@ -97,7 +97,7 @@ func TestUpdateTask_SubAgentsUpdateOnlyTheirOwnTask(t *testing.T) {
 
 	// A plan in another chat is outside every chain here.
 	otherChat := uuid.New().String()
-	createTestChat(t, repo, otherChat)
+	createPlanChat(t, repo, otherChat)
 	_, err = (&CreatePlanTool{repo: repo, plans: planningtest.New(t, repo)}).Execute(createTestContext(t, otherChat), CreatePlanParams{
 		Title: "Elsewhere", Description: "Another chat's plan", Complexity: "simple",
 		Tasks: []TaskInput{{Title: "Not yours"}},
@@ -135,7 +135,7 @@ func TestUpdateTask_ConcurrentClaimsHaveOneWinner(t *testing.T) {
 	defer cleanup()
 
 	chatID := uuid.New().String()
-	createTestChat(t, repo, chatID)
+	createPlanChat(t, repo, chatID)
 	_, err := (&CreatePlanTool{repo: repo, plans: planningtest.New(t, repo)}).Execute(createTestContext(t, chatID), CreatePlanParams{
 		Title: "Race", Description: "One free task", Complexity: "simple", Tasks: []TaskInput{{Title: "Contested"}},
 	})
@@ -191,7 +191,7 @@ func TestScopeTaskForThread_ReadFailureIsAnError(t *testing.T) {
 	repo, cleanup := setupTestDB(t)
 	defer cleanup()
 	chatID := uuid.New().String()
-	createTestChat(t, repo, chatID)
+	createPlanChat(t, repo, chatID)
 	_, err := (&CreatePlanTool{repo: repo, plans: planningtest.New(t, repo)}).Execute(createTestContext(t, chatID), CreatePlanParams{
 		Title: "P", Description: "d", Complexity: "simple", Tasks: []TaskInput{{Title: "T"}},
 	})
