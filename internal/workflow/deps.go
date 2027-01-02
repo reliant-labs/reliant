@@ -33,6 +33,7 @@ type PausedRuns interface {
 	WorkflowLoader
 	ListChatHolds(ctx context.Context, chatID string) ([]core.ChatHold, error)
 	ListRunHolds(ctx context.Context, workflowID string) ([]core.ChatHold, error)
+	LockChatForDecision(ctx context.Context, chatID string) (func(), error)
 }
 
 // WorkflowLoader reads a workflow row by id. store.WorkflowExtStore

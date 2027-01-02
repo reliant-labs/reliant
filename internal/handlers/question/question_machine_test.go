@@ -46,7 +46,7 @@ func newPendingQuestionFixture(t *testing.T) *pendingQuestionFixture {
 			AnswerQuestionOwingDeliveryFunc: func(context.Context, string, *string, string, bool, time.Duration) (bool, error) { return true, nil },
 			OwedAnswerFunc:                  func(context.Context, string) (*store.DueAnswer, error) { return nil, nil },
 		},
-		signals: &question.MockSignaler{RefuseWhileHeldFunc: func(context.Context, string) error { return nil }, SignalWithRecoveryFunc: func(context.Context, string, string, interface{}, map[string]interface{}) error {
+		signals: &question.MockSignaler{RefuseWhileHeldFunc: func(context.Context, string) error { return nil }, SaveDecisionFunc: func(ctx context.Context, _ string, save func(context.Context) error) error { return save(ctx) }, SignalWithRecoveryFunc: func(context.Context, string, string, interface{}, map[string]interface{}) error {
 			return nil
 		}},
 	}

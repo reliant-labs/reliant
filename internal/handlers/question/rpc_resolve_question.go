@@ -98,7 +98,9 @@ func (s *Service) resolvePending(
 	question *db.Question,
 	userID, action, response string,
 ) (*connect.Response[reliantv1.ResolveQuestionResponse], error) {
-	// Nothing is saved in a held chat: the question stays open.
+	// Nothing is saved in a held chat: the question stays open. Asked again
+	// where the answer is saved (SaveDecision), and for one that is a message
+	// by the send.
 	if err := s.deps.Signals.RefuseWhileHeld(ctx, chat.ID); err != nil {
 		return nil, err
 	}
@@ -151,7 +153,7 @@ func (s *Service) resolvePending(
 	// whoever takes the answer to the run (this request, the reconciler, or the
 	// run itself at its time limit) finds the message its next turn reads.
 	resolved := false
-	err := s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
+	save := func(txCtx context.Context) error {
 		var err error
 		resolved, err = s.deps.Resolver.AnswerQuestionOwingDelivery(txCtx, question.ID, responseData, answeredBy, false, waitingAnswerLease)
 		if err != nil || !resolved {
@@ -161,6 +163,9 @@ func (s *Service) resolvePending(
 			return nil
 		}
 		return questions.SaveReply(txCtx, s.deps.Repo, s.deps.Writer, question, *responseData)
+	}
+	err := s.deps.Signals.SaveDecision(ctx, chat.ID, func(ctx context.Context) error {
+		return s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), save)
 	})
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to resolve question"))

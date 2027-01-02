@@ -177,6 +177,10 @@ func newPauseServiceOver(tc client.Client, repo *mockPauseRepo) *PauseService {
 	return NewPauseService(PauseServiceDeps{Temporal: tc, Store: repo, Workflows: repo, Updates: repo})
 }
 
+func (m *mockPauseRepo) LockChatForDecision(context.Context, string) (func(), error) {
+	return func() {}, nil
+}
+
 func (m *mockPauseRepo) ListChatHolds(context.Context, string) ([]core.ChatHold, error) {
 	return m.holds, m.holdsErr
 }

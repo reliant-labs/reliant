@@ -886,6 +886,13 @@ func ignoreNotFound(err error) error {
 type WorkflowExtra struct {
 }
 
+// LockChatForDecision takes chatID's run-control lock (LockChatRunControl) for a
+// decision about to be saved, and returns the func that releases it. Whoever
+// sets a hold takes the same lock.
+func LockChatForDecision(ctx context.Context, db orm.Context, chatID string) (func(), error) {
+	return LockChatRunControl(ctx, db, chatID)
+}
+
 // ListChatHolds is what chatID is held for (chat_holds), the reasons that still
 // apply first; none when the chat is not held.
 func ListChatHolds(ctx context.Context, db orm.Context, chatID string) ([]core.ChatHold, error) {

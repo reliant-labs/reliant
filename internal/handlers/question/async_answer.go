@@ -758,7 +758,11 @@ func (s *Service) recordAsyncAnswer(
 	if responseData != "" {
 		stored = &responseData
 	}
-	answered, err := s.deps.Resolver.AnswerQuestion(ctx, question.ID, stored, answeredBy)
+	answered := false
+	err := s.deps.Signals.SaveDecision(ctx, chat.ID, func(ctx context.Context) (err error) {
+		answered, err = s.deps.Resolver.AnswerQuestion(ctx, question.ID, stored, answeredBy)
+		return err
+	})
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to resolve question"))
 	}

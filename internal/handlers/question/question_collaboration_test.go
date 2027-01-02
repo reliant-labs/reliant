@@ -130,7 +130,7 @@ func newQService(t *testing.T, on bool, gate ReplyGate, q *db.Question, wins boo
 			return nil, nil
 		}},
 		Refetch: &MockUserRefetch{EmitUserRefetchFunc: func(context.Context, string, core.RefetchType, core.RefetchOpts) error { return nil }},
-		Signals: &MockSignaler{RefuseWhileHeldFunc: func(context.Context, string) error { return nil }, SignalWithRecoveryFunc: func(context.Context, string, string, interface{}, map[string]interface{}) error {
+		Signals: &MockSignaler{RefuseWhileHeldFunc: func(context.Context, string) error { return nil }, SaveDecisionFunc: func(ctx context.Context, _ string, save func(context.Context) error) error { return save(ctx) }, SignalWithRecoveryFunc: func(context.Context, string, string, interface{}, map[string]interface{}) error {
 			calls.signalled = append(calls.signalled, len(calls.answered))
 			return nil
 		}},

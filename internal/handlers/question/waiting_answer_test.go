@@ -34,6 +34,9 @@ type runSignals struct {
 }
 
 func (s *runSignals) RefuseWhileHeld(context.Context, string) error { return nil }
+func (s *runSignals) SaveDecision(ctx context.Context, _ string, save func(context.Context) error) error {
+	return save(ctx)
+}
 
 func (s *runSignals) SignalWithRecovery(ctx context.Context, _, _ string, data interface{}, _ map[string]interface{}) error {
 	s.mu.Lock()

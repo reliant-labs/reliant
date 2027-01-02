@@ -76,7 +76,7 @@ func TestGuestAnswer_IsAcceptedInAPersonallyFundedChat(t *testing.T) {
 		Resolver: questions.NewFromRepo(f.repo), Questions: store.NewQuestionExtStore(f.repo.ORM()),
 		Attendance: &question.MockChatAttendance{}, Mailbox: &question.MockMailbox{},
 		Refetch: &question.MockUserRefetch{EmitUserRefetchFunc: func(context.Context, string, core.RefetchType, core.RefetchOpts) error { return nil }},
-		Signals: &question.MockSignaler{RefuseWhileHeldFunc: func(context.Context, string) error { return nil }, SignalWithRecoveryFunc: func(context.Context, string, string, interface{}, map[string]interface{}) error {
+		Signals: &question.MockSignaler{RefuseWhileHeldFunc: func(context.Context, string) error { return nil }, SaveDecisionFunc: func(ctx context.Context, _ string, save func(context.Context) error) error { return save(ctx) }, SignalWithRecoveryFunc: func(context.Context, string, string, interface{}, map[string]interface{}) error {
 			return nil
 		}},
 		Collaboration: f.deps.Collaboration, Replies: chats,

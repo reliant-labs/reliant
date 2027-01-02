@@ -231,6 +231,24 @@ func (ps *PauseService) RefuseWhileHeld(ctx context.Context, chatID string) erro
 	return chathold.Check(ctx, ps.workflows, chatID)
 }
 
+// SaveDecision runs save, which saves a decision of a person in chatID, unless
+// the chat is held. Setting a hold takes the same lock, so no decision is saved
+// beside one. The lock comes before save's transaction: a serializable one that
+// waited for it inside would still read the chat as it was before the wait.
+//
+// It is let go before the decision is sent: sending may take it again.
+func (ps *PauseService) SaveDecision(ctx context.Context, chatID string, save func(ctx context.Context) error) error {
+	release, err := ps.workflows.LockChatForDecision(ctx, chatID)
+	if err != nil {
+		return &chathold.Error{Err: err}
+	}
+	defer release()
+	if err := ps.RefuseWhileHeld(ctx, chatID); err != nil {
+		return err
+	}
+	return save(ctx)
+}
+
 // PauseWorkflow sends a pause signal to the Temporal workflow and updates the
 // DB status to paused. The workflow cooperatively pauses at the next step boundary.
 // If the workflow has already completed, it reconciles the DB status and returns nil

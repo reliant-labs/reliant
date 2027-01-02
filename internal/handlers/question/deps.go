@@ -103,6 +103,9 @@ type Signaler interface {
 	// RefuseWhileHeld refuses while the chat is held, asked before a decision
 	// is saved that could then not be delivered.
 	RefuseWhileHeld(ctx context.Context, chatID string) error
+	// SaveDecision runs save unless the chat is held, and lets no hold begin
+	// meanwhile. Nothing is sent inside it.
+	SaveDecision(ctx context.Context, chatID string, save func(ctx context.Context) error) error
 }
 
 // Messenger sends a user's message to a chat's thread: SendMessage for the

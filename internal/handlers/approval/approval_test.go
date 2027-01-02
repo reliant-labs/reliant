@@ -55,7 +55,7 @@ func setupTestApprovalService(t *testing.T) (*Service, *db.TestDB) {
 
 	repo := db.NewTestRepo(t)
 	// These tests resolve approvals no run waits on, in a chat that is not held.
-	service := NewTestApproval(t, WithApprovalDeps(Deps{Repo: rowreads.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Deliveries: store.NewApprovalDecisionDeliveryExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Signals: &MockSignaler{RefuseWhileHeldFunc: func(context.Context, string) error { return nil }}}))
+	service := NewTestApproval(t, WithApprovalDeps(Deps{Repo: rowreads.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Deliveries: store.NewApprovalDecisionDeliveryExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Signals: &MockSignaler{SaveDecisionFunc: func(ctx context.Context, _ string, save func(context.Context) error) error { return save(ctx) }}}))
 	return service, repo
 }
 
