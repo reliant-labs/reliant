@@ -655,15 +655,13 @@ function Transcript({
 
   // Only its owner can branch a chat, from a message the server holds.
   const canBranch = canConfigure && !current.generalChat;
-  const savedIds = useMemo(
-    () =>
-      new Set(
-        state.messages.flatMap(({ id }) =>
-          isLocalOnlyMessageId(id) || state.streaming[id] ? [] : [id],
-        ),
-      ),
-    [state.messages, state.streaming],
-  );
+  const savedIds = useMemo(() => {
+    // Streaming is keyed by thread, so compare the messages themselves.
+    const live = new Set(Object.values(state.streaming).map(({ id }) => id));
+    return new Set(
+      state.messages.flatMap(({ id }) => (isLocalOnlyMessageId(id) || live.has(id) ? [] : [id])),
+    );
+  }, [state.messages, state.streaming]);
   const liveIndex = liveFoldIndex(messages, running, (message) => !!message.work);
   const liveWorkId = messages[liveIndex]?.work?.id;
   const showRunLabel = activity !== ChatActivity.ERROR && !liveWorkId;

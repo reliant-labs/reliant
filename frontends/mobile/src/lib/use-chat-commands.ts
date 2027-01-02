@@ -1,7 +1,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
-import { Alert } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, Alert, Platform } from "react-native";
 
 import type { MenuItem } from "../components/action-menu";
 import { ChatState, WorkflowState, type Chat } from "../gen/reliant/v1/chat_pb";
@@ -14,6 +14,9 @@ export type ChatNotice = {
   pending?: boolean;
   action?: { label: string; onPress: () => void };
 };
+
+/** Long enough to read and reach Undo; an archived chat can be restored later too. */
+const NOTICE_SHOWN_FOR = 8000;
 
 /** Whether archiving would stop an agent that is working or waiting. */
 const stopsAgent = (chat: Chat) =>
@@ -42,6 +45,15 @@ export function useChatCommands({
 }) {
   const client = useQueryClient();
   const [notice, setNotice] = useState<ChatNotice>();
+  // Timed here, not by the bar, which moves between the list and the chat.
+  useEffect(() => {
+    if (!notice) return;
+    if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(notice.message);
+    // A failure waits to be read, and work in progress is replaced by its result.
+    if (notice.failed || notice.pending) return;
+    const timer = setTimeout(() => setNotice(undefined), NOTICE_SHOWN_FOR);
+    return () => clearTimeout(timer);
+  }, [notice]);
   // One change to a chat at a time: a second tap must not race the first.
   const busy = useRef(new Set<string>());
 

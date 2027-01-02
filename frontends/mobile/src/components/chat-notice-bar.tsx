@@ -1,11 +1,8 @@
-import { useEffect, useEffectEvent } from "react";
-import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import { useLargeText } from "../lib/large-text";
 import { usePalette } from "../lib/theme";
 import type { ChatNotice } from "../lib/use-chat-commands";
-
-/** Long enough to read and reach Undo; an archived chat can be restored later too. */
-const SHOWN_FOR = 8000;
 
 /** What just happened to a chat, with the way back. It takes its own space, so it covers nothing. */
 export function ChatNoticeBar({
@@ -17,20 +14,17 @@ export function ChatNoticeBar({
 }) {
   const c = usePalette();
   const { message, failed, pending, action } = notice;
-  const dismiss = useEffectEvent(onDismiss);
-  useEffect(() => {
-    if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(notice.message);
-    // A failure waits to be read, and work in progress is replaced by its result.
-    if (notice.failed || notice.pending) return;
-    const timer = setTimeout(() => dismiss(), SHOWN_FOR);
-    return () => clearTimeout(timer);
-  }, [notice]);
+  const largeText = useLargeText();
   const button = action ?? (failed ? { label: "Dismiss", onPress: () => {} } : undefined);
   return (
-    <View style={[styles.bar, { backgroundColor: c.surface }]}>
+    <View style={[styles.bar, largeText && styles.stacked, { backgroundColor: c.surface }]}>
       <Text
         accessibilityLiveRegion="polite"
-        style={[styles.message, { color: failed ? c.danger : pending ? c.quiet : c.ink }]}
+        style={[
+          styles.message,
+          !largeText && styles.beside,
+          { color: failed ? c.danger : pending ? c.quiet : c.ink },
+        ]}
       >
         {message}
       </Text>
@@ -41,7 +35,11 @@ export function ChatNoticeBar({
             onDismiss();
             button.onPress();
           }}
-          style={({ pressed }) => [styles.button, { opacity: pressed ? 0.6 : 1 }]}
+          style={({ pressed }) => [
+            styles.button,
+            largeText && styles.buttonStacked,
+            { opacity: pressed ? 0.6 : 1 },
+          ]}
         >
           <Text style={[styles.label, { color: c.action }]}>{button.label}</Text>
         </Pressable>
@@ -61,7 +59,11 @@ const styles = StyleSheet.create({
     paddingLeft: 14,
     borderRadius: 12,
   },
-  message: { flex: 1, paddingVertical: 8, fontSize: 14 },
+  // At large text sizes the button goes under the message, not into its width.
+  stacked: { flexDirection: "column", alignItems: "stretch", gap: 0, paddingRight: 14 },
+  message: { paddingVertical: 8, fontSize: 14 },
+  beside: { flex: 1 },
   button: { minWidth: 44, minHeight: 44, justifyContent: "center", paddingHorizontal: 14 },
+  buttonStacked: { alignSelf: "flex-start", paddingHorizontal: 0 },
   label: { fontSize: 14, fontWeight: "600" },
 });

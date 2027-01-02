@@ -13,6 +13,7 @@ import type { SFSymbol } from "expo-symbols";
 
 import {
   ChatActivity,
+  ChatState,
   WorkflowState,
   WorkflowStopReason,
   type Chat,
@@ -101,7 +102,7 @@ export function ChatHeader({
     .join(" · ");
   const summary = [workflowName, startedAgo(chat.createdAt)].filter(Boolean).join(" · ");
   const owner = !readOnly && !chat.viewerAccess;
-  const canRename = owner && !!onRenamed;
+  const canRename = owner && !!onRenamed && chat.state !== ChatState.ARCHIVED;
   const close = () => {
     setPanel(undefined);
     setError("");
@@ -193,6 +194,7 @@ export function ChatHeader({
       <ChatSheet
         visible={!!panel}
         onClose={close}
+        closeLabel={panel === "rename" ? "Cancel" : "Done"}
         onBack={panel === "rename" || panel === "agents" ? open : undefined}
         onDismiss={() => {
           setAfterDismiss(undefined);

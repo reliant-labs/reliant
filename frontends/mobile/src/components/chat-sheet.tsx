@@ -10,6 +10,8 @@ export type ChatSheetProps = {
   title: string;
   onBack?: () => void;
   rightAction?: ReactNode;
+  /** "Cancel" where closing throws away what was typed. */
+  closeLabel?: "Done" | "Cancel";
   testID?: string;
   scroll?: boolean;
   children: ReactNode;
@@ -23,6 +25,7 @@ export function ChatSheet({
   title,
   onBack,
   rightAction,
+  closeLabel = "Done",
   testID,
   scroll = true,
   children,
@@ -64,11 +67,11 @@ export function ChatSheet({
             {rightAction ?? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Done"
+                accessibilityLabel={closeLabel}
                 onPress={onClose}
                 style={styles.headerButton}
               >
-                <Text style={{ color: colors.action, fontWeight: "600" }}>Done</Text>
+                <Text style={{ color: colors.action, fontWeight: "600" }}>{closeLabel}</Text>
               </Pressable>
             )}
           </View>

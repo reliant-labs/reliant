@@ -171,7 +171,8 @@ function Organizations({
   const [switchDestination, setSwitchDestination] = useState<Screen>();
   const [pendingRoute, setPendingRoute] = useState<"inbox" | "chats">();
   const [runScope, setRunScope] = useState<{ route: Route; orgId: string; retired?: true }>();
-  // A chat left open in another organization while the Agents tab was hidden.
+  // An open chat left behind while the Agents tab was hidden: another
+  // organization's, or one just archived or deleted.
   const [retiredRoute, setRetiredRoute] = useState<Route>();
   const agentsVisible = useShell()?.agentsVisible ?? true;
   useEffect(() => {
@@ -358,6 +359,9 @@ function Organizations({
       route={activeRoute}
       navigate={navigate}
       replace={replace}
+      retireRoute={() => {
+        if (route?.startsWith("chat:")) setRetiredRoute(route);
+      }}
       restore={transition.restore}
     />
   );
@@ -400,6 +404,7 @@ function Agents({
   route,
   navigate,
   replace,
+  retireRoute,
   restore,
 }: {
   subject: string;
@@ -415,6 +420,8 @@ function Agents({
   route: Route | null;
   navigate?: (path: RoutePath) => void;
   replace?: (path: "/") => void;
+  /** Leave the open chat's address without navigating to Agents. */
+  retireRoute: () => void;
   restore: boolean;
 }) {
   const { width, height } = useWindowDimensions();
@@ -810,21 +817,33 @@ function Agents({
     void client.invalidateQueries({ queryKey: ["recent-chats"] });
   }
 
-  // Read after a server call answers, when the screen may have changed since.
-  const onScreen = useRef<string>(undefined);
+  // Read after a server call answers, when the screen or the tab may have changed since.
+  const onScreen = useRef<{ chatId?: string; visible: boolean }>({ visible: agentsVisible });
   useLayoutEffect(() => {
-    onScreen.current = screen === "conversation" ? selected?.id : undefined;
-  }, [screen, selected?.id]);
+    onScreen.current = {
+      chatId: screen === "conversation" ? selected?.id : undefined,
+      visible: agentsVisible,
+    };
+  }, [screen, selected?.id, agentsVisible]);
   const commands = useChatCommands({
-    isOpen: (chatId) => onScreen.current === chatId,
+    isOpen: (chatId) => onScreen.current.visible && onScreen.current.chatId === chatId,
     leave: (chatId, gone) => {
-      if (onScreen.current === chatId) showScreen("new");
+      if (onScreen.current.chatId === chatId) {
+        if (onScreen.current.visible) showScreen("new");
+        else {
+          // Navigating now would pull the person over to Agents.
+          setScreen("new");
+          retireRoute();
+        }
+      }
       if (!gone) return;
       setSelected((current) => (current?.id === chatId ? undefined : current));
       if (subject)
         void forgetLastConversation(orgId ? JSON.stringify([subject, orgId]) : subject, chatId);
     },
-    show: (chat) => showChat(chat),
+    show: (chat) => {
+      if (onScreen.current.visible) showChat(chat);
+    },
   });
   function renamed(chat: Chat) {
     client.setQueryData<Chat>(["chat-detail", chat.id], (current) =>
@@ -1194,7 +1213,12 @@ function Agents({
         />
       ) : null}
       {chatMenu.element}
-      <ChatSheet visible={!!renaming} onClose={() => setRenaming(undefined)} title="Rename chat">
+      <ChatSheet
+        visible={!!renaming}
+        onClose={() => setRenaming(undefined)}
+        title="Rename chat"
+        closeLabel="Cancel"
+      >
         {renaming ? (
           <ChatRenameForm
             chat={renaming}
