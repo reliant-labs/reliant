@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput } from "react-native";
 
 import type { Chat } from "../gen/reliant/v1/chat_pb";
@@ -22,6 +22,14 @@ export function ChatRenameForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const disabled = saving || !draft.trim();
+  // A cancelled rename can still answer, and must not close or reopen a sheet.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   async function rename() {
     const next = draft.trim();
     if (!next || saving) return;
@@ -35,7 +43,7 @@ export function ChatRenameForm({
       const result = await chats.updateChat({ chatId: chat.id, title: next });
       if (!result.chat || result.chat.id !== chat.id) throw new Error("Chat unavailable");
       onRenamed(result.chat);
-      onDone();
+      if (mounted.current) onDone();
     } catch {
       setError("Could not rename this chat. Try again.");
     } finally {
