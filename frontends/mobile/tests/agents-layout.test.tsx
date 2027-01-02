@@ -470,6 +470,9 @@ it("puts transcript jumps on Duo’s right rail in either posture without losing
   mockHeight = 1194;
   mockRightInset = 0;
   await act(async () => tree.update(<HomeScreen />));
+  // It floats over the text here, so it is gone once there is nowhere to go.
+  expect(tree.root.findAllByType(TranscriptJumpControls)).toHaveLength(0);
+  await act(async () => publish(mockChat.id));
   expect(tree.root.findAllByType(TranscriptJumpControls)).toHaveLength(1);
   expect(tree.root.findAllByProps({ testID: "duo-transcript-rail" })).toHaveLength(0);
   expect(mockOpen.mock.calls).toEqual([[mockChat.id]]);

@@ -38,4 +38,5 @@ coverage/
 
 # Local Expo modules keep their native sources; only the generated app is ignored.
 !modules/*/android/
+!modules/*/ios/
 modules/*/android/build/

@@ -26,6 +26,7 @@ export function AgentThread({
   unavailable,
   active,
   preservePositionOnResize,
+  bottomInset = 0,
   trailingClearance = 0,
   onBack,
   onOpenThread,
@@ -44,6 +45,8 @@ export function AgentThread({
   unavailable: boolean;
   active: boolean;
   preservePositionOnResize: boolean;
+  /** Screen below the thread, such as the tab bar’s. */
+  bottomInset?: number;
   trailingClearance?: number;
   onBack: () => void;
   onOpenThread: OpenAgentThread;
@@ -141,16 +144,22 @@ export function AgentThread({
         ? "This agent was paused before it wrote anything."
         : "This agent ended without writing anything.";
 
+  // At large sizes the note would take half a small screen from the messages,
+  // so it goes above them: a thread opens at its latest.
+  const noteScrolls = largeText && ready;
   const note = (
-    <Text style={[styles.note, { color: c.quiet }]}>
+    <Text
+      style={[
+        styles.note,
+        { color: c.quiet },
+        noteScrolls ? null : { paddingBottom: 12 + bottomInset },
+      ]}
+    >
       {readable
         ? "Read-only for now. To steer this agent, message the main agent."
         : "Read-only conversation."}
     </Text>
   );
-  // At large sizes the note would take half a small screen from the messages,
-  // so it goes above them: a thread opens at its latest.
-  const noteScrolls = largeText && ready;
 
   return (
     <View style={styles.screen}>
@@ -201,33 +210,44 @@ export function AgentThread({
                 )
               : null}
           {ready ? (
-            <TranscriptList
-              id={agent.id}
-              rows={rows}
-              chat={chat}
-              running={working}
-              runLabel={working && rows.length ? spawn.activity : undefined}
-              active={active}
-              preservePositionOnResize={preservePositionOnResize}
-              fetchBodies={ownerDetails ? fetchBodies : undefined}
-              older={
-                history.hasMore
-                  ? {
-                      load: history.loadOlder,
-                      loading: history.loadingOlder,
-                      failed: history.olderFailed,
-                    }
-                  : undefined
-              }
-              empty={
-                <Text style={[styles.middleText, styles.empty, { color: c.quiet }]}>
-                  {history.hasMore ? "Nothing to show from its latest steps." : nothingYet}
-                </Text>
-              }
-              header={noteScrolls ? note : undefined}
-              onOpenThread={onOpenThread}
-              onNavigationChange={onNavigationChange}
-            />
+            <View style={styles.list}>
+              <TranscriptList
+                id={agent.id}
+                rows={rows}
+                chat={chat}
+                running={working}
+                runLabel={working && rows.length ? spawn.activity : undefined}
+                active={active}
+                preservePositionOnResize={preservePositionOnResize}
+                bottomInset={noteScrolls ? bottomInset : 0}
+                fetchBodies={ownerDetails ? fetchBodies : undefined}
+                older={
+                  history.hasMore
+                    ? {
+                        load: history.loadOlder,
+                        loading: history.loadingOlder,
+                        failed: history.olderFailed,
+                      }
+                    : undefined
+                }
+                empty={
+                  <Text style={[styles.middleText, styles.empty, { color: c.quiet }]}>
+                    {history.hasMore ? "Nothing to show from its latest steps." : nothingYet}
+                  </Text>
+                }
+                header={noteScrolls ? note : undefined}
+                onOpenThread={onOpenThread}
+                onNavigationChange={onNavigationChange}
+              />
+              {transcriptJumpControls ? (
+                <View
+                  pointerEvents="box-none"
+                  style={[styles.jumps, { bottom: noteScrolls ? bottomInset : 0 }]}
+                >
+                  {transcriptJumpControls}
+                </View>
+              ) : null}
+            </View>
           ) : history.status === "failed" ? (
             middle(
               "Couldn’t load this agent’s messages.",
@@ -236,7 +256,6 @@ export function AgentThread({
           ) : (
             middle("Loading messages…")
           )}
-          {transcriptJumpControls}
           {noteScrolls ? null : note}
         </>
       )}
@@ -257,6 +276,8 @@ const styles = StyleSheet.create({
   heading: { flex: 1, minWidth: 0, paddingVertical: 6 },
   title: { fontSize: 17, fontWeight: "600" },
   subtitle: { fontSize: 12, marginTop: 2 },
+  list: { flex: 1, minHeight: 0 },
+  jumps: { position: "absolute", left: 0, right: 0, alignItems: "center" },
   line: {
     minHeight: 34,
     flexDirection: "row",

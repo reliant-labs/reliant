@@ -40,7 +40,7 @@ jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
 jest.mock("react-native-safe-area-context", () => ({
   SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children,
   SafeAreaView: ({ children }: { children: React.ReactNode }) => children,
-  useSafeAreaInsets: () => ({ left: 0, right: 0, top: 0, bottom: 0 }),
+  useSafeAreaInsets: () => ({ left: 0, right: 0, top: 0, bottom: 83 }),
 }));
 jest.mock("../src/lib/auth/person", () => ({ PERSON_MODE: false }));
 jest.mock("../src/lib/auth/use-auth", () => ({
@@ -69,7 +69,7 @@ jest.mock("../src/lib/chats", () => ({
     branchChat: (request: unknown) => mockBranch(request),
     getWorkflowExecutions: async () => ({ allRootWorkflows: [] }),
   },
-  projects: { listProjects: async () => ({ projects: [] }) },
+  projects: { listProjects: async () => ({ projects: [{ id: "", name: "", isGitRepo: false }] }) },
   projectGroups: { listProjectGroups: async () => ({ groups: [] }) },
   settings: { getSetting: async () => ({}) },
   inbox: { listInbox: async () => ({ items: [] }) },
@@ -275,7 +275,7 @@ it("jumps to the bottom of what is in front, and back in the chat, of the chat",
       }),
     );
   const jump = (node: ReactTestInstance) =>
-    run(() => node.props.transcriptJumpControls.props.children.props.onJumpToBottom());
+    run(() => node.props.transcriptJumpControls.props.onJumpToBottom());
   await publish("a", inChat);
   await openAgent("x");
   expect(shown()[0].props.transcriptJumpControls).toBeUndefined();
@@ -290,6 +290,8 @@ it("jumps to the bottom of what is in front, and back in the chat, of the chat",
 
 it("tells the thread when its chat is no longer available", async () => {
   await openAgent("x");
+  // The pane runs to the edge of the screen, so the thread clears the tab bar itself.
+  expect(shown()[0].props.bottomInset).toBe(83);
   expect(shown()[0].props.unavailable).toBe(false);
   mockGet.mockRejectedValue(new ConnectError("gone", Code.NotFound));
   const inner = tree.root

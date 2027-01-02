@@ -2,7 +2,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { normalizeWorkspaceName } from "@reliantlabs/app-core/workspace-create";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { StyleSheet, Switch, Text, View } from "react-native";
 
 import type { Chat } from "../gen/reliant/v1/chat_pb";
 import { WorktreeStatus, type Worktree } from "../gen/reliant/v1/worktree_pb";
@@ -26,6 +26,7 @@ import {
   useSheetChange,
   type PlacementHost,
 } from "./placement-parts";
+import { TextField } from "./text-field";
 
 const TITLES = {
   root: "Branch from here",
@@ -217,7 +218,7 @@ function NewWorkspace({
         </Callout>
       ) : null}
       <Text style={[styles.text, { color: c.ink }]}>Workspace name</Text>
-      <TextInput
+      <TextField
         accessibilityLabel="Workspace name"
         autoFocus
         value={name}
@@ -226,7 +227,6 @@ function NewWorkspace({
         autoCapitalize="none"
         autoCorrect={false}
         returnKeyType="done"
-        style={[styles.input, { color: c.ink, borderColor: c.border }]}
       />
       <Text style={[styles.text, { color: c.quiet }]}>
         {finalName && finalName !== name
@@ -395,12 +395,4 @@ const styles = StyleSheet.create({
   label: { fontSize: 16 },
   copy: { flex: 1, minWidth: 0, gap: 2 },
   toggle: { minHeight: 56, flexDirection: "row", alignItems: "center", gap: 12 },
-  input: {
-    minHeight: 48,
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    fontSize: 16,
-  },
 });

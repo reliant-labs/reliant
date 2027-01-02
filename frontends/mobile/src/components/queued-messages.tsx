@@ -8,6 +8,7 @@ import { usePalette } from "../lib/theme";
 import { Action } from "./action";
 import { usePollInterval } from "../shell/context";
 import { NativeIcon } from "./native-icon";
+import { InputSurface } from "./text-field";
 
 type QueuedMessage = Awaited<ReturnType<typeof chats.listQueuedAgentMessages>>["messages"][number];
 
@@ -186,7 +187,7 @@ function QueueStrip({
     </Pressable>
   );
   return (
-    <View testID="queued-messages" style={[styles.strip, { borderColor: c.border }]}>
+    <InputSurface testID="queued-messages" style={styles.strip}>
       <View style={styles.bar}>
         <Pressable
           accessibilityRole="button"
@@ -245,13 +246,13 @@ function QueueStrip({
           ) : null}
         </ScrollView>
       ) : null}
-    </View>
+    </InputSurface>
   );
 }
 
 const styles = StyleSheet.create({
   container: { width: "100%", maxWidth: 720, alignSelf: "center" },
-  strip: { borderWidth: 1, borderStyle: "dashed", borderRadius: 12, marginBottom: 4 },
+  strip: { borderRadius: 22, overflow: "hidden" },
   bar: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end" },
   summary: {
     flexGrow: 1,

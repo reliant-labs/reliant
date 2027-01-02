@@ -1,6 +1,6 @@
 // Copyright (c) 2025 Reliant Labs
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { Input } from "../gen/reliant/v1/workflow_v2_pb";
 import { usePalette } from "../lib/theme";
 import {
@@ -10,6 +10,7 @@ import {
   type WorkflowScalarField,
   type WorkflowScalarValue,
 } from "../lib/workflow-settings";
+import { TextField } from "./text-field";
 
 type Props = {
   inputs: Record<string, Input>;
@@ -132,11 +133,10 @@ function ScalarSetting({
         </View>
       ) : (
         <View style={styles.stack}>
-          <TextInput
+          <TextField
             accessibilityLabel={name}
             value={draft ?? (value === undefined ? "" : String(value))}
             placeholder={value === undefined ? "Not set" : undefined}
-            placeholderTextColor={colors.quiet}
             editable={!disabled}
             autoCapitalize="none"
             autoCorrect={false}
@@ -147,7 +147,6 @@ function ScalarSetting({
               }
             }}
             onSubmitEditing={apply}
-            style={[styles.button, button, { color: colors.ink }]}
           />
           {error && !disabled ? (
             <Text accessibilityRole="alert" style={{ color: colors.danger }}>

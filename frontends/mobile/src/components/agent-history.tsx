@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Pressable, SectionList, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, SectionList, StyleSheet, Text, View } from "react-native";
 import { ChatActivity, type Chat } from "../gen/reliant/v1/chat_pb";
 import { activityLabel, chatRecency, groupHistory } from "../lib/agent-history";
 import { usePalette } from "../lib/theme";
 import { Action } from "./action";
-import { NativeIcon } from "./native-icon";
+import { TextField } from "./text-field";
 
 export function AgentHistory({
   chats,
@@ -40,20 +40,16 @@ export function AgentHistory({
         contentContainerStyle={styles.list}
         ListHeaderComponent={
           <View style={styles.searchArea}>
-            <View style={[styles.searchField, { backgroundColor: c.surface }]}>
-              <NativeIcon name="magnifyingglass" color={c.quiet} size={16} />
-              <TextInput
-                accessibilityLabel="Search recent chats"
-                placeholder="Search recent chats"
-                placeholderTextColor={c.quiet}
-                value={search}
-                onChangeText={setSearch}
-                clearButtonMode="while-editing"
-                autoCorrect={false}
-                returnKeyType="search"
-                style={[styles.search, { color: c.ink }]}
-              />
-            </View>
+            <TextField
+              icon="magnifyingglass"
+              accessibilityLabel="Search recent chats"
+              placeholder="Search recent chats"
+              value={search}
+              onChangeText={setSearch}
+              clearButtonMode="while-editing"
+              autoCorrect={false}
+              returnKeyType="search"
+            />
           </View>
         }
         ListEmptyComponent={
@@ -134,14 +130,6 @@ const styles = StyleSheet.create({
   history: { flex: 1, minHeight: 0 },
   list: { paddingHorizontal: 10, paddingBottom: 16 },
   searchArea: { paddingHorizontal: 6, paddingTop: 8, paddingBottom: 12 },
-  searchField: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-  },
-  search: { flex: 1, minWidth: 0, minHeight: 44, fontSize: 16 },
   section: {
     paddingLeft: 11,
     paddingTop: 15,

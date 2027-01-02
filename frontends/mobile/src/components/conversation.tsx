@@ -51,6 +51,8 @@ import {
   type TranscriptListHandle,
   type TranscriptNavigation,
 } from "./transcript-list";
+import { DockNote, ScrollDock } from "./scroll-dock";
+import { InputSurface } from "./text-field";
 
 const approvals = connectClient(ApprovalService);
 
@@ -65,6 +67,7 @@ export function Conversation({
   readOnly = false,
   active = true,
   preservePositionOnResize = false,
+  bottomInset = 0,
   onContextUsage,
   onSessionChange,
   onTranscriptNavigationChange,
@@ -77,6 +80,8 @@ export function Conversation({
   readOnly?: boolean;
   active?: boolean;
   preservePositionOnResize?: boolean;
+  /** Screen below the message box, which the transcript scrolls through too. */
+  bottomInset?: number;
   onContextUsage?: ContextUsageListener;
   onSessionChange?: (chatId: string, session: ReturnType<typeof openConversation> | null) => void;
   onTranscriptNavigationChange?: NavigationListener;
@@ -114,6 +119,7 @@ export function Conversation({
       readOnly={readOnly}
       active={active}
       preservePositionOnResize={preservePositionOnResize}
+      bottomInset={bottomInset}
       onContextUsage={onContextUsage}
       onTranscriptNavigationChange={onTranscriptNavigationChange}
       transcriptJumpControls={transcriptJumpControls}
@@ -130,6 +136,7 @@ function Transcript({
   readOnly,
   active,
   preservePositionOnResize,
+  bottomInset,
   onContextUsage,
   onTranscriptNavigationChange,
   transcriptJumpControls,
@@ -142,6 +149,7 @@ function Transcript({
   readOnly: boolean;
   active: boolean;
   preservePositionOnResize: boolean;
+  bottomInset: number;
   onContextUsage?: ContextUsageListener;
   onTranscriptNavigationChange?: NavigationListener;
   transcriptJumpControls?: ReactNode;
@@ -154,6 +162,7 @@ function Transcript({
   const status = useSyncExternalStore(session.subscribe, session.getConnectionStatus);
   const error = useSyncExternalStore(session.subscribe, session.getError);
   const [text, setText] = useState("");
+  const [dockHeight, setDockHeight] = useState(0);
   const composer = useRef<ComponentRef<typeof TextInput>>(null);
   const [replyTo, setReplyTo] = useState<{ open: boolean; text: string }>();
   const list = useRef<TranscriptListHandle>(null);
@@ -492,7 +501,8 @@ function Transcript({
     );
   }
   return (
-    <View style={styles.conversation}>
+    // Kept as a real view: the dock looks for its list beside it.
+    <View collapsable={false} style={styles.conversation}>
       {statusMessage ? (
         <View style={styles.status}>
           <Text
@@ -520,6 +530,7 @@ function Transcript({
         runLabel={activity === ChatActivity.ERROR ? undefined : runLabel}
         active={active}
         preservePositionOnResize={preservePositionOnResize}
+        bottomInset={dockHeight}
         fetchBodies={canInspectToolBodies ? fetchBodies : undefined}
         older={
           state.pagination?.hasMore
@@ -561,147 +572,152 @@ function Transcript({
           onReplied={focusComposer}
         />
       ) : null}
-      {transcriptJumpControls}
-      {!current.viewerAccess ? (
-        <ChatActions
-          chatId={chat.id}
-          compact
-          readOnly={readOnly || meta.isError}
-          state={state}
-          pendingApprovals={readOnly || meta.isError ? [] : pendingApprovals.data?.approvals}
-          review={review}
-          webBaseUrl={webBaseUrl}
-          onQuestionAnswered={() => void refreshMetadata()}
-        />
+      {transcriptJumpControls ? (
+        // Beside the dock, not in it: the blur covers only what is in there.
+        <View pointerEvents="box-none" style={[styles.jumps, { bottom: dockHeight }]}>
+          {transcriptJumpControls}
+        </View>
       ) : null}
-      <View style={styles.footer}>
-        {canInspectToolBodies && onOpenThread ? (
-          <ActiveSpawnRoster agents={roster} active={active} onOpen={onOpenThread} />
+      <ScrollDock
+        bottomInset={bottomInset}
+        onLayout={({ nativeEvent }) => setDockHeight(nativeEvent.layout.height)}
+      >
+        {!current.viewerAccess ? (
+          <ChatActions
+            chatId={chat.id}
+            compact
+            readOnly={readOnly || meta.isError}
+            state={state}
+            pendingApprovals={readOnly || meta.isError ? [] : pendingApprovals.data?.approvals}
+            review={review}
+            webBaseUrl={webBaseUrl}
+            onQuestionAnswered={() => void refreshMetadata()}
+          />
         ) : null}
-        {runError || runNotice ? (
-          <Text accessibilityRole="alert" style={[styles.footerItem, { color: colors.danger }]}>
-            {runError || runNotice}
-          </Text>
-        ) : null}
-        <QueuedMessages
-          chatId={chat.id}
-          threadId={current.workflowId || ""}
-          enabled={
-            canWrite &&
-            !!meta.data &&
-            !meta.isPlaceholderData &&
-            current.accessLevel === undefined &&
-            !!current.workflowId
-          }
-          running={running && !state.pendingQuestions?.length}
-          status={status}
-          messages={state.messages.map((message) => message.id).join("|")}
-          onChanged={() => void refreshMetadata()}
-        />
-        {sendError ? (
-          <Text accessibilityRole="alert" style={[styles.footerItem, { color: colors.danger }]}>
-            {sendError}
-          </Text>
-        ) : null}
-        {readOnly || current.viewerAccess ? (
-          <Text style={[styles.footerItem, { color: colors.quiet }]}>
-            Read-only conversation. Open Reliant on the web to make changes.
-          </Text>
-        ) : (
-          <>
-            <AttachmentControls hidePicker state={uploads} disabled={sending || !canWrite} />
-            <View
-              style={[
-                styles.composer,
-                { backgroundColor: colors.background, borderColor: colors.border },
-              ]}
-            >
-              <ComposerOptions
-                chat={current}
-                disabled={sending || !canWrite}
-                canConfigure={canConfigure}
-                onAddAttachment={() => void uploads.pickFiles()}
-                onAddPhotos={() => void uploads.pickPhotos()}
-                selected={activeModel}
-                params={activeOptions?.params ?? {}}
-                selectedPresets={activeOptions?.presets ?? current.selectedPresets}
-                scalarInputs={scalarInputs}
-                scalarScopeKey={JSON.stringify([scalarScope, schemaKey])}
-                scalarDraft={scalarState.token === scalarToken ? scalarState.values : {}}
-                onScalarChange={(name, value) => {
-                  if (
-                    !canConfigure ||
-                    scalarRef.current.token !== scalarToken ||
-                    !fields[name] ||
-                    (value !== undefined && !validWorkflowScalar(fields[name], value))
-                  )
-                    return;
-                  const values = { ...scalarRef.current.values };
-                  if (value === undefined) delete values[name];
-                  else values[name] = value;
-                  scalarRef.current = { token: scalarToken, values };
-                  pendingSend.current = null;
-                  setScalarState({ token: scalarToken, values });
-                }}
-                onOptionsChange={(params, presets, replacesModel, presetKeys) => {
-                  pendingSend.current = null;
-                  if (replacesModel) setModel(null);
-                  if (presetKeys && scalarRef.current.token === scalarToken) {
+        <View pointerEvents="box-none" style={styles.footer}>
+          {canInspectToolBodies && onOpenThread ? (
+            <ActiveSpawnRoster agents={roster} active={active} onOpen={onOpenThread} />
+          ) : null}
+          {runError || runNotice ? (
+            <DockNote accessibilityRole="alert" style={{ color: colors.danger }}>
+              {runError || runNotice}
+            </DockNote>
+          ) : null}
+          <QueuedMessages
+            chatId={chat.id}
+            threadId={current.workflowId || ""}
+            enabled={
+              canWrite &&
+              !!meta.data &&
+              !meta.isPlaceholderData &&
+              current.accessLevel === undefined &&
+              !!current.workflowId
+            }
+            running={running && !state.pendingQuestions?.length}
+            status={status}
+            messages={state.messages.map((message) => message.id).join("|")}
+            onChanged={() => void refreshMetadata()}
+          />
+          {sendError ? (
+            <DockNote accessibilityRole="alert" style={{ color: colors.danger }}>
+              {sendError}
+            </DockNote>
+          ) : null}
+          {readOnly || current.viewerAccess ? (
+            <DockNote style={{ color: colors.quiet }}>
+              Read-only conversation. Open Reliant on the web to make changes.
+            </DockNote>
+          ) : (
+            <>
+              <AttachmentControls hidePicker state={uploads} disabled={sending || !canWrite} />
+              <InputSurface style={styles.composer}>
+                <ComposerOptions
+                  chat={current}
+                  disabled={sending || !canWrite}
+                  canConfigure={canConfigure}
+                  onAddAttachment={() => void uploads.pickFiles()}
+                  onAddPhotos={() => void uploads.pickPhotos()}
+                  selected={activeModel}
+                  params={activeOptions?.params ?? {}}
+                  selectedPresets={activeOptions?.presets ?? current.selectedPresets}
+                  scalarInputs={scalarInputs}
+                  scalarScopeKey={JSON.stringify([scalarScope, schemaKey])}
+                  scalarDraft={scalarState.token === scalarToken ? scalarState.values : {}}
+                  onScalarChange={(name, value) => {
+                    if (
+                      !canConfigure ||
+                      scalarRef.current.token !== scalarToken ||
+                      !fields[name] ||
+                      (value !== undefined && !validWorkflowScalar(fields[name], value))
+                    )
+                      return;
                     const values = { ...scalarRef.current.values };
-                    for (const key of presetKeys) delete values[key];
+                    if (value === undefined) delete values[name];
+                    else values[name] = value;
                     scalarRef.current = { token: scalarToken, values };
+                    pendingSend.current = null;
                     setScalarState({ token: scalarToken, values });
-                  }
-                  setOptions({
-                    workflow: workflowName,
-                    params,
-                    presets,
-                    presetDirty: !!presetKeys || !!activeOptions?.presetDirty,
-                  });
-                }}
-                onSelect={(selection) => {
-                  pendingSend.current = null;
-                  setModel({ ...selection, workflow: workflowName });
-                }}
-              >
-                <TextInput
-                  ref={composer}
-                  accessibilityLabel="Message"
-                  placeholder="Describe a task…"
-                  placeholderTextColor={colors.quiet}
-                  multiline
-                  value={text}
-                  editable={!sending && canWrite}
-                  onChangeText={(next) => {
-                    if (next !== text) pendingSend.current = null;
-                    setText(next);
                   }}
-                  style={[styles.input, largeText && styles.inputStacked, { color: colors.ink }]}
-                />
-                {control ? (
-                  <NativeIconButton
-                    name={control === "stop" ? "stop.fill" : "play.fill"}
-                    label={control === "stop" ? "Pause agent" : "Resume agent"}
-                    hint={runBusy ? "Updating run" : undefined}
-                    disabled={runBusy || sending || !canWrite}
-                    onPress={() => void changeRun()}
-                    // Always a filled circle; Send is the dark one once there is a draft.
-                    tone={canSend ? "default" : "primary"}
-                    size={15}
+                  onOptionsChange={(params, presets, replacesModel, presetKeys) => {
+                    pendingSend.current = null;
+                    if (replacesModel) setModel(null);
+                    if (presetKeys && scalarRef.current.token === scalarToken) {
+                      const values = { ...scalarRef.current.values };
+                      for (const key of presetKeys) delete values[key];
+                      scalarRef.current = { token: scalarToken, values };
+                      setScalarState({ token: scalarToken, values });
+                    }
+                    setOptions({
+                      workflow: workflowName,
+                      params,
+                      presets,
+                      presetDirty: !!presetKeys || !!activeOptions?.presetDirty,
+                    });
+                  }}
+                  onSelect={(selection) => {
+                    pendingSend.current = null;
+                    setModel({ ...selection, workflow: workflowName });
+                  }}
+                >
+                  <TextInput
+                    ref={composer}
+                    accessibilityLabel="Message"
+                    placeholder="Describe a task…"
+                    placeholderTextColor={colors.quiet}
+                    multiline
+                    value={text}
+                    editable={!sending && canWrite}
+                    onChangeText={(next) => {
+                      if (next !== text) pendingSend.current = null;
+                      setText(next);
+                    }}
+                    style={[styles.input, largeText && styles.inputStacked, { color: colors.ink }]}
                   />
-                ) : null}
-                <NativeIconButton
-                  name="arrow.up"
-                  label={running ? "Queue message for the agent’s next turn" : "Send message"}
-                  disabled={!canSend}
-                  onPress={() => void send()}
-                  tone="primary"
-                />
-              </ComposerOptions>
-            </View>
-          </>
-        )}
-      </View>
+                  {control ? (
+                    <NativeIconButton
+                      name={control === "stop" ? "stop.fill" : "play.fill"}
+                      label={control === "stop" ? "Pause agent" : "Resume agent"}
+                      hint={runBusy ? "Updating run" : undefined}
+                      disabled={runBusy || sending || !canWrite}
+                      onPress={() => void changeRun()}
+                      // Always a filled circle; Send is the dark one once there is a draft.
+                      tone={canSend ? "default" : "primary"}
+                      size={15}
+                    />
+                  ) : null}
+                  <NativeIconButton
+                    name="arrow.up"
+                    label={running ? "Queue message for the agent’s next turn" : "Send message"}
+                    disabled={!canSend}
+                    onPress={() => void send()}
+                    tone="primary"
+                  />
+                </ComposerOptions>
+              </InputSurface>
+            </>
+          )}
+        </View>
+      </ScrollDock>
     </View>
   );
 }
@@ -718,16 +734,16 @@ const styles = StyleSheet.create({
   statusText: { flex: 1, minWidth: 140, paddingVertical: 6, fontSize: 13 },
   notice: { paddingHorizontal: 16, paddingVertical: 8, fontSize: 13 },
   empty: { textAlign: "center", padding: 24 },
+  jumps: { position: "absolute", left: 0, right: 0, alignItems: "center" },
   footer: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, gap: 6 },
-  footerItem: { width: "100%", maxWidth: 720, alignSelf: "center" },
   composer: {
     width: "100%",
     maxWidth: 720,
     alignSelf: "center",
-    borderWidth: 1,
-    borderRadius: 16,
+    // Half the height of one line, so it is a capsule until the text wraps.
+    borderRadius: 27,
     minHeight: 54,
-    padding: 4,
+    padding: 5,
     gap: 2,
   },
   input: {

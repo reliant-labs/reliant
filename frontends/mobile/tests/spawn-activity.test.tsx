@@ -48,7 +48,6 @@ it("lists several agents, and opens the chosen one once the sheet has gone", () 
   const strip = tree.root.findAllByProps({ accessibilityLabel: "3 agents working" })[0];
   expect(StyleSheet.flatten(strip.props.style({ pressed: false }))).toMatchObject({
     minHeight: 44,
-    width: "100%",
   });
   press("3 agents working");
   expect(sheet().visible).toBe(true);

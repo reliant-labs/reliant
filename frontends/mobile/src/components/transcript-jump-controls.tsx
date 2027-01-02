@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet } from "react-native";
 import { usePalette } from "../lib/theme";
 import { GlassCapsule } from "./glass-capsule";
 import { NativeIcon } from "./native-icon";
@@ -17,15 +17,9 @@ export function TranscriptJumpControls({
   glassWidth?: number;
 }) {
   const c = usePalette();
-  const Capsule = glassWidth ? GlassCapsule : View;
   return (
-    <Capsule
-      style={[
-        styles.capsule,
-        glassWidth
-          ? { width: glassWidth, alignItems: "center", borderWidth: 0 }
-          : { backgroundColor: c.surface, borderColor: c.border },
-      ]}
+    <GlassCapsule
+      style={[styles.capsule, glassWidth ? { width: glassWidth, alignItems: "center" } : null]}
     >
       <Pressable
         accessibilityRole="button"
@@ -40,14 +34,13 @@ export function TranscriptJumpControls({
       >
         <NativeIcon name="arrow.down.to.line" color={c.ink} size={18} />
       </Pressable>
-    </Capsule>
+    </GlassCapsule>
   );
 }
 
 const styles = StyleSheet.create({
   capsule: {
-    alignSelf: "flex-start",
-    borderWidth: StyleSheet.hairlineWidth,
+    alignSelf: "center",
     borderRadius: 24,
     overflow: "hidden",
   },

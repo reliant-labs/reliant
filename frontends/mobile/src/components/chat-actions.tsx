@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import type { Approval } from "../gen/reliant/v1/approval_pb";
 import { QuestionService } from "../gen/reliant/v1/question_pb";
@@ -17,6 +17,7 @@ import { usePalette } from "../lib/theme";
 import { AgentMarkdown } from "./agent-markdown";
 import { ChatSheet } from "./chat-sheet";
 import { NativeIcon } from "./native-icon";
+import { TextField } from "./text-field";
 
 const questions = connectClient(QuestionService);
 type State = ReturnType<ReturnType<typeof openConversation>["getState"]>;
@@ -390,12 +391,11 @@ function QuestionFormCard({
                 </Pressable>
               );
             })}
-            <TextInput
+            <TextField
               accessibilityLabel={
                 form.task ? `Note for ${item.question}` : `Your answer to ${item.question}`
               }
               placeholder={form.task ? "Add a note (optional)" : "Or write your own answer"}
-              placeholderTextColor={colors.quiet}
               value={answer.freetext ?? ""}
               editable={!busy}
               onChangeText={(text) =>
@@ -405,7 +405,6 @@ function QuestionFormCard({
                 })
               }
               multiline
-              style={[styles.input, { color: colors.ink, borderColor: colors.border }]}
             />
           </View>
         );
@@ -470,7 +469,6 @@ const styles = StyleSheet.create({
   heading: { fontWeight: "700", fontSize: 16 },
   group: { gap: 8 },
   option: { borderWidth: 1, borderRadius: 8, padding: 10, minHeight: 44, justifyContent: "center" },
-  input: { borderWidth: 1, borderRadius: 8, padding: 10, minHeight: 44 },
   submit: {
     alignSelf: "flex-start",
     paddingHorizontal: 16,

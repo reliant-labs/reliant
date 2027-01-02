@@ -5,6 +5,7 @@ import { usePalette } from "../lib/theme";
 import type { AgentRef, OpenAgentThread } from "../lib/use-agent-threads";
 import { ChatSheet } from "./chat-sheet";
 import { NativeIcon } from "./native-icon";
+import { InputSurface } from "./text-field";
 
 /** One agent: its name, what it is doing and for how long. A tap opens its thread, once it has one. */
 export function SpawnActivityRow({
@@ -90,17 +91,19 @@ export function ActiveSpawnRoster({
   return (
     <>
       {agents.length ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={label}
-          accessibilityHint={agents.length === 1 ? "Opens its thread" : "Lists them"}
-          onPress={() => (agents.length === 1 ? open(agents[0]) : setListing(true))}
-          style={({ pressed }) => [styles.strip, { opacity: pressed ? 0.6 : 1 }]}
-        >
-          <NativeIcon name="person.2" size={16} color={colors.quiet} />
-          <Text style={[styles.stripLabel, { color: colors.ink }]}>{label}</Text>
-          <NativeIcon name="chevron.right" size={12} color={colors.quiet} />
-        </Pressable>
+        <InputSurface style={styles.surface}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            accessibilityHint={agents.length === 1 ? "Opens its thread" : "Lists them"}
+            onPress={() => (agents.length === 1 ? open(agents[0]) : setListing(true))}
+            style={({ pressed }) => [styles.strip, { opacity: pressed ? 0.6 : 1 }]}
+          >
+            <NativeIcon name="person.2" size={16} color={colors.quiet} />
+            <Text style={[styles.stripLabel, { color: colors.ink }]}>{label}</Text>
+            <NativeIcon name="chevron.right" size={12} color={colors.quiet} />
+          </Pressable>
+        </InputSurface>
       ) : null}
       <ChatSheet
         visible={listing}
@@ -128,11 +131,10 @@ export function ActiveSpawnRoster({
 }
 
 const styles = StyleSheet.create({
+  surface: { width: "100%", maxWidth: 720, alignSelf: "center", borderRadius: 22 },
   strip: {
-    width: "100%",
-    maxWidth: 720,
     minHeight: 44,
-    alignSelf: "center",
+    paddingHorizontal: 14,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,

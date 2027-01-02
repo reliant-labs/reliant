@@ -52,6 +52,7 @@ export function TranscriptList({
   runLabel,
   active,
   preservePositionOnResize,
+  bottomInset = 0,
   fetchBodies,
   older,
   empty,
@@ -71,6 +72,8 @@ export function TranscriptList({
   runLabel?: string;
   active: boolean;
   preservePositionOnResize: boolean;
+  /** What covers the bottom of the list, for its rows to end above. */
+  bottomInset?: number;
   fetchBodies?: FetchToolBodies;
   /** Set while there are earlier messages to load. */
   older?: { load: () => void; loading?: boolean; failed?: boolean };
@@ -87,6 +90,8 @@ export function TranscriptList({
   const colors = usePalette();
   const list = useRef<FlatList<TranscriptRow>>(null);
   const followLatest = useRef(true);
+  const listSize = useRef<{ width: number; height: number }>(null);
+  const contentHeight = useRef(0);
   const readingActivity = useRef(false);
   const userScrolling = useRef(false);
   const [canJumpToBottom, setCanJumpToBottom] = useState(false);
@@ -137,6 +142,10 @@ export function TranscriptList({
     if (onScroll(nativeEvent)) return;
     if (readingActivity.current || (preservePositionOnResize && !user)) return;
     const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
+    // The keyboard moved the end, not the person.
+    const resized =
+      listSize.current && Math.abs(listSize.current.height - layoutMeasurement.height) > 1;
+    if (!user && resized) return;
     const atBottom = contentSize.height - layoutMeasurement.height - contentOffset.y < 72;
     followLatest.current = atBottom;
     setCanJumpToBottom(!atBottom);
@@ -215,11 +224,28 @@ export function TranscriptList({
         ) : undefined
       }
       keyExtractor={(item) => item.id}
-      contentContainerStyle={styles.transcript}
+      contentContainerStyle={[styles.transcript, { paddingBottom: 16 + bottomInset }]}
+      scrollIndicatorInsets={{ bottom: bottomInset }}
       keyboardShouldPersistTaps="handled"
+      // Lets onLayout scroll to an end that is real only once the keyboard is up.
+      scrollToOverflowEnabled
       maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
       CellRendererComponent={CellRendererComponent}
-      onLayout={onLayout}
+      onLayout={(event) => {
+        const { width, height } = event.nativeEvent.layout;
+        const last = listSize.current;
+        listSize.current = { width, height };
+        onLayout(event);
+        // The keyboard shortens the list without scrolling it. The native view
+        // is still sliding to this height, so its own idea of the end is the
+        // old one. A new width also rewraps the rows, and the viewport follows
+        // that itself.
+        if (followLatest.current && last?.width === width && last.height !== height)
+          list.current?.scrollToOffset({
+            offset: Math.max(0, contentHeight.current - height),
+            animated: true,
+          });
+      }}
       onScrollBeginDrag={() => {
         cancelJump();
         cancelResize();
@@ -265,6 +291,7 @@ export function TranscriptList({
       }}
       scrollEventThrottle={32}
       onContentSizeChange={(width, height) => {
+        contentHeight.current = height;
         onContentSizeChange(width, height);
         if (followLatest.current) scrollToListEnd(list.current, false);
       }}

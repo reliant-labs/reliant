@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput } from "react-native";
+import { Pressable, StyleSheet, Text } from "react-native";
 
 import type { Chat } from "../gen/reliant/v1/chat_pb";
 import { chats } from "../lib/chats";
 import { usePalette } from "../lib/theme";
+import { TextField } from "./text-field";
 
 /** The one rename form, in the chat's own sheet and from the chat list. */
 export function ChatRenameForm({
@@ -52,7 +53,7 @@ export function ChatRenameForm({
   }
   return (
     <>
-      <TextInput
+      <TextField
         accessibilityLabel="Chat title"
         autoFocus
         value={draft}
@@ -60,7 +61,6 @@ export function ChatRenameForm({
         editable={!saving}
         returnKeyType="done"
         onSubmitEditing={() => void rename()}
-        style={[styles.input, { color: c.ink, borderColor: c.border }]}
       />
       <Pressable
         accessibilityRole="button"
@@ -84,13 +84,6 @@ export function ChatRenameForm({
 }
 
 const styles = StyleSheet.create({
-  input: {
-    minHeight: 44,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    fontSize: 16,
-  },
   save: { minHeight: 52, justifyContent: "center", paddingHorizontal: 14 },
   saveLabel: { fontSize: 16, fontWeight: "600" },
 });

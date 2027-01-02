@@ -772,6 +772,46 @@ it("publishes the jump to bottom, preserves the draft and resumes following", as
   expect(onNavigation).toHaveBeenLastCalledWith("chat", null);
 });
 
+it("stays at the end when the keyboard shortens the list, and only then", async () => {
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<Conversation chat={mockChat} bottomInset={34} />);
+  });
+  const list = tree.root.findByType(FlatList);
+  mockNativeEnd(list.instance);
+  const scrollToOffset = jest.fn();
+  (list.instance as unknown as { scrollToOffset: unknown }).scrollToOffset = scrollToOffset;
+  const layout = (height: number) =>
+    list.props.onLayout({ nativeEvent: { layout: { width: 400, height } } });
+  const at = (height: number, y: number) => ({
+    nativeEvent: {
+      contentOffset: { y },
+      contentSize: { height: 1000 },
+      layoutMeasurement: { width: 400, height },
+      velocity: { y: 0 },
+    },
+  });
+  act(() => {
+    list.props.onContentSizeChange(400, 1000);
+    layout(600);
+    list.props.onScroll(at(600, 400));
+  });
+  expect(scrollToOffset).not.toHaveBeenCalled();
+  act(() => {
+    // The scroll view can report its new height before layout does.
+    list.props.onScroll(at(300, 400));
+    layout(300);
+  });
+  expect(scrollToOffset.mock.calls).toEqual([[{ offset: 700, animated: true }]]);
+  act(() => {
+    list.props.onScrollBeginDrag();
+    list.props.onScrollEndDrag(at(300, 100));
+    layout(600);
+  });
+  expect(scrollToOffset.mock.calls).toEqual([[{ offset: 700, animated: true }]]);
+  act(() => tree.unmount());
+});
+
 it("offers no jump in a chat with no messages", async () => {
   const original = mockState.messages;
   mockState.messages = [];

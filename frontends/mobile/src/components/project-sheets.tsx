@@ -3,7 +3,7 @@ import { canMoveNow, moveTarget } from "@reliantlabs/app-core/chat-placement";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { randomUUID } from "expo-crypto";
 import { useState } from "react";
-import { StyleSheet, Text, TextInput, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 
 import type { Chat } from "../gen/reliant/v1/chat_pb";
 import { ProjectInstallState, type Project } from "../gen/reliant/v1/project_pb";
@@ -12,6 +12,7 @@ import { usePalette } from "../lib/theme";
 import { Action } from "./action";
 import { ChatSheet } from "./chat-sheet";
 import { Callout, ChoiceRow, Failed, useSheetChange, type PlacementHost } from "./placement-parts";
+import { TextField } from "./text-field";
 
 /** From this many projects on, a name is faster to type than to find. */
 const FILTER_FROM = 7;
@@ -81,15 +82,13 @@ function ProjectChoices({
   return (
     <>
       {all.length >= FILTER_FROM ? (
-        <TextInput
+        <TextField
           accessibilityLabel="Filter projects"
           placeholder="Filter projects"
-          placeholderTextColor={c.quiet}
           value={filter}
           onChangeText={setFilter}
           autoCapitalize="none"
           autoCorrect={false}
-          style={[styles.input, { color: c.ink, borderColor: c.border }]}
         />
       ) : null}
       {rows.length ? (
@@ -296,12 +295,4 @@ export function ContinueChatSheet({
 
 const styles = StyleSheet.create({
   text: { fontSize: 14 },
-  input: {
-    minHeight: 48,
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    fontSize: 16,
-  },
 });

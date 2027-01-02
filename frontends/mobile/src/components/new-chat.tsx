@@ -35,6 +35,7 @@ import { ChatSheet } from "./chat-sheet";
 import { CreateWorkspace } from "./create-workspace";
 import { ComposerWorkflowSettings } from "./composer-workflow-settings";
 import { NativeIcon, NativeIconButton } from "./native-icon";
+import { InputSurface } from "./text-field";
 import { useShell } from "../shell/context";
 
 // Keep in sync with workflow.RuntimeInjectedInputs; underscore-prefixed keys are reserved.
@@ -1092,9 +1093,7 @@ export function NewChat({
             {error}
           </Text>
         ) : null}
-        <View
-          style={[styles.composer, { backgroundColor: colors.surface, borderColor: colors.border }]}
-        >
+        <InputSurface style={styles.composer}>
           <TextInput
             accessibilityLabel="First message"
             multiline
@@ -1122,7 +1121,7 @@ export function NewChat({
               onPress={() => void start()}
             />
           </View>
-        </View>
+        </InputSurface>
       </View>
     </View>
   );
@@ -1222,11 +1221,7 @@ const styles = StyleSheet.create({
   choiceText: { flex: 1, gap: 3, paddingVertical: 8 },
   option: { fontSize: 16, flexShrink: 1 },
   composerWrap: { paddingHorizontal: 16, paddingBottom: 12, paddingTop: 6, gap: 8 },
-  composer: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 22,
-    padding: 3,
-  },
+  composer: { borderRadius: 27, padding: 5 },
   composerActions: { flexDirection: "row", alignItems: "center" },
   composerSpacer: { flex: 1 },
   draft: {
