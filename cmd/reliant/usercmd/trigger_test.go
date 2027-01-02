@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package cmd
+package usercmd
 
 import (
 	"context"
@@ -310,21 +310,21 @@ func TestResolveTriggerDaemon(t *testing.T) {
 	}
 	ctx := context.Background()
 
-	got, err := resolveTriggerDaemon(ctx, lister, "daemon-2")
+	got, err := ResolveTriggerDaemon(ctx, lister, "daemon-2")
 	require.NoError(t, err)
 	assert.Equal(t, "daemon-2", got, "an exact id wins")
 
-	got, err = resolveTriggerDaemon(ctx, lister, "laptop")
+	got, err = ResolveTriggerDaemon(ctx, lister, "laptop")
 	require.NoError(t, err)
 	assert.Equal(t, "daemon-1", got)
 
-	_, err = resolveTriggerDaemon(ctx, lister, "shared")
+	_, err = ResolveTriggerDaemon(ctx, lister, "shared")
 	require.Error(t, err)
 	assert.ErrorContains(t, err, "matches 2 daemons")
 	assert.ErrorContains(t, err, "daemon-2")
 	assert.ErrorContains(t, err, "daemon-3")
 
-	_, err = resolveTriggerDaemon(ctx, lister, "nope")
+	_, err = ResolveTriggerDaemon(ctx, lister, "nope")
 	assert.ErrorContains(t, err, "no daemon with id or hostname")
 	// TL-59: a value that names no machine lists the ones there are.
 	assert.ErrorContains(t, err, "your machines:")

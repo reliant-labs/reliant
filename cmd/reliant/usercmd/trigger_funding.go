@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package cmd
+package usercmd
 
 import (
 	"errors"
@@ -9,9 +9,8 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
-	"github.com/reliant-labs/reliant/cmd/reliant/usercmd"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/triggers"
+	"github.com/reliant-labs/reliant/internal/triggers/triggerspec"
 )
 
 // Which AI accounts an automation's runs may spend (control-plane
@@ -46,7 +45,7 @@ func printFundingWarning(out io.Writer, w *reliantv1.TriggerFundingWarning) {
 	fmt.Fprintf(out, "\nWarning: %s\n", w.GetMessage())
 	// What to do about it, which the server's one sentence leaves out: the
 	// fix is an org admin's, in the app, or a model an org account serves.
-	fmt.Fprintf(out, "  An organization admin adds an API key or turns on Reliant credits in the app (%s),\n", usercmd.OrgAccountsSettingsPlace)
+	fmt.Fprintf(out, "  An organization admin adds an API key or turns on Reliant credits in the app (%s),\n", orgAccountsSettingsPlace)
 	fmt.Fprintf(out, "  or choose a model one of its accounts can run (--param model=...). `reliant providers list --org %s` shows them.\n", orDash(w.GetOrgId()))
 }
 
@@ -116,7 +115,7 @@ func updateDefinition(
 	}
 	var def *reliantv1.TriggerDefinition
 	if onlyPatchFlagsChanged(cmd) {
-		def = triggers.StoredDefinition(existing)
+		def = triggerspec.StoredDefinition(existing)
 	} else {
 		var err error
 		if def, err = fromFlags(); err != nil {
