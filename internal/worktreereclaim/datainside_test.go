@@ -201,6 +201,40 @@ func TestDataHold_LooksInsideRebuildableDirectories(t *testing.T) {
 	}
 }
 
+// An empty directory holds nothing to lose: forge leaves .forge/tools and
+// .forge/client-symbols/<env>/<app> behind empty. A never-listed one still
+// holds, and so does a file beside an empty directory.
+func TestDataHold_EmptyDirectoryIsNotData(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, dir, file, held string
+	}{
+		{"empty", ".forge/tools", "", ""},
+		{"empty below others", ".forge/client-symbols/dev/shop", "", ""},
+		{"a file beside it", ".forge/client-symbols/dev/shop", ".forge/client-symbols/dev/app.map", ".forge/client-symbols/dev/app.map"},
+		{"never-listed", "secrets", "", "secrets/"},
+		{"never-listed below others", ".forge/hostinfra/idp", "", ".forge/hostinfra/idp/"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			dir := ignoredRepo(t, ".forge/\nsecrets/\n")
+			if err := os.MkdirAll(filepath.Join(dir, filepath.FromSlash(c.dir)), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if c.file != "" {
+				write(t, filepath.Join(dir, filepath.FromSlash(c.file)), "x")
+			}
+			v := dataHold(context.Background(), dir, nil)
+			if c.held == "" && !v.safe() {
+				t.Fatalf("got %+v, want not held", v)
+			}
+			if c.held != "" && (v.Reason != ReasonData || !strings.Contains(v.Detail, c.held)) {
+				t.Fatalf("got %+v, want held for %s", v, c.held)
+			}
+		})
+	}
+}
+
 func TestDataHold_ToolOnlyDirectoryInsideAnotherIsNotRead(t *testing.T) {
 	t.Parallel()
 	dir := ignoredRepo(t, "tmp/\n")

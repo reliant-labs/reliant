@@ -25,8 +25,8 @@ func TestGetSystemPrompts_CarriesLiveCapabilitiesGuide(t *testing.T) {
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			prompt := activity.getSystemPrompts(nil, "/tmp/project", "", cfg, nil, nil, true)[0]
-			assert.Contains(t, prompt, strings.TrimSpace(reliantCapabilities))
+			prompt := activity.getSystemPrompts(nil, "/tmp/project", "", cfg, nil, nil, true, false)[0]
+			assert.Contains(t, prompt, capabilitiesGuide(false))
 		})
 	}
 }
@@ -37,8 +37,8 @@ func TestGetSystemPrompts_CarriesLiveCapabilitiesGuide(t *testing.T) {
 func TestGetSystemPrompts_CapabilitiesGuideIsStableAndBeforeSkills(t *testing.T) {
 	activity := &CallLLMActivity{}
 	cfg := &projectconfig.Config{Skills: []projectconfig.StoredSkill{{SkillPath: "db", Description: "Database work"}}}
-	first := activity.getSystemPrompts(nil, "/tmp/project", "", cfg, nil, nil, true)[0]
-	second := activity.getSystemPrompts(nil, "/tmp/project", "", cfg, nil, nil, true)[0]
+	first := activity.getSystemPrompts(nil, "/tmp/project", "", cfg, nil, nil, true, false)[0]
+	second := activity.getSystemPrompts(nil, "/tmp/project", "", cfg, nil, nil, true, false)[0]
 	require.Equal(t, first, second)
 
 	guide := strings.Index(first, "<reliant_capabilities>")
@@ -139,7 +139,9 @@ func TestReliantCapabilities_ExistingCodebaseIsAdoptedNotTurnedAway(t *testing.T
 // The guide is fixed text in every chat's prompt: depth goes behind a skill
 // load, so it stays small.
 func TestReliantCapabilities_StaysCompact(t *testing.T) {
-	assert.Less(t, len(reliantCapabilities), 4096, "move detail behind `reliant forge agent skill load forge` instead")
+	assert.Less(t, len(capabilitiesGuide(false)), 4096, "move detail behind `reliant forge agent skill load forge` instead")
+	// The Tasks row, sent only to a run with its tools, is one short line.
+	assert.Less(t, len(capabilitiesGuide(true))-len(capabilitiesGuide(false)), 256)
 	assert.NotContains(t, reliantCapabilities, "**Backends:**", "the forge feature lists live in the forge skill")
 }
 
