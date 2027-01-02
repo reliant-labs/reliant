@@ -9,6 +9,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
 	"github.com/reliant-labs/reliant/internal/netguard"
 	"github.com/reliant-labs/reliant/internal/planning"
+	"github.com/reliant-labs/reliant/internal/projectfacts"
 	"github.com/reliant-labs/reliant/internal/secretexec"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -811,8 +812,8 @@ func (f *ToolsFactory) RunWithSecrets() Tool {
 
 func (f *ToolsFactory) ListSecrets() Tool {
 	var projects secretProjects
-	if f.opts.Placement != nil {
-		projects = f.opts.Placement
+	if f.opts.Repo != nil {
+		projects = projectfacts.NewAppReads(f.opts.Repo)
 	}
 	return NewListSecretsTool(f.store(), projects, f.opts.SecretLister)
 }

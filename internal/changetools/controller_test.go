@@ -20,13 +20,29 @@ import (
 	deployv1 "github.com/reliant-labs/reliant/gen/controlplane/services/deploy/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 )
 
-type fakeChangeProjects struct{ project *db.Project }
+type fakeChangeProjects struct {
+	project *db.Project
+	linked  []string
+}
 
 func (f fakeChangeProjects) GetProject(context.Context, string) (*db.Project, error) {
 	return f.project, nil
+}
+
+func (f fakeChangeProjects) ListRepoForgeAppsByProject(context.Context, string) ([]core.RepoForgeApp, error) {
+	return nil, nil
+}
+
+func (f fakeChangeProjects) ListProjectHostedAppLinks(context.Context, []string) ([]core.ProjectHostedAppLink, error) {
+	var links []core.ProjectHostedAppLink
+	for _, app := range f.linked {
+		links = append(links, core.ProjectHostedAppLink{AppName: app})
+	}
+	return links, nil
 }
 
 type fakeChangeEnvs struct {
@@ -464,4 +480,61 @@ func TestChangeControllerReadsTheReadout(t *testing.T) {
 	require.True(t, r.SRM.Skipped)
 	require.Equal(t, int64(100), r.Metric.MinSamplePerArm)
 	require.Equal(t, int64(83), r.Assigned)
+}
+
+// linkedChangeController is a controller for a chat whose project has no forge
+// name and these apps linked to it. It records the ListChanges requests.
+func linkedChangeController(t *testing.T, envs *fakeChangeEnvs, apps ...string) (*Controller, *[]map[string]any) {
+	t.Helper()
+	srv, got := changesServer(t, func(_ string, _ map[string]any, w http.ResponseWriter) { _, _ = io.WriteString(w, `{}`) })
+	c := testChangeController(srv, envs)
+	org := "org-1"
+	c.projects = fakeChangeProjects{project: &db.Project{OrgID: &org}, linked: apps}
+	return c, got
+}
+
+func TestChangeControllerDefaultsToTheOnlyLinkedApp(t *testing.T) {
+	c, got := linkedChangeController(t, &fakeChangeEnvs{}, "shop")
+	_, err := c.ListChanges(context.Background(), "owner", "proj", tools.ChangeFilter{})
+	require.NoError(t, err)
+	require.Equal(t, "shop", (*got)[0]["project"])
+
+	// An environment named by its id is read whatever app it belongs to.
+	_, err = c.ListChanges(context.Background(), "owner", "proj", tools.ChangeFilter{Environment: "env-prod"})
+	require.NoError(t, err)
+	require.NotContains(t, (*got)[1], "project")
+	require.Equal(t, "env-prod", (*got)[1]["environmentId"])
+}
+
+func TestChangeControllerAsksWhichOfSeveralApps(t *testing.T) {
+	c, got := linkedChangeController(t, &fakeChangeEnvs{}, "shop-admin", "shop")
+	const ask = "This project has shop and shop-admin. Say which with project, or name the environment by its id"
+
+	_, err := c.ListChanges(context.Background(), "owner", "proj", tools.ChangeFilter{})
+	require.ErrorContains(t, err, ask)
+	_, err = c.CreateChange(context.Background(), "owner", "proj", tools.ChangeCreate{Key: "new-checkout"})
+	require.ErrorContains(t, err, ask)
+	require.Empty(t, *got, "nothing reaches the control plane until the caller says which")
+
+	_, err = c.ListChanges(context.Background(), "owner", "proj", tools.ChangeFilter{Project: "shop"})
+	require.NoError(t, err)
+	require.Equal(t, "shop", (*got)[0]["project"])
+
+	// One environment, by its id or by a name only one of them has.
+	for i, env := range []string{"env-prod", "prod"} {
+		_, err = c.ListChanges(context.Background(), "owner", "proj", tools.ChangeFilter{Environment: env})
+		require.NoError(t, err, env)
+		require.Equal(t, "env-prod", (*got)[i+1]["environmentId"], env)
+		require.NotContains(t, (*got)[i+1], "project", env)
+	}
+}
+
+// A forge name stays the default however many apps the project has.
+func TestChangeControllerKeepsTheForgeNameAsTheDefault(t *testing.T) {
+	c, got := linkedChangeController(t, &fakeChangeEnvs{}, "admin", "blog")
+	org, name := "org-1", "shop"
+	c.projects = fakeChangeProjects{project: &db.Project{OrgID: &org, ForgeProjectName: &name}, linked: []string{"admin", "blog"}}
+	_, err := c.ListChanges(context.Background(), "owner", "proj", tools.ChangeFilter{})
+	require.NoError(t, err)
+	require.Equal(t, "shop", (*got)[0]["project"])
 }

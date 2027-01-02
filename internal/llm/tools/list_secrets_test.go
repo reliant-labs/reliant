@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rctx"
 )
 
@@ -35,6 +36,36 @@ func (f fakeSecretProjects) GetProject(_ context.Context, id string) (*db.Projec
 		return p, nil
 	}
 	return nil, errors.New("no such project")
+}
+
+func (f fakeSecretProjects) ListRepoForgeAppsByProject(context.Context, string) ([]core.RepoForgeApp, error) {
+	return nil, nil
+}
+
+func (f fakeSecretProjects) ListProjectHostedAppLinks(context.Context, []string) ([]core.ProjectHostedAppLink, error) {
+	return nil, nil
+}
+
+// linkedSecretProjects is a chat's project with apps linked to it.
+type linkedSecretProjects struct {
+	fakeSecretProjects
+	apps []string
+	err  error
+}
+
+func (f linkedSecretProjects) ListProjectHostedAppLinks(context.Context, []string) ([]core.ProjectHostedAppLink, error) {
+	var links []core.ProjectHostedAppLink
+	for _, app := range f.apps {
+		links = append(links, core.ProjectHostedAppLink{AppName: app})
+	}
+	return links, f.err
+}
+
+// linkedTo is the chat's project in org-1, with no forge name and these apps
+// linked to it.
+func linkedTo(apps ...string) linkedSecretProjects {
+	org := "org-1"
+	return linkedSecretProjects{fakeSecretProjects: fakeSecretProjects{"proj-1": {ID: "proj-1", OrgID: &org}}, apps: apps}
 }
 
 func secretToolChat() triggerCallerStore {
@@ -180,4 +211,70 @@ func TestListSecretsReachability(t *testing.T) {
 
 	require.False(t, NewToolsFactory(nil).HasControlPlane())
 	require.True(t, NewToolsFactory(&ToolsOptions{SecretLister: &fakeSecretLister{}}).HasControlPlane())
+}
+
+// A project with no forge name lists its only app's secrets.
+func TestListSecretsDefaultsToTheOnlyLinkedApp(t *testing.T) {
+	lister := &fakeSecretLister{}
+	tool := NewListSecretsTool(secretToolChat(), linkedTo("shop"), lister)
+
+	resp := runListSecrets(t, tool, `{}`)
+	require.False(t, resp.IsError, resp.Content)
+	require.Equal(t, "shop", lister.filters[0].Project)
+	require.Contains(t, resp.Content, `"shop" is the only app of this chat's project`)
+	require.Contains(t, resp.Content, `project="*"`)
+}
+
+// With several apps and no forge name none is picked and not all are listed.
+// A call that says which, or every one, or one environment by id, is answered.
+func TestListSecretsAsksWhichOfSeveralApps(t *testing.T) {
+	lister := &fakeSecretLister{}
+	tool := NewListSecretsTool(secretToolChat(), linkedTo("shop-admin", "shop"), lister)
+
+	resp := runListSecrets(t, tool, `{"environment":"prod"}`)
+	require.True(t, resp.IsError, resp.Content)
+	require.Contains(t, resp.Content, `This project has shop and shop-admin. Say which: call again with project set to one of them, or project="*" to list every project.`)
+	require.Empty(t, lister.filters, "nothing is listed until the caller says which")
+
+	for _, tc := range []struct {
+		input string
+		want  SecretFilter
+	}{
+		{`{"project":"shop"}`, SecretFilter{Project: "shop"}},
+		{`{"project":"*"}`, SecretFilter{}},
+		{`{"environment":"shop/prod"}`, SecretFilter{Environment: "shop/prod"}},
+		{`{"environment":"6b0d3c3e-7d55-4a3e-9f0a-2a3f2f1e9c11"}`, SecretFilter{Environment: "6b0d3c3e-7d55-4a3e-9f0a-2a3f2f1e9c11"}},
+		// The project's apps are its own org's.
+		{`{"org_id":"org-2"}`, SecretFilter{OrgID: "org-2"}},
+	} {
+		resp = runListSecrets(t, tool, tc.input)
+		require.False(t, resp.IsError, resp.Content)
+		require.Equal(t, tc.want, lister.filters[len(lister.filters)-1], tc.input)
+	}
+}
+
+// A forge name stays the default however many apps the project has, and when
+// its apps cannot be read. Without one, a failed read lists nothing: what was
+// not read may be a second app.
+func TestListSecretsKeepsTheForgeNameAndNeverGuesses(t *testing.T) {
+	lister := &fakeSecretLister{}
+	named := linkedTo("admin", "blog")
+	name := "shop"
+	named.fakeSecretProjects["proj-1"].ForgeProjectName = &name
+	resp := runListSecrets(t, NewListSecretsTool(secretToolChat(), named, lister), `{}`)
+	require.False(t, resp.IsError, resp.Content)
+	require.Equal(t, "shop", lister.filters[0].Project)
+	require.Contains(t, resp.Content, "this chat's project (its forge.yaml)")
+
+	named.err = errors.New("down")
+	resp = runListSecrets(t, NewListSecretsTool(secretToolChat(), named, lister), `{}`)
+	require.False(t, resp.IsError, resp.Content)
+	require.Equal(t, "shop", lister.filters[1].Project)
+
+	unread := linkedTo("shop")
+	unread.err = errors.New("down")
+	resp = runListSecrets(t, NewListSecretsTool(secretToolChat(), unread, lister), `{}`)
+	require.True(t, resp.IsError, resp.Content)
+	require.Contains(t, resp.Content, "Could not list secrets")
+	require.Len(t, lister.filters, 2)
 }

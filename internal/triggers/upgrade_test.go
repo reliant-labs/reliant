@@ -40,7 +40,23 @@ type upgradeStore struct {
 	triggers    map[string]*core.Trigger
 	projects    map[string]*core.Project
 	connections map[string][]*core.Connection
-	writes      int
+	// linked are the apps linked to each project.
+	linked map[string][]string
+	writes int
+}
+
+func (s *upgradeStore) ListRepoForgeAppsByProject(context.Context, string) ([]core.RepoForgeApp, error) {
+	return nil, nil
+}
+
+func (s *upgradeStore) ListProjectHostedAppLinks(_ context.Context, projectIDs []string) ([]core.ProjectHostedAppLink, error) {
+	var out []core.ProjectHostedAppLink
+	for _, id := range projectIDs {
+		for _, app := range s.linked[id] {
+			out = append(out, core.ProjectHostedAppLink{ProjectID: id, AppName: app})
+		}
+	}
+	return out, nil
 }
 
 func (s *upgradeStore) ListAllWorkflowTriggerActivations(context.Context) ([]*core.Trigger, error) {
@@ -312,4 +328,31 @@ type failingReach struct{}
 
 func (failingReach) Reaches(context.Context, string, *core.Connection, core.IntegrationConfig) (bool, error) {
 	return false, errors.New("token authority unavailable")
+}
+
+// A project with no forge name is followed by its only app. With several, none
+// is picked and not all are followed: the activation stays where it is.
+func TestUpgrader_FollowsTheOnlyLinkedAppAndNeverOneOfSeveral(t *testing.T) {
+	for name, tc := range map[string]struct {
+		apps []string
+		want UpgradeReport
+	}{
+		"one linked app":      {apps: []string{"shop"}, want: UpgradeReport{Deprecated: 1, Upgraded: 1}},
+		"several linked apps": {apps: []string{"shop", "shop-admin"}, want: UpgradeReport{Deprecated: 1, Kept: 1}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := newUpgradeStore(oncallActivation("t1", "alertmanager"))
+			store.projects["p1"].ForgeProjectName = nil
+			store.linked = map[string][]string{"p1": tc.apps}
+			u := NewUpgrader(store, builtinWorkflows{}, nil, map[string]IntegrationReach{"reliant_cloud": reachIf{"c1": true}})
+			report, err := u.UpgradeAll(context.Background())
+			require.NoError(t, err)
+			require.Equal(t, tc.want, report)
+			if tc.want.Upgraded == 0 {
+				require.Zero(t, store.writes)
+				return
+			}
+			require.Equal(t, []any{"shop"}, store.triggers["t1"].Params["forge_projects"])
+		})
+	}
 }
