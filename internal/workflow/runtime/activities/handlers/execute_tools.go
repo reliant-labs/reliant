@@ -1156,7 +1156,8 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 	// carried from call_llm: the executor's factory has none of its own, and
 	// a worker-local copy is what a restart used to lose.
 	if toolName == tools.ToolSkill && tec.project != nil {
-		ctx = tools.WithSkills(ctx, a.projectSkills(ctx, tec.project.ID, configMachine(ctx, a.machines, tec.project.UserID, tec.daemonSelector)))
+		skills := a.projectSkills(ctx, tec.project.ID, configMachine(ctx, a.machines, tec.project.UserID, tec.daemonSelector))
+		ctx = tools.WithSkills(ctx, tools.WithServerSkills(skills, tools.CapabilitiesFrom(ctx)))
 	}
 
 	// A tool that spends a provider (an image or a video generation)

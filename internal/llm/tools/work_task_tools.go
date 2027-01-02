@@ -214,8 +214,7 @@ type WorkCommentView struct {
 	Body string `json:"body"`
 	// Cut says Body stops before the comment does.
 	Cut bool `json:"cut,omitempty"`
-	// NextTextOffset and Rest say where the rest starts and how to read it,
-	// for a task's comment.
+	// NextTextOffset and Rest say where the rest starts and how to read it.
 	NextTextOffset int    `json:"next_text_offset,omitempty"`
 	Rest           string `json:"rest,omitempty"`
 }
@@ -235,26 +234,33 @@ func (s *workSession) commentView(c work.Comment, offset, runes, size int) (view
 	return view, next
 }
 
-// taskCommentView is commentView of a task's comment, which says how to read
-// the rest when it is cut.
-func (s *workSession) taskCommentView(c work.Comment, offset, runes, size int) WorkCommentView {
-	view, next := s.commentView(c, offset, runes, size)
-	if view.Cut {
-		view.NextTextOffset = next
-		view.Rest = fmt.Sprintf("get_work_task with comment_id %q and text_offset %d", c.ID, next)
-	}
-	return view
+// commentShow is a comment from offset, sized as commentView, which when it is
+// cut says how to read the rest.
+type commentShow func(c work.Comment, offset, runes, size int) WorkCommentView
+
+// taskCommentRead is the call that reads a task's comments, and
+// goalCommentRead a goal's.
+const taskCommentRead = "get_work_task with"
+
+func goalCommentRead(goalID string) string {
+	return fmt.Sprintf("list_work_goals with goal %q,", goalID)
 }
 
-// goalCommentView is commentView of a goal's comment: no tool reads past it.
-func (s *workSession) goalCommentView(c work.Comment, offset, runes, size int) WorkCommentView {
-	view, _ := s.commentView(c, offset, runes, size)
-	return view
+// showComments is a commentShow whose rest is read with the call read names.
+func (s *workSession) showComments(read string) commentShow {
+	return func(c work.Comment, offset, runes, size int) WorkCommentView {
+		view, next := s.commentView(c, offset, runes, size)
+		if view.Cut {
+			view.NextTextOffset = next
+			view.Rest = fmt.Sprintf("%s comment_id %q and text_offset %d", read, c.ID, next)
+		}
+		return view
+	}
 }
 
 // newestComments is the newest of comments that fit together, at least one of
 // them, oldest first.
-func (s *workSession) newestComments(comments []work.Comment, runes int, show func(work.Comment, int, int, int) WorkCommentView) []WorkCommentView {
+func (s *workSession) newestComments(comments []work.Comment, runes int, show commentShow) []WorkCommentView {
 	out := []WorkCommentView{}
 	budget := workCommentBytes
 	for i := len(comments) - 1; i >= 0; i-- {
@@ -268,19 +274,23 @@ func (s *workSession) newestComments(comments []work.Comment, runes int, show fu
 	return out
 }
 
-// commentPage reads a page of a task's comments, oldest first, asking for
-// fewer until all of them fit, so the next page's token follows the last one
-// shown.
-func (s *workSession) commentPage(taskID, token string) ([]WorkCommentView, work.CommentPage, error) {
+// commentPage reads a page of the comments of subject (a task or a goal),
+// oldest first, asking for fewer until all of them fit, so the next page's
+// token follows the last one shown. The token "first" is the first page.
+func (s *workSession) commentPage(subject work.ListCommentsInput, token string, show commentShow) ([]WorkCommentView, work.CommentPage, error) {
+	if token == "first" {
+		token = ""
+	}
 	size := workCommentPage
 	for {
-		page, err := s.svc.ListComments(s.ctx, s.actor, work.ListCommentsInput{TaskID: taskID, Page: work.PageInput{PageSize: int32(size), PageToken: token}})
+		subject.Page = work.PageInput{PageSize: int32(size), PageToken: token}
+		page, err := s.svc.ListComments(s.ctx, s.actor, subject)
 		if err != nil {
 			return nil, page, err
 		}
 		views := make([]WorkCommentView, 0, len(page.Comments))
 		for _, c := range page.Comments {
-			views = append(views, s.taskCommentView(c, 0, workCommentRunes, workCommentBytes))
+			views = append(views, show(c, 0, workCommentRunes, workCommentBytes))
 		}
 		fit, omitted := workFit(views, workCommentBytes)
 		if omitted == 0 || len(views) == 1 {
@@ -385,16 +395,13 @@ func getWorkTask(s *workSession, p GetWorkTaskParams) ToolResponse {
 		return s.readComment(out, t.ID, id, p.TextOffset)
 	}
 	if token := strings.TrimSpace(p.CommentPageToken); token != "" {
-		if token == "first" {
-			token = ""
-		}
-		views, page, err := s.commentPage(t.ID, token)
+		views, page, err := s.commentPage(work.ListCommentsInput{TaskID: t.ID}, token, s.showComments(taskCommentRead))
 		if err != nil {
 			return workFailure(err)
 		}
 		out.Comments, out.CommentsNextPageToken, out.CommentCount = views, page.NextPageToken, int(page.TotalCount)
 	} else {
-		out.Comments = s.newestComments(detail.Comments, workCommentRunes, s.taskCommentView)
+		out.Comments = s.newestComments(detail.Comments, workCommentRunes, s.showComments(taskCommentRead))
 	}
 	out.Description, out.NextTextOffset = workWindowBytes(t.Description, p.TextOffset, workDescriptionRunes, workResultBytes-encodedLen(out))
 	return gtmStructured(out)
@@ -411,7 +418,7 @@ func (s *workSession) readComment(out WorkTaskOutput, taskID, commentID string, 
 		return NewTextErrorResponse(fmt.Sprintf("%s has no comment %q; get_work_task shows its comments' ids.", out.Task, untrusted.Text(commentID, 80)))
 	}
 	out.Note += " This call read one comment, so the description is left out: call again without comment_id for it."
-	view := s.taskCommentView(page.Comments[0], offset, workDescriptionRunes, workResultBytes-encodedLen(out))
+	view := s.showComments(taskCommentRead)(page.Comments[0], offset, workDescriptionRunes, workResultBytes-encodedLen(out))
 	out.Comments, out.NextTextOffset = []WorkCommentView{view}, view.NextTextOffset
 	return gtmStructured(out)
 }
@@ -730,39 +737,80 @@ func commentWorkTask(s *workSession, p CommentWorkTaskParams) ToolResponse {
 // --- link_work_task ---
 
 type LinkWorkTaskParams struct {
-	Task   workRef `json:"task" jsonschema:"required,description=The task: T-12 or 12."`
+	Task   workRef `json:"task,omitempty" jsonschema:"description=The task: T-12 or 12."`
+	Goal   string  `json:"goal,omitempty" jsonschema:"description=Or a goal's title or id."`
 	Kind   string  `json:"kind,omitempty" jsonschema:"enum=chat,enum=run,enum=pull_request,enum=release,enum=error_issue,enum=github_issue,enum=linear_issue,enum=task,enum=url"`
 	Ref    string  `json:"ref,omitempty" jsonschema:"description=What it points at: owner/name#12 for a pull_request\\, a T-number for a task\\, the address for a url\\, else its id. Left out for chat or run\\, this one."`
 	URL    string  `json:"url,omitempty" jsonschema:"description=Where to open it."`
 	Title  string  `json:"title,omitempty"`
-	Remove string  `json:"remove_link_id,omitempty" jsonschema:"description=Remove this link instead (ids from get_work_task)."`
+	Remove string  `json:"remove_link_id,omitempty" jsonschema:"description=Remove this link instead (ids from get_work_task or list_work_goals)."`
 }
 
-const linkWorkTaskDescription = "Link a task to the pull request, run, chat, issue or page that belongs to it, or remove a link. Adding the same link twice keeps one. A link never gives anyone access to what it points at."
+const linkWorkTaskDescription = "Link a task or a goal (exactly one) to the pull request, run, chat, issue or page that belongs to it, or remove a link. Adding the same link twice keeps one. A link never gives anyone access to what it points at."
 
 type savedWorkLink struct {
-	Task    string `json:"task"`
+	Task string `json:"task,omitempty"`
+	// Goal is a goal's id, for a link on a goal.
+	Goal    string `json:"goal,omitempty"`
 	LinkID  string `json:"link_id,omitempty"`
 	Kind    string `json:"kind,omitempty"`
 	Removed bool   `json:"removed,omitempty"`
 }
 
+// linkSubject is the one task or goal a link call names.
+type linkSubject struct {
+	saved savedWorkLink
+	// name is how a refusal says it, and read the tool that lists its links.
+	name, read     string
+	taskID, goalID string
+	links          []work.Link
+}
+
+func (s *workSession) linkSubject(task workRef, goal string) (linkSubject, error) {
+	var out linkSubject
+	goal = strings.TrimSpace(goal)
+	if (strings.TrimSpace(string(task)) != "") == (goal != "") {
+		return out, &workNameError{"name a task or a goal, one of them. Nothing was saved"}
+	}
+	if goal == "" {
+		detail, err := s.task(task)
+		if err != nil {
+			return out, err
+		}
+		number := workTaskNumber(detail.Task.Number)
+		out.saved, out.name, out.read = savedWorkLink{Task: number}, number, "get_work_task"
+		out.taskID, out.links = detail.Task.ID, detail.Links
+		return out, nil
+	}
+	id, err := s.goal(goal)
+	if err != nil {
+		return out, err
+	}
+	detail, err := s.svc.GetGoal(s.ctx, s.actor, id)
+	if err != nil {
+		return out, err
+	}
+	out.saved, out.name, out.read = savedWorkLink{Goal: id}, "goal "+id, "list_work_goals"
+	out.goalID, out.links = id, detail.Links
+	return out, nil
+}
+
 func linkWorkTask(s *workSession, p LinkWorkTaskParams) ToolResponse {
-	detail, err := s.task(p.Task)
+	on, err := s.linkSubject(p.Task, p.Goal)
 	if err != nil {
 		return workFailure(err)
 	}
-	number := workTaskNumber(detail.Task.Number)
 	if id := strings.TrimSpace(p.Remove); id != "" {
-		if !slices.ContainsFunc(detail.Links, func(l work.Link) bool { return l.ID == id }) {
-			return NewTextErrorResponse(fmt.Sprintf("%s has no link %q; get_work_task lists them. Nothing was removed.", number, untrusted.Text(id, 80)))
+		if !slices.ContainsFunc(on.links, func(l work.Link) bool { return l.ID == id }) {
+			return NewTextErrorResponse(fmt.Sprintf("%s has no link %q; %s lists them. Nothing was removed.", on.name, untrusted.Text(id, 80), on.read))
 		}
 		if err := s.svc.RemoveLink(s.ctx, s.actor, id); err != nil {
 			return workFailure(err)
 		}
-		return gtmJSON(savedWorkLink{Task: number, LinkID: id, Removed: true})
+		on.saved.LinkID, on.saved.Removed = id, true
+		return gtmJSON(on.saved)
 	}
-	in := work.AddLinkInput{TaskID: detail.Task.ID, Kind: work.LinkKind(strings.TrimSpace(p.Kind)), Ref: strings.TrimSpace(p.Ref), URL: p.URL, Title: p.Title}
+	in := work.AddLinkInput{TaskID: on.taskID, GoalID: on.goalID, Kind: work.LinkKind(strings.TrimSpace(p.Kind)), Ref: strings.TrimSpace(p.Ref), URL: p.URL, Title: p.Title}
 	switch {
 	case in.Kind == "":
 		return NewTextErrorResponse("Name the link's kind, or remove_link_id. Nothing was saved.")
@@ -773,17 +821,18 @@ func linkWorkTask(s *workSession, p LinkWorkTaskParams) ToolResponse {
 	case in.Kind == work.LinkURL && in.Ref == "":
 		in.Ref = strings.TrimSpace(p.URL)
 	case in.Kind == work.LinkTask:
-		on, err := s.task(workRef(in.Ref))
+		target, err := s.task(workRef(in.Ref))
 		if err != nil {
 			return workFailure(err)
 		}
-		in.Ref = on.Task.ID
+		in.Ref = target.Task.ID
 	}
 	link, err := s.svc.AddLink(s.ctx, s.actor, in)
 	if err != nil {
 		return workFailure(err)
 	}
-	return gtmJSON(savedWorkLink{Task: number, LinkID: link.ID, Kind: string(link.Kind)})
+	on.saved.LinkID, on.saved.Kind = link.ID, string(link.Kind)
+	return gtmJSON(on.saved)
 }
 
 // --- constructors ---

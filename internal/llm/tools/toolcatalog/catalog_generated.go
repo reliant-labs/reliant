@@ -4876,6 +4876,7 @@ var generatedToolParams = map[string]ToolParams{
 	},
 	"link_work_task": {
 		Bindable: map[string]struct{}{
+			"goal":           {},
 			"kind":           {},
 			"ref":            {},
 			"remove_link_id": {},
@@ -5145,11 +5146,14 @@ var generatedToolParams = map[string]ToolParams{
 	},
 	"list_work_goals": {
 		Bindable: map[string]struct{}{
-			"goal":           {},
-			"include_closed": {},
-			"page_size":      {},
-			"page_token":     {},
-			"tag":            {},
+			"comment_id":         {},
+			"comment_page_token": {},
+			"goal":               {},
+			"include_closed":     {},
+			"page_size":          {},
+			"page_token":         {},
+			"tag":                {},
+			"text_offset":        {},
 		},
 		Unbindable: map[string]string{},
 	},

@@ -101,6 +101,27 @@ member.
     Position only orders tasks of equal priority within a lane.
 11. A lane change is a person's act, as is every other change to the board itself.
 
+## Limits
+
+What an organization may hold (`internal/work/contract.go`). A create past one is refused with
+ResourceExhausted, reason `work_limit`, and a message that says what is full and what makes room.
+
+| | Agents stop at | People stop at |
+|---|---|---|
+| Lanes of the board | (only people change lanes) | 50 |
+| Tags | 500 | 1,000 |
+| Open goals | 1,000 | 2,000 |
+| Links on a task or goal | 200 | 400 |
+| Open waits on a task | 50 | 100 |
+| Comments by agents on a task or goal | 500 | (a person's are not limited) |
+| Tasks agents created that are in triage | 500 | (filing is not limited) |
+| Tasks in all, by number, for agents to create more | 100,000 | (not limited) |
+
+The wait that repeated failures add is not counted. A person is never held up by what agents added. Room is made by accepting or dropping a proposal,
+closing a goal, removing a tag or link, or clearing a wait. The limit is checked in the creating
+transaction, under the board lock or the task's or goal's row, so creates that race admit only what
+fits.
+
 ## Claims
 
 A claim says which run is working on a task now. The assignee is who is accountable. They are
@@ -318,10 +339,23 @@ Priority: `urgent`, `high`, `medium`, `low`, `none`.
   Task lists filter by lane, category, goal and tag (with descendants), assignee, projects
   (naming any of them; all must be readable), waiting, waiting on a given user (waits that ask any member included), claimed, creator kind and
   title.
-- Agent tools (about ten, tag `work`, feature-gated): `list_work`, `get_work_task`,
+- Agent tools (ten, tag `work`, feature-gated): `list_work`, `get_work_task`,
   `save_work_task`, `move_work_task`, `comment_work_task`, `link_work_task`,
   `list_work_goals`, `save_work_goal`, `claim_work_task`, `finish_work_claim`.
-  The claim tools are also usable as `invoke_tool` workflow nodes.
+  The claim tools and the three reads are also usable as `invoke_tool` workflow nodes.
+  Not given to agents: lane and tag settings; answering or taking over a wait (a person's);
+  task history (`ListWorkEvents`); a list of members, so an agent asks a person with a wait on
+  `me` or on any member and names who in the note.
+- How an agent finds them. They are deferred (ten schemas on every turn would cost more than
+  the one `load_tool` call): every built-in preset and workflow that declares
+  `loadable_tools: ["*"]` can load `tag:work`, and plan mode the three reads. A general chat
+  and an app's end user cannot. `load_tool` search also finds them by "task", "board",
+  "backlog", "goal", "ticket" and "issue". A run that can load them is sent one row of the
+  routing guide and the built-in `tasks` skill. The server adds that skill itself
+  (`tools.WithServerSkills`), not the machine's synced catalog, so it follows the gate and
+  needs no newer daemon.
+- Outside MCP clients (Claude, ChatGPT, Cursor connected to Reliant): none yet.
+- Product docs: `docs/features/tasks.mdx`.
 - Web: Tasks in the nav, a board by lane, a list, a task page, a goals page, lane and tag
   settings. The owner picks from rendered mockups before any of it is built.
 - Triggers: built-in integration `reliant`, events `task.created`, `task.lane_changed`,
