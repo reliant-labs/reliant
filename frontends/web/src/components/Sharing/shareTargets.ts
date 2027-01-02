@@ -10,6 +10,11 @@
 
 import { hasControlPlane } from "@/services/controlPlane/config";
 
+/** The org's name for `orgId`, else a generic one. */
+export function orgNameOf(orgs: readonly { id: string; name: string }[], orgId: string | undefined): string {
+  return orgs.find((org) => org.id === orgId)?.name ?? "your organization";
+}
+
 /** Whether sharing is wired up at all: it goes through the control plane. */
 export function sharingAvailable(): boolean {
   return hasControlPlane;

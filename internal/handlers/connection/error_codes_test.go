@@ -46,7 +46,7 @@ func TestConnectionErrorCodes(t *testing.T) {
 			conns := &connection.StubConnections{
 				GetFunc: func(context.Context, string, string) (*core.Connection, error) { return nil, tc.err },
 			}
-			svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Connections: conns}), connection.WithPlaceholderDeps())
+			svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Chats: &connection.StubChats{}, Connections: conns}), connection.WithPlaceholderDeps())
 			_, err := svc.GetConnection(connection.AuthedContext(t), connect.NewRequest(&reliantv1.GetConnectionRequest{Id: "conn-1"}))
 			require.Error(t, err)
 			assert.Equal(t, tc.wantCode, svcerr.Code(err))
@@ -72,7 +72,7 @@ func TestConnectionErrorsOnTheWire(t *testing.T) {
 			return nil, &connections.Error{Code: connections.CodeNeedsReauth, Message: "reconnect GitHub", Err: errors.New("invalid_grant: token=secret")}
 		},
 	}
-	_, client := connection.NewTestConnectionServer(t, connection.WithConnectionDeps(connection.Deps{Connections: conns}), connection.WithPlaceholderDeps())
+	_, client := connection.NewTestConnectionServer(t, connection.WithConnectionDeps(connection.Deps{Chats: &connection.StubChats{}, Connections: conns}), connection.WithPlaceholderDeps())
 	_, err := client.GetConnection(context.Background(), connect.NewRequest(&reliantv1.GetConnectionRequest{Id: "conn-1"}))
 	require.Error(t, err)
 	assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err))

@@ -20,7 +20,7 @@ func TestListIntegrations_Generated(t *testing.T) {
 	t.Parallel()
 
 	// One integration, no auth methods.
-	svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Connections: &connection.StubConnections{
+	svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Chats: &connection.StubChats{}, Connections: &connection.StubConnections{
 		ListIntegrationsFunc: func() []connections.Integration {
 			return []connections.Integration{{ID: "github", DisplayName: "GitHub"}}
 		},
@@ -52,7 +52,7 @@ func TestListIntegrations_Generated(t *testing.T) {
 func TestListIntegrations_OrgPolicyMarker(t *testing.T) {
 	t.Parallel()
 
-	svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Connections: &connection.StubConnections{
+	svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Chats: &connection.StubChats{}, Connections: &connection.StubConnections{
 		ListIntegrationsFunc: func() []connections.Integration {
 			return []connections.Integration{{ID: "github", DisplayName: "GitHub"}, {ID: "slack", DisplayName: "Slack"}}
 		},

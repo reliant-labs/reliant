@@ -29,6 +29,9 @@
  * project selector. A hidden app is never counted: the Projects page leaves it
  * out until "Show hidden".
  *
+ * Each of the person's own projects of an org has Share (the Share dialog,
+ * which its host mounts so it outlives the panel).
+ *
  * A group the viewer may edit offers Share while sharing would change
  * something: a private group (an org owner's or admin's to share), or an org
  * group holding projects of theirs the org can't see, which the row counts.
@@ -67,7 +70,8 @@ import { compareByActivity, matchesQuery, type CatalogRow, type ProjectCatalogRo
 
 import { useSelectorCatalog } from "../../Projects/ProjectSelector";
 import { privateGroupProjects, useOwnOrgProjects } from "../../Sharing/ownProjects";
-import { sharingAvailable } from "../../Sharing/shareTargets";
+import { useShareProjectDialog } from "../../Sharing/ProjectShareState";
+import { canShareProject, sharingAvailable } from "../../Sharing/shareTargets";
 import { ProjectMark } from "../ProjectMark";
 import { scopeProjectsOf } from "../sidebar/shellProject";
 import { openGroupEditor } from "./groupEditorStore";
@@ -207,9 +211,11 @@ export interface ScopeSwitcherPanelProps {
   inputRef?: React.RefObject<HTMLInputElement | null>;
   /** Restores focus to the trigger after closing Add project. */
   addProjectFallbackFocus?: () => void;
+  /** A row's Share: the host closes the panel and shows the project's dialog. Omitted, rows offer none. */
+  onShare?: (project: ProjectCatalogRow["project"]) => void;
 }
 
-export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: givenInputRef, addProjectFallbackFocus }: ScopeSwitcherPanelProps) {
+export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: givenInputRef, addProjectFallbackFocus, onShare }: ScopeSwitcherPanelProps) {
   const { catalog, loading } = useSelectorCatalog(undefined);
   const { groups, available } = useScopeGroups();
   const serverTags = useProjectTagCounts();
@@ -492,6 +498,23 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
             {item.pinned ? <Pin className="size-3.5" aria-label="Pinned" /> : null}
             <NeedsYouDot count={needsYou.byProject.get(project.id) ?? 0} testId={`scope-project-needs-you-${project.id}`} />
           </span>
+          {onShare && !item.row.shared && canShareProject(project) ? (
+            <button
+              type="button"
+              // Tab from the search reaches the active row's alone, not one per row.
+              tabIndex={isActive ? 0 : -1}
+              aria-label={`Share ${item.row.name}`}
+              data-testid={`scope-project-share-${project.id}`}
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onShare(project);
+              }}
+              className="inline-flex h-7 shrink-0 items-center rounded-md px-1.5 text-meta font-medium text-primary-ink hover:bg-foreground/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              Share
+            </button>
+          ) : null}
           {selected ? <Check className="size-4 shrink-0 text-primary-ink" aria-hidden="true" /> : null}
         </div>,
       );
@@ -620,8 +643,21 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
 export function ScopeSwitcherDialog({ open, onClose, pathname }: { open: boolean; onClose: () => void; pathname: string }) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
-  useModalDialog({ open, panelRef, onClose, initialFocus: () => inputRef.current });
+  // Sharing takes the switcher's place: the dialog lives here, and closing it closes the overlay.
+  const [sharing, setSharing] = useState(false);
+  const share = useShareProjectDialog({
+    onClosed: () => {
+      setSharing(false);
+      onClose();
+    },
+  });
+  const onShare = (project: ProjectCatalogRow["project"]) => {
+    setSharing(true);
+    share.openShare(project);
+  };
+  useModalDialog({ open: open && !sharing, panelRef, onClose, initialFocus: () => inputRef.current });
   if (!open || typeof document === "undefined") return null;
+  if (sharing) return <>{share.dialog}</>;
   return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-start justify-center bg-background/70 px-2 pt-[10vh]"
@@ -629,7 +665,12 @@ export function ScopeSwitcherDialog({ open, onClose, pathname }: { open: boolean
       onPointerDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div ref={panelRef} role="dialog" aria-modal="true" aria-label="Switch scope" className="overflow-hidden rounded-xl border border-border bg-popover shadow-lg">
-        <ScopeSwitcherPanel pathname={pathname} onClose={onClose} inputRef={inputRef} />
+        <ScopeSwitcherPanel
+          pathname={pathname}
+          onClose={onClose}
+          inputRef={inputRef}
+          onShare={onShare}
+        />
       </div>
     </div>,
     document.body,
