@@ -344,7 +344,7 @@ func TestHeldChat_StartWaitsForTheChatsLock(t *testing.T) {
 	resp, err := e.svc.BranchChat(e.ctx, connect.NewRequest(&reliantv1.BranchChatRequest{ChatId: e.sourceID, MessageId: e.lastMessageID(t)}))
 	require.NoError(t, err)
 	branchID := resp.Msg.GetChat().GetId()
-	holdChat(t, e.repo, branchID, core.ChatHoldOrgSuspended, true)
+	holdChat(t, e.repo, branchID, core.ChatHoldProjectDeleted, true)
 
 	release, err := store.LockChatRunControl(e.ctx, e.repo.ORM(), branchID)
 	require.NoError(t, err)
