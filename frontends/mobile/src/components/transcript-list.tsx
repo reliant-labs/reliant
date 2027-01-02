@@ -55,7 +55,7 @@ export function TranscriptList({
   fetchBodies,
   older,
   empty,
-  footer,
+  header,
   onBranch,
   onOpenThread,
   onNavigationChange,
@@ -74,8 +74,8 @@ export function TranscriptList({
   /** Set while there are earlier messages to load. */
   older?: { load: () => void; loading?: boolean; failed?: boolean };
   empty?: ReactElement;
-  /** Scrolls with the rows, below the last one. */
-  footer?: ReactElement;
+  /** Scrolls with the rows, above the first one. */
+  header?: ReactElement;
   /** What branches from this row's message, if it can be branched from. */
   onBranch?: (row: TranscriptRow) => (() => void) | undefined;
   onOpenThread?: OpenAgentThread;
@@ -175,9 +175,10 @@ export function TranscriptList({
       ref={list}
       data={rows}
       ListHeaderComponent={
-        older ? (
+        older || header ? (
           <View>
-            {older.failed ? (
+            {header}
+            {older?.failed ? (
               <Text
                 accessibilityLiveRegion="polite"
                 style={[styles.olderFailed, { color: colors.danger }]}
@@ -185,31 +186,30 @@ export function TranscriptList({
                 Couldn’t load older messages.
               </Text>
             ) : null}
-            <Action
-              label={
-                older.loading
-                  ? "Loading older messages…"
-                  : older.failed
-                    ? "Try again"
-                    : "Load older messages"
-              }
-              disabled={older.loading}
-              colors={colors}
-              onPress={() => {
-                holdTranscript();
-                older.load();
-              }}
-            />
+            {older ? (
+              <Action
+                label={
+                  older.loading
+                    ? "Loading older messages…"
+                    : older.failed
+                      ? "Try again"
+                      : "Load older messages"
+                }
+                disabled={older.loading}
+                colors={colors}
+                onPress={() => {
+                  holdTranscript();
+                  older.load();
+                }}
+              />
+            ) : null}
           </View>
         ) : undefined
       }
       ListFooterComponent={
-        <>
-          {runLabel && !liveWorkId ? (
-            <ChatRunningIndicator label={runLabel} live={running && active} />
-          ) : null}
-          {footer}
-        </>
+        runLabel && !liveWorkId ? (
+          <ChatRunningIndicator label={runLabel} live={running && active} />
+        ) : undefined
       }
       keyExtractor={(item) => item.id}
       contentContainerStyle={styles.transcript}

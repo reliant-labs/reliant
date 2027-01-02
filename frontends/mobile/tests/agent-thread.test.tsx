@@ -298,4 +298,8 @@ it("scrolls the note with the messages at large text, so it does not cover them"
   await act(async () => tree.update(screen()));
   expect(notes(tree.root)).toHaveLength(1);
   expect(notes(tree.root.findByType(FlatList))).toHaveLength(1);
+  // Above the messages: below them, it is all that shows when a thread opens.
+  const [note] = notes(tree.root);
+  const shown = tree.root.findAll((node) => node === note || node.type === MessageActions);
+  expect(shown.map((node) => node === note)).toEqual([true, false]);
 });

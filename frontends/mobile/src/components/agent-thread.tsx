@@ -148,7 +148,8 @@ export function AgentThread({
         : "Read-only conversation."}
     </Text>
   );
-  // At large sizes the note would take half a small screen from the messages.
+  // At large sizes the note would take half a small screen from the messages,
+  // so it goes above them: a thread opens at its latest.
   const noteScrolls = largeText && ready;
 
   return (
@@ -223,7 +224,7 @@ export function AgentThread({
                   {history.hasMore ? "Nothing to show from its latest steps." : nothingYet}
                 </Text>
               }
-              footer={noteScrolls ? note : undefined}
+              header={noteScrolls ? note : undefined}
               onOpenThread={onOpenThread}
               onNavigationChange={onNavigationChange}
             />
