@@ -2854,6 +2854,7 @@ func (a *CallLLMActivity) getSystemPrompts(
 	repos []*core.Repo,
 	systemPrompt *string,
 	worktreeReachable bool,
+	tasksReachable bool,
 ) []string {
 	if chat != nil && chat.GeneralChat {
 		// Do not include project paths, instructions, capabilities or a
@@ -2939,10 +2940,10 @@ func (a *CallLLMActivity) getSystemPrompts(
 	}
 
 	// What Reliant can do: the live routing guide (reliant_capabilities.go).
-	// Static bytes, so it rides the cached prefix; it goes before the skills
-	// announcement, which changes whenever a skill does.
+	// Static bytes for a caller, so it rides the cached prefix; it goes before
+	// the skills announcement, which changes whenever a skill does.
 	bb.WriteString("\n\n")
-	bb.WriteString(strings.TrimSpace(reliantCapabilities))
+	bb.WriteString(capabilitiesGuide(tasksReachable))
 
 	// Append skill announcement if any skills are available. Skills are
 	// synced from the daemon via project config — this is pure in-memory.

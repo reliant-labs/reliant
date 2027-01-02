@@ -17,6 +17,7 @@ choose the outside option, say why.
 | A repeatable multi-agent process | Built-in workflows (Get It Right, Best of Three) or a custom one | `workflow-builder` skill |
 | A frontend that will be deployed, with or without a backend: a landing page, marketing or docs site, SPA or PWA | forge | `reliant forge agent skill load deploy/static-site` |
 | Code that keeps running or gets deployed: an API, workers, jobs, cron jobs, Kubernetes operators, a CLI, a web or mobile app | forge | `reliant forge agent skill load forge` |
+| Work on the team's board: file it, pick up the next task, "what's on our board", T-12 | Tasks, shared by the organization (not your private plan) | `tasks` skill, then `load_tool` `tag:work` |
 
 A scheduled *agent* is a workflow; scheduled *code* is a forge worker or cron job.
 They combine: a workflow's agent can call a forge app's API.

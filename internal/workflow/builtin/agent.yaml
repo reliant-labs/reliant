@@ -331,7 +331,9 @@ nodes:
             # Plan mode must not regain those tools through load_tool's wildcard.
             tools_config:
               preloaded_tools: "{{inputs.mode == 'plan' ? ['tag:coding:plan', 'tag:shell'] : inputs.tools}}"
-              loadable_tools: "{{inputs.mode == 'plan' ? ['tag:coding:plan', 'tag:shell'] : ['*']}}"
+              # Plan mode can also load the reads of the shared task board, where
+              # a plan often starts; nothing that changes what the org sees.
+              loadable_tools: "{{inputs.mode == 'plan' ? ['tag:coding:plan', 'tag:shell', 'list_work', 'get_work_task', 'list_work_goals'] : ['*']}}"
               spawn: "{{[spawn(workflow.name, inputs.spawn_presets)]}}"
               permission: orchestrator
               # Bound parameters the model never sees (empty by default).
