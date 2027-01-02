@@ -37,6 +37,7 @@ import { chatSearchResults, MOBILE_CHAT_SEARCH_POLICY } from "@reliantlabs/app-c
 
 import { Action } from "../src/components/action";
 import { useActionMenu } from "../src/components/action-menu";
+import { AgentThread } from "../src/components/agent-thread";
 import { ChatHeader } from "../src/components/chat-header";
 import { ChatNoticeBar } from "../src/components/chat-notice-bar";
 import { ChatRenameForm } from "../src/components/chat-rename-form";
@@ -73,6 +74,7 @@ import {
 } from "../src/lib/organization-preference";
 import { chatWebUrl } from "../src/lib/chat-action-link";
 import { webBaseUrl } from "../src/lib/chat-web-origin";
+import { useAgentThreads } from "../src/lib/use-agent-threads";
 import { useChatCommands } from "../src/lib/use-chat-commands";
 import { chatLayout, isDuoDisplay } from "../src/lib/chat-layout";
 import { chats, projects, type openConversation } from "../src/lib/chats";
@@ -114,6 +116,13 @@ function routeScreen(pathname: string): Route | null {
 }
 
 type Screen = "conversation" | "new" | "inbox" | "runs" | "run-detail";
+
+/** A view still laid out beneath another: not to be touched or read out. */
+const underneath = {
+  pointerEvents: "none",
+  accessibilityElementsHidden: true,
+  importantForAccessibility: "no-hide-descendants",
+} as const;
 
 // Centered in the side rail's gutter, above its four tabs.
 const JUMP_IN_RAIL = { right: 24, width: 48, bottom: 252 };
@@ -467,14 +476,22 @@ function Agents({
     },
     [],
   );
-  const [transcriptNavigation, setTranscriptNavigation] = useState<{
-    chatId: string;
-    navigation: TranscriptNavigation;
-  }>();
+  const {
+    path: threadPath,
+    parent: threadParent,
+    openThread: showThread,
+    back: leaveThread,
+    close: closeThreads,
+  } = useAgentThreads(screen === "conversation" ? selected?.id : undefined);
+  const openThreadId = threadPath.at(-1)?.id;
+  // By chat or thread: a chat stays mounted under its agents' threads.
+  const [transcriptNavigation, setTranscriptNavigation] = useState<
+    Record<string, TranscriptNavigation | undefined>
+  >({});
   const showTranscriptNavigation = useCallback(
-    (chatId: string, navigation: TranscriptNavigation | null) => {
-      setTranscriptNavigation((current) =>
-        navigation ? { chatId, navigation } : current?.chatId === chatId ? undefined : current,
+    (id: string, navigation: TranscriptNavigation | null) => {
+      setTranscriptNavigation(({ [id]: _, ...others }) =>
+        navigation ? { ...others, [id]: navigation } : others,
       );
     },
     [],
@@ -613,10 +630,19 @@ function Agents({
     setPickingProject(false);
     setPickingOrg(false);
   }, []);
+  const openThread = useCallback<typeof showThread>(
+    (...agent) => {
+      stopOpening();
+      Keyboard.dismiss();
+      showThread(...agent);
+    },
+    [showThread, stopOpening],
+  );
   const showChat = useCallback(
     (chat: Chat, focus?: ReviewFocus, restore = false) => {
       stopOpening();
       leaveOverlays();
+      closeThreads();
       setSelected(chat);
       setReview(focus ? { focus } : undefined);
       setScreen("conversation");
@@ -627,7 +653,7 @@ function Agents({
       if (subject)
         void saveLastConversation(orgId ? JSON.stringify([subject, orgId]) : subject, chat.id);
     },
-    [leaveOverlays, stopOpening, subject, orgId],
+    [closeThreads, leaveOverlays, stopOpening, subject, orgId],
   );
   const openChat = useCallback(
     (chatId: string, options?: { quietly?: boolean; focus?: ReviewFocus }) => {
@@ -753,6 +779,14 @@ function Agents({
     searching,
     split,
   ]);
+  useEffect(() => {
+    if (!openThreadId || !agentsVisible || pickingOrg || searching || (!split && drawer)) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      leaveThread();
+      return true;
+    });
+    return () => sub.remove();
+  }, [agentsVisible, drawer, leaveThread, openThreadId, pickingOrg, searching, split]);
   const openNotification = useEffectEvent((target: NotificationTarget) => {
     // The target lives in Agents, whichever tab the tap arrived on.
     if (!agentsVisible) shell?.revealAgents();
@@ -819,12 +853,18 @@ function Agents({
   }
 
   // Read after a server call answers, when the screen or the tab may have changed since.
-  const onScreen = useRef<{ chatId?: string; screen?: Screen; visible: boolean }>({
+  const onScreen = useRef<{
+    chatId?: string;
+    threadId?: string;
+    screen?: Screen;
+    visible: boolean;
+  }>({
     visible: agentsVisible,
   });
   useLayoutEffect(() => {
     onScreen.current = {
       chatId: screen === "conversation" ? selected?.id : undefined,
+      threadId: openThreadId,
       screen,
       visible: agentsVisible,
     };
@@ -832,10 +872,11 @@ function Agents({
     return () => {
       onScreen.current = { visible: false };
     };
-  }, [screen, selected?.id, agentsVisible]);
+  }, [screen, selected?.id, openThreadId, agentsVisible]);
   const commands = useChatCommands({
     orgId,
-    isOpen: (chatId) => onScreen.current.visible && onScreen.current.chatId === chatId,
+    isOpen: (chatId) =>
+      onScreen.current.visible && onScreen.current.chatId === chatId && !onScreen.current.threadId,
     place: () => JSON.stringify(onScreen.current),
     leave: (chatId, gone) => {
       if (onScreen.current.chatId === chatId) {
@@ -918,14 +959,16 @@ function Agents({
     if (split) setSplitSidebar(true);
     else setDrawer(true);
   }, [split, stopOpening]);
+  // Over an agent's thread the same swipe goes back, as it does elsewhere on iOS.
   const edgeSwipe = useSidebarEdgeSwipe(
-    !sidebarVisible && !searching && !pickingProject,
-    openSidebar,
+    openThreadId
+      ? !searching && (split || !drawer)
+      : !sidebarVisible && !searching && !pickingProject,
+    openThreadId ? leaveThread : openSidebar,
   );
+  const transcriptId = openThreadId ?? selected?.id;
   const navigation =
-    screen === "conversation" && transcriptNavigation?.chatId === selected?.id
-      ? transcriptNavigation?.navigation
-      : undefined;
+    screen === "conversation" && transcriptId ? transcriptNavigation[transcriptId] : undefined;
   const transcriptJumps = useMemo(
     () =>
       navigation
@@ -1043,6 +1086,8 @@ function Agents({
     },
   });
   const headerChat = chatDetails.data ?? selected;
+  const chatError = chatDetails.error ? ConnectError.from(chatDetails.error).code : undefined;
+  const chatUnavailable = chatError === Code.NotFound || chatError === Code.PermissionDenied;
   const moved = headerChat && movedOrganization(organizations, orgId, headerChat, subject);
   const currentTitle = recentChats.find(({ id }) => id === selectedId)?.title || headerChat?.title;
   const title =
@@ -1070,6 +1115,7 @@ function Agents({
   const chromeTop = nativeHeader ? Math.max(headerHeight, top) : 0;
   const sidebarToolbar = duoPortrait && sidebarVisible && !searching;
   const alignChatHeader = sidebarToolbar && screen === "conversation";
+  const headerClearance = alignChatHeader ? Math.max(0, 116 - right - 54) : undefined;
   const contentInsets = nativeHeader
     ? {
         // The status cluster sits at the far right in Duo portrait, so the
@@ -1082,6 +1128,13 @@ function Agents({
         paddingBottom: bottom,
       }
     : undefined;
+
+  const inlineJumps =
+    !duo && !covered && transcriptJumps ? (
+      <View style={styles.inlineJumps}>
+        <TranscriptJumpControls {...transcriptJumps} />
+      </View>
+    ) : undefined;
 
   // Expo Router registers toolbar options by element identity. Recreating
   // children while the native stack applies those options can make it
@@ -1319,10 +1372,10 @@ function Agents({
                 )}
               </View>
             ) : null}
-            {screen === "conversation" && headerChat ? (
+            {screen === "conversation" && headerChat && !openThreadId ? (
               <ChatHeader
                 key={headerChat.id}
-                trailingClearance={alignChatHeader ? Math.max(0, 116 - right - 54) : undefined}
+                trailingClearance={headerClearance}
                 chat={headerChat}
                 title={title}
                 projectName={subtitle}
@@ -1334,6 +1387,7 @@ function Agents({
                     ? conversationSession
                     : undefined
                 }
+                onOpenThread={openThread}
                 contextUsage={
                   contextUsage &&
                   contextUsage.chatId === headerChat.id &&
@@ -1405,29 +1459,56 @@ function Agents({
             </View>
             {selected ? (
               <View style={[styles.pane, screen !== "conversation" && styles.hidden]}>
-                <Conversation
-                  key={selected.id}
-                  chat={selected}
-                  review={review}
-                  readOnly={readOnly}
-                  active={screen === "conversation" && !covered && agentsVisible}
-                  preservePositionOnResize={duo}
-                  onContextUsage={showContextUsage}
-                  onSessionChange={showSession}
-                  onBranch={
-                    readOnly
-                      ? undefined
-                      : (_, messageId) => commands.branch(headerChat ?? selected, messageId)
-                  }
-                  onTranscriptNavigationChange={showTranscriptNavigation}
-                  transcriptJumpControls={
-                    !duo && !covered && transcriptJumps ? (
-                      <View style={styles.inlineJumps}>
-                        <TranscriptJumpControls {...transcriptJumps} />
-                      </View>
-                    ) : undefined
-                  }
-                />
+                {/* Under an agent's thread the chat keeps its layout, and so its place. */}
+                <View style={styles.pane} {...(openThreadId ? underneath : undefined)}>
+                  <Conversation
+                    key={selected.id}
+                    chat={selected}
+                    review={review}
+                    readOnly={readOnly}
+                    active={screen === "conversation" && !openThreadId && !covered && agentsVisible}
+                    preservePositionOnResize={duo}
+                    onContextUsage={showContextUsage}
+                    onSessionChange={showSession}
+                    onBranch={
+                      readOnly
+                        ? undefined
+                        : (_, messageId) => commands.branch(headerChat ?? selected, messageId)
+                    }
+                    onTranscriptNavigationChange={showTranscriptNavigation}
+                    onOpenThread={openThread}
+                    transcriptJumpControls={openThreadId ? undefined : inlineJumps}
+                  />
+                </View>
+                {headerChat && conversationSession?.chatId === headerChat.id
+                  ? threadPath.map((agent, index) => {
+                      const showing = agent.id === openThreadId;
+                      return (
+                        <View
+                          key={agent.id}
+                          style={[styles.cover, { backgroundColor: c.background }]}
+                          {...(showing ? undefined : underneath)}
+                        >
+                          <AgentThread
+                            agent={agent}
+                            parent={threadPath[index - 1] ?? (showing ? threadParent : undefined)}
+                            chat={headerChat}
+                            session={conversationSession}
+                            readOnly={readOnly}
+                            verified={!chatDetails.isError && !chatDetails.isPlaceholderData}
+                            unavailable={chatUnavailable}
+                            active={showing && !covered && agentsVisible}
+                            preservePositionOnResize={duo}
+                            trailingClearance={headerClearance}
+                            onBack={leaveThread}
+                            onOpenThread={openThread}
+                            onNavigationChange={showTranscriptNavigation}
+                            transcriptJumpControls={showing ? inlineJumps : undefined}
+                          />
+                        </View>
+                      );
+                    })
+                  : null}
               </View>
             ) : null}
             {screen === "inbox" && !readOnly ? (
@@ -1591,6 +1672,7 @@ const styles = StyleSheet.create({
   sidebar: { minHeight: 0, borderRightWidth: StyleSheet.hairlineWidth },
   pane: { flex: 1, minWidth: 0, minHeight: 0 },
   hidden: { display: "none" },
+  cover: { ...StyleSheet.absoluteFill },
   inlineJumps: {
     width: "100%",
     maxWidth: 752,

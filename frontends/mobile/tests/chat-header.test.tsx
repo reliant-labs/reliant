@@ -63,7 +63,14 @@ it("keeps agent runs accessible from the single details control", () => {
   let tree!: ReturnType<typeof create>;
   const session = { chatId: "1" } as ReturnType<typeof openConversation>;
   act(() => {
-    tree = create(<ChatHeader chat={{ id: "1" } as Chat} title="Chat" session={session} />);
+    tree = create(
+      <ChatHeader
+        chat={{ id: "1" } as Chat}
+        title="Chat"
+        session={session}
+        onOpenThread={jest.fn()}
+      />,
+    );
   });
   act(() => {
     tree.root.findByProps({ accessibilityLabel: "Chat details" }).props.onPress();
