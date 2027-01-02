@@ -1,7 +1,12 @@
 // Copyright (c) 2027 Reliant Labs
 package runtime
 
-import "go.temporal.io/sdk/workflow"
+import (
+	"time"
+
+	"go.temporal.io/sdk/temporal"
+	"go.temporal.io/sdk/workflow"
+)
 
 // A person's decision can be saved just before the wait for it reaches its time
 // limit, with its signal still on the way or lost. The activity that closes the
@@ -18,6 +23,17 @@ const savedDecisionChangeID = "saved-decision-at-time-limit"
 // release, was given one and went on as "timeout".
 func takesSavedDecision(ctx workflow.Context) bool {
 	return workflow.GetVersion(ctx, savedDecisionChangeID, workflow.DefaultVersion, 1) != workflow.DefaultVersion
+}
+
+// closeCardContext is what closes the card of a wait that reached its time
+// limit. It has no last attempt: until one succeeds the run does not know
+// whether a decision was saved, and must not go on as if there were none. A
+// paused run refuses each attempt, so its card is closed at the resume.
+func closeCardContext(ctx workflow.Context) workflow.Context {
+	return workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+		StartToCloseTimeout: 30 * time.Second,
+		RetryPolicy:         &temporal.RetryPolicy{InitialInterval: time.Second, MaximumInterval: time.Minute},
+	})
 }
 
 // closedApproval is ApprovalResolve's answer: the decision it found saved, if

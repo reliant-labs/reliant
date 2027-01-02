@@ -5914,12 +5914,8 @@ func executeAskUserInline(
 
 	// STEP 4: On timeout, resolve in DB
 	if action == "timeout" {
-		resolveCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
-			StartToCloseTimeout: 30 * time.Second,
-			RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: 3},
-		})
 		var closed closedQuestion
-		if err := workflow.ExecuteActivity(resolveCtx, "QuestionResolve", map[string]interface{}{
+		if err := workflow.ExecuteActivity(closeCardContext(ctx), "QuestionResolve", map[string]interface{}{
 			"question_id":   createOutput.QuestionID,
 			"response_data": "",
 		}).Get(ctx, &closed); err != nil {

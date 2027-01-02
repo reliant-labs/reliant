@@ -547,14 +547,14 @@ func (a *ApprovalResolveActivity) Execute(ctx context.Context, input ApprovalRes
 	status, reason := approvalCloseFor(input.Status)
 	closed, err := a.repo.ResolvePendingApproval(ctx, input.ApprovalID, status, reason, input.Status)
 	if err != nil {
-		return ApprovalResolveOutput{}, fmt.Errorf("failed to resolve approval: %w", err)
+		return ApprovalResolveOutput{}, &cardCloseError{fmt.Errorf("failed to resolve approval: %w", err)}
 	}
 	if closed {
 		return ApprovalResolveOutput{Success: true}, nil
 	}
 	existing, err := a.repo.GetApproval(ctx, input.ApprovalID)
 	if err != nil {
-		return ApprovalResolveOutput{}, fmt.Errorf("failed to read the approval's decision: %w", err)
+		return ApprovalResolveOutput{}, &cardCloseError{fmt.Errorf("failed to read the approval's decision: %w", err)}
 	}
 	return ApprovalResolveOutput{Success: true, Decision: personsDecision(existing)}, nil
 }

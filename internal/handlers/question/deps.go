@@ -59,7 +59,7 @@ type Repository interface {
 // MessageWriter saves the user's reply after the question is authorized.
 // messagewrite.Service satisfies it.
 type MessageWriter interface {
-	SaveMessageToThread(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32) (*db.Message, error)
+	SaveMessageToThreadOnce(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32, messageID string) (*db.Message, bool, error)
 }
 
 // Resolver resolves a question and announces the chat's activity; AnswerQuestion
@@ -88,6 +88,8 @@ type Resolver interface {
 	RecordAnswerDeliveryRun(ctx context.Context, id string, recordedAt time.Time, runID *string) error
 	RetryAnswerDeliveryIn(ctx context.Context, id string, recordedAt time.Time, delay time.Duration) error
 	OwedAnswer(ctx context.Context, id string) (*store.DueAnswer, error)
+	// EnsureReply adds the message of a saved answer that has none.
+	EnsureReply(ctx context.Context, question *db.Question) error
 	ClaimDueAnswerDeliveries(ctx context.Context, limit int) ([]store.DueAnswer, error)
 }
 

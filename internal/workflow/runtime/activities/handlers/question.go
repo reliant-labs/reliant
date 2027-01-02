@@ -157,6 +157,9 @@ func (a *QuestionCreateActivity) Execute(ctx context.Context, input QuestionCrea
 				if match.ResponseData != nil {
 					responseData = *match.ResponseData
 				}
+				if err := a.writer.EnsureReply(ctx, match); err != nil {
+					return QuestionCreateOutput{}, err
+				}
 				return QuestionCreateOutput{
 					QuestionID:      match.ID,
 					AlreadyResolved: true,
@@ -282,7 +285,10 @@ func (a *QuestionCreateActivity) Execute(ctx context.Context, input QuestionCrea
 
 // QuestionResolveActivity resolves a question record in the DB. Used by the workflow
 // when it stops waiting on a question without an answer: the signal timer
-// expired, or (ask_user) the asking thread was messaged or interrupted.
+// expired, or (ask_user) the asking thread was messaged or interrupted. An
+// answer saved first is kept and handed back, with its message in the thread. A
+// failure is always tried again (cardCloseError): until one attempt succeeds
+// nobody knows whether there is an answer.
 type QuestionResolveActivity struct {
 	repo   QuestionResolveStore
 	writer QuestionWriter
@@ -329,8 +335,7 @@ func (a *QuestionResolveActivity) Execute(ctx context.Context, input QuestionRes
 	// ordering keeps the emit honest about what was actually closed.
 	question, err := a.repo.GetQuestionByID(ctx, input.QuestionID)
 	if err != nil {
-		logger.Warn("[QuestionResolve] Failed to load question for update emission",
-			"questionID", input.QuestionID, "error", err)
+		return QuestionResolveOutput{}, &cardCloseError{fmt.Errorf("failed to read question: %w", err)}
 	}
 
 	// The workflow resolves a question it stopped waiting on (timeout, or new
@@ -339,6 +344,9 @@ func (a *QuestionResolveActivity) Execute(ctx context.Context, input QuestionRes
 	if question != nil && question.Status != db.QuestionStatusPending {
 		logger.Info("[QuestionResolve] Question already resolved; keeping its answer",
 			"questionID", input.QuestionID)
+		if err := a.writer.EnsureReply(ctx, question); err != nil {
+			return QuestionResolveOutput{}, &cardCloseError{err}
+		}
 		out := QuestionResolveOutput{Success: true, AlreadyResolved: true}
 		if question.ResponseData != nil {
 			out.ResponseData = *question.ResponseData
@@ -348,7 +356,7 @@ func (a *QuestionResolveActivity) Execute(ctx context.Context, input QuestionRes
 	}
 
 	if err := a.writer.ResolveQuestion(ctx, input.QuestionID, responseData); err != nil {
-		return QuestionResolveOutput{}, fmt.Errorf("failed to resolve question: %w", err)
+		return QuestionResolveOutput{}, &cardCloseError{fmt.Errorf("failed to resolve question: %w", err)}
 	}
 
 	return QuestionResolveOutput{Success: true}, nil

@@ -3,6 +3,7 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"testing"
@@ -271,6 +272,85 @@ func TestAQuestionAtItsTimeLimitTakesTheSavedAnswer(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Closing the card has no last attempt: the run never goes on as "timeout" while
+// it can't tell whether a decision was saved.
+func TestAWaitAtItsTimeLimitKeepsAskingForTheSavedDecision(t *testing.T) {
+	t.Parallel()
+	const failures = 6 // the test environment stops any activity after ten
+	failing := func(reply map[string]interface{}) func(context.Context, map[string]interface{}) (map[string]interface{}, error) {
+		attempts := 0
+		return func(context.Context, map[string]interface{}) (map[string]interface{}, error) {
+			if attempts++; attempts <= failures {
+				return nil, errors.New("the database is away")
+			}
+			return reply, nil
+		}
+	}
+	card := func(key string) func(context.Context, map[string]interface{}) (map[string]interface{}, error) {
+		return func(context.Context, map[string]interface{}) (map[string]interface{}, error) {
+			return map[string]interface{}{key: "card-1"}, nil
+		}
+	}
+	wait := func(create, resolve string, key string, reply map[string]interface{}, flow func(workflow.Context) (map[string]interface{}, error)) map[string]interface{} {
+		var suite temporaltest.WorkflowTestSuite
+		env := suite.NewTestWorkflowEnvironment()
+		env.RegisterActivityWithOptions(card(key), activity.RegisterOptions{Name: create})
+		env.RegisterActivityWithOptions(failing(reply), activity.RegisterOptions{Name: resolve})
+		env.ExecuteWorkflow(flow)
+		require.NoError(t, env.GetWorkflowError())
+		var out map[string]interface{}
+		require.NoError(t, env.GetWorkflowResult(&out))
+		return out
+	}
+
+	approval := wait("ApprovalCreate", "ApprovalResolve", "approval_id",
+		map[string]interface{}{"success": true, "decision": map[string]interface{}{"status": "approved"}},
+		func(ctx workflow.Context) (map[string]interface{}, error) {
+			return executeApprovalSignalFlow(ctx, approvalExecution{StepID: "confirm", Logger: workflow.GetLogger(ctx)})
+		})
+	assert.Equal(t, "approved", approval["status"])
+
+	question := wait("QuestionCreate", "QuestionResolve", "question_id",
+		map[string]interface{}{"success": true, "answer": savedAnswer},
+		func(ctx workflow.Context) (map[string]interface{}, error) {
+			return executeAskQuestionSignalFlow(ctx, askQuestionExecution{StepID: "ask", Logger: workflow.GetLogger(ctx)})
+		})
+	assert.Equal(t, "Clinical Minimal", question["response"])
+
+	tool, left := newAskUserYieldRun(t), failures
+	tool.resolveReply = map[string]interface{}{"success": true, "answer": savedAnswer}
+	tool.resolveErr = func() error {
+		if left--; left >= 0 {
+			return errors.New("the database is away")
+		}
+		return nil
+	}
+	assert.Contains(t, tool.run(t), "Clinical Minimal")
+}
+
+// A paused run refuses its steps (ActivityWrapper.Execute), closing the card
+// among them. A wait whose time limit passes meanwhile closes it at the resume,
+// and takes an answer saved until then.
+func TestAWaitWhoseTimeLimitPassesInAPauseTakesTheAnswerAtTheResume(t *testing.T) {
+	t.Parallel()
+	r := newAskUserYieldRun(t)
+	paused, refused := false, 0
+	r.resolveReply = map[string]interface{}{"success": true, "answer": savedAnswer}
+	r.resolveErr = func() error {
+		if paused {
+			refused++
+			return errors.New("workflow is stopped (WORKFLOW_STOP_REASON_PAUSED); not executing QuestionResolve")
+		}
+		return nil
+	}
+	const limit = 24 * time.Hour
+	r.at(t, limit-time.Minute, func() { paused = true; r.env.SignalWorkflow("signal.pause", nil) })
+	r.at(t, limit+time.Minute, func() { paused = false; r.env.SignalWorkflow("signal.resume", nil) })
+
+	assert.Contains(t, r.run(t), "Clinical Minimal")
+	assert.Greater(t, refused, 3)
 }
 
 // A blocking ask_user keeps its question open through a pause: an answer given

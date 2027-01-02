@@ -337,18 +337,12 @@ func executeApprovalSignalFlow(ctx workflow.Context, input approvalExecution) (m
 	selector.Select(ctx)
 
 	if status == "timeout" {
-		resolveCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
-			StartToCloseTimeout: 30 * time.Second,
-			RetryPolicy: &temporal.RetryPolicy{
-				MaximumAttempts: 3,
-			},
-		})
 		resolveInput := map[string]interface{}{
 			"approval_id": createOutput.ApprovalID,
 			"status":      "timeout",
 		}
 		var closed closedApproval
-		if err := workflow.ExecuteActivity(resolveCtx, "ApprovalResolve", resolveInput).Get(ctx, &closed); err != nil {
+		if err := workflow.ExecuteActivity(closeCardContext(ctx), "ApprovalResolve", resolveInput).Get(ctx, &closed); err != nil {
 			input.Logger.Warn("[Approval] Failed to resolve approval as timeout in DB",
 				"stepID", input.StepID,
 				"approvalID", createOutput.ApprovalID,

@@ -694,15 +694,14 @@ func (h *Harness) SendMessage(chatID, prompt string) *reliantv1.SendMessageRespo
 //   - "answers": parsed by the workflow (parseQuestionResponse in
 //     internal/workflow/runtime/inline_workflow_executor.go) to compute
 //     has_feedback / response.
-//   - "reply": parsed by QuestionService.saveUserReplyMessage
-//     (internal/handlers/question/question.go) to persist the feedback as a user
-//     message in the thread.
+//   - "reply": read by questions.SaveReply (internal/questions/reply.go) to
+//     persist the feedback as a user message in the thread.
 //
 // The web client (ChatInput.handleQuestionSubmit) only sends "answers", so
 // freetext feedback is NEVER saved to the thread in production; the next
 // CallLLM then fails "conversation history ends with assistant message" and
 // the workflow self-pauses after retry exhaustion. TODO: fix
-// saveUserReplyMessage to extract answers[0].freetext (or teach the client to
+// questions.SaveReply to extract answers[0].freetext (or teach the client to
 // send "reply"), then drop the duplicated "reply" key here to pin the fix.
 func (h *Harness) ResolveQuestion(questionID string, selected []string, freetext string) {
 	h.T.Helper()

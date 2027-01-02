@@ -409,7 +409,7 @@ func (m *MockRepository) RunTxCalls() []MockRepositoryRunTxCall {
 var _ Repository = (*MockRepository)(nil)
 
 // forge:section MockMessageWriter
-// forge:hash=293bc1ff502dbd28a8f1562252fe85b76b7c128ad2601ce59002ba6789b9c4f1
+// forge:hash=7c4c3b31a8f1ca72fef10f22f95f1a6c5c46dcf4d2eda6afb0e0c02994e3d15b
 
 // MockMessageWriter is a test mock for the MessageWriter interface.
 //
@@ -420,21 +420,21 @@ var _ Repository = (*MockRepository)(nil)
 // canonical "MockMessageWriter.<Method>Func not set" error.
 type MockMessageWriter struct {
 	contractkit.Recorder
-	SaveMessageToThreadFunc func(context.Context, string, string, int32, string, *string, []string, *int32) (*db.Message, error)
+	SaveMessageToThreadOnceFunc func(context.Context, string, string, int32, string, *string, []string, *int32, string) (*db.Message, bool, error)
 }
 
-// SaveMessageToThread records the call and delegates to SaveMessageToThreadFunc when set.
-func (m *MockMessageWriter) SaveMessageToThread(ctx context.Context, chatID string, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32) (*db.Message, error) {
-	m.Recorder.Record("SaveMessageToThread", ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle)
-	if m.SaveMessageToThreadFunc != nil {
-		return m.SaveMessageToThreadFunc(ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle)
+// SaveMessageToThreadOnce records the call and delegates to SaveMessageToThreadOnceFunc when set.
+func (m *MockMessageWriter) SaveMessageToThreadOnce(ctx context.Context, chatID string, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32, messageID string) (*db.Message, bool, error) {
+	m.Recorder.Record("SaveMessageToThreadOnce", ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle, messageID)
+	if m.SaveMessageToThreadOnceFunc != nil {
+		return m.SaveMessageToThreadOnceFunc(ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle, messageID)
 	}
-	return nil, contractkit.MockNotSet("MockMessageWriter", "SaveMessageToThread")
+	return nil, false, contractkit.MockNotSet("MockMessageWriter", "SaveMessageToThreadOnce")
 }
 
-// MockMessageWriterSaveMessageToThreadCall is one recorded call of MockMessageWriter.SaveMessageToThread, one
+// MockMessageWriterSaveMessageToThreadOnceCall is one recorded call of MockMessageWriter.SaveMessageToThreadOnce, one
 // field per parameter.
-type MockMessageWriterSaveMessageToThreadCall struct {
+type MockMessageWriterSaveMessageToThreadOnceCall struct {
 	Ctx           context.Context
 	ChatID        string
 	Thread        string
@@ -443,14 +443,15 @@ type MockMessageWriterSaveMessageToThreadCall struct {
 	WorkflowID    *string
 	AttachmentIDs []string
 	DisplayStyle  *int32
+	MessageID     string
 }
 
-// SaveMessageToThreadCalls returns every recorded SaveMessageToThread call, oldest first, with
-// its arguments typed. It reads the same log as Calls("SaveMessageToThread").
-func (m *MockMessageWriter) SaveMessageToThreadCalls() []MockMessageWriterSaveMessageToThreadCall {
-	var out []MockMessageWriterSaveMessageToThreadCall
-	for _, c := range m.Recorder.Calls("SaveMessageToThread") {
-		var r MockMessageWriterSaveMessageToThreadCall
+// SaveMessageToThreadOnceCalls returns every recorded SaveMessageToThreadOnce call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SaveMessageToThreadOnce").
+func (m *MockMessageWriter) SaveMessageToThreadOnceCalls() []MockMessageWriterSaveMessageToThreadOnceCall {
+	var out []MockMessageWriterSaveMessageToThreadOnceCall
+	for _, c := range m.Recorder.Calls("SaveMessageToThreadOnce") {
+		var r MockMessageWriterSaveMessageToThreadOnceCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
 		r.Thread, _ = c.Args[2].(string)
@@ -459,6 +460,7 @@ func (m *MockMessageWriter) SaveMessageToThreadCalls() []MockMessageWriterSaveMe
 		r.WorkflowID, _ = c.Args[5].(*string)
 		r.AttachmentIDs, _ = c.Args[6].([]string)
 		r.DisplayStyle, _ = c.Args[7].(*int32)
+		r.MessageID, _ = c.Args[8].(string)
 		out = append(out, r)
 	}
 	return out
@@ -468,7 +470,7 @@ func (m *MockMessageWriter) SaveMessageToThreadCalls() []MockMessageWriterSaveMe
 var _ MessageWriter = (*MockMessageWriter)(nil)
 
 // forge:section MockResolver
-// forge:hash=24f45cd9b326644110a3330fb84b7b5e4002525721c9577bdfffb04e66eec20f
+// forge:hash=7d17280f15bbe524fedc8d5780d526ea2f443ee6b07f300bcf2bb4503785f77e
 
 // MockResolver is a test mock for the Resolver interface.
 //
@@ -495,6 +497,7 @@ type MockResolver struct {
 	RecordAnswerDeliveryRunFunc     func(context.Context, string, time.Time, *string) error
 	RetryAnswerDeliveryInFunc       func(context.Context, string, time.Time, time.Duration) error
 	OwedAnswerFunc                  func(context.Context, string) (*store.DueAnswer, error)
+	EnsureReplyFunc                 func(context.Context, *db.Question) error
 	ClaimDueAnswerDeliveriesFunc    func(context.Context, int) ([]store.DueAnswer, error)
 }
 
@@ -640,6 +643,15 @@ func (m *MockResolver) OwedAnswer(ctx context.Context, id string) (*store.DueAns
 		return m.OwedAnswerFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockResolver", "OwedAnswer")
+}
+
+// EnsureReply records the call and delegates to EnsureReplyFunc when set.
+func (m *MockResolver) EnsureReply(ctx context.Context, question *db.Question) error {
+	m.Recorder.Record("EnsureReply", ctx, question)
+	if m.EnsureReplyFunc != nil {
+		return m.EnsureReplyFunc(ctx, question)
+	}
+	return contractkit.MockNotSet("MockResolver", "EnsureReply")
 }
 
 // ClaimDueAnswerDeliveries records the call and delegates to ClaimDueAnswerDeliveriesFunc when set.
@@ -1022,6 +1034,26 @@ func (m *MockResolver) OwedAnswerCalls() []MockResolverOwedAnswerCall {
 		var r MockResolverOwedAnswerCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockResolverEnsureReplyCall is one recorded call of MockResolver.EnsureReply, one
+// field per parameter.
+type MockResolverEnsureReplyCall struct {
+	Ctx      context.Context
+	Question *db.Question
+}
+
+// EnsureReplyCalls returns every recorded EnsureReply call, oldest first, with
+// its arguments typed. It reads the same log as Calls("EnsureReply").
+func (m *MockResolver) EnsureReplyCalls() []MockResolverEnsureReplyCall {
+	var out []MockResolverEnsureReplyCall
+	for _, c := range m.Recorder.Calls("EnsureReply") {
+		var r MockResolverEnsureReplyCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Question, _ = c.Args[1].(*db.Question)
 		out = append(out, r)
 	}
 	return out

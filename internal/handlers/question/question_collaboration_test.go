@@ -108,9 +108,9 @@ func newQService(t *testing.T, on bool, gate ReplyGate, q *db.Question, wins boo
 				return wins, nil
 			},
 		},
-		Writer: &MockMessageWriter{SaveMessageToThreadFunc: func(ctx context.Context, _, _ string, _ int32, _ string, _ *string, _ []string, _ *int32) (*db.Message, error) {
+		Writer: &MockMessageWriter{SaveMessageToThreadOnceFunc: func(ctx context.Context, _, _ string, _ int32, _ string, _ *string, _ []string, _ *int32, _ string) (*db.Message, bool, error) {
 			author(ctx)
-			return &db.Message{ID: "m"}, nil
+			return &db.Message{ID: "m"}, true, nil
 		}},
 		Messages: &MockMessenger{
 			SendMessageFunc: func(ctx context.Context, _ *connect.Request[reliantv1.SendMessageRequest]) (*connect.Response[reliantv1.SendMessageResponse], error) {

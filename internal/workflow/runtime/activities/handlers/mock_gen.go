@@ -10856,7 +10856,7 @@ func (m *MockQuestionResolveStore) GetQuestionByIDCalls() []MockQuestionResolveS
 var _ QuestionResolveStore = (*MockQuestionResolveStore)(nil)
 
 // forge:section MockQuestionWriter
-// forge:hash=75ce2d3569def36e22e1d719b719645281db8689e37562992d6ce5de5bcc5c63
+// forge:hash=a5b701ab45aac891a46f4f10684c7677a5bda88690eedfb2d07cc176a41793f0
 
 // MockQuestionWriter is a test mock for the QuestionWriter interface.
 //
@@ -10869,6 +10869,7 @@ type MockQuestionWriter struct {
 	contractkit.Recorder
 	CreateQuestionFunc  func(context.Context, *db.Question) error
 	ResolveQuestionFunc func(context.Context, string, *string) error
+	EnsureReplyFunc     func(context.Context, *db.Question) error
 }
 
 // CreateQuestion records the call and delegates to CreateQuestionFunc when set.
@@ -10887,6 +10888,15 @@ func (m *MockQuestionWriter) ResolveQuestion(ctx context.Context, id string, res
 		return m.ResolveQuestionFunc(ctx, id, responseData)
 	}
 	return contractkit.MockNotSet("MockQuestionWriter", "ResolveQuestion")
+}
+
+// EnsureReply records the call and delegates to EnsureReplyFunc when set.
+func (m *MockQuestionWriter) EnsureReply(ctx context.Context, question *db.Question) error {
+	m.Recorder.Record("EnsureReply", ctx, question)
+	if m.EnsureReplyFunc != nil {
+		return m.EnsureReplyFunc(ctx, question)
+	}
+	return contractkit.MockNotSet("MockQuestionWriter", "EnsureReply")
 }
 
 // MockQuestionWriterCreateQuestionCall is one recorded call of MockQuestionWriter.CreateQuestion, one
@@ -10926,6 +10936,26 @@ func (m *MockQuestionWriter) ResolveQuestionCalls() []MockQuestionWriterResolveQ
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
 		r.ResponseData, _ = c.Args[2].(*string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockQuestionWriterEnsureReplyCall is one recorded call of MockQuestionWriter.EnsureReply, one
+// field per parameter.
+type MockQuestionWriterEnsureReplyCall struct {
+	Ctx      context.Context
+	Question *db.Question
+}
+
+// EnsureReplyCalls returns every recorded EnsureReply call, oldest first, with
+// its arguments typed. It reads the same log as Calls("EnsureReply").
+func (m *MockQuestionWriter) EnsureReplyCalls() []MockQuestionWriterEnsureReplyCall {
+	var out []MockQuestionWriterEnsureReplyCall
+	for _, c := range m.Recorder.Calls("EnsureReply") {
+		var r MockQuestionWriterEnsureReplyCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Question, _ = c.Args[1].(*db.Question)
 		out = append(out, r)
 	}
 	return out

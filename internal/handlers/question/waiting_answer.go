@@ -44,7 +44,12 @@ func waitingAnswerSignal(responseData *string) map[string]interface{} {
 // deliverWaitingAnswer sends one claimed answer to the run that waits for it, and
 // reports whether it did. It never resets a run that has ended, as the request
 // does: nobody asks for it now, and the run may have had the answer long ago.
+// The message goes first, for the run's next turn reads it: without one the
+// answer stays owed.
 func (s *Service) deliverWaitingAnswer(ctx context.Context, question *db.Question, due store.DueAnswer) (bool, error) {
+	if err := s.deps.Resolver.EnsureReply(ctx, question); err != nil {
+		return false, err
+	}
 	open := false
 	if question.TemporalWorkflowID != "" {
 		var err error

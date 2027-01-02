@@ -617,6 +617,8 @@ type QuestionResolveStore interface {
 type QuestionWriter interface {
 	CreateQuestion(ctx context.Context, question *db.Question) error
 	ResolveQuestion(ctx context.Context, id string, responseData *string) error
+	// EnsureReply adds the message of a saved answer that has none.
+	EnsureReply(ctx context.Context, question *db.Question) error
 }
 
 // SaveMessageStore is what SaveMessageActivity writes: the message through

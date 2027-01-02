@@ -133,8 +133,8 @@ func TestWaitingAnswer_IsSentLater(t *testing.T) {
 // failingWriter cannot save a message.
 type failingWriter struct{ MessageWriter }
 
-func (failingWriter) SaveMessageToThread(context.Context, string, string, int32, string, *string, []string, *int32) (*db.Message, error) {
-	return nil, errors.New("the database is away")
+func (failingWriter) SaveMessageToThreadOnce(context.Context, string, string, int32, string, *string, []string, *int32, string) (*db.Message, bool, error) {
+	return nil, false, errors.New("the database is away")
 }
 
 // The run's next turn reads the answer's message, so no answer is saved without
@@ -197,19 +197,31 @@ func TestWaitingAnswer_IsNotSavedWhenItsThreadCannotBeRead(t *testing.T) {
 	assert.Empty(t, signals.sent)
 }
 
-// An owed answer whose message is missing is sent all the same: its person
-// cannot give it again.
-func TestWaitingAnswer_OwedWithoutItsMessageIsStillSent(t *testing.T) {
+// An answer saved without its message, as an older server could leave it, is sent
+// only once the message is there: the run's next turn reads it.
+func TestWaitingAnswer_OwedWithoutItsMessageGetsItFirst(t *testing.T) {
 	f, signals := newWaitingAnswerFixture(t)
 	f.askWaiting(t, "q-bare")
 	saved, err := f.svc.deps.Resolver.AnswerQuestionOwingDelivery(context.Background(), "q-bare", proto.String(styleAnswer), "", false, waitingAnswerLease)
 	require.NoError(t, err)
 	require.True(t, saved)
+	exec := func(query string) {
+		_, err := f.repo.ORM().Exec(context.Background(), query)
+		require.NoError(t, err)
+	}
 
+	exec(`ALTER TABLE messages ADD CONSTRAINT no_messages CHECK (false) NOT VALID`)
+	f.due(t)
+	assert.Zero(t, f.deliverOwed(t))
+	assert.Empty(t, signals.sent, "not before its message")
+	assert.True(t, f.owed(t, "q-bare"))
+
+	exec(`ALTER TABLE messages DROP CONSTRAINT no_messages`)
 	f.due(t)
 	assert.Equal(t, 1, f.deliverOwed(t))
 	require.Len(t, signals.sent, 1)
 	assert.Equal(t, styleAnswer, signals.sent[0]["response_data"])
+	assert.Equal(t, 1, f.replies(t))
 	assert.False(t, f.owed(t, "q-bare"))
 }
 

@@ -2,8 +2,6 @@ package question
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
 
 	"connectrpc.com/connect"
 
@@ -15,6 +13,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -158,16 +157,10 @@ func (s *Service) resolvePending(
 		if err != nil || !resolved {
 			return err
 		}
-		if action != "reply" || responseData == nil || !isAskUserQuestion(question.Metadata) {
+		if responseData == nil {
 			return nil
 		}
-		if ok, err := s.takesMessages(txCtx, question.ThreadID); err != nil || !ok {
-			return err
-		}
-		if err := s.saveUserReplyMessage(txCtx, question, *responseData); err != nil {
-			return fmt.Errorf("failed to save the reply message: %w", err)
-		}
-		return nil
+		return questions.SaveReply(txCtx, s.deps.Repo, s.deps.Writer, question, *responseData)
 	})
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to resolve question"))
@@ -232,72 +225,6 @@ func (s *Service) signalQuestion(ctx context.Context, question *db.Question, sig
 		logging.WarnContext(ctx, "[Question] Sent an answer but could not record it as sent; the reconciler sends it again, which does nothing",
 			"questionID", question.ID, "error", err)
 	}
-}
-
-// takesMessages reports whether a message can be saved to a question's thread:
-// a question asked outside a thread, or whose thread is gone, has none. Its
-// answer is saved without a message. A failed read is an error, not a no.
-func (s *Service) takesMessages(ctx context.Context, threadID string) (bool, error) {
-	if threadID == "" {
-		return false, nil
-	}
-	_, err := s.deps.Repo.GetThread(ctx, threadID)
-	if svcerr.IsNotFound(err) {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("failed to read the question's thread: %w", err)
-	}
-	return true, nil
-}
-
-// isAskUserQuestion checks if the question metadata indicates an ask_user type
-func isAskUserQuestion(metadata *string) bool {
-	if metadata == nil {
-		return false
-	}
-	var m map[string]interface{}
-	if err := json.Unmarshal([]byte(*metadata), &m); err != nil {
-		return false
-	}
-	if t, ok := m["type"].(string); ok {
-		return t == "ask_user"
-	}
-	return false
-}
-
-// saveUserReplyMessage saves the user's reply as a user message in the question's thread
-func (s *Service) saveUserReplyMessage(ctx context.Context, question *db.Question, responseData string) error {
-	// Parse response data to get the user's reply text
-	var response map[string]interface{}
-	if err := json.Unmarshal([]byte(responseData), &response); err != nil {
-		// If not JSON, use the raw string as the reply
-		_, err := s.deps.Writer.SaveMessageToThread(ctx, question.ChatID, question.ThreadID,
-			int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), responseData, &question.WorkflowID, nil, nil)
-		return err
-	}
-
-	replyText, _ := response["reply"].(string)
-	if replyText == "" {
-		replyText, _ = response["text"].(string)
-	}
-	if replyText == "" {
-		// The web client's ask_user form submits {"answers":[{question,
-		// selected, freetext}]} — the same shape parseQuestionResponse
-		// (inline_workflow_executor.go) reads for has_feedback. The two must
-		// agree: whenever the workflow sees feedback and loops into another
-		// LLM call, a user message MUST exist in the thread, or the next
-		// call fails with "conversation history ends with assistant
-		// message" and retries to exhaustion.
-		replyText = formatAnswersReply(responseData)
-	}
-	if replyText == "" {
-		return nil
-	}
-
-	_, err := s.deps.Writer.SaveMessageToThread(ctx, question.ChatID, question.ThreadID,
-		int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), replyText, &question.WorkflowID, nil, nil)
-	return err
 }
 
 // stringPtrToString safely dereferences a string pointer
