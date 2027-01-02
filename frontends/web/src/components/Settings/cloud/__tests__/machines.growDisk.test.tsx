@@ -25,8 +25,9 @@ const mocks = vi.hoisted(() => ({
   getComputeEligibility: vi.fn(),
   suspendDaemon: vi.fn(async () => {}),
   resumeEnvironment: vi.fn(async () => {}),
-  growDaemonDisk: vi.fn(async () => undefined),
+  growDaemonDisk: vi.fn(async (): Promise<{ status: number } | undefined> => undefined),
   navigate: vi.fn(),
+  toastSuccess: vi.fn(),
 }))
 
 const eligibility = (maxDaemonStorageGib: number) => ({
@@ -50,6 +51,10 @@ vi.mock('@/hooks/useCloudBillingQueries', () => ({
       daemonPricing: { sizes: [{ size: '2xl', hourlyPriceCents: '104', storageGib: 260n }], storageCentsPerGibMonth: '25.0000', placeholder: false },
     },
   }),
+}))
+
+vi.mock('@/lib/toast-manager', () => ({
+  toast: { success: mocks.toastSuccess, error: vi.fn(), info: vi.fn(), warning: vi.fn() },
 }))
 
 vi.mock('@/lib/event-context', () => ({
@@ -94,7 +99,7 @@ vi.mock('@/services/controlPlane/environments', () => ({
 
 import { MachinesSection } from '@/components/Settings/cloud/machines'
 import { DaemonLifecyclePhase, DaemonStatus } from '@/gen/reliant/v1/daemon_registry_pb'
-import { DaemonDiskState } from '@/gen/controlplane/controlplane/v1/shared_pb'
+import { DaemonDiskState, DaemonStatus as ControlPlaneDaemonStatus } from '@/gen/controlplane/controlplane/v1/shared_pb'
 import { DiskReportSchema } from '@/gen/reliant/v1/tools_daemon_pb'
 import { create } from '@bufbuild/protobuf'
 import { setTransport } from '@/lib/connect'
@@ -130,6 +135,9 @@ function machine(over: Record<string, unknown> = {}) {
 
 const suspended = (over: Record<string, unknown> = {}) =>
   machine({ status: DaemonStatus.SUSPENDED, lifecyclePhase: DaemonLifecyclePhase.SUSPENDED, ...over })
+
+const failed = (lastStatusMessage: string) =>
+  machine({ status: DaemonStatus.FAILED, lifecyclePhase: DaemonLifecyclePhase.FAILED, lastStatusMessage })
 
 /** An xl machine's 260 GB disk: its size's standard, one disk. */
 function showMachine(row: Record<string, unknown>, disk: Record<string, unknown> = {}) {
@@ -225,6 +233,35 @@ describe('machine detail — grow disk', () => {
     expect(mocks.suspendDaemon).not.toHaveBeenCalled()
     expect(mocks.resumeEnvironment).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.queryByTestId('grow-disk-dialog')).not.toBeInTheDocument())
+  })
+
+  it('says that a machine that was never created starts, and that it is starting', async () => {
+    const user = userEvent.setup()
+    showMachine(
+      failed("This machine couldn't be created because its settings were refused. Changing them tries again right away, or you can delete it."),
+      { capacityGib: 0, usableGib: 0 },
+    )
+    mocks.growDaemonDisk.mockResolvedValue({ status: ControlPlaneDaemonStatus.PENDING })
+    renderDetail()
+    const dialog = await openGrow(user)
+
+    expect(dialog).toHaveTextContent('The disk grows now, and Sandbox (d-1) starts.')
+    expect(dialog).not.toHaveTextContent(/after its next restart/i)
+    await user.click(within(dialog).getByRole('checkbox', { name: /can't be made smaller/i }))
+    await user.click(within(dialog).getByRole('button', { name: /^grow disk$/i }))
+
+    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith("Growing Sandbox (d-1)'s disk to 270 GB and starting it"))
+    expect(mocks.resumeEnvironment).not.toHaveBeenCalled()
+  })
+
+  it('does not say that any other failed machine starts', async () => {
+    const user = userEvent.setup()
+    showMachine(failed('The workspace image could not be pulled.'), { capacityGib: 0, usableGib: 0 })
+    renderDetail()
+    const dialog = await openGrow(user)
+
+    expect(dialog).not.toHaveTextContent(/and .* starts\./i)
+    expect(dialog).toHaveTextContent(/after its next restart/i)
   })
 
   it('grows a running machine first, then restarts it, by default', async () => {

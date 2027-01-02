@@ -35282,8 +35282,9 @@ Manage your own machines, as Settings -> Machines does.
 
 A machine is billed while it runs. start wakes a suspended machine; stop
 suspends a running one; resize changes a SUSPENDED machine's size (s1, s2,
-m, l, xl, 2xl, 3xl), which takes effect when it next starts. To resize a
-running machine: stop, resize, start.
+m, l, xl, 2xl, 3xl), which takes effect when it next starts. A failed machine
+that was never created starts right away. To resize a running machine: stop,
+resize, start.
 
 create, delete, rename and grow-disk are refused to every CLI login and access
 token: do those in the web app, Settings -> Machines.
@@ -35570,8 +35571,9 @@ reliant machine rename <name|id> <new-name>
 Change a suspended machine's size
 
 Change a SUSPENDED machine's size; it takes effect when the machine next
-starts. A running machine is refused: stop it first. Disks only grow, so a
-downsize keeps the larger disk.
+starts. A failed machine that was never created starts right away. A running
+machine is refused: stop it first. Disks only grow, so a downsize keeps the
+larger disk.
 
 ```
 reliant machine resize <name|id> <s1|s2|m|l|xl|2xl|3xl>
