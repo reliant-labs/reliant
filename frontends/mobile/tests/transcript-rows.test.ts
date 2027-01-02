@@ -286,3 +286,21 @@ it("exposes authorized body descriptors only for visible, unambiguous tool calls
     output: undefined,
   });
 });
+
+it("names the message behind every row, and gives its prose to the row with its time", () => {
+  const ask = { ...call("ask"), toolName: "wait_for" };
+  const rows = transcriptRows(
+    stateOf([
+      message("said", [text("Question")], { role: R.USER }),
+      message("reply", [text("Before"), call("one"), ask, call("two"), text("After")]),
+    ]),
+  );
+  expect(rows.map((row) => [row.id, row.messageId, row.prose])).toEqual([
+    ["said", "said", "Question"],
+    ["reply", "reply", ""],
+    ["work-reply-1", "reply", ""],
+    ["reply:1:ask", "reply", ""],
+    ["work-reply-1:two", "reply", ""],
+    ["reply:2", "reply", "Before\n\nAfter"],
+  ]);
+});
