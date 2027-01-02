@@ -65,6 +65,9 @@ func approvalToProto(a *db.Approval) *reliantv1.Approval {
 	if c := a.ChangeApproval(); c != nil {
 		proto.ChangeApproval = changeApprovalToProto(c)
 	}
+	if c := a.StatusNotice(); c != nil {
+		proto.StatusNotice = statusNoticeToProto(c)
+	}
 	fillCard(proto, a)
 	proto.ConnectionGrant = db.ConnectionGrantCardProto(a)
 	proto.SecretRequest = db.SecretRequestCardProto(a)

@@ -6,6 +6,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/llm"
+	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
 
 // withRunAttribution is ctx for an activity's model calls, attributed to the
@@ -24,4 +25,13 @@ func withRunAttribution(ctx context.Context, rtx RuntimeContext) context.Context
 		EndUserID:   a.EndUserID,
 		EngineAppID: a.EngineAppID,
 	})
+}
+
+// rootRunOf is the id of the root run rtx belongs to, "" for a run with no
+// org.
+func rootRunOf(rtx types.RuntimeContext) string {
+	if rtx.Attribution == nil {
+		return ""
+	}
+	return rtx.Attribution.RunID
 }

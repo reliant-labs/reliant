@@ -114,6 +114,9 @@ type decision struct {
 	// each Forge Change approval they approve from the Reliant app, by
 	// approval id (Approve only; changeApprovalGrant).
 	changeGrants map[string]string
+	// noticeGrant is the control plane's grant the person obtained for the
+	// status notice card they approve (Approve only; status_notice.go).
+	noticeGrant string
 	// engine is set when a Reliant Engine end user decided, through
 	// EngineApprovalService (DecideAsEndUser): the record kept on the
 	// approval and attributed on its update. nil is a person in the app.
@@ -232,7 +235,7 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 	// secret-use card: each runs one command with stored secrets, and is
 	// read and approved alone.
 	if d.approved {
-		var held, heldGrant, heldSecretUse *db.Approval
+		var held, heldGrant, heldSecretUse, heldNotice *db.Approval
 		kept := ids[:0:0]
 		for _, id := range ids {
 			approval, err := s.deps.Approvals.GetApproval(ctx, id)
@@ -241,6 +244,17 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 			}
 			p := approval.ConnectionProposal()
 			switch {
+			case approval.StatusNotice() != nil:
+				if len(ids) > 1 {
+					heldNotice = approval
+					continue
+				}
+				if approval.Status == int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING) {
+					if err := d.checkStatusNoticeApproval(approval); err != nil {
+						return "", 0, 0, err
+					}
+				}
+				kept = append(kept, id)
 			case approval.CapabilityGrantRequest() != nil:
 				if len(ids) > 1 {
 					heldGrant = approval
@@ -286,6 +300,12 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 			return "", 0, 0, svcerr.WithReason(svcerr.FailedPrecondition(
 				"Running a command with stored secrets is approved on its own card, after reading it: approve it alone, not with others."), ReasonSecretUseApprovedAlone)
 		}
+		if len(kept) == 0 && heldNotice != nil {
+			if heldNotice.Status != int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING) {
+				return "", 0, 0, notActionable(heldNotice)
+			}
+			return "", 0, 0, statusNoticeApprovedAlone()
+		}
 		ids = kept
 	}
 
@@ -323,7 +343,17 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 				skipped = append(skipped, approval)
 				continue
 			}
+			// Again on the row as the transaction reads it: no write
+			// approves a status notice card without its grant.
+			if err := d.checkStatusNoticeApproval(approval); err != nil {
+				return err
+			}
 			var metadata *string
+			if grant := d.statusNoticeGrantFor(approval); grant != "" {
+				if metadata, err = withMetadata(approval, core.ApprovalMetadataStatusNoticeGrant, grant); err != nil {
+					return fmt.Errorf("failed to record the status notice grant: %w", err)
+				}
+			}
 			if d.approved && approval.ConnectionProposal() != nil {
 				if metadata, err = withConnectionID(approval, d.connectionID); err != nil {
 					return fmt.Errorf("failed to record the approving connection: %w", err)
@@ -451,6 +481,15 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 			}
 			proposal["connection_id"] = d.connectionID
 			s.signalApproval(ctx, approval, proposal)
+			continue
+		}
+		if grant := d.statusNoticeGrantFor(approval); grant != "" {
+			withGrant := make(map[string]interface{}, len(signal)+1)
+			for k, v := range signal {
+				withGrant[k] = v
+			}
+			withGrant[core.ApprovalMetadataStatusNoticeGrant] = grant
+			s.signalApproval(ctx, approval, withGrant)
 			continue
 		}
 		if grant := d.changeGrant(approval); grant != "" {

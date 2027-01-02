@@ -40,6 +40,14 @@ type Execution struct {
 	// person approved from the Reliant app to the control plane's grant id
 	// (tool call id -> grant id).
 	ChangeApprovalGrants map[string]string
+	// StatusNoticeGrants maps an approved manage_status_notice call to the
+	// control plane's grant the chat's owner gave on its card (tool call id ->
+	// grant id).
+	StatusNoticeGrants map[string]string
+	// ChatID and RunID are the chat and root run the server is executing, as
+	// the workflow recorded them: never a tool argument's word. RunID is ""
+	// for a run with no org.
+	ChatID, RunID string
 }
 type executionKey struct{}
 

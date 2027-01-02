@@ -55,6 +55,7 @@ import { shouldToolBeCollapsed, TOOL_COLLAPSE_SETTINGS_EVENT } from "../Settings
 import { ApprovalStatus, type Approval } from "../../gen/reliant/v1/approval_pb";
 import { ConnectionProposalCard } from "./ConnectionProposalCard";
 import { SecretRequestCard } from "./SecretRequestCard";
+import { StatusNoticeCard } from "./StatusNoticeCard";
 import { ApprovalDecidedBy } from "./ApprovalDecidedBy";
 import { isWorkflowSaveTool, recordSecretRequestIntent } from "../../lib/secretRequestIntents";
 import { useActiveOrg } from "../../hooks/useOrgs";
@@ -1021,6 +1022,10 @@ function ToolExecutionComponent({
         {approval.secretRequest ? (
           <div className="mt-4">
             <SecretRequestCard card={approval.secretRequest} approvalId={approval.id} />
+          </div>
+        ) : approval.statusNotice ? (
+          <div className="mt-4">
+            <StatusNoticeCard chatId={chatId || undefined} approvalId={approval.id} title={approval.title} card={approval.statusNotice} />
           </div>
         ) : proposal ? (
           <div className="mt-4">

@@ -34,6 +34,11 @@ type Controller struct {
 	projects Projects
 	envs     environmentLister
 	status   statusRPC
+	// publisher changes what a page shows: only sendGranted calls it.
+	publisher publishingRPC
+	// statementSecret signs the statement a granted call carries; "" offers
+	// no publishing.
+	statementSecret string
 	// session is the user's live session token (auth.SessionFor).
 	session func(ctx context.Context, userID string) (string, bool)
 }
@@ -49,9 +54,10 @@ type environmentLister interface {
 	ListEnvironments(context.Context, *connect.Request[deployv1.ListDeployEnvironmentsRequest]) (*connect.Response[deployv1.ListDeployEnvironmentsResponse], error)
 }
 
-// statusRPC is every StatusService rpc this package can call: reads and
-// drafts. Nothing that makes text or a page public is in it.
+// statusRPC is StatusService's reads and drafts, and the preview of a card.
+// Nothing that makes text or a page public is in it (publishingRPC).
 type statusRPC interface {
+	PreviewStatusNotice(context.Context, *connect.Request[statusv1.PreviewStatusNoticeRequest]) (*connect.Response[statusv1.PreviewStatusNoticeResponse], error)
 	GetStatusPage(context.Context, *connect.Request[statusv1.GetStatusPageRequest]) (*connect.Response[statusv1.GetStatusPageResponse], error)
 	ListStatusIncidents(context.Context, *connect.Request[statusv1.ListStatusIncidentsRequest]) (*connect.Response[statusv1.ListStatusIncidentsResponse], error)
 	ListStatusMaintenance(context.Context, *connect.Request[statusv1.ListStatusMaintenanceRequest]) (*connect.Response[statusv1.ListStatusMaintenanceResponse], error)
@@ -75,16 +81,21 @@ type Deps struct {
 // New is the controller over the control plane d.ControlPlane names.
 func New(d Deps) Service {
 	httpClient := observe.NewHTTPClient(observe.HTTPClientOptions{Timeout: 30 * time.Second})
-	base := strings.TrimRight(controlplane.EndpointFrom(d.ControlPlane).URL, "/")
+	endpoint := controlplane.EndpointFrom(d.ControlPlane)
+	base := strings.TrimRight(endpoint.URL, "/")
 	session := d.Session
 	if session == nil {
 		session = auth.SessionFor
 	}
+	status := statusv1connect.NewStatusServiceClient(httpClient, base)
 	return &Controller{
 		projects: d.Projects,
 		envs:     deployv1connect.NewDeployServiceClient(httpClient, base),
-		status:   statusv1connect.NewStatusServiceClient(httpClient, base),
+		status:   status,
 		session:  session,
+
+		publisher:       status,
+		statementSecret: endpoint.InternalServiceSecret,
 	}
 }
 

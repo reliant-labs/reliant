@@ -415,6 +415,15 @@ func ViewerChatUpdate(t reliantv1.ChatUpdateType, data string) string {
 		delete(payload, "error_summary")
 		payload["body_elided"] = true
 		return marshalOrEmpty(payload)
+	case viewerApproval:
+		payload := decodeObject(data)
+		if payload == nil {
+			return `{}`
+		}
+		for _, k := range viewerApprovalWithheld {
+			delete(payload, k)
+		}
+		return marshalOrEmpty(payload)
 	case viewerQuestion:
 		payload := decodeObject(data)
 		if payload == nil {
@@ -468,7 +477,14 @@ const (
 	// resolved prompt, which can carry an earlier result: sent without its
 	// metadata. An agent's ask_user is the model's own words and stays.
 	viewerQuestion
+	// viewerApproval: without a status notice card's content
+	// (viewerApprovalWithheld), which its owner alone decides on.
+	viewerApproval
 )
+
+// viewerApprovalWithheld are the keys of an approval update a viewer is not
+// sent.
+var viewerApprovalWithheld = []string{"status_notice"}
 
 // viewerChatUpdates classifies every ChatUpdateType for viewers.
 var viewerChatUpdates = map[reliantv1.ChatUpdateType]viewerRule{
@@ -481,8 +497,9 @@ var viewerChatUpdates = map[reliantv1.ChatUpdateType]viewerRule{
 	reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_QUESTION:           viewerQuestion,
 
 	// id, type, status, title (the tool call's own summary, whose input
-	// the viewer reads), denial reason, timestamps, workflow and thread.
-	reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_APPROVAL: viewerPass,
+	// the viewer reads), denial reason, timestamps, workflow and thread;
+	// not what a card shows from a read made as the owner.
+	reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_APPROVAL: viewerApproval,
 	// id, title, status, origin, parent, router decision (workflow, preset).
 	reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_THREAD: viewerPass,
 	// tool call id, name, status, timestamps, node, child workflow.

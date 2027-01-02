@@ -47,6 +47,7 @@ import {
 
 import type { ToolApprovalUpdate } from "../types/streaming";
 import { parseApprovalCard, planApprovalBatch, type ApprovalBatchPlan } from "../lib/approvalCard";
+import { isStatusNoticeTitle } from "../lib/statusNotice";
 import { approvalServiceKeys } from "./approval-service-hooks_gen";
 import { queryClient } from "../lib/query-client";
 import { reliantClient } from "../lib/reliantClient";
@@ -74,14 +75,18 @@ export function patchApprovalsCache(chatId: string, updater: (prev: Approval[]) 
 
 /**
  * Fold one approval event of a chat's stream into the chat's cached list. A
- * connection proposal whose event does not carry the proposal (recorded by a
- * server that did not send it) would show an Approve the server refuses, so
- * the list, which has it, is read again.
+ * connection proposal or status notice whose event does not carry what its
+ * card shows would show an Approve the server refuses, so the list, which has
+ * it, is read again.
  */
 export function applyApprovalUpdate(chatId: string, update: ToolApprovalUpdate): void {
   applyApprovalUpdateTo(queryClient, chatId, update);
   const applied = approvalsFromCache(chatId).find((a) => a.id === update.id);
-  if (applied?.status === ApprovalStatus.PENDING && !applied.connectionProposal && parseApprovalCard(applied.title).connectionProposal) {
+  if (applied?.status !== ApprovalStatus.PENDING) return;
+  const lacksCard =
+    (!applied.connectionProposal && parseApprovalCard(applied.title).connectionProposal) ||
+    (!applied.statusNotice && isStatusNoticeTitle(applied.title));
+  if (lacksCard) {
     void queryClient.invalidateQueries({ queryKey: approvalServiceKeys.listApprovalsByChat({ chatId }) });
   }
 }
@@ -214,10 +219,15 @@ export function useApproveToolRequest(chatId?: string) {
   const { approve, busy } = useChatDecisions(chatId);
   const { granting, track } = useGranting();
   const run = useCallback(
-    async (req: { requestId?: string; actionTaken?: string; connectionId?: string }) => {
+    async (req: { requestId?: string; actionTaken?: string; connectionId?: string; statusNoticeGrantId?: string }) => {
       const requestId = req.requestId ?? "";
       const grants = await track(grantsFor(chatId, [requestId])).catch(tellGrantRefused);
-      await approve(requestId, { actionTaken: req.actionTaken, connectionId: req.connectionId, changeApprovalGrantId: grants[requestId] });
+      await approve(requestId, {
+        actionTaken: req.actionTaken,
+        connectionId: req.connectionId,
+        changeApprovalGrantId: grants[requestId],
+        statusNoticeGrantId: req.statusNoticeGrantId,
+      });
     },
     [approve, chatId, track],
   );

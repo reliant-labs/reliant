@@ -68,6 +68,14 @@ export interface ToolApprovalUpdate {
   };
   /** A workflow's request to use a secret (Approval.secretRequest), as the message's proto JSON. */
   secret_request?: Record<string, unknown>;
+  /**
+   * An agent's status page notice to publish, take down, cancel or change
+   * (Approval.statusNotice). Absent on a viewer's feed.
+   */
+  status_notice?: {
+    environment?: string;
+    grant_request_json?: string;
+  };
   content_block_id?: string;
   /** Anything but "pending" is resolved; see approvalStatusFromFeed. */
   status: "pending" | "approved" | "denied" | "expired" | "cancelled" | (string & {});

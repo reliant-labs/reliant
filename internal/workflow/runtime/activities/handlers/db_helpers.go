@@ -30,6 +30,11 @@ import (
 // must verify before re-running side-effectful calls.
 const InterruptedToolResultContent = "Tool execution was interrupted — outcome unknown. The previous run was interrupted before the result was recorded; verify the effects of this call before re-running it."
 
+// interruptedStatusNoticeNote follows InterruptedToolResultContent for
+// manage_status_notice: what it does is public, so the model reads the notice
+// rather than repeating the call.
+const interruptedStatusNoticeNote = "Run manage_status_notice action=list and tell the person what the notice shows before calling anything that changes it."
+
 // NotRunInterruptedToolResultContent answers a call of a turn the user
 // interrupted ("Interrupt & send now") before the call started: it was never
 // run, so, unlike InterruptedToolResultContent, its effects are known — none.

@@ -42,6 +42,20 @@ syntax = "proto3";
 //     without the scope).
 //   - PublishStatusPage, UnpublishStatusPage: status:publish AND a person's
 //     browser session. No token.
+//   - GrantStatusNotice: status:publish AND a person's browser session. No
+//     token (GRANTS, below).
+//   - PublishStatusUpdate, HideStatusUpdate, CancelMaintenance and
+//     UpdateMaintenance also take Reliant's server acting for a person, with
+//     grant_id: that person's grant of exactly this call (GRANTS), or without
+//     one while that person's standing permission is on (STANDING
+//     PERMISSION).
+//   - SetStatusNoticePermission: turning it on needs status:publish AND the
+//     person's browser session; turning it off, any sign-in of that person.
+//     ListStatusAgentActions: a person or Reliant acting for them, each their
+//     own rows. No token on either.
+//   - PreviewStatusNotice: as reading the draft (obs:read). What it says of the
+//     standing permission is filled in only for a person or Reliant acting for
+//     them.
 //
 // LIFECYCLE. CreateStatusIncident makes a draft incident with its first update
 // as a draft; nothing is public. Publishing an incident's first update makes
@@ -78,8 +92,9 @@ syntax = "proto3";
 // as an incident's, naming maintenance_id instead of incident_id (exactly one
 // of the two). Its status is read from the clock: SCHEDULED before starts_at,
 // IN_PROGRESS until ends_at, COMPLETED after, CANCELLED once cancelled. End
-// it early with UpdateMaintenance(ends_at = now), extend it with a later
-// ends_at; CancelMaintenance only before it starts (FailedPrecondition,
+// it early with UpdateMaintenance(end_now), which ends it at the server's
+// clock, or with ends_at = now; extend it with a later ends_at;
+// CancelMaintenance only before it starts (FailedPrecondition,
 // reason "maintenance_started", after). A window is at most 7 days long and
 // starts at most a year ahead. A window has its own revision, named and
 // bumped like an incident's. With silence_alerts, publishing the window
@@ -111,6 +126,55 @@ syntax = "proto3";
 // page stays public, built from the last declaration seen while it was
 // public (publication.declaration_missing). ListStatusRevisions is the
 // ledger: every publish, unpublish and written document.
+//
+// GRANTS. GrantStatusNotice records a person's single-use grant for exactly
+// one notice action an agent will take: publishing or hiding one update,
+// cancelling one window, or changing one window. Only a person in a browser
+// session who holds status:publish records one, and the request carries the
+// whole content their screen showed (shown): control-plane builds the same
+// content from its own rows and refuses any difference (FailedPrecondition,
+// reason "status_notice_changed", naming the fields). A title or text with
+// invisible or direction-changing characters is not granted (InvalidArgument,
+// reason "status_text_hidden_characters"). A grant lasts 10 minutes and is
+// used once. Recording one changes nothing on the page.
+//
+// USING A GRANT. Reliant's server, acting for the person, names grant_id on
+// the rpc of the granted action and sends the header
+// `X-Reliant-Status-Notice-Run`: a statement, signed by Reliant's server, of
+// the chat and run and of this very request. The person must still be a
+// member who holds status:publish. In the transaction that acts, the grant is
+// held against the call and the content is built again and held against what
+// the person saw. Refused, with nothing written: "status_grant_missing",
+// "status_grant_used", "status_grant_expired", "status_grant_mismatch",
+// "status_notice_changed", "status_run_statement_invalid",
+// "status_grant_not_accepted" (another kind of caller), and the reasons the
+// rpc itself gives. A call repeated after its answer was lost is
+// "status_grant_used". The ledger records an agent's work in the person's
+// name, with the chat, run and grant; the public page does not say an agent
+// wrote or published anything. Without grant_id every call is judged as
+// above. No grant publishes or unpublishes the page, or sets an override.
+//
+// STANDING PERMISSION. A person may let their own agents publish, change and
+// take down notices on one environment without asking each time: by
+// SetStatusNoticePermission, or by allow_without_asking on a grant, which
+// turns it on in the transaction that uses the grant. While it is on,
+// Reliant's server, acting for them, makes the four calls above without
+// grant_id and with the run statement; a publish has no body. The same page
+// must be public, and the person a member who holds status:publish. Refused,
+// with nothing written: "status_permission_missing", "status_page_not_public",
+// "status_text_hidden_characters", "status_permission_silences_alerts" (the
+// call would silence a component's alerts at a time they were not silenced),
+// "status_permission_component_state" (it would make public a component state
+// a person set by hand), "status_permission_limit" (10 such actions an hour
+// per environment and person; the metadata x-forge-error-retry-at is when the
+// next one is accepted), and the reasons the rpc itself gives. A call that
+// needs only status:write (an unpublished window) is judged as ever. The
+// permission ends for good when the person loses status:publish there, leaves
+// the org or deletes their account, and with the environment.
+//
+// THE CHAT AND RUN of a call made on a grant or the permission are kept beside
+// the ledger, not in it, and only ListStatusAgentActions returns them, to the
+// person whose agent it was. Deleting the account deletes them.
 package controlplane.v1;
 
 import "buf/validate/validate.proto";
@@ -316,8 +380,8 @@ service StatusService {
   }
 
   // UpdateMaintenance changes a window's title, times, components or
-  // silence_alerts (each optional). Ending early is ends_at = now;
-  // extending, a later ends_at. A published window needs what publishing
+  // silence_alerts (each optional). Ending early is end_now (or ends_at =
+  // now); extending, a later ends_at. A published window needs what publishing
   // does.
   rpc UpdateMaintenance(UpdateMaintenanceRequest) returns (UpdateMaintenanceResponse) {
     option (forge.v1.method) = {
@@ -355,12 +419,85 @@ service StatusService {
     };
   }
 
+  // GrantStatusNotice records the caller's single-use grant for exactly one
+  // notice action (the service's header, GRANTS). The caller is a person in
+  // a browser session of the console or the Reliant app who holds
+  // status:publish for the environment: every other credential, and a
+  // request carrying `Reliant-Acting-For-User`, is refused before anything
+  // is read (PermissionDenied, reason "person_session_required"). The action
+  // must be possible now, with the reasons its own rpc gives.
+  rpc GrantStatusNotice(GrantStatusNoticeRequest) returns (GrantStatusNoticeResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "grant_notice"
+        target: {
+          kind: "status_incident"
+          id: "incident_id"
+        }
+        env: "shown.environment_id"
+        detail: [
+          "action",
+          "expected_revision",
+          "update_id"
+        ]
+        writer: ACTIVITY_WRITER_HANDLER
+      }
+    };
+  }
+
   // PreviewStatusPage returns exactly the files the publisher writes for the
   // environment's page now, from the same code: whether or not the page is
   // public, nothing is written. obs:read.
   //
   // forge:custom — builds the page from the release's declaration and live state.
   rpc PreviewStatusPage(PreviewStatusPageRequest) returns (PreviewStatusPageResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+    };
+  }
+
+  // SetStatusNoticePermission turns the caller's own standing permission for
+  // their agents' notices on the environment on or off (STANDING PERMISSION).
+  // Turning on an already-on permission, or off an off one, changes nothing.
+  rpc SetStatusNoticePermission(SetStatusNoticePermissionRequest) returns (SetStatusNoticePermissionResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "allow_agent_notices"
+        target: {
+          kind: "status_page"
+          id: "environment_id"
+        }
+        env: "environment_id"
+        writer: ACTIVITY_WRITER_HANDLER
+      }
+    };
+  }
+
+  // ListStatusAgentActions lists what the caller's own agents did on the
+  // environment, newest first: every action on a grant or by the standing
+  // permission, whether that is on or off now.
+  //
+  // forge:custom — the caller's rows alone.
+  rpc ListStatusAgentActions(ListStatusAgentActionsRequest) returns (ListStatusAgentActionsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+    };
+  }
+
+  // PreviewStatusNotice is what a grant of one action would cover and what
+  // the caller's standing permission would say to it now, so a client shows
+  // the card GrantStatusNotice accepts. It writes, reserves and counts
+  // nothing, and is no approval. A stale revision and an impossible action are
+  // refused as GrantStatusNotice refuses them; hidden characters are shown.
+  //
+  // forge:custom — builds the content a grant is held against.
+  rpc PreviewStatusNotice(PreviewStatusNoticeRequest) returns (PreviewStatusNoticeResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {
       auth_required: true
@@ -631,6 +768,150 @@ message GetStatusPageResponse {
   repeated StatusMaintenance maintenance = 7;
   // Whether the page is public, where, and whether it can be published here.
   StatusPagePublication publication = 8;
+  // What this server does that an older one did not: a client reads it before
+  // it relies on the behaviour, so an older server is not taken to have it.
+  // "status_notice_grants": the notice rpcs take a person's grant_id.
+  // "status_notice_permission": the STANDING PERMISSION and
+  // PreviewStatusNotice, and the chat and run of a granted call or one by the
+  // permission are kept beside the ledger, never in an event's detail.
+  // Reliant's server sends grants and statements only to a server that
+  // announces this name.
+  repeated string server_features = 9;
+  // The caller's standing permission for their agents' notices here; unset
+  // for a token.
+  StatusNoticePermission notice_permission = 10;
+}
+
+// A person's standing permission on one environment.
+message StatusNoticePermission {
+  // SetStatusNoticePermission would turn it on for this caller now: their
+  // browser session, status:publish and a public page.
+  bool can_turn_on = 1;
+  bool on = 2;
+  // When it was turned on; unset while off.
+  google.protobuf.Timestamp since = 3;
+}
+
+// The action, as GrantStatusNoticeRequest names it.
+message PreviewStatusNoticeRequest {
+  option (buf.validate.message).cel = {
+    id: "status_preview_subject"
+    message: "exactly one of incident_id and maintenance_id"
+    expression: "(this.incident_id != '') != (this.maintenance_id != '')"
+  };
+  option (buf.validate.message).cel = {
+    id: "status_preview_window"
+    message: "cancelling or changing is of a maintenance window: name maintenance_id"
+    expression: "!(this.action in [3, 4]) || this.maintenance_id != ''"
+  };
+  option (buf.validate.message).cel = {
+    id: "status_preview_update_id"
+    message: "update_id is set to publish or hide an update, and only then"
+    expression: "(this.action in [1, 2]) == (this.update_id != '')"
+  };
+  option (buf.validate.message).cel = {
+    id: "status_preview_hide_reason"
+    message: "hide_reason is set to hide an update, and only then"
+    expression: "(this.action == 2) == (this.hide_reason != '')"
+  };
+  option (buf.validate.message).cel = {
+    id: "status_preview_change"
+    message: "change is set to change a maintenance window, and only then"
+    expression: "(this.action == 4) == has(this.change)"
+  };
+  // The incident; or maintenance_id (exactly one).
+  string incident_id = 1 [(buf.validate.field).string.max_len = 128];
+  // The maintenance window; or incident_id.
+  string maintenance_id = 2 [(buf.validate.field).string.max_len = 128];
+  // The incident's or window's revision the person read.
+  int64 expected_revision = 3 [(buf.validate.field).int64.gte = 1];
+  StatusNoticeAction action = 4 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  // The update to publish or hide.
+  string update_id = 5 [(buf.validate.field).string.max_len = 128];
+  // Why it is hidden (HideStatusUpdateRequest.reason).
+  string hide_reason = 6 [(buf.validate.field).string.max_len = 500];
+  // The change to the window.
+  StatusNoticeChange change = 7;
+}
+
+message PreviewStatusNoticeResponse {
+  // What the person is shown and, when grantable, sends back as
+  // GrantStatusNotice's shown. With hidden characters, the title, the new
+  // title and the text hold each one written <U+XXXX>.
+  StatusNoticeContent content = 1;
+  // The revision content is of: a grant is of exactly both.
+  int64 expected_revision = 2;
+  // False when hidden_characters is not empty: GrantStatusNotice refuses the
+  // notice ("status_text_hidden_characters").
+  bool grantable = 3;
+  // The hidden characters found, as "U+202E", each once.
+  repeated string hidden_characters = 4;
+
+  // The standing permission. All four stay empty for a token.
+  //
+  // Whether the action's rpc would take the call now without a grant. Its
+  // reason otherwise: "status_permission_missing", "status_page_not_public",
+  // "status_text_hidden_characters", "status_permission_silences_alerts",
+  // "status_permission_component_state", "status_permission_limit" or
+  // "scope_missing".
+  bool permission_allows = 5;
+  string permission_reason = 6;
+  // For "status_permission_limit": when the next action is accepted.
+  google.protobuf.Timestamp permission_retry_at = 7;
+  // Whether to offer allow_without_asking with this grant: it would be
+  // accepted and the permission is not on yet.
+  bool may_allow_without_asking = 8;
+}
+
+message SetStatusNoticePermissionRequest {
+  string environment_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+  bool on = 2;
+}
+
+message SetStatusNoticePermissionResponse {
+  StatusNoticePermission permission = 1;
+}
+
+message ListStatusAgentActionsRequest {
+  string environment_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+  // At most this many (default 20, at most 100).
+  int32 page_size = 2 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 100
+  }];
+  // next_page_token of the previous page; "" for the first.
+  string page_token = 3 [(buf.validate.field).string.max_len = 256];
+}
+
+// One action of the caller's agent.
+message StatusAgentAction {
+  string id = 1;
+  StatusNoticeAction action = 2;
+  // The incident; or maintenance_id.
+  string incident_id = 3;
+  string maintenance_id = 4;
+  // The incident's or window's title now.
+  string title = 5;
+  // Reliant's chat and run.
+  string chat_id = 6;
+  string run_id = 7;
+  google.protobuf.Timestamp created_at = 8;
+  // By the standing permission; false: on a grant the person gave for it.
+  bool by_permission = 9;
+}
+
+message ListStatusAgentActionsResponse {
+  repeated StatusAgentAction actions = 1;
+  string next_page_token = 2;
 }
 
 // StatusPageVisibility is whether an environment's page is public.
@@ -919,13 +1200,15 @@ message PublishStatusUpdateRequest {
     max_len: 128
   }];
   // Publish this text instead of the draft's (the person's edit). Unset
-  // publishes the draft as written.
+  // publishes the draft as written; unset with grant_id.
   optional string body = 4 [(buf.validate.field).string = {
     min_len: 1
     max_len: 5000
   }];
   // The maintenance window whose update it is; or incident_id.
   string maintenance_id = 5 [(buf.validate.field).string.max_len = 128];
+  // A person's grant of this call (the service's header, USING A GRANT).
+  string grant_id = 6 [(buf.validate.field).string.max_len = 64];
 }
 
 message PublishStatusUpdateResponse {
@@ -980,6 +1263,8 @@ message HideStatusUpdateRequest {
   }];
   // The maintenance window whose update it is; or incident_id.
   string maintenance_id = 5 [(buf.validate.field).string.max_len = 128];
+  // A person's grant of this call (the service's header, USING A GRANT).
+  string grant_id = 6 [(buf.validate.field).string.max_len = 64];
 }
 
 message HideStatusUpdateResponse {
@@ -1049,6 +1334,11 @@ message ScheduleMaintenanceResponse {
 }
 
 message UpdateMaintenanceRequest {
+  option (buf.validate.message).cel = {
+    id: "status_maintenance_end"
+    message: "end_now excludes ends_at"
+    expression: "!(this.end_now && has(this.ends_at))"
+  };
   string maintenance_id = 1 [(buf.validate.field).string = {
     min_len: 1
     max_len: 128
@@ -1061,7 +1351,7 @@ message UpdateMaintenanceRequest {
   }];
   // Only while the window has not started.
   google.protobuf.Timestamp starts_at = 4;
-  // now ends it early; a later time extends it.
+  // now ends it early; a later time extends it. Not with end_now.
   google.protobuf.Timestamp ends_at = 5;
   // Replaces the covered components; empty leaves them as they are.
   repeated string component_ids = 6 [
@@ -1071,6 +1361,11 @@ message UpdateMaintenanceRequest {
     (buf.validate.field).repeated.items.string.max_len = 128
   ];
   optional bool silence_alerts = 7;
+  // Ends a window that is in progress at the server's clock, whenever the
+  // call arrives. Not with ends_at.
+  bool end_now = 8;
+  // A person's grant of this call (the service's header, USING A GRANT).
+  string grant_id = 9 [(buf.validate.field).string.max_len = 64];
 }
 
 message UpdateMaintenanceResponse {
@@ -1083,8 +1378,166 @@ message CancelMaintenanceRequest {
     max_len: 128
   }];
   int64 expected_revision = 2 [(buf.validate.field).int64.gte = 1];
+  // A person's grant of this call (the service's header, USING A GRANT).
+  string grant_id = 3 [(buf.validate.field).string.max_len = 64];
 }
 
 message CancelMaintenanceResponse {
   StatusMaintenance maintenance = 1;
+}
+
+// StatusNoticeAction is the one thing a grant is for.
+enum StatusNoticeAction {
+  STATUS_NOTICE_ACTION_UNSPECIFIED = 0;
+  // Publish one draft update as written (PublishStatusUpdate without body).
+  STATUS_NOTICE_ACTION_PUBLISH_UPDATE = 1;
+  // Hide one published update (HideStatusUpdate).
+  STATUS_NOTICE_ACTION_HIDE_UPDATE = 2;
+  // Cancel one window that has not started (CancelMaintenance).
+  STATUS_NOTICE_ACTION_CANCEL_MAINTENANCE = 3;
+  // Change one window (UpdateMaintenance).
+  STATUS_NOTICE_ACTION_UPDATE_MAINTENANCE = 4;
+}
+
+// StatusNoticeChange is the change an UPDATE_MAINTENANCE grant is for: each
+// field as UpdateMaintenanceRequest's of the same name, unset leaving the
+// window as it is.
+message StatusNoticeChange {
+  option (buf.validate.message).cel = {
+    id: "status_notice_change_end"
+    message: "end_now excludes ends_at"
+    expression: "!(this.end_now && has(this.ends_at))"
+  };
+  optional string title = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 200
+  }];
+  google.protobuf.Timestamp starts_at = 2;
+  google.protobuf.Timestamp ends_at = 3;
+  bool end_now = 4;
+  repeated string component_ids = 5 [
+    (buf.validate.field).repeated.max_items = 50,
+    (buf.validate.field).repeated.unique = true,
+    (buf.validate.field).repeated.items.string.min_len = 1,
+    (buf.validate.field).repeated.items.string.max_len = 128
+  ];
+  optional bool silence_alerts = 6;
+}
+
+// StatusNoticeComponent is one component a notice names.
+message StatusNoticeComponent {
+  string id = 1;
+  // The declared name; "" for a component the page no longer declares.
+  string name = 2;
+  // A person's override the page will show on the component once the action
+  // is done: the newest set among the incidents then published and not
+  // resolved (publishing a draft incident puts its overrides in force; a
+  // RESOLVED update ends them). UNSPECIFIED when none.
+  StatusComponentState override_state = 3;
+}
+
+// StatusNoticeWindow is a window as a change leaves it.
+message StatusNoticeWindow {
+  string title = 1;
+  google.protobuf.Timestamp starts_at = 2;
+  // Unset when ends_now.
+  google.protobuf.Timestamp ends_at = 3;
+  // In any order.
+  repeated StatusNoticeComponent components = 4;
+  bool silence_alerts = 5;
+  // The change ends the window when it is made (end_now).
+  bool ends_now = 6;
+}
+
+// StatusNoticeContent is everything the person saw before granting. The
+// fields hold what GetStatusPage answers (after and the components'
+// override_state, what the action leaves); control-plane builds its own from
+// its rows, the declared page and the request, and the two must agree in
+// every field. Times agree to the microsecond.
+message StatusNoticeContent {
+  string environment_id = 1;
+  // The declared page title.
+  string page_title = 2;
+  // publication.url; "" while the page has no address.
+  string page_url = 3;
+  // Whether the page is public.
+  bool page_public = 4;
+  // The incident's or window's title, before any change.
+  string title = 5;
+  // An incident's impact; UNSPECIFIED for a window.
+  StatusIncidentImpact impact = 6;
+  // An incident's update's step (publish, hide); UNSPECIFIED for a window.
+  StatusIncidentStatus status = 7;
+  // A window's step; UNSPECIFIED for an incident. For publish and hide, the
+  // step the update announces; for cancel and a change, the window's status
+  // now.
+  StatusMaintenanceStatus maintenance_status = 8;
+  // The whole text of the update published or hidden; "" otherwise.
+  string body = 9;
+  // The incident's or window's components, before any change, in any order.
+  repeated StatusNoticeComponent components = 10;
+  // A window's times and silence_alerts, before any change; unset and false
+  // for an incident.
+  google.protobuf.Timestamp starts_at = 11;
+  google.protobuf.Timestamp ends_at = 12;
+  bool silence_alerts = 13;
+  // UPDATE_MAINTENANCE only: the window as the change leaves it.
+  StatusNoticeWindow after = 14;
+}
+
+message GrantStatusNoticeRequest {
+  option (buf.validate.message).cel = {
+    id: "status_update_subject"
+    message: "exactly one of incident_id and maintenance_id"
+    expression: "(this.incident_id != '') != (this.maintenance_id != '')"
+  };
+  option (buf.validate.message).cel = {
+    id: "status_notice_window"
+    message: "cancelling or changing is of a maintenance window: name maintenance_id"
+    expression: "!(this.action in [3, 4]) || this.maintenance_id != ''"
+  };
+  option (buf.validate.message).cel = {
+    id: "status_notice_update_id"
+    message: "update_id is set to publish or hide an update, and only then"
+    expression: "(this.action in [1, 2]) == (this.update_id != '')"
+  };
+  option (buf.validate.message).cel = {
+    id: "status_notice_hide_reason"
+    message: "hide_reason is set to hide an update, and only then"
+    expression: "(this.action == 2) == (this.hide_reason != '')"
+  };
+  option (buf.validate.message).cel = {
+    id: "status_notice_change"
+    message: "change is set to change a maintenance window, and only then"
+    expression: "(this.action == 4) == has(this.change)"
+  };
+  // The incident; or maintenance_id (exactly one).
+  string incident_id = 1 [(buf.validate.field).string.max_len = 128];
+  // The maintenance window; or incident_id.
+  string maintenance_id = 2 [(buf.validate.field).string.max_len = 128];
+  // The incident's or window's revision the person read.
+  int64 expected_revision = 3 [(buf.validate.field).int64.gte = 1];
+  StatusNoticeAction action = 4 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  // The update to publish or hide.
+  string update_id = 5 [(buf.validate.field).string.max_len = 128];
+  // Why it is hidden (HideStatusUpdateRequest.reason).
+  string hide_reason = 6 [(buf.validate.field).string.max_len = 500];
+  // The change to the window.
+  StatusNoticeChange change = 7;
+  // What the person saw.
+  StatusNoticeContent shown = 8 [(buf.validate.field).required = true];
+  // "And from now on": using this grant also turns the person's standing
+  // permission on for the environment (STANDING PERMISSION), in the same
+  // transaction. Refused while the page isn't public
+  // ("status_page_not_public") and when the window silences alerts before or
+  // after the action ("status_permission_silences_alerts").
+  bool allow_without_asking = 9;
+}
+
+message GrantStatusNoticeResponse {
+  string grant_id = 1;
+  google.protobuf.Timestamp expires_at = 2;
 }

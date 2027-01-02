@@ -24,6 +24,8 @@ type fakeStatusNotices struct {
 	page  StatusPageView
 	// onRead changes the page before a read.
 	onRead func(*StatusPageView)
+	// cards is the card actions' half (status_notice_publish_test.go).
+	cards fakeNoticeCards
 }
 
 func (f *fakeStatusNotices) ReadStatusPage(_ context.Context, _, _ string, q StatusPageQuery) (StatusPageView, error) {
@@ -84,8 +86,9 @@ func runStatusNotice(t *testing.T, controller StatusNoticeController, input stri
 // before anything is called, so none is silently ignored.
 func TestManageStatusNoticeValidatesArguments(t *testing.T) {
 	for input, want := range map[string]string{
-		`{"action":"publish"}`: "publish does not equal any of: [list draft_incident draft_maintenance draft_update discard_draft]",
-		`{"action":"list"}`:    "list needs environment",
+		`{"action":"publish"}`:                "publish needs environment",
+		`{"action":"set_component_override"}`: "set_component_override does not equal any of: [list draft_incident draft_maintenance draft_update discard_draft publish hide cancel change]",
+		`{"action":"list"}`:                   "list needs environment",
 		`{"action":"draft_incident","environment":"prod","title":"t","body":"b","component_ids":["api"],"impact":"minor","incidents_page":"x"}`: "incidents_page does not apply to draft_incident",
 		`{"action":"list","environment":"prod","title":"x"}`:                                                                                                  "title does not apply to list",
 		`{"action":"draft_incident","environment":"prod","title":"t","body":"b","component_ids":["api"]}`:                                                     "draft_incident needs impact",

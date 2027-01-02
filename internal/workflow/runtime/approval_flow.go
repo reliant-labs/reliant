@@ -61,6 +61,10 @@ type approvalExecution struct {
 	// grant in hand has its id come back as the output's
 	// change_approval_grant_id.
 	ChangeApproval *core.ChangeApprovalCard
+	// StatusNotice is set when the approval is a manage_status_notice card:
+	// what it shows. It is approved only with the control plane's grant, whose
+	// id comes back as the output's status_notice_grant_id.
+	StatusNotice *core.StatusNoticeCard
 	// StandingApproval is set when the owner's approvals setting already
 	// approves the call: ApprovalCreate records the approval as decided and
 	// answers AlreadyResolved, so nothing is shown or waited on. The commands
@@ -253,6 +257,9 @@ func executeApprovalSignalFlow(ctx workflow.Context, input approvalExecution) (m
 	if input.ChangeApproval != nil {
 		createInput["change_approval"] = input.ChangeApproval
 	}
+	if input.StatusNotice != nil {
+		createInput["status_notice"] = input.StatusNotice
+	}
 	if input.StandingApproval != nil {
 		createInput["standing_approval"] = input.StandingApproval
 	}
@@ -273,6 +280,7 @@ func executeApprovalSignalFlow(ctx workflow.Context, input approvalExecution) (m
 		ActionTaken     string `json:"action_taken"`
 		ConnectionID    string `json:"connection_id,omitempty"`
 		ChangeGrantID   string `json:"change_approval_grant_id,omitempty"`
+		NoticeGrantID   string `json:"status_notice_grant_id,omitempty"`
 	}
 	if err := workflow.ExecuteActivity(createCtx, "ApprovalCreate", createInput).Get(ctx, &createOutput); err != nil {
 		return nil, fmt.Errorf("ApprovalCreate activity failed: %w", err)
@@ -291,6 +299,9 @@ func executeApprovalSignalFlow(ctx workflow.Context, input approvalExecution) (m
 		if createOutput.ChangeGrantID != "" {
 			output["change_approval_grant_id"] = createOutput.ChangeGrantID
 		}
+		if createOutput.NoticeGrantID != "" {
+			output[core.ApprovalMetadataStatusNoticeGrant] = createOutput.NoticeGrantID
+		}
 		return output, nil
 	}
 
@@ -302,7 +313,7 @@ func executeApprovalSignalFlow(ctx workflow.Context, input approvalExecution) (m
 
 	selector := workflow.NewSelector(ctx)
 
-	var status, actionTaken, denialReason, connectionID, changeGrantID string
+	var status, actionTaken, denialReason, connectionID, changeGrantID, noticeGrantID string
 
 	selector.AddReceive(signalCh, func(ch workflow.ReceiveChannel, more bool) {
 		var signalData map[string]interface{}
@@ -326,6 +337,9 @@ func executeApprovalSignalFlow(ctx workflow.Context, input approvalExecution) (m
 		}
 		if id, ok := signalData["change_approval_grant_id"].(string); ok {
 			changeGrantID = id
+		}
+		if id, ok := signalData[core.ApprovalMetadataStatusNoticeGrant].(string); ok {
+			noticeGrantID = id
 		}
 		cancelTimer()
 	})
@@ -367,6 +381,9 @@ func executeApprovalSignalFlow(ctx workflow.Context, input approvalExecution) (m
 	}
 	if changeGrantID != "" {
 		output["change_approval_grant_id"] = changeGrantID
+	}
+	if noticeGrantID != "" {
+		output[core.ApprovalMetadataStatusNoticeGrant] = noticeGrantID
 	}
 
 	return output, nil

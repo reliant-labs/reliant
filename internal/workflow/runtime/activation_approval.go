@@ -50,6 +50,13 @@ const workflowSecretApprovalsChangeID = "workflow-secret-edit-approvals"
 // so no other history records the marker.
 const secretUseApprovalsChangeID = "secret-use-approvals"
 
+// statusNoticeApprovalsChangeID gates previewing manage_status_notice calls,
+// so publishing, hiding, cancelling and changing a notice ask for the chat
+// owner's card. Histories recorded before it sent such a call straight to
+// ExecuteTools, and replay so. The version is read only for a turn that has
+// such a call, so no other history records the marker.
+const statusNoticeApprovalsChangeID = "status-notice-approvals"
+
 // activationPreviewAttempts bounds the preview's attempts. A preview that
 // cannot finish fails into a refusal the model sees, instead of blocking it.
 const activationPreviewAttempts = 3
@@ -91,6 +98,7 @@ func executeWithActivationApprovalsGated(ctx, activityCtx workflow.Context, rtx 
 	var calls []*pb.ToolCallMsg
 	workflowEdits := -1 // unread: workflowSecretApprovalsChangeID's version
 	secretUses := -1    // unread: secretUseApprovalsChangeID's version
+	statusNotices := -1 // unread: statusNoticeApprovalsChangeID's version
 	for _, tc := range node.GetExecuteTools().GetResolvedToolCalls() {
 		if isWorkflowEditCall(tc.GetName()) {
 			if workflowEdits < 0 {
@@ -104,6 +112,13 @@ func executeWithActivationApprovalsGated(ctx, activityCtx workflow.Context, rtx 
 				secretUses = int(workflow.GetVersion(ctx, secretUseApprovalsChangeID, workflow.DefaultVersion, 1))
 			}
 			if secretUses < 1 {
+				continue
+			}
+		} else if tc.GetName() == names.ToolManageStatusNotice {
+			if statusNotices < 0 {
+				statusNotices = int(workflow.GetVersion(ctx, statusNoticeApprovalsChangeID, workflow.DefaultVersion, 1))
+			}
+			if statusNotices < 1 {
 				continue
 			}
 		} else if !isActivationCall(tc.GetName()) {
@@ -134,7 +149,7 @@ func executeWithActivationApprovalsGated(ctx, activityCtx workflow.Context, rtx 
 		rtx.Unattended = unattended
 		rtx.ActivationApprovals = map[string]string{}
 		rtx.ActivationRefusals = map[string]string{}
-		rtx.ChangeApprovalGrants = nil
+		rtx.ChangeApprovalGrants, rtx.StatusNoticeGrants = nil, nil
 		ask := activationApprovalAsk{rtx: &rtx, capabilities: node.GetExecuteTools().GetCapabilities(), unattended: unattended}
 		ask.proposals = proposalsGate(gctx)
 		if workflow.GetVersion(gctx, activationApprovalBatchChangeID, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
@@ -181,7 +196,7 @@ type activationCard struct {
 func (a activationApprovalAsk) preview(gctx workflow.Context, tc *pb.ToolCallMsg) (activationCard, bool) {
 	previewCtx := workflow.WithActivityOptions(gctx, previewActivityOptions(gctx))
 	var preview types.AutomationApprovalPreview
-	err := workflow.ExecuteActivity(previewCtx, "AutomationApprovalPreview", types.AutomationApprovalInput{ChatID: a.rtx.ChatID, Thread: a.rtx.Thread, ToolName: tc.GetName(), ToolInput: tc.GetInput(), ToolCallID: tc.GetId(), Unattended: a.unattended, Capabilities: a.capabilities, DaemonSelector: a.rtx.DaemonSelector, UserJWT: a.secretUseJWT(tc)}).Get(gctx, &preview)
+	err := workflow.ExecuteActivity(previewCtx, "AutomationApprovalPreview", types.AutomationApprovalInput{ChatID: a.rtx.ChatID, Thread: a.rtx.Thread, ToolName: tc.GetName(), ToolInput: tc.GetInput(), ToolCallID: tc.GetId(), Unattended: a.unattended, Capabilities: a.capabilities, DaemonSelector: a.rtx.DaemonSelector, UserJWT: a.secretUseJWT(tc), RunID: a.rootRunID()}).Get(gctx, &preview)
 	switch {
 	case err != nil:
 		a.rtx.ActivationRefusals[tc.GetId()] = "Could not validate the activation for approval; nothing changed."
@@ -211,7 +226,7 @@ func (a activationApprovalAsk) preview(gctx workflow.Context, tc *pb.ToolCallMsg
 // it with the other cards of its turn; empty when it is the only one.
 func (a activationApprovalAsk) wait(gctx workflow.Context, card activationCard, batchID string) (map[string]interface{}, error) {
 	rtx := a.rtx
-	exec := approvalExecution{ChatID: rtx.ChatID, WorkflowID: rtx.WorkflowID, ThreadID: rtx.Thread, StepID: rtx.StepID, LoopNodeID: rtx.LoopNodeID, LoopIteration: rtx.LoopIteration, NodePath: rtx.NodePath, Title: card.preview.Title, ToolCallID: card.call.GetId(), ToolName: card.call.GetName(), BatchID: batchID, ConnectionProposal: a.cardProposal(card), ChangeApproval: card.preview.ChangeApproval, StandingApproval: card.preview.StandingApproval, Logger: workflow.GetLogger(gctx)}
+	exec := approvalExecution{ChatID: rtx.ChatID, WorkflowID: rtx.WorkflowID, ThreadID: rtx.Thread, StepID: rtx.StepID, LoopNodeID: rtx.LoopNodeID, LoopIteration: rtx.LoopIteration, NodePath: rtx.NodePath, Title: card.preview.Title, ToolCallID: card.call.GetId(), ToolName: card.call.GetName(), BatchID: batchID, ConnectionProposal: a.cardProposal(card), ChangeApproval: card.preview.ChangeApproval, StatusNotice: card.preview.StatusNotice, StandingApproval: card.preview.StandingApproval, Logger: workflow.GetLogger(gctx)}
 	if isSecretUse(card.preview) {
 		// Run once or Deny, and every field in the body for a client that
 		// does not know the typed payload. Never batched with others on
@@ -219,16 +234,29 @@ func (a activationApprovalAsk) wait(gctx workflow.Context, card activationCard, 
 		exec.SecretUse = card.preview.SecretUse
 		exec.InputCard = secretUseCard(card.preview.BodyMarkdown)
 	}
+	if card.preview.StatusNotice != nil {
+		// For a client that does not know the typed card: it can't approve
+		// it (the server asks for the grant), and this says why.
+		exec.InputCard = map[string]interface{}{"body_markdown": statusNoticeOldClientNote}
+	}
 	return executeApprovalSignalFlow(gctx, exec)
 }
 
-// secretUseJWT is the session a run_with_secrets preview reads the owner's
-// secrets with; no other preview's input carries it.
+// secretUseJWT is the session a preview that reads the control plane as the
+// owner acts with: run_with_secrets' and manage_status_notice's.
 func (a activationApprovalAsk) secretUseJWT(tc *pb.ToolCallMsg) string {
-	if tc.GetName() != names.ToolRunWithSecrets {
+	if tc.GetName() != names.ToolRunWithSecrets && tc.GetName() != names.ToolManageStatusNotice {
 		return ""
 	}
 	return a.rtx.UserJWT
+}
+
+// rootRunID is the id of the run's root, "" for a run with no org.
+func (a activationApprovalAsk) rootRunID() string {
+	if a.rtx.Attribution == nil {
+		return ""
+	}
+	return a.rtx.Attribution.RunID
 }
 
 // isSecretUse reports whether preview is a run_with_secrets card: by its
@@ -293,6 +321,18 @@ func (a activationApprovalAsk) settle(gctx workflow.Context, card activationCard
 			a.rtx.ApprovalIDs = map[string]string{}
 		}
 		a.rtx.ApprovalIDs[id] = approvalID
+	}
+	if card.preview.StatusNotice != nil {
+		// The call publishes only on the grant the owner gave on the card.
+		grant, _ := output[core.ApprovalMetadataStatusNoticeGrant].(string)
+		if grant == "" {
+			a.rtx.ActivationRefusals[id] = missingStatusNoticeGrantRefusal
+			return
+		}
+		if a.rtx.StatusNoticeGrants == nil {
+			a.rtx.StatusNoticeGrants = map[string]string{}
+		}
+		a.rtx.StatusNoticeGrants[id] = grant
 	}
 	a.rtx.ActivationApprovals[id] = card.preview.Hash
 	// A Forge Change card approved from the Reliant app carries the control
@@ -378,6 +418,14 @@ func (a activationApprovalAsk) settleConnection(gctx workflow.Context, card acti
 	}
 }
 
+// statusNoticeOldClientNote is what a client without the status notice card
+// shows under its title.
+const statusNoticeOldClientNote = "This is approved on its card in the Reliant web or desktop app, which shows exactly what changes on the status page. If you see no such card, update Reliant or open this chat in the web app."
+
+// missingStatusNoticeGrantRefusal answers a status notice call whose card was
+// approved with no grant, which only a server that predates the card allows.
+const missingStatusNoticeGrantRefusal = "Nothing changed: the card was approved without the person's grant, so the control plane would not accept the change. Call it again, which shows a new card."
+
 // missingProposalRefusal answers a propose_connection call whose preview said
 // it is a connection proposal but carried no proposal: a server fault.
 const missingProposalRefusal = "status: not completed. The connection proposal could not be read on the server (its preview carried no proposal), so no card was raised and no connection was made. Report this as a Reliant bug; do not retry."
@@ -426,10 +474,14 @@ func (a activationApprovalAsk) together(gctx workflow.Context, calls []*pb.ToolC
 		return
 	}
 	// Only the cards a person sees are one decision: a call the owner's
-	// setting approved (StandingApproval) is recorded on its own.
+	// setting approved (StandingApproval) is recorded on its own, and a
+	// status notice card is read and approved on its own.
+	alone := func(card activationCard) bool {
+		return card.preview.StandingApproval != nil || card.preview.StatusNotice != nil
+	}
 	shown := 0
 	for _, card := range cards {
-		if card.preview.StandingApproval == nil {
+		if !alone(card) {
 			shown++
 		}
 	}
@@ -447,7 +499,7 @@ func (a activationApprovalAsk) together(gctx workflow.Context, calls []*pb.ToolC
 		workflow.Go(gctx, func(cctx workflow.Context) {
 			defer wg.Done()
 			batch := batchID
-			if card.preview.StandingApproval != nil {
+			if alone(card) {
 				batch = ""
 			}
 			outputs[i], errs[i] = a.wait(cctx, card, batch)

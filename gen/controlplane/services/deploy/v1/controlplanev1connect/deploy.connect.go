@@ -489,8 +489,9 @@ type DeployServiceClient interface {
 	GetDeployProtection(context.Context, *connect.Request[v1.GetDeployProtectionRequest]) (*connect.Response[v1.GetDeployProtectionResponse], error)
 	// CreateProtectionBypassToken mints a bypass token for one environment and
 	// returns its plaintext once. A PERSON's act (an org admin, or a member
-	// holding deploy:write for the environment): machine credentials are
-	// refused, so no automation mints its own way past a gate.
+	// holding deploy:write for the environment): software is refused
+	// (PermissionDenied, reason "protection_person_login_required"), so no
+	// automation mints its own way past a gate.
 	CreateProtectionBypassToken(context.Context, *connect.Request[v1.CreateProtectionBypassTokenRequest]) (*connect.Response[v1.CreateProtectionBypassTokenResponse], error)
 	// ListProtectionBypassTokens lists an environment's bypass tokens and share
 	// links, live ones only unless include_inactive. Never a plaintext.
@@ -503,12 +504,15 @@ type DeployServiceClient interface {
 	// RotateProtectionBypassToken mints a replacement for a live token (same
 	// name and lifetime) and keeps the old one working for a grace window
 	// (default 24h, at most 7d), so the pipeline holding it can be updated
-	// first. A person's act, like minting.
+	// first. A person's act, like minting: software is refused
+	// (PermissionDenied, reason "protection_person_login_required").
 	RotateProtectionBypassToken(context.Context, *connect.Request[v1.RotateProtectionBypassTokenRequest]) (*connect.Response[v1.RotateProtectionBypassTokenResponse], error)
 	// CreateProtectionShareLink returns url with a short-lived (default 24h,
 	// at most 7d) bypass credential for the environment in its query, for a
-	// person without an account to open. Any member may share, as a person.
-	// The link is listed and revocable like a token.
+	// person without an account to open. Any member may share, as a person:
+	// software is refused (PermissionDenied, reason
+	// "protection_person_login_required"). The link is listed and revocable
+	// like a token.
 	CreateProtectionShareLink(context.Context, *connect.Request[v1.CreateProtectionShareLinkRequest]) (*connect.Response[v1.CreateProtectionShareLinkResponse], error)
 	// GetTelemetryExportStatus reports the health of each hosted telemetry
 	// export the environment's current deploy shape declares (forge
@@ -2179,8 +2183,9 @@ type DeployServiceHandler interface {
 	GetDeployProtection(context.Context, *connect.Request[v1.GetDeployProtectionRequest]) (*connect.Response[v1.GetDeployProtectionResponse], error)
 	// CreateProtectionBypassToken mints a bypass token for one environment and
 	// returns its plaintext once. A PERSON's act (an org admin, or a member
-	// holding deploy:write for the environment): machine credentials are
-	// refused, so no automation mints its own way past a gate.
+	// holding deploy:write for the environment): software is refused
+	// (PermissionDenied, reason "protection_person_login_required"), so no
+	// automation mints its own way past a gate.
 	CreateProtectionBypassToken(context.Context, *connect.Request[v1.CreateProtectionBypassTokenRequest]) (*connect.Response[v1.CreateProtectionBypassTokenResponse], error)
 	// ListProtectionBypassTokens lists an environment's bypass tokens and share
 	// links, live ones only unless include_inactive. Never a plaintext.
@@ -2193,12 +2198,15 @@ type DeployServiceHandler interface {
 	// RotateProtectionBypassToken mints a replacement for a live token (same
 	// name and lifetime) and keeps the old one working for a grace window
 	// (default 24h, at most 7d), so the pipeline holding it can be updated
-	// first. A person's act, like minting.
+	// first. A person's act, like minting: software is refused
+	// (PermissionDenied, reason "protection_person_login_required").
 	RotateProtectionBypassToken(context.Context, *connect.Request[v1.RotateProtectionBypassTokenRequest]) (*connect.Response[v1.RotateProtectionBypassTokenResponse], error)
 	// CreateProtectionShareLink returns url with a short-lived (default 24h,
 	// at most 7d) bypass credential for the environment in its query, for a
-	// person without an account to open. Any member may share, as a person.
-	// The link is listed and revocable like a token.
+	// person without an account to open. Any member may share, as a person:
+	// software is refused (PermissionDenied, reason
+	// "protection_person_login_required"). The link is listed and revocable
+	// like a token.
 	CreateProtectionShareLink(context.Context, *connect.Request[v1.CreateProtectionShareLinkRequest]) (*connect.Response[v1.CreateProtectionShareLinkResponse], error)
 	// GetTelemetryExportStatus reports the health of each hosted telemetry
 	// export the environment's current deploy shape declares (forge

@@ -439,7 +439,8 @@ func (*CompleteOnboardingResponse) Descriptor() ([]byte, []int) {
 // it, rather than showing a generic error.
 type AccountDeletionBlocker struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Machine-readable reason: "paid_subscription",
+	// Machine-readable reason: "paid_subscription", "open_purchase" (a machine
+	// plan purchase may still be paid; it closes by itself within a day or two),
 	// "sole_owner_of_shared_org" (the caller is the only owner of an org with
 	// other members; they make someone else an owner, or leave, first), or
 	// "suspended_org" (the caller belongs to a suspended org; it ends with the
@@ -758,9 +759,13 @@ type PreviewAccountDeletionResponse struct {
 	DaemonCount int32 `protobuf:"varint,2,opt,name=daemon_count,json=daemonCount,proto3" json:"daemon_count,omitempty"`
 	// What deletion would refund and forfeit. Unset only when the server
 	// cannot settle wallets, in which case deletion itself will refuse.
-	Wallet        *AccountDeletionWalletQuote `protobuf:"bytes,3,opt,name=wallet,proto3" json:"wallet,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Wallet *AccountDeletionWalletQuote `protobuf:"bytes,3,opt,name=wallet,proto3" json:"wallet,omitempty"`
+	// How many live organization automation tokens the caller created, in every
+	// organization. Deletion revokes them: a CI job or script that uses one
+	// stops working. Not a blocker.
+	AutomationTokenCount int32 `protobuf:"varint,4,opt,name=automation_token_count,json=automationTokenCount,proto3" json:"automation_token_count,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *PreviewAccountDeletionResponse) Reset() {
@@ -812,6 +817,13 @@ func (x *PreviewAccountDeletionResponse) GetWallet() *AccountDeletionWalletQuote
 		return x.Wallet
 	}
 	return nil
+}
+
+func (x *PreviewAccountDeletionResponse) GetAutomationTokenCount() int32 {
+	if x != nil {
+		return x.AutomationTokenCount
+	}
+	return 0
 }
 
 // AccountDeletionConfirmed is a Connect error detail. control-plane attaches it
@@ -1124,11 +1136,12 @@ const file_services_user_v1_user_proto_rawDesc = "" +
 	"\fdestinations\x18\x02 \x03(\v2(.controlplane.v1.WalletRefundDestinationR\fdestinations\x12*\n" +
 	"\x11refund_owed_cents\x18\x03 \x01(\x03R\x0frefundOwedCents\x122\n" +
 	"\x15forfeited_promo_cents\x18\x04 \x01(\x03R\x13forfeitedPromoCents\"\x1f\n" +
-	"\x1dPreviewAccountDeletionRequest\"\xcd\x01\n" +
+	"\x1dPreviewAccountDeletionRequest\"\x83\x02\n" +
 	"\x1ePreviewAccountDeletionResponse\x12C\n" +
 	"\bblockers\x18\x01 \x03(\v2'.controlplane.v1.AccountDeletionBlockerR\bblockers\x12!\n" +
 	"\fdaemon_count\x18\x02 \x01(\x05R\vdaemonCount\x12C\n" +
-	"\x06wallet\x18\x03 \x01(\v2+.controlplane.v1.AccountDeletionWalletQuoteR\x06wallet\"\x1a\n" +
+	"\x06wallet\x18\x03 \x01(\v2+.controlplane.v1.AccountDeletionWalletQuoteR\x06wallet\x124\n" +
+	"\x16automation_token_count\x18\x04 \x01(\x05R\x14automationTokenCount\"\x1a\n" +
 	"\x18AccountDeletionConfirmed\"!\n" +
 	"\x1fDeleteCurrentUserAccountRequest\"\xd8\x01\n" +
 	" DeleteCurrentUserAccountResponse\x12C\n" +

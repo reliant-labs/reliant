@@ -2275,10 +2275,15 @@ func (x *RemoveMemberRequest) GetUserId() string {
 type RemoveMemberResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Access tokens revoked: the member's own in this org (daemon-bound ones
-	// included) and the org-automation tokens they minted.
+	// included) and the org-automation tokens they minted. Service account keys
+	// they created are not among them: an app that uses one keeps working.
 	RevokedTokenCount int32 `protobuf:"varint,1,opt,name=revoked_token_count,json=revokedTokenCount,proto3" json:"revoked_token_count,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Live service account keys the member created. They still work, and the
+	// member may have kept a copy: an admin can rotate them
+	// (ServiceAccountService.RotateServiceAccountKey).
+	ServiceAccountKeyCount int32 `protobuf:"varint,2,opt,name=service_account_key_count,json=serviceAccountKeyCount,proto3" json:"service_account_key_count,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *RemoveMemberResponse) Reset() {
@@ -2314,6 +2319,13 @@ func (*RemoveMemberResponse) Descriptor() ([]byte, []int) {
 func (x *RemoveMemberResponse) GetRevokedTokenCount() int32 {
 	if x != nil {
 		return x.RevokedTokenCount
+	}
+	return 0
+}
+
+func (x *RemoveMemberResponse) GetServiceAccountKeyCount() int32 {
+	if x != nil {
+		return x.ServiceAccountKeyCount
 	}
 	return 0
 }
@@ -2370,8 +2382,10 @@ type LeaveOrganizationResponse struct {
 	UserId string `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	// Access tokens revoked, as RemoveMemberResponse.revoked_token_count.
 	RevokedTokenCount int32 `protobuf:"varint,3,opt,name=revoked_token_count,json=revokedTokenCount,proto3" json:"revoked_token_count,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// As RemoveMemberResponse.service_account_key_count.
+	ServiceAccountKeyCount int32 `protobuf:"varint,4,opt,name=service_account_key_count,json=serviceAccountKeyCount,proto3" json:"service_account_key_count,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *LeaveOrganizationResponse) Reset() {
@@ -2421,6 +2435,13 @@ func (x *LeaveOrganizationResponse) GetUserId() string {
 func (x *LeaveOrganizationResponse) GetRevokedTokenCount() int32 {
 	if x != nil {
 		return x.RevokedTokenCount
+	}
+	return 0
+}
+
+func (x *LeaveOrganizationResponse) GetServiceAccountKeyCount() int32 {
+	if x != nil {
+		return x.ServiceAccountKeyCount
 	}
 	return 0
 }
@@ -3256,15 +3277,17 @@ const file_services_organization_v1_organization_proto_rawDesc = "" +
 	"\rinvitation_id\x18\x03 \x01(\tR\finvitationId\"E\n" +
 	"\x13RemoveMemberRequest\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x17\n" +
-	"\auser_id\x18\x02 \x01(\tR\x06userId\"F\n" +
+	"\auser_id\x18\x02 \x01(\tR\x06userId\"\x81\x01\n" +
 	"\x14RemoveMemberResponse\x12.\n" +
-	"\x13revoked_token_count\x18\x01 \x01(\x05R\x11revokedTokenCount\"1\n" +
+	"\x13revoked_token_count\x18\x01 \x01(\x05R\x11revokedTokenCount\x129\n" +
+	"\x19service_account_key_count\x18\x02 \x01(\x05R\x16serviceAccountKeyCount\"1\n" +
 	"\x18LeaveOrganizationRequest\x12\x15\n" +
-	"\x06org_id\x18\x01 \x01(\tR\x05orgId\"\x8a\x01\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\"\xc5\x01\n" +
 	"\x19LeaveOrganizationResponse\x12$\n" +
 	"\x0edefault_org_id\x18\x01 \x01(\tR\fdefaultOrgId\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12.\n" +
-	"\x13revoked_token_count\x18\x03 \x01(\x05R\x11revokedTokenCount\"]\n" +
+	"\x13revoked_token_count\x18\x03 \x01(\x05R\x11revokedTokenCount\x129\n" +
+	"\x19service_account_key_count\x18\x04 \x01(\x05R\x16serviceAccountKeyCount\"]\n" +
 	"\x17UpdateMemberRoleRequest\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x12\n" +

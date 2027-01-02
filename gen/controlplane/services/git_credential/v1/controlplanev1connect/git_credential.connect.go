@@ -72,10 +72,8 @@ type GitCredentialServiceClient interface {
 	// browser/electron client started via GET /auth/github/authorize. The client
 	// owns its own callback route (so it works behind Firebase SPA-rewrites, which
 	// can't proxy to the GKE backend) and calls this RPC with the `code` + signed
-	// `state` GitHub redirected back with. Identity travels in the HMAC-signed
-	// state (not a JWT), so this method is auth_required:false — the handler
-	// verifies the state signature, exchanges the code for a token, and saves the
-	// credential for the user the state names.
+	// `state` GitHub redirected back with. The caller must be signed in as the
+	// person the state names; the credential is saved for them.
 	ExchangeGithubOAuthCode(context.Context, *connect.Request[v1.ExchangeGithubOAuthCodeRequest]) (*connect.Response[v1.ExchangeGithubOAuthCodeResponse], error)
 }
 
@@ -183,10 +181,8 @@ type GitCredentialServiceHandler interface {
 	// browser/electron client started via GET /auth/github/authorize. The client
 	// owns its own callback route (so it works behind Firebase SPA-rewrites, which
 	// can't proxy to the GKE backend) and calls this RPC with the `code` + signed
-	// `state` GitHub redirected back with. Identity travels in the HMAC-signed
-	// state (not a JWT), so this method is auth_required:false — the handler
-	// verifies the state signature, exchanges the code for a token, and saves the
-	// credential for the user the state names.
+	// `state` GitHub redirected back with. The caller must be signed in as the
+	// person the state names; the credential is saved for them.
 	ExchangeGithubOAuthCode(context.Context, *connect.Request[v1.ExchangeGithubOAuthCodeRequest]) (*connect.Response[v1.ExchangeGithubOAuthCodeResponse], error)
 }
 

@@ -779,8 +779,9 @@ service DeployService {
   }
   // CreateProtectionBypassToken mints a bypass token for one environment and
   // returns its plaintext once. A PERSON's act (an org admin, or a member
-  // holding deploy:write for the environment): machine credentials are
-  // refused, so no automation mints its own way past a gate.
+  // holding deploy:write for the environment): software is refused
+  // (PermissionDenied, reason "protection_person_login_required"), so no
+  // automation mints its own way past a gate.
   rpc CreateProtectionBypassToken(CreateProtectionBypassTokenRequest) returns (CreateProtectionBypassTokenResponse) {
     option (forge.v1.method) = {
       auth_required: true
@@ -823,7 +824,8 @@ service DeployService {
   // RotateProtectionBypassToken mints a replacement for a live token (same
   // name and lifetime) and keeps the old one working for a grace window
   // (default 24h, at most 7d), so the pipeline holding it can be updated
-  // first. A person's act, like minting.
+  // first. A person's act, like minting: software is refused
+  // (PermissionDenied, reason "protection_person_login_required").
   rpc RotateProtectionBypassToken(RotateProtectionBypassTokenRequest) returns (RotateProtectionBypassTokenResponse) {
     option (forge.v1.method) = {
       auth_required: true
@@ -840,8 +842,10 @@ service DeployService {
   }
   // CreateProtectionShareLink returns url with a short-lived (default 24h,
   // at most 7d) bypass credential for the environment in its query, for a
-  // person without an account to open. Any member may share, as a person.
-  // The link is listed and revocable like a token.
+  // person without an account to open. Any member may share, as a person:
+  // software is refused (PermissionDenied, reason
+  // "protection_person_login_required"). The link is listed and revocable
+  // like a token.
   rpc CreateProtectionShareLink(CreateProtectionShareLinkRequest) returns (CreateProtectionShareLinkResponse) {
     option (forge.v1.method) = {
       auth_required: true
@@ -2997,6 +3001,10 @@ message PromoteReleaseResponse {
   // yet, because the platform holds no hash of its secret. The promotion went
   // through and the gate's other modes work. Print each message as it is.
   repeated ProtectionPasswordNotSet protection_passwords_not_set = 5;
+  // One per target whose access gate stays, because the release declares a
+  // looser one or none and that was not approved, or the release ran here
+  // before. Also set on an idempotent re-promote. Print each message as it is.
+  repeated ProtectionGateKept protection_gates_kept = 6;
   // Non-empty when the promotion was ACCEPTED and RECORDED but is QUEUED on a
   // human action (billing) — it is applied automatically once that clears,
   // and nothing needs to be re-run. Also set on an idempotent re-promote of a
@@ -3017,6 +3025,15 @@ message ProtectionPasswordNotSet {
   string password_secret = 2;
   // message says what to do, with the command.
   string message = 3;
+}
+
+// ProtectionGateKept is a protected target whose gate in force is not the one
+// the promoted release declares.
+message ProtectionGateKept {
+  // target is the hosted frontend's or workload's name.
+  string target = 1;
+  // message says why, and what loosens the gate.
+  string message = 2;
 }
 
 message SetRollbackFloorRequest {

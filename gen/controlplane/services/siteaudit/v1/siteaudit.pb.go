@@ -207,8 +207,9 @@ type SiteAudit struct {
 	Release string           `protobuf:"bytes,5,opt,name=release,proto3" json:"release,omitempty"`
 	Trigger SiteAuditTrigger `protobuf:"varint,6,opt,name=trigger,proto3,enum=controlplane.v1.SiteAuditTrigger" json:"trigger,omitempty"`
 	Status  SiteAuditStatus  `protobuf:"varint,7,opt,name=status,proto3,enum=controlplane.v1.SiteAuditStatus" json:"status,omitempty"`
-	// The audit engine's rule set (forge pkg/siteaudit), so a score change
-	// caused by new rules is told apart from one caused by the site.
+	// The audit engine's rule set (forge pkg/siteaudit), then how the pages
+	// were read ("1+render2"), so a score change caused by either is told apart
+	// from one caused by the site. Only audits with the same value compare.
 	RulesVersion string `protobuf:"bytes,8,opt,name=rules_version,json=rulesVersion,proto3" json:"rules_version,omitempty"`
 	// 0-100, Lighthouse-compatible. Unset until the pass that produces it has
 	// run (accessibility needs the render pass).
@@ -1091,12 +1092,18 @@ type GetSiteAuditResponse struct {
 	Audit    *SiteAudit          `protobuf:"bytes,1,opt,name=audit,proto3" json:"audit,omitempty"`
 	Pages    []*SiteAuditPage    `protobuf:"bytes,2,rep,name=pages,proto3" json:"pages,omitempty"`
 	Findings []*SiteAuditFinding `protobuf:"bytes,3,rep,name=findings,proto3" json:"findings,omitempty"`
-	// The audit the deltas are taken against; unset when there is none.
+	// The audit the deltas are taken against, of the same rules_version; unset
+	// when there is none.
 	Previous *SiteAuditSummary `protobuf:"bytes,4,opt,name=previous,proto3" json:"previous,omitempty"`
 	// The site's queued or running audit, if any: one in progress beside the
 	// finished one returned.
-	InProgress    *SiteAudit      `protobuf:"bytes,5,opt,name=in_progress,json=inProgress,proto3" json:"in_progress,omitempty"`
-	Quota         *SiteAuditQuota `protobuf:"bytes,6,opt,name=quota,proto3" json:"quota,omitempty"`
+	InProgress *SiteAudit      `protobuf:"bytes,5,opt,name=in_progress,json=inProgress,proto3" json:"in_progress,omitempty"`
+	Quota      *SiteAuditQuota `protobuf:"bytes,6,opt,name=quota,proto3" json:"quota,omitempty"`
+	// For a `latest` selector: a newer audit that ended without a score, so
+	// `audit` is an older one that has one. Its error says why: what of the site
+	// did not load, or that a new version went live before it was done. Unset when
+	// `audit` is the newest finished one.
+	NewerFailed   *SiteAudit `protobuf:"bytes,7,opt,name=newer_failed,json=newerFailed,proto3" json:"newer_failed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1169,6 +1176,13 @@ func (x *GetSiteAuditResponse) GetInProgress() *SiteAudit {
 func (x *GetSiteAuditResponse) GetQuota() *SiteAuditQuota {
 	if x != nil {
 		return x.Quota
+	}
+	return nil
+}
+
+func (x *GetSiteAuditResponse) GetNewerFailed() *SiteAudit {
+	if x != nil {
+		return x.NewerFailed
 	}
 	return nil
 }
@@ -1399,7 +1413,7 @@ const file_services_siteaudit_v1_siteaudit_proto_rawDesc = "" +
 	"\bfrontend\x18\x02 \x01(\tR\bfrontend\x12\x1d\n" +
 	"\arelease\x18\x03 \x01(\tH\x00R\arelease\x88\x01\x01B\n" +
 	"\n" +
-	"\b_release\"\xf0\x02\n" +
+	"\b_release\"\xaf\x03\n" +
 	"\x14GetSiteAuditResponse\x120\n" +
 	"\x05audit\x18\x01 \x01(\v2\x1a.controlplane.v1.SiteAuditR\x05audit\x124\n" +
 	"\x05pages\x18\x02 \x03(\v2\x1e.controlplane.v1.SiteAuditPageR\x05pages\x12=\n" +
@@ -1407,7 +1421,8 @@ const file_services_siteaudit_v1_siteaudit_proto_rawDesc = "" +
 	"\bprevious\x18\x04 \x01(\v2!.controlplane.v1.SiteAuditSummaryR\bprevious\x12;\n" +
 	"\vin_progress\x18\x05 \x01(\v2\x1a.controlplane.v1.SiteAuditR\n" +
 	"inProgress\x125\n" +
-	"\x05quota\x18\x06 \x01(\v2\x1f.controlplane.v1.SiteAuditQuotaR\x05quota\"\x7f\n" +
+	"\x05quota\x18\x06 \x01(\v2\x1f.controlplane.v1.SiteAuditQuotaR\x05quota\x12=\n" +
+	"\fnewer_failed\x18\a \x01(\v2\x1a.controlplane.v1.SiteAuditR\vnewerFailed\"\x7f\n" +
 	"\x13RunSiteAuditRequest\x12%\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\x12\x1a\n" +
 	"\bfrontend\x18\x02 \x01(\tR\bfrontend\x12\x1a\n" +
@@ -1494,19 +1509,20 @@ var file_services_siteaudit_v1_siteaudit_proto_depIdxs = []int32{
 	6,  // 16: controlplane.v1.GetSiteAuditResponse.previous:type_name -> controlplane.v1.SiteAuditSummary
 	3,  // 17: controlplane.v1.GetSiteAuditResponse.in_progress:type_name -> controlplane.v1.SiteAudit
 	7,  // 18: controlplane.v1.GetSiteAuditResponse.quota:type_name -> controlplane.v1.SiteAuditQuota
-	3,  // 19: controlplane.v1.RunSiteAuditResponse.audit:type_name -> controlplane.v1.SiteAudit
-	7,  // 20: controlplane.v1.RunSiteAuditResponse.quota:type_name -> controlplane.v1.SiteAuditQuota
-	9,  // 21: controlplane.v1.SiteAuditService.ListSiteAudits:input_type -> controlplane.v1.ListSiteAuditsRequest
-	11, // 22: controlplane.v1.SiteAuditService.GetSiteAudit:input_type -> controlplane.v1.GetSiteAuditRequest
-	14, // 23: controlplane.v1.SiteAuditService.RunSiteAudit:input_type -> controlplane.v1.RunSiteAuditRequest
-	10, // 24: controlplane.v1.SiteAuditService.ListSiteAudits:output_type -> controlplane.v1.ListSiteAuditsResponse
-	13, // 25: controlplane.v1.SiteAuditService.GetSiteAudit:output_type -> controlplane.v1.GetSiteAuditResponse
-	15, // 26: controlplane.v1.SiteAuditService.RunSiteAudit:output_type -> controlplane.v1.RunSiteAuditResponse
-	24, // [24:27] is the sub-list for method output_type
-	21, // [21:24] is the sub-list for method input_type
-	21, // [21:21] is the sub-list for extension type_name
-	21, // [21:21] is the sub-list for extension extendee
-	0,  // [0:21] is the sub-list for field type_name
+	3,  // 19: controlplane.v1.GetSiteAuditResponse.newer_failed:type_name -> controlplane.v1.SiteAudit
+	3,  // 20: controlplane.v1.RunSiteAuditResponse.audit:type_name -> controlplane.v1.SiteAudit
+	7,  // 21: controlplane.v1.RunSiteAuditResponse.quota:type_name -> controlplane.v1.SiteAuditQuota
+	9,  // 22: controlplane.v1.SiteAuditService.ListSiteAudits:input_type -> controlplane.v1.ListSiteAuditsRequest
+	11, // 23: controlplane.v1.SiteAuditService.GetSiteAudit:input_type -> controlplane.v1.GetSiteAuditRequest
+	14, // 24: controlplane.v1.SiteAuditService.RunSiteAudit:input_type -> controlplane.v1.RunSiteAuditRequest
+	10, // 25: controlplane.v1.SiteAuditService.ListSiteAudits:output_type -> controlplane.v1.ListSiteAuditsResponse
+	13, // 26: controlplane.v1.SiteAuditService.GetSiteAudit:output_type -> controlplane.v1.GetSiteAuditResponse
+	15, // 27: controlplane.v1.SiteAuditService.RunSiteAudit:output_type -> controlplane.v1.RunSiteAuditResponse
+	25, // [25:28] is the sub-list for method output_type
+	22, // [22:25] is the sub-list for method input_type
+	22, // [22:22] is the sub-list for extension type_name
+	22, // [22:22] is the sub-list for extension extendee
+	0,  // [0:22] is the sub-list for field type_name
 }
 
 func init() { file_services_siteaudit_v1_siteaudit_proto_init() }

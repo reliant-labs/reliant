@@ -177,10 +177,8 @@ message AutomationsPolicy {
 message SpendCap {
   // usd_nanos is the cap in billionths of a US dollar.
   int64 usd_nanos = 1 [(buf.validate.field).int64.gte = 0];
-  SpendPeriod period = 2 [(buf.validate.field).enum = {
-    defined_only: true
-    not_in: [0]
-  }];
+  // period is the window the cap counts over. Unset (0) counts as MONTH.
+  SpendPeriod period = 2 [(buf.validate.field).enum.defined_only = true];
 }
 
 // MemberSpendCap is one member's override of the default member cap.

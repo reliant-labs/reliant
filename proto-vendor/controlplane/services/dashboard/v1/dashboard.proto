@@ -275,11 +275,9 @@ enum DashboardViewKind {
 
 // DashboardRef addresses one dashboard.
 message DashboardRef {
-  // GENERATED and REPO both mean a release dashboard.
-  DashboardSource source = 1 [(buf.validate.field).enum = {
-    defined_only: true
-    not_in: [0]
-  }];
+  // GENERATED and REPO both mean a release dashboard. UnstarDashboard reads
+  // UNSPECIFIED (0) as a release dashboard too; every other rpc refuses it.
+  DashboardSource source = 1 [(buf.validate.field).enum.defined_only = true];
   // The forge project ("" = project-less). Ignored for a template. A
   // project built-in names its project; an organization view has none.
   string project_id = 2 [(buf.validate.field).string.max_len = 128];

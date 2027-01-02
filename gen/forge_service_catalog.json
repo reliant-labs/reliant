@@ -5136,6 +5136,11 @@
               "Name": "change_approval_grant_id",
               "ProtoType": "string",
               "IsOptional": true
+            },
+            {
+              "Name": "status_notice_grant_id",
+              "ProtoType": "string",
+              "IsOptional": true
             }
           ],
           "ApproveResponse": [
@@ -5398,6 +5403,12 @@
               "optional": true
             },
             {
+              "name": "status_notice",
+              "kind": "message",
+              "type_name": "reliant.v1.StatusNoticeCard",
+              "optional": true
+            },
+            {
               "name": "decided_by",
               "kind": "string",
               "optional": true
@@ -5444,6 +5455,11 @@
             },
             {
               "name": "change_approval_grant_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "status_notice_grant_id",
               "kind": "string",
               "optional": true
             }
@@ -5897,6 +5913,16 @@
               "name": "org_name",
               "kind": "string"
             }
+          ],
+          "reliant.v1.StatusNoticeCard": [
+            {
+              "name": "environment",
+              "kind": "string"
+            },
+            {
+              "name": "grant_request_json",
+              "kind": "string"
+            }
           ]
         },
         "SchemaFiles": {
@@ -5919,7 +5945,8 @@
           "reliant.v1.SecretRequestCard": "reliant/v1/approval.proto",
           "reliant.v1.SecretUse": "reliant/v1/approval.proto",
           "reliant.v1.SecretUseFile": "reliant/v1/approval.proto",
-          "reliant.v1.SecretUseRef": "reliant/v1/approval.proto"
+          "reliant.v1.SecretUseRef": "reliant/v1/approval.proto",
+          "reliant.v1.StatusNoticeCard": "reliant/v1/approval.proto"
         },
         "Enums": {
           "reliant.v1.ApprovalStatus": [

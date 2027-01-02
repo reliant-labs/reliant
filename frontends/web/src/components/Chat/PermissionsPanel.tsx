@@ -7,6 +7,7 @@ import { ApprovalCardView } from './ApprovalCardView';
 import { ApprovalOptionActions } from './ApprovalOptionActions';
 import { ConnectionProposalCard } from './ConnectionProposalCard';
 import { SecretRequestCard } from './SecretRequestCard';
+import { StatusNoticeCard } from './StatusNoticeCard';
 import { asConnectionProposal, proposalDenial } from '../../lib/connectionProposal';
 import { useActiveChatId } from '../../store/chatStoreHooks';
 import {
@@ -119,7 +120,12 @@ export function PermissionsPanel({ chatId: propsChatId }: PermissionsPanelProps 
   return (
     <div className="flex w-full flex-col items-end" data-testid="permissions-panel">
       <ul
-        className="mb-2 max-h-96 w-full divide-y divide-border-subtle overflow-auto rounded-xl border border-border bg-background"
+        className={cn(
+          "mb-2 w-full divide-y divide-border-subtle overflow-auto rounded-xl border border-border bg-background",
+          // A status notice is read whole before its button: an ordinary one
+          // fits without scrolling, a phone's included.
+          pendingApprovals.some((a) => a.statusNotice) ? "max-h-[70dvh]" : "max-h-96",
+        )}
         aria-label="Pending approvals"
       >
         {pendingApprovals.map((approval) => {
@@ -131,6 +137,15 @@ export function PermissionsPanel({ chatId: propsChatId }: PermissionsPanelProps 
             return (
               <li key={approval.id} className="p-4" data-testid={`approval-${approval.id}`}>
                 <SecretRequestCard card={approval.secretRequest} approvalId={approval.id} />
+              </li>
+            );
+          }
+          // A status notice is approved on its own card, with the grant the
+          // click asks for (StatusNoticeCard).
+          if (approval.statusNotice) {
+            return (
+              <li key={approval.id} className="p-4" data-testid={`approval-${approval.id}`}>
+                <StatusNoticeCard chatId={chatId} approvalId={approval.id} title={approval.title} card={approval.statusNotice} />
               </li>
             );
           }

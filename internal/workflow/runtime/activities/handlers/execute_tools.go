@@ -547,7 +547,7 @@ func (a *ExecuteToolsActivity) Category() schema.ActivityCategory {
 // Execute contains PURE BUSINESS LOGIC only
 func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput) (*reliantv1.ExecuteToolsOutput, error) {
 	rtx := input.Runtime
-	ctx = automationpolicy.WithExecution(ctx, automationpolicy.Execution{Unattended: rtx.Unattended, Approvals: rtx.ActivationApprovals, Connections: rtx.ApprovedConnections, ApprovalIDs: rtx.ApprovalIDs, ChangeApprovalGrants: rtx.ChangeApprovalGrants})
+	ctx = automationpolicy.WithExecution(ctx, automationpolicy.Execution{Unattended: rtx.Unattended, Approvals: rtx.ActivationApprovals, Connections: rtx.ApprovedConnections, ApprovalIDs: rtx.ApprovalIDs, ChangeApprovalGrants: rtx.ChangeApprovalGrants, StatusNoticeGrants: rtx.StatusNoticeGrants, ChatID: rtx.ChatID, RunID: rootRunOf(rtx)})
 	// The person's decisions on the cards of calls this dispatch replays
 	// after they paused for input (runtime/mcp_input_flow.go); the tool or
 	// its executor reads its own with toolinput.ResumeFor.
@@ -1013,7 +1013,11 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 			"tool_name", toolName,
 			"attempt", attemptNumber)
 		noteToolError(ctx, store.ToolErrorInterrupted)
-		result := a.buildToolResult(toolCallID, toolName, InterruptedToolResultContent, "", true, nil, nil)
+		content := InterruptedToolResultContent
+		if toolName == tools.ToolManageStatusNotice {
+			content += " " + interruptedStatusNoticeNote
+		}
+		result := a.buildToolResult(toolCallID, toolName, content, "", true, nil, nil)
 		a.recordInterruptedRetry(ctx, chatID, thread, toolCallID, toolName, result.Content)
 		return result
 	}

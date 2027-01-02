@@ -103,6 +103,9 @@ type ActivationPreview struct {
 	// needs a person's approval: the action the Reliant app asks the control
 	// plane to grant before it approves the card.
 	ChangeApproval *core.ChangeApprovalCard `json:"change_approval,omitempty"`
+	// StatusNotice is set for a manage_status_notice card: what it shows and
+	// what the app asks the control plane to grant.
+	StatusNotice *core.StatusNoticeCard `json:"status_notice,omitempty"`
 	// AlwaysAsk: this card is shown whatever the owner's approvals setting,
 	// skip_all included.
 	AlwaysAsk bool `json:"always_ask,omitempty"`

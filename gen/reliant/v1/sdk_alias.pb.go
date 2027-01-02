@@ -454,6 +454,7 @@ type (
 	StartChatResponse                        = sdk.StartChatResponse
 	StartRunRequest                          = sdk.StartRunRequest
 	StartRunResponse                         = sdk.StartRunResponse
+	StatusNoticeCard                         = sdk.StatusNoticeCard
 	StepExecution                            = sdk.StepExecution
 	StreamingState                           = sdk.StreamingState
 	SyncedForgeApp                           = sdk.SyncedForgeApp

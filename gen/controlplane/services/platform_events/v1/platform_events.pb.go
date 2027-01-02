@@ -3458,13 +3458,14 @@ type SiteAuditCompletedEvent struct {
 	PagesFetched  int32  `protobuf:"varint,7,opt,name=pages_fetched,json=pagesFetched,proto3" json:"pages_fetched,omitempty"`
 	PagesRendered int32  `protobuf:"varint,8,opt,name=pages_rendered,json=pagesRendered,proto3" json:"pages_rendered,omitempty"`
 	// Every finding of the audit, and those of them (by category, code and
-	// route) the site's previous finished audit did not have. Every finding
-	// is new on a site's first audit.
+	// route) the site's previous finished audit of the same rules version did
+	// not have. Every finding is new on a site's first audit; none is while the
+	// site has only audits of other rules versions.
 	Findings    int32 `protobuf:"varint,9,opt,name=findings,proto3" json:"findings,omitempty"`
 	NewFindings int32 `protobuf:"varint,10,opt,name=new_findings,json=newFindings,proto3" json:"new_findings,omitempty"`
 	// Findings by severity ("error", "warning", "info").
 	FindingsBySeverity map[string]int32 `protobuf:"bytes,11,rep,name=findings_by_severity,json=findingsBySeverity,proto3" json:"findings_by_severity,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
-	// The score changes since the previous finished audit, when both scored.
+	// The score changes since that previous audit, when both scored.
 	SeoScoreDelta  *int32 `protobuf:"varint,12,opt,name=seo_score_delta,json=seoScoreDelta,proto3,oneof" json:"seo_score_delta,omitempty"`
 	A11YScoreDelta *int32 `protobuf:"varint,13,opt,name=a11y_score_delta,json=a11yScoreDelta,proto3,oneof" json:"a11y_score_delta,omitempty"`
 	// What the audit did not see when it ran short. UNTRUSTED (it can quote

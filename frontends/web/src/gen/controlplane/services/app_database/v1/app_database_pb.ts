@@ -1613,6 +1613,10 @@ export const BrowseCountSchema: GenEnum<BrowseCount> = /*@__PURE__*/
  * feed shows who opened which database of an audited environment and why;
  * BrowseTable records none (a page view is not a feed line), and its audit
  * rows are the per-read record.
+ * Each of the three rows also names who drove the call when the client says:
+ * the coding agent (X-Forge-Client harness=), and a Reliant agent's chat and
+ * thread (the Forge-Agent-Chat-Id and Forge-Agent-Thread-Id headers). It is
+ * the client's claim, never used for access.
  *
  * @generated from service controlplane.v1.AppDatabaseService
  */

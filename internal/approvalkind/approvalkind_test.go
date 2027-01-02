@@ -49,6 +49,8 @@ func TestFor(t *testing.T) {
 		{tools.ToolWriteWorkflow, approvalkind.Source{ToolCall: true, ToolName: tools.ToolWriteWorkflow}, approvalkind.Owner},
 		// A Forge Change: owner (design open question 3).
 		{tools.ToolManageChange, approvalkind.Source{ToolCall: true, ToolName: tools.ToolManageChange}, approvalkind.Owner},
+		// A status notice: only the owner's own grant makes it public.
+		{tools.ToolManageStatusNotice, approvalkind.Source{ToolCall: true, ToolName: tools.ToolManageStatusNotice}, approvalkind.Owner},
 		// A connection proposal: owner, forced.
 		{tools.ToolProposeConnection, approvalkind.Source{ToolCall: true, ToolName: tools.ToolProposeConnection, ConnectionProposal: true}, approvalkind.Owner},
 		{"a connection proposal under any tool name", approvalkind.Source{ToolCall: true, ToolName: tools.ToolEnableTrigger, ConnectionProposal: true}, approvalkind.Owner},
@@ -170,6 +172,7 @@ func TestEveryCardRaisingToolIsClassified(t *testing.T) {
 		"proposeConnectionTool", // propose_connection: owner
 		"runWithSecretsTool",    // run_with_secrets: owner
 		"sendGtmEmailTool",      // send_gtm_email: owner
+		"statusNoticeCardTool",  // manage_status_notice: owner
 		"workflowApprovalTool",  // create/edit/write_workflow: owner
 	}
 	if len(got) != len(classified) {

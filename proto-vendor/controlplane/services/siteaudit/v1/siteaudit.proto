@@ -136,8 +136,9 @@ message SiteAudit {
   string release = 5;
   SiteAuditTrigger trigger = 6;
   SiteAuditStatus status = 7;
-  // The audit engine's rule set (forge pkg/siteaudit), so a score change
-  // caused by new rules is told apart from one caused by the site.
+  // The audit engine's rule set (forge pkg/siteaudit), then how the pages
+  // were read ("1+render2"), so a score change caused by either is told apart
+  // from one caused by the site. Only audits with the same value compare.
   string rules_version = 8;
   // 0-100, Lighthouse-compatible. Unset until the pass that produces it has
   // run (accessibility needs the render pass).
@@ -274,12 +275,18 @@ message GetSiteAuditResponse {
   SiteAudit audit = 1;
   repeated SiteAuditPage pages = 2;
   repeated SiteAuditFinding findings = 3;
-  // The audit the deltas are taken against; unset when there is none.
+  // The audit the deltas are taken against, of the same rules_version; unset
+  // when there is none.
   SiteAuditSummary previous = 4;
   // The site's queued or running audit, if any: one in progress beside the
   // finished one returned.
   SiteAudit in_progress = 5;
   SiteAuditQuota quota = 6;
+  // For a `latest` selector: a newer audit that ended without a score, so
+  // `audit` is an older one that has one. Its error says why: what of the site
+  // did not load, or that a new version went live before it was done. Unset when
+  // `audit` is the newest finished one.
+  SiteAudit newer_failed = 7;
 }
 
 message RunSiteAuditRequest {
