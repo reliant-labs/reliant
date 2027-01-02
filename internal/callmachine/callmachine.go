@@ -59,12 +59,18 @@ const (
 	UserPausedAgent      = "user paused the agent"
 )
 
-// UserStop reports whether reason is that of a stop the user asked for. Any
-// other text, an empty or unknown one included, is not: a call is also
-// cancelled by clean-ups, and by a wait that ended.
+// ChatHeld is the reason of a stop because the call's chat is on hold
+// (internal/chathold). Nobody asked for it, and it ends the command like a
+// user's stop: what the chat is held for must not go on on a machine.
+const ChatHeld = "the chat is on hold"
+
+// UserStop reports whether reason is that of a stop that ends the command: one
+// the user asked for, or a hold's (ChatHeld). Any other text, an empty or
+// unknown one included, is not: a call is also cancelled by clean-ups, and by a
+// wait that ended.
 func UserStop(reason string) bool {
 	switch reason {
-	case UserCancelledCall, UserInterruptedAgent, UserPausedAgent:
+	case UserCancelledCall, UserInterruptedAgent, UserPausedAgent, ChatHeld:
 		return true
 	}
 	return false

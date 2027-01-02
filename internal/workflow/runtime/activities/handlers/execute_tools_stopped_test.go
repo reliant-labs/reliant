@@ -106,6 +106,7 @@ func TestStoppedAsItMoved_TheProcessIsEnded(t *testing.T) {
 	defer f.h.Cleanup()
 
 	ended := fmt.Sprintf(stoppedProcessEndedFormat, movedProcess)
+	endedByHold := "This call was stopped because the chat was put on hold as its command went to the background. The command (process " + movedProcess + ") is no longer running. Its effects are unknown, so verify before re-running it."
 	const textOfTheStop = "text of the stop"
 	for name, tc := range map[string]struct {
 		message, recorded string // what the stop writes
@@ -119,7 +120,8 @@ func TestStoppedAsItMoved_TheProcessIsEnded(t *testing.T) {
 		"a pause":                     {message: "user paused the agent", recorded: textOfTheStop, want: textOfTheStop},
 		"a pause that ended the wait": {message: "user paused the agent", recorded: textOfTheStop, endsTheWait: true, want: textOfTheStop},
 		"a pause that ended the wait, before the read": {message: "user paused the agent", recorded: textOfTheStop, endsTheWait: true, beforeTheRead: true, want: textOfTheStop},
-		"the call's machine was away for it":           {message: callmachine.NotConnectedMessage, want: ended},
+		"a hold":                             {message: callmachine.ChatHeld, want: endedByHold},
+		"the call's machine was away for it": {message: callmachine.NotConnectedMessage, want: ended},
 	} {
 		t.Run(name, func(t *testing.T) {
 			id, router := newToolCallID(), &killRouter{}
