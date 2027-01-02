@@ -295,6 +295,9 @@ func (s *service) AddWait(ctx context.Context, actor Actor, in AddWaitInput) (Wa
 		if _, err := s.lockTask(ctx, actor.OrgID, in.TaskID); err != nil {
 			return err
 		}
+		if err := s.roomForWait(ctx, actor, in.TaskID); err != nil {
+			return err
+		}
 		added = &store.WorkWait{TaskID: in.TaskID, Kind: string(in.Kind), OnUserID: nullable(in.OnUserID), Note: note}
 		var onNumber int64
 		if in.Kind == WaitTask {

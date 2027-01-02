@@ -103,11 +103,11 @@ func validateToolsConfigBindings(wf *reliantv1.Workflow, result *Result) {
 			}
 			sort.Strings(paramNames)
 
-			// A feature-gated tool validates by its exact name with real
-			// parameters, so an entitled owner's workflow stays valid. A bad
-			// binding on one is reported exactly as a binding on a tool that
-			// does not exist: naming its parameters would describe it.
-			if _, gated := toolcatalog.FeatureGated(toolName); gated && slices.ContainsFunc(paramNames, func(paramName string) bool {
+			// A tool hidden without a caller validates by its exact name with
+			// real parameters, so an entitled owner's workflow stays valid. A
+			// bad binding on one is reported exactly as a binding on a tool
+			// that does not exist: naming its parameters would describe it.
+			if toolcatalog.HiddenWithoutCaller(toolName) && slices.ContainsFunc(paramNames, func(paramName string) bool {
 				return !toolcatalog.IsBindable(toolName, paramName)
 			}) {
 				unknownTool()
@@ -249,14 +249,14 @@ func unbindableMessage(toolName, paramName string) string {
 
 // didYouMeanTool suggests a real tool name for a misspelled one. A bare
 // "no such tool" against a fifty-entry registry sends the author to grep;
-// naming the near-miss usually ends the problem on the spot. A feature-gated
-// tool is never suggested: its exact name validates, so an entitled owner's
-// workflow stays valid, but to anyone else it does not exist.
+// naming the near-miss usually ends the problem on the spot. A tool hidden
+// without a caller is never suggested: its exact name validates, so an
+// entitled owner's workflow stays valid, but to anyone else it does not exist.
 func didYouMeanTool(toolName string) string {
 	lowered := strings.ToLower(toolName)
 	var near []string
 	for _, candidate := range toolcatalog.Tools() {
-		if _, gated := toolcatalog.FeatureGated(candidate); gated {
+		if toolcatalog.HiddenWithoutCaller(candidate) {
 			continue
 		}
 		if strings.Contains(strings.ToLower(candidate), lowered) ||

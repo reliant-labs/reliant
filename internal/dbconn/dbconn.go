@@ -26,10 +26,37 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"fmt"
+	"io"
+	"net"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgconn"
 )
+
+// ErrNoAnswer marks a failure that Unavailable cannot tell from anyone else's:
+// a time limit the caller set for the database alone, or a connection that broke
+// during the call. The caller that knows it was talking to the database wraps
+// its error in this one; MarkNoAnswer does it for a broken connection.
+var ErrNoAnswer = errors.New("the database gave no answer")
+
+// MarkNoAnswer returns err wrapped in ErrNoAnswer when it means the connection
+// was lost or never made, and err itself otherwise. err must come from a call
+// that went to the database and nowhere else: a bare "unexpected EOF", reset or
+// "conn closed" counts here. What the database answered (a *pgconn.PgError) and
+// a deadline keep their own meaning.
+func MarkNoAnswer(err error) error {
+	var pgErr *pgconn.PgError
+	if err == nil || errors.Is(err, context.Canceled) || errors.As(err, &pgErr) {
+		return err
+	}
+	var netErr net.Error // context.DeadlineExceeded is one too
+	if Unavailable(err) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		(errors.As(err, &netErr) && !errors.Is(err, context.DeadlineExceeded)) {
+		return fmt.Errorf("%w: %w", ErrNoAnswer, err)
+	}
+	return err
+}
 
 // Unavailable reports whether err means the database could not be reached or
 // dropped the connection, as opposed to answering with an error about the
@@ -43,13 +70,17 @@ import (
 // It is deliberately specific to the database. A bare "connection reset by
 // peer" or "unexpected EOF" is not matched: an LLM provider's transport says
 // the same, and calling that a database outage would send whoever reads the
-// error the wrong way. A deadline that expired while CONNECTING is matched
-// (pgconn reports it as a ConnectError); a deadline on the caller's own
-// context mid-statement is not.
+// error the wrong way, so a caller that knows better marks it (MarkNoAnswer).
+// A deadline that expired while CONNECTING is matched (pgconn reports it as a
+// ConnectError); a deadline on the caller's own context mid-statement is not,
+// unless the caller marked it (ErrNoAnswer).
 func Unavailable(err error) bool {
 	// The caller stopped waiting; the database did nothing wrong.
 	if err == nil || errors.Is(err, context.Canceled) {
 		return false
+	}
+	if errors.Is(err, ErrNoAnswer) {
+		return true
 	}
 
 	var pgErr *pgconn.PgError
@@ -129,6 +160,8 @@ var unavailableTexts = []string{
 	"failed to connect to `",
 	"driver: bad connection",
 	"sql: connection is already closed",
+	// ErrNoAnswer.
+	"the database gave no answer",
 	// Not pgconn's bare "conn closed": an HTTP client, a websocket or a
 	// provider SDK says the same, and holding those for a database that is
 	// fine would stall a conversation for minutes. Unavailable recognises

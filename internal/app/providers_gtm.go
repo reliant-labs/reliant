@@ -73,12 +73,14 @@ import (
 // here as compose.go hands them over, so only the api and the worker, whose
 // graphs read them, are given the GTM_* variables; the gateway never is.
 
-// FeatureGateDeps is the allowlist the gate reads, the org switches it asks
+// FeatureGateDeps is the settings the gate reads, the org switches it asks
 // with GTM_ALL_ORGS, and the membership it asks.
 type FeatureGateDeps struct {
 	// Gtm is ServerProcessConfig.gtm (GTM_ALLOWED_ORG_IDS, GTM_ALL_ORGS);
 	// nil is GTM off.
 	Gtm *configv1.GtmConfig
+	// Work is ServerProcessConfig.work (RELIANT_WORK_ALL_ORGS).
+	Work *configv1.WorkConfig
 	// OptIns is each org's own switch (internal/orgfeatures), asked only
 	// with GTM_ALL_ORGS.
 	OptIns featuregate.OptIns
@@ -89,51 +91,47 @@ type FeatureGateDeps struct {
 	Membership *orgs.Resolver
 	// Authority is the token authority: control-plane's
 	// AccessTokenInternalService on a hosted deployment, whose
-	// ResolveEntitledOrgs lists the orgs granted `work`. Nil, or a
-	// self-hosted store, leaves tasks and goals off.
+	// ResolveEntitledOrgs lists the orgs granted `work`, asked only with
+	// Work.all_orgs off; nil then leaves tasks and goals off.
 	// forge:optional-dep
 	Authority tokenauthority.Authority
 }
 
-// NewFeatureGate is the deployment's featuregate.Gate. featuregate.Work is on
-// for the orgs control-plane reports granted it (featuregate.NewEntitled, the
-// answer NewWorkDomain's gate gives), and every other feature is answered as
-// follows. GTM is on for the
+// NewFeatureGate is the deployment's featuregate.Gate. featuregate.Work is
+// answered by workGate, as NewWorkDomain's domain answers it, and every other
+// feature as follows. GTM is on for the
 // orgs in GTM_ALLOWED_ORG_IDS (featuregate.NewStatic) and, with GTM_ALL_ORGS,
 // for every org whose owners or admins turned it on (featuregate.NewOptIn
 // over internal/orgfeatures), for their live members only. It fails closed:
-// no list and no GTM_ALL_ORGS, or no orgs, is a Gate that allows nothing.
+// no list and no GTM_ALL_ORGS, or no orgs, is a Gate that allows no GTM.
 // The list is read once (a change takes a restart); an org's switch is read
 // through orgfeatures' cache, so it takes effect without one.
 func NewFeatureGate(d FeatureGateDeps) (featuregate.Gate, error) {
-	deployment := deploymentFeatureGate(d)
-	entitled := featuregate.DenyAll()
-	if src, hosted := d.Authority.(featuregate.EntitledOrgs); hosted && d.Membership != nil {
-		entitled = featuregate.NewEntitled(src, d.Membership)
-	}
-	return grantedFeatureGate{deployment: deployment, entitled: entitled}, nil
+	return featureRouter{
+		deployment: deploymentFeatureGate(d),
+		work:       workGate(d.Work, d.Authority, d.Membership),
+	}, nil
 }
 
-// grantedFeatureGate asks control-plane's entitlements about featuregate.Work
-// and the deployment's own gate about everything else. It routes by feature
-// rather than trying both (featuregate.AnyOf), so no entitlement can turn on a
-// feature the deployment decides, nor the deployment one Reliant grants.
-type grantedFeatureGate struct{ deployment, entitled featuregate.Gate }
+// featureRouter asks workGate about featuregate.Work and the deployment's own
+// gate about everything else. It routes by feature rather than trying both
+// (featuregate.AnyOf), so neither can turn on a feature the other decides.
+type featureRouter struct{ deployment, work featuregate.Gate }
 
-func (g grantedFeatureGate) gate(f featuregate.Feature) featuregate.Gate {
+func (g featureRouter) gate(f featuregate.Feature) featuregate.Gate {
 	if f == featuregate.Work {
-		return g.entitled
+		return g.work
 	}
 	return g.deployment
 }
 
 // Allowed implements featuregate.Gate.
-func (g grantedFeatureGate) Allowed(ctx context.Context, f featuregate.Feature, userID, orgID string) (bool, error) {
+func (g featureRouter) Allowed(ctx context.Context, f featuregate.Feature, userID, orgID string) (bool, error) {
 	return g.gate(f).Allowed(ctx, f, userID, orgID)
 }
 
 // AllowedForUser implements featuregate.Gate.
-func (g grantedFeatureGate) AllowedForUser(ctx context.Context, f featuregate.Feature, userID string) (bool, error) {
+func (g featureRouter) AllowedForUser(ctx context.Context, f featuregate.Feature, userID string) (bool, error) {
 	return g.gate(f).AllowedForUser(ctx, f, userID)
 }
 

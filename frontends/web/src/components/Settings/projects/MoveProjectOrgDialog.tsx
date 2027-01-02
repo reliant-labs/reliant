@@ -10,6 +10,8 @@
  *    in counts, not a generic warning;
  * 2. names the running work that refuses the move, and offers to stop it
  *    ("Stop all and move") with the same stop the chat's own button uses;
+ *    names the apps the project owns, which also refuse it, and offers to give
+ *    each to another project (MoveAppDialog);
  * 3. asks for the project's name, typed, before it moves anything.
  *
  * The move itself is the server's: MoveProjectToOrg with a request key made
@@ -38,7 +40,10 @@ import { hasErrorReason } from "@/lib/errorReasons";
 import { logger } from "@/lib/logger";
 import { toast } from "@/lib/toast-manager";
 
+import { useAppMoveSupport } from "../../Projects/appMove";
+import { MoveAppDialog } from "../../Projects/MoveAppDialog";
 import {
+  abortedSentence,
   activityLabel,
   blockerSentence,
   effectLines,
@@ -69,6 +74,7 @@ export function MoveProjectOrgDialog({ project, isOpen, onClose }: MoveProjectOr
   const [phase, setPhase] = useState<"idle" | "stopping" | "moving">("idle");
   const [error, setError] = useState<string | null>(null);
   const [moveId, setMoveId] = useState<string | null>(null);
+  const [movingApp, setMovingApp] = useState<{ name: string; purgeAfter?: string } | null>(null);
   // One key per opening: a retry after a lost answer is the same move.
   const requestKey = useRef("");
 
@@ -83,6 +89,7 @@ export function MoveProjectOrgDialog({ project, isOpen, onClose }: MoveProjectOr
     setPhase("idle");
     setError(null);
     setMoveId(null);
+    setMovingApp(null);
   }, [isOpen, queryClient]);
 
   // The only other org is the obvious choice.
@@ -126,7 +133,7 @@ export function MoveProjectOrgDialog({ project, isOpen, onClose }: MoveProjectOr
       setPhase("idle");
       setMoveId(null);
       requestKey.current = crypto.randomUUID();
-      setError(m.detail ? `The project was not moved: ${m.detail}` : "The project was not moved. Nothing changed.");
+      setError(abortedSentence(m.detail));
       void previewQuery.refetch();
       return;
     }
@@ -188,6 +195,7 @@ export function MoveProjectOrgDialog({ project, isOpen, onClose }: MoveProjectOr
   // Nothing here moves or deletes an app, so the button stays off until the
   // project owns none.
   const ownsApps = !!preview?.blockers?.hostedApps.length;
+  const appsMovable = !useAppMoveSupport((s) => s.unsupported);
   const nameMatches = typedName.trim() === project.name.trim();
   const lines = effectLines(preview?.effects, fromName, toName, ownsApps);
 
@@ -262,6 +270,26 @@ export function MoveProjectOrgDialog({ project, isOpen, onClose }: MoveProjectOr
                         ))}
                       </ul>
                     )}
+                    {appsMovable && (preview.blockers?.hostedApps.length ?? 0) > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {preview.blockers?.hostedApps.map((name) => (
+                          <Button
+                            key={name}
+                            variant="secondary"
+                            size="sm"
+                            disabled={busy}
+                            onClick={() =>
+                              setMovingApp({
+                                name,
+                                purgeAfter: preview.blockers?.scheduledHostedApps.find((a) => a.name === name)?.purgeAfter,
+                              })
+                            }
+                          >
+                            Move {name} to another project
+                          </Button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -331,6 +359,9 @@ export function MoveProjectOrgDialog({ project, isOpen, onClose }: MoveProjectOr
           )}
         </div>
       </div>
+      {movingApp && (
+        <MoveAppDialog app={movingApp} fromProjectId={project.id} orgId={project.org_id} onClose={() => setMovingApp(null)} />
+      )}
     </Modal>
   );
 }

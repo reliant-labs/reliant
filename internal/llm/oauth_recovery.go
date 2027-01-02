@@ -1,7 +1,13 @@
 // Copyright (c) 2026 Reliant Labs
 package llm
 
-import "net/http"
+import (
+	"fmt"
+	"io"
+	"net/http"
+
+	"github.com/reliant-labs/reliant/internal/dbconn"
+)
 
 // A driver whose request path recovers an OAuth 401 by itself — reloading the
 // stored tokens, then refreshing through the token coordinator and retrying —
@@ -35,4 +41,19 @@ func MarkOAuthRefreshedStillRejected(resp *http.Response) {
 // OAuthRefreshedStillRejectedResponse reports whether resp carries the mark.
 func OAuthRefreshedStillRejectedResponse(resp *http.Response) bool {
 	return resp != nil && resp.Header.Get(OAuthRecoveryHeader) == OAuthRefreshedStillRejected
+}
+
+// UndecidedUnauthorized judges a 401 after the driver failed to look for a
+// newer token with lookupErr. When the database did not answer, nothing is known
+// about the session: resp is closed and the returned error replaces it, so the
+// turn waits for the database instead of asking for a new sign-in. Otherwise it
+// returns nil and the 401 stands.
+func UndecidedUnauthorized(resp *http.Response, lookupErr error) error {
+	if !dbconn.Unavailable(lookupErr) {
+		return nil
+	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+	_ = resp.Body.Close()
+	// Worded without the status: a 401 in the text would read as a refused session.
+	return fmt.Errorf("the account's current token could not be read: %w", lookupErr)
 }

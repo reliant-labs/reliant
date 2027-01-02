@@ -58,7 +58,7 @@ func (c *Client) streamResponse(ctx context.Context, prompts []string, messages 
 		// than working.
 		emitCancelled := false
 		resp, err := c.retryer().OpenHTTP(ctx, c.httpClient.Do, func() (*http.Request, error) {
-			req, reqErr := http.NewRequestWithContext(ctx, http.MethodPost, endpointURL, bytes.NewReader(body))
+			req, reqErr := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint(), bytes.NewReader(body))
 			if reqErr != nil {
 				return nil, fmt.Errorf("antigravity: failed to create request: %w", reqErr)
 			}

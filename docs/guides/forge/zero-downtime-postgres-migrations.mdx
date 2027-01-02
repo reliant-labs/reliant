@@ -69,7 +69,7 @@ A deploy runs its migrations first and then rolls out the new code, so for a whi
     ✅ All 1 gating linters passed.
     ```
 
-    On Postgres 11 and later a constant default is a catalog change, not a table rewrite. A volatile default such as `now()` is different: the `volatile-default` rule warns about it.
+    On Postgres 11 and later a constant default is a catalog change, not a table rewrite, and so is `now()`. A volatile default such as `gen_random_uuid()` is different: the `volatile-default` rule warns about it.
   </Step>
 
   <Step title="Ship code that writes the new column">

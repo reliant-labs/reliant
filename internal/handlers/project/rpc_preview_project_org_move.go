@@ -79,6 +79,7 @@ func (s *Service) PreviewProjectOrgMove(
 	}
 	blocked := projectMoveBlockersProto(blockers)
 	blocked.HostedApps = appNames(apps.owned)
+	blocked.ScheduledHostedApps = scheduledAppsProto(apps)
 	out := projectMoveEffectsProto(effects)
 	if err := s.addControlPlaneEffects(ctx, userID, projectID, from, to, effects, out); err != nil {
 		return nil, err
