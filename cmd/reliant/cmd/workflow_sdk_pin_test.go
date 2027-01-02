@@ -439,3 +439,7 @@ func TestSDKClientSendsTheConnectionsBearer(t *testing.T) {
 	}
 	assert.False(t, strings.Contains(strings.Join(got, ""), "rlat_x"))
 }
+
+type assertNotFound struct{}
+
+func (assertNotFound) Error() string { return "not found" }

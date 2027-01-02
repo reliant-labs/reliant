@@ -213,17 +213,17 @@ func NewProjectServiceClient(conn *cliconn.Connection) reliantv1connect.ProjectS
 	return reliantv1connect.NewProjectServiceClient(conn.HTTPClient(), conn.ServerURL)
 }
 
-// ResolveProjectPathToID resolves a filesystem path to a project ID on the
+// resolveProjectPathToID resolves a filesystem path to a project ID on the
 // connection's server, creating the project if needed. This is the entry point
 // 'workflow run --project-path' calls.
-func ResolveProjectPathToID(ctx context.Context, conn *cliconn.Connection, path string) (string, error) {
+func resolveProjectPathToID(ctx context.Context, conn *cliconn.Connection, path string) (string, error) {
 	return resolveProjectPathToIDOn(ctx, conn, path, "")
 }
 
-// FindProjectPathToID is the ID of the caller's project at path, "" when the
-// folder is no project. Unlike ResolveProjectPathToID it never creates one:
+// findProjectPathToID is the ID of the caller's project at path, "" when the
+// folder is no project. Unlike resolveProjectPathToID it never creates one:
 // for commands that only read, or act only on, a project that already exists.
-func FindProjectPathToID(ctx context.Context, conn *cliconn.Connection, path string) (string, error) {
+func findProjectPathToID(ctx context.Context, conn *cliconn.Connection, path string) (string, error) {
 	absPath, err := filepath.Abs(path)
 	if err != nil {
 		return "", fmt.Errorf("resolving project path: %w", err)
@@ -231,7 +231,7 @@ func FindProjectPathToID(ctx context.Context, conn *cliconn.Connection, path str
 	return findProjectIDByPath(ctx, NewProjectServiceClient(conn), absPath)
 }
 
-// resolveProjectPathToIDOn is ResolveProjectPathToID for the folder on one
+// resolveProjectPathToIDOn is resolveProjectPathToID for the folder on one
 // machine (daemonID; "" is the user's default machine): the project is found,
 // attached or created there (CreateProjectRequest.daemon_id).
 func resolveProjectPathToIDOn(ctx context.Context, conn *cliconn.Connection, path, daemonID string) (string, error) {

@@ -45,6 +45,8 @@ function projectServiceHandlers() {
       return { project };
     },
     listProjectsWithApps: () => projectCatalog(),
+    // Alex has deleted nothing.
+    listDeletedProjects: () => ({}),
     listProjectDaemons: () => ({
       projectDaemons: projects().map((p) => ({
         projectId: p.id, daemonId: DAEMON_IDS.cloud, path: p.path, defaultBranch: p.defaultBranch, clonedAt: isoAgo(12 * DAY),
