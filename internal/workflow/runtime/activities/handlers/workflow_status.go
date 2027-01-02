@@ -1194,11 +1194,7 @@ func (a *WorkflowStatusActivity) stopIsThisRuns(ctx context.Context, input Workf
 	run := activity.GetInfo(ctx).WorkflowExecution
 	reader := a.history
 	if reader == nil {
-		c := activity.GetClient(ctx)
-		if c == nil {
-			return false
-		}
-		reader = c
+		reader = activity.GetClient(ctx)
 	}
 	asked, err := rtemporal.StopsAsked(ctx, reader, run.ID, run.RunID)
 	if err != nil {

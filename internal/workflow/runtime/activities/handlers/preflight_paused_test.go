@@ -133,7 +133,7 @@ func TestPreflightRequirements_WhilePaused(t *testing.T) {
 	}
 	t.Run("a missing connection still fails it", func(t *testing.T) {
 		t.Parallel()
-		a := newRequirementsActivity(requirementsStore{}, &fakeProbeMachine{err: away}, nil).
+		a := newRequirementsActivity(requirementsStore{}, &fakeProbeMachine{err: away}, &fakeConnections{}).
 			WithDaemonRouter(&awayRouter{}).WithRuns(&runRow{status: db.Paused()})
 		_, err := a.Execute(context.Background(), in(false, "slack"))
 		require.ErrorContains(t, err, "slack")
