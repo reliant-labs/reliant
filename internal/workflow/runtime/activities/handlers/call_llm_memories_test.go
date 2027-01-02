@@ -15,7 +15,7 @@ func TestGetSystemPrompts_ContainsBasePrompt(t *testing.T) {
 	t.Parallel()
 
 	activity := &CallLLMActivity{}
-	prompts := activity.getSystemPrompts(nil, "/tmp/project", "", nil, nil, nil, true)
+	prompts := activity.getSystemPrompts(nil, "/tmp/project", "", nil, nil, nil, true, false)
 	require.NotEmpty(t, prompts)
 	prompt := prompts[0]
 
@@ -30,7 +30,7 @@ func TestGetSystemPrompts_WarnsAgainstDestructiveGitCommands(t *testing.T) {
 	t.Parallel()
 
 	activity := &CallLLMActivity{}
-	prompt := activity.getSystemPrompts(nil, "/tmp/project", "", nil, nil, nil, true)[0]
+	prompt := activity.getSystemPrompts(nil, "/tmp/project", "", nil, nil, nil, true, false)[0]
 
 	require.Contains(t, prompt, "git checkout")
 	require.Contains(t, prompt, "git stash")
@@ -45,7 +45,7 @@ func TestGetSystemPrompts_DoesNotContainMemories(t *testing.T) {
 		ProjectMemoryMD: "project memory",
 	}
 
-	prompts := activity.getSystemPrompts(nil, "/tmp/project", "", cfg, nil, nil, true)
+	prompts := activity.getSystemPrompts(nil, "/tmp/project", "", cfg, nil, nil, true, false)
 	require.NotEmpty(t, prompts)
 	prompt := prompts[0]
 
@@ -143,7 +143,7 @@ func TestGetSystemPrompts_StatesWorkingDirectoryAsTheProjectRoot(t *testing.T) {
 	activity := &CallLLMActivity{}
 
 	t.Run("project path when no worktree", func(t *testing.T) {
-		prompt := activity.getSystemPrompts(nil, "/srv/checkout/acme", "", nil, nil, nil, true)[0]
+		prompt := activity.getSystemPrompts(nil, "/srv/checkout/acme", "", nil, nil, nil, true, false)[0]
 
 		require.Contains(t, prompt, "/srv/checkout/acme",
 			"the absolute working directory must appear verbatim — it is the only place a spawned unit can learn it")
@@ -154,7 +154,7 @@ func TestGetSystemPrompts_StatesWorkingDirectoryAsTheProjectRoot(t *testing.T) {
 	})
 
 	t.Run("worktree path wins when the chat is bound to one", func(t *testing.T) {
-		prompt := activity.getSystemPrompts(nil, "/srv/checkout/acme", "/srv/worktrees/feature-x", nil, nil, nil, true)[0]
+		prompt := activity.getSystemPrompts(nil, "/srv/checkout/acme", "/srv/worktrees/feature-x", nil, nil, nil, true, false)[0]
 
 		require.Contains(t, prompt, "/srv/worktrees/feature-x",
 			"a chat bound to a worktree works in the worktree, and the prompt must name that path")
@@ -165,11 +165,11 @@ func TestSystemPrompt_TellsAgentsToKeepScratchOutsideTheWorkspaceRoot(t *testing
 	t.Parallel()
 
 	activity := &CallLLMActivity{}
-	with := activity.getSystemPrompts(nil, "/tmp/project", "", nil, nil, nil, true)[0]
+	with := activity.getSystemPrompts(nil, "/tmp/project", "", nil, nil, nil, true, false)[0]
 	if !strings.Contains(with, "Keep scratch files") || !strings.Contains(with, "outside this directory") {
 		t.Fatalf("the prompt must steer scratch away from the workspace root:\n%s", with)
 	}
-	none := activity.getSystemPrompts(nil, "", "", nil, nil, nil, true)[0]
+	none := activity.getSystemPrompts(nil, "", "", nil, nil, nil, true, false)[0]
 	if strings.Contains(none, "Keep scratch files") {
 		t.Fatal("with no working directory there is no root to keep scratch out of")
 	}
@@ -183,7 +183,7 @@ func TestSystemPrompt_PointsScratchAtAPersistentPerChatDirectory(t *testing.T) {
 
 	activity := &CallLLMActivity{}
 	chat := &db.Chat{ID: "chat-123"}
-	prompt := activity.getSystemPrompts(chat, "/srv/checkout/acme", "", nil, nil, nil, true)[0]
+	prompt := activity.getSystemPrompts(chat, "/srv/checkout/acme", "", nil, nil, nil, true, false)[0]
 	if !strings.Contains(prompt, "~/.reliant/scratch/chat-123/") {
 		t.Fatalf("the prompt must name the chat's scratch directory:\n%s", prompt)
 	}

@@ -12,7 +12,9 @@ import {
   ProjectOrgMoveMachineSchema,
 } from "@/gen/reliant/v1/project_pb";
 
-import { blockerSentence, effectLines, hasBlockers, hasRunningWork } from "../projectOrgMove";
+import { formatAbsoluteTime } from "@/lib/relativeTime";
+
+import { abortedSentence, blockerSentence, effectLines, hasBlockers, hasRunningWork } from "../projectOrgMove";
 
 const base = { chats: 2, runs: 5, forgeProjectName: "shop" };
 
@@ -59,15 +61,33 @@ describe("a project that owns a hosted app", () => {
     // Nothing is running, so there is nothing to stop.
     expect(hasRunningWork(b)).toBe(false);
     expect(blockerSentence(b)).toBe(
-      "This project owns the app shop, which can't move with it. Give it to another project, or delete it, then move the project.",
+      "This project owns the app shop, which can't move with it. Give it to another project, or delete it and wait until it is purged, 7 days later, then move the project.",
     );
   });
 
   it("says running work and the apps separately", () => {
     const b = create(ProjectOrgMoveBlockersSchema, { chatsTotal: 2, hostedApps: ["shop", "docs"] });
     expect(blockerSentence(b)).toBe(
-      "2 chats are still active. A project moves only when nothing in it is running. This project owns the apps shop, docs, which can't move with it. Give them to another project, or delete them, then move the project.",
+      "2 chats are still active. A project moves only when nothing in it is running. This project owns the apps shop, docs, which can't move with it. Give them to another project, or delete them and wait until they are purged, 7 days later, then move the project.",
     );
+  });
+
+  it("says when an app scheduled for deletion will be gone, and that it can still be given away", () => {
+    const purgeAfter = "2027-01-08T12:00:00Z";
+    const b = create(ProjectOrgMoveBlockersSchema, { hostedApps: ["shop"], scheduledHostedApps: [{ name: "shop", purgeAfter }] });
+    expect(blockerSentence(b)).toBe(
+      `This project owns the app shop, which can't move with it. shop is scheduled for deletion and blocks the move until it is purged, on or after ${formatAbsoluteTime(purgeAfter)}, unless you give it to another project. Then move the project.`,
+    );
+    const both = create(ProjectOrgMoveBlockersSchema, { hostedApps: ["docs", "shop"], scheduledHostedApps: [{ name: "shop", purgeAfter }] });
+    expect(blockerSentence(both)).toContain("Give docs to another project, or delete it and wait until it is purged, 7 days later.");
+  });
+
+  it("turns a move refused at its last check into a sentence", () => {
+    expect(abortedSentence("owns_hosted_app")).toBe(
+      "The project was not moved: it owns an app, which can't move with it. Nothing changed.",
+    );
+    expect(abortedSentence("you are no longer an admin of Acme")).toBe("The project was not moved: you are no longer an admin of Acme");
+    expect(abortedSentence("")).toBe("The project was not moved. Nothing changed.");
   });
 
   it("says nothing about a deployment staying behind", () => {

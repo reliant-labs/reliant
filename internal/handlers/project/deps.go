@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/projectappdelete"
 	"github.com/reliant-labs/reliant/internal/projectgroups"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // OrgResolver answers the org questions of project rpcs. *orgs.Resolver is
@@ -139,6 +140,10 @@ type HostedAppLinks interface {
 	// ListProjectsCreatedForApps is which of projectIDs a deploy from a
 	// local folder made: no repository, no checkout, a placeholder path.
 	ListProjectsCreatedForApps(ctx context.Context, projectIDs []string) ([]string, error)
+	// OrgAppProject is the project that holds the app now, "" for none;
+	// SetAppProject gives it to another, checking who may is the caller's.
+	OrgAppProject(ctx context.Context, orgID, appName string) (string, error)
+	SetAppProject(ctx context.Context, in store.SetAppProjectInput) error
 	// AppsOnlyDeletedProjectsHold is which of names only projects of the
 	// org scheduled for deletion hold (ListProjectsWithApps).
 	AppsOnlyDeletedProjectsHold(ctx context.Context, orgID string, names []string) ([]string, error)

@@ -1023,6 +1023,9 @@ func (e *resolveFailure) Unwrap() error { return e.cause }
 // rejected. Anything else names every rejected provider, since a rejected
 // credential is the likeliest reason a configured user's tier came up empty.
 func resolutionError(err error, available models.AvailableDrivers) error {
+	if unknown := unknownModelError(err); unknown != nil {
+		return unknown
+	}
 	var pinned *models.ProviderUnavailableError
 	if errors.As(err, &pinned) {
 		return &resolveFailure{msg: "failed to resolve model: " + pinned.Explain(available.Unavailable), cause: err}
@@ -1041,6 +1044,21 @@ func resolutionError(err error, available models.AvailableDrivers) error {
 	return &resolveFailure{msg: msg, cause: err, signedOut: len(available.Unavailable) > 0}
 }
 
+// unknownModelError words a resolution that failed because no model has the
+// requested id, or returns nil for any other failure. No provider or account
+// helps then, so it names none. The runtime (classifyError) fails it once.
+func unknownModelError(err error) error {
+	var unknown *models.UnknownModelError
+	if !errors.As(err, &unknown) {
+		return nil
+	}
+	return &resolveFailure{
+		msg: fmt.Sprintf("failed to resolve model: unknown model %q. Reliant has no model with this id: "+
+			"correct it where the workflow or chat names it, or pick another model", unknown.ID),
+		cause: err,
+	}
+}
+
 // noOrgAccountError is the resolution failure of an unattended run that may
 // spend only its org's own sources, when none of them serves its model
 // (control-plane docs/design/org-provider-accounts.md §11.4, I5). It is never
@@ -1048,7 +1066,12 @@ func resolutionError(err error, available models.AvailableDrivers) error {
 // drivererrors.ErrNoServableProvider in its chain (failed once, not retried),
 // and goes on when an org account is added, resumed, re-keyed or granted,
 // which wakes the org's blocked chats, or when a person resumes it.
+//
+// A model id Reliant does not know is no account's fault, and says so.
 func noOrgAccountError(err error, selector models.ModelSelector) error {
+	if unknown := unknownModelError(err); unknown != nil {
+		return unknown
+	}
 	model := "its model"
 	switch {
 	case selector.ID != "":

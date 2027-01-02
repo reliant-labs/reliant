@@ -492,7 +492,7 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
    * The world without it shows only GA surfaces (the hosted preview, the demo); the screenshot
    * harness names it on every page, so the GTM surfaces stay covered.
    */
-  /** Tasks and goals, granted to the shop user's org, with shop's sample of them (overlays/work.ts). */
+  /** Tasks and goals, on for the shop user's org, with shop's sample of them (overlays/work.ts). */
   "work": workOverlay,
   "early-access": () => defineFixturePack({ name: "early-access", scenario: { ...serve(GtmService, { getGtmAccess: gtmAccess(true) }), ...inboxHandlers({ gtm: true }) } }),
   /** The sidebar's chat list never answers: the harness proves settle() fails at its deadline. */

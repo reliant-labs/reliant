@@ -3,8 +3,11 @@ package ratelimit
 
 import (
 	"context"
+	"database/sql/driver"
 	"errors"
+	"fmt"
 	"net/http"
+	"net/url"
 	"sync"
 	"testing"
 	"time"
@@ -233,4 +236,19 @@ func TestMiddleware_ObservesSuccessAndErrorResponses(t *testing.T) {
 
 func TestObserve_DefaultIsANoOp(t *testing.T) {
 	Observe(context.Background(), "openai", Snapshot{Status: StatusAllowed}) // must not panic
+}
+
+// Our own database not answering reaches the ladder as a failure with no status.
+// The activity waits for it; the ladder would resend the refused token.
+func TestRetryer_StopsWhenOurDatabaseDoesNotAnswer(t *testing.T) {
+	var sleeps []time.Duration
+	attempts := 0
+	err := testRetryer(&sleeps).Run(context.Background(), func(int) (Failure, bool) {
+		attempts++
+		return Failure{Err: &url.Error{Op: "Post", URL: "https://provider.invalid", Err: fmt.Errorf("token: %w", driver.ErrBadConn)}}, false
+	}, nil)
+
+	require.ErrorIs(t, err, driver.ErrBadConn)
+	assert.Equal(t, 1, attempts)
+	assert.Empty(t, sleeps)
 }

@@ -69,7 +69,7 @@ These outputs matter most when workflows are composed—when a parent workflow s
 
 While the agent workflow handles most tasks, Reliant ships additional workflows for specialized jobs. The selector shows each one's display name; the identifier in parentheses is what you use in a `ref:` or on the command line (`reliant workflow run <name>`).
 
-**Get It Right** (`get-it-right`) is for complex changes in an existing codebase, where a first attempt often fails. Each iteration implements, runs lint/test/build checks in parallel, then reviews. A failed check skips review and loops straight back; a bad attempt is undone before the next one. Many of the workflows below are built on it.
+**Get It Right** (`get-it-right`) is for complex changes in an existing codebase, where a first attempt often fails. Each iteration implements, runs lint/test/build checks in parallel, then reviews. The reviewer sees the check results, and an attempt with a failed check can't pass; a bad attempt is undone before the next one. Many of the workflows below are built on it.
 
 **Best of Three** (`parallel-compete`) runs three agents on the same task in isolated workspaces, then a reviewer picks the winner or synthesizes the best parts. Good for comparing implementation strategies.
 

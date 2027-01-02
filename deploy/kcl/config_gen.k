@@ -1885,8 +1885,15 @@ schema ServerProcessConfigWebPush:
     # Web Push contact given to push services: an https: URL or a mailto: address
     subject: str = ""
 
+# forge:section schema ServerProcessConfigWork
+# forge:hash=175bbc893bdfffcc674cdddb332ea876b18a87995e50cdd61d5390a0b8564e97
+# ServerProcessConfigWork is the work block (WorkConfig) — author its values in config.k as `work.<field> = ...`.
+schema ServerProcessConfigWork:
+    # Tasks for every organization (default true; false: only orgs holding the work org entitlement)
+    all_orgs: bool = True
+
 # forge:section schema ServerProcessConfig
-# forge:hash=e982c0d68fa0a3d35329486fa0a1cde01c5027720467ee5595e1308f1ac8f39a
+# forge:hash=b0c280d7976cd53c0a5dd33238f6ae8109604b796b8b09a58b5b5a7dc5c64a0b
 schema ServerProcessConfig:
     # Data directory for logs and certs
     data_dir: str = "./data"
@@ -1926,6 +1933,8 @@ schema ServerProcessConfig:
     gtm_assets: ServerProcessConfigGtmAssets = ServerProcessConfigGtmAssets {}
     # web_push config block (WebPushConfig). Set its fields as `web_push.<field> = ...`.
     web_push: ServerProcessConfigWebPush = ServerProcessConfigWebPush {}
+    # work config block (WorkConfig). Set its fields as `work.<field> = ...`.
+    work: ServerProcessConfigWork = ServerProcessConfigWork {}
 
     check:
         data_dir != "", "data_dir = \"\" cannot reach the process: an empty DATA_DIR counts as unset, so it would load the default \"./data\" — set a value, or pass --data-dir= in the workload's args to make it empty"
@@ -2228,6 +2237,10 @@ serverProcessConfigEnvMap = lambda c: ServerProcessConfig, config_secrets: [str]
         # forge:hash=6f78eac4b2d88c7b75e822994895cc5110f4b88aa26228884b4d451de083ff96
         "RELIANT_WEB_PUSH_SUBJECT" = c.web_push.subject
 
+        # forge:section serverProcessConfigEnvMap values work
+        # forge:hash=46e50cf08b2778de5a0e393822345e6954c7f27985ed68ac0fef08a9164bf93a
+        "RELIANT_WORK_ALL_ORGS" = "true" if c.work.all_orgs else "false"
+
         # forge:section serverProcessConfigEnvMap values (end)
         # forge:hash=6e40ebe66a4bd1160f079d94eae59be0c27a98446b351e00c478d59941a3fc6d
     } | {"RELIANT_OAUTH_" + _k + "_CLIENT_ID": _v for _k, _v in c.integrations.oauth_client_ids} | {_k: _sensitive[_k] for _k in _sensitive if _k in config_secrets} | {_k: _v for _n in config_secrets if _n in _families for _k, _v in _families[_n]}
@@ -2446,7 +2459,7 @@ workerConfigEnvMap = lambda c: WorkerConfig, config_secrets: [str] -> {str: str 
 }
 
 # forge:section process-selector ReliantProcess
-# forge:hash=0252e2df87d519c68bb404fcf2904796095105db53f6dbc7dfea058b25340967
+# forge:hash=366956d3e8ba287e4d38856ca3f954a87b2bc29513ea0a5dcf93ee162768cab2
 # The `reliant` binary binds a config per subcommand, so a workload's env is the
 # binary's root config PLUS the config of the subcommand its process runs.
 # ReliantProcess carries the instances (config.k declares one); reliantProcessEnvMap
@@ -2456,7 +2469,7 @@ schema ReliantProcess:
     reliant_config?: ReliantConfig
     # Every process at or below `reliant auth`, `reliant update`.
     auth_config?: AuthConfig
-    # Every process at or below `reliant auth`, `reliant chat`, `reliant daemon`, `reliant github`, `reliant integrations`, `reliant machine`, `reliant mcp`, `reliant models`, `reliant pipeline`, `reliant preview`, `reliant project`, `reliant providers`, `reliant secret`, `reliant trigger`, `reliant wait`, `reliant workflow`, `reliant worktree`.
+    # Every process at or below `reliant auth`, `reliant chat`, `reliant daemon`, `reliant github`, `reliant integrations`, `reliant machine`, `reliant mcp`, `reliant models`, `reliant pipeline`, `reliant preview`, `reliant project`, `reliant providers`, `reliant secret`, `reliant task`, `reliant trigger`, `reliant wait`, `reliant workflow`, `reliant worktree`.
     cli_config?: CLIConfig
     # Every process at or below `reliant server`, `reliant db migrate`, `reliant db vault`, `reliant db retention`.
     database_config?: DatabaseConfig
@@ -2512,7 +2525,7 @@ reliantProcessEnvMap = lambda p: ReliantProcess, argv: [str], config_secrets: [s
     _cmd = "api_server_config" if _path[:2] == ["server", "api"] else "daemon_config" if _path[:2] == ["daemon", "start"] else "daemon_status_config" if _path[:2] == ["daemon", "status"] else "daemon_stop_config" if _path[:2] == ["daemon", "stop"] else "daemon_restart_config" if _path[:2] == ["daemon", "restart"] else "daemon_logs_config" if _path[:2] == ["daemon", "logs"] else "daemon_register_config" if _path[:2] == ["daemon", "register"] else "gateway_config" if _path[:2] == ["server", "gateway"] else "worker_config" if _path[:2] == ["server", "worker"] else "preview_url_config" if _path[:1] == ["preview-url"] else ""
     _root_sensitive: [str] = RELIANT_CONFIG_SENSITIVE_ENV
     _in_auth_config = any _p in [["auth"], ["update"]] { _path[:len(_p)] == _p }
-    _in_cli_config = any _p in [["auth"], ["chat"], ["daemon"], ["github"], ["integrations"], ["machine"], ["mcp"], ["models"], ["pipeline"], ["preview"], ["project"], ["providers"], ["secret"], ["trigger"], ["wait"], ["workflow"], ["worktree"]] { _path[:len(_p)] == _p }
+    _in_cli_config = any _p in [["auth"], ["chat"], ["daemon"], ["github"], ["integrations"], ["machine"], ["mcp"], ["models"], ["pipeline"], ["preview"], ["project"], ["providers"], ["secret"], ["task"], ["trigger"], ["wait"], ["workflow"], ["worktree"]] { _path[:len(_p)] == _p }
     _in_database_config = any _p in [["server"], ["db", "migrate"], ["db", "vault"], ["db", "retention"]] { _path[:len(_p)] == _p }
     _in_server_process_config = any _p in [["server"]] { _path[:len(_p)] == _p }
     _in_vault_maintenance_config = any _p in [["db", "vault"]] { _path[:len(_p)] == _p }
@@ -2819,6 +2832,10 @@ ROOTS: {str: Root} = {
             # forge:section root api env web_push
             # forge:hash=94c0889a812852b806b94f6047a0775bf21ae74025340afa88f182f07fd23b69
             "RELIANT_WEB_PUSH_SUBJECT",
+
+            # forge:section root api env work
+            # forge:hash=e8d5f7ac5049dda40332f5eb0efe0e0c967ae48999a83b3faa4ecb734ec254c7
+            "RELIANT_WORK_ALL_ORGS",
 
             # forge:section root api env (end)
             # forge:hash=7cce70f80c7f09e7d6d0f6dadef2f51be26ee5e885d6331fc33ef3bad4a54a1a
@@ -3200,6 +3217,10 @@ ROOTS: {str: Root} = {
             "GTM_ASSETS_BUCKET",
             "GTM_ASSETS_PATH_STYLE",
             "GTM_ASSETS_BACKEND",
+
+            # forge:section root worker env work
+            # forge:hash=114d799e0da32f6a3cc0691416eee1de28f1bab118ca94325921f24a9e68133f
+            "RELIANT_WORK_ALL_ORGS",
 
             # forge:section root worker env (root) #3
             # forge:hash=388d8c965a64235303cce13cd6c4bfc56c2ffc094407ed5f830d6d90af34666a

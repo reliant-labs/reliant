@@ -110,6 +110,11 @@ func ValidateModelSelector(ctx context.Context, scope Scope, selector interface{
 		if modelID, ok := TrialExcludedModel(availableDrivers, ms); ok {
 			return &unservableModelError{msg: TrialExcludedMessage(modelID), cause: err}
 		}
+		// No key or account helps an id no model has.
+		var unknown *models.UnknownModelError
+		if errors.As(err, &unknown) {
+			return fmt.Errorf("unknown model '%s': Reliant has no model with this id. Correct it, or pick another model: %w", ms.ID, err)
+		}
 		if ms.ID != "" {
 			return fmt.Errorf("model '%s' is not available: %w. Check your API key configuration in Settings", ms.ID, err)
 		}

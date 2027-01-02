@@ -55,7 +55,7 @@ An agent that heads the wrong way costs time and tokens for as long as it keeps 
   <Step title="Steer it while it is paused">
     In the app, open the run and change what you need before it continues:
 
-    - **Mode or model.** Switch the mode in the composer toolbar, for example from `auto` to `plan`, which leaves the agent read-only tools. Pick another model with the model button. A change applies at the agent's next model call.
+    - **Mode or model.** Switch the mode in the composer toolbar, for example from `auto` to `plan`, which takes away the edit tools and tells the agent to plan. The shell stays, and it can still write files. Pick another model with the model button. A change applies at the agent's next model call.
     - **A new instruction.** Type it in the composer. Sending a message to a paused run resumes it with your message added. To leave the run paused for now, resume from the terminal instead (next step) and send the message once it runs: a message sent to a running agent is queued, and the agent reads it at its next turn.
 
     For this run, the mode went to `plan` and the message was: *Change of plan: skip the sleep and don't write tests. Tell me in one line what calc.py does.*
