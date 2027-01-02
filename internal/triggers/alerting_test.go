@@ -32,6 +32,7 @@ type fakeReceivers struct {
 	// appliedErr is an upsert error returned AFTER the receiver was
 	// written: a response lost on the way back.
 	appliedErr error
+	deleteErr  error
 	calls      []string // "list", "upsert:<id>", "delete:<id>"
 }
 
@@ -46,6 +47,9 @@ func (f *fakeReceivers) UpsertAutopilotReceiver(_ context.Context, r controlplan
 
 func (f *fakeReceivers) DeleteAutopilotReceiver(_ context.Context, id string) error {
 	f.calls = append(f.calls, "delete:"+id)
+	if f.deleteErr != nil {
+		return f.deleteErr
+	}
 	delete(f.held, id)
 	return nil
 }
@@ -107,6 +111,7 @@ type fakeAlertingStore struct {
 	links         []core.ProjectHostedAppLink
 	// projectErr, reposErr and linksErr fail that read.
 	projectErr, reposErr, linksErr error
+	tokenErr                       error // fails SetTriggerWebhookTokenHash
 	locked                         bool
 	listed                         *[]string // the receivers' call log, to order the two listings
 	// promoteFails fails that many PromoteTriggerWebhookPendingToken calls.
@@ -214,6 +219,9 @@ func (s *fakeAlertingStore) ListProjectHostedAppLinks(context.Context, []string)
 	return s.links, s.linksErr
 }
 func (s *fakeAlertingStore) SetTriggerWebhookTokenHash(_ context.Context, id string, h []byte) error {
+	if s.tokenErr != nil {
+		return s.tokenErr
+	}
 	s.hashes[id] = h
 	delete(s.pending, id)
 	delete(s.pendingSealed, id)

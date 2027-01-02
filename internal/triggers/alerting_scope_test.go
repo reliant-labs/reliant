@@ -17,7 +17,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/controlplane"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/ptr"
-	"github.com/reliant-labs/reliant/internal/vault"
 )
 
 // The control plane reads an empty scope as every environment of the
@@ -164,21 +163,45 @@ func TestTheReceiverOfAProjectWithNothingToScopeByIsRemoved(t *testing.T) {
 	assert.Equal(t, noScopeSentence, st.failures["t"])
 }
 
-// A receiver that cannot be removed at once is refused all the same: the token
-// it holds ends.
-func TestTheTokenEndsWhereNothingCanBeConnected(t *testing.T) {
+// A receiver that cannot be removed is refused all the same: the token it
+// holds ends, and the sweep goes on trying to remove it.
+func TestTheTokenEndsWhereTheReceiverCannotBeRemoved(t *testing.T) {
+	ctx := context.Background()
+	a, rec, st := newAlertingFixture()
+	st.project, st.repos = &core.Project{ID: "p"}, nil
+	tr := alertingTrigger("t", true, a.now().Add(-time.Hour))
+	st.activations = []*core.Trigger{tr}
+	rec.held["t"] = controlplane.AutopilotReceiver{}
+	rec.deleteErr = errors.New("control plane unavailable")
+	st.hashes["t"] = HashWebhookToken("whk_old")
+
+	require.NoError(t, a.Provision(ctx, tr, true))
+	assert.False(t, st.opens("t", "whk_old"))
+
+	st.tokenErr = errors.New("database is gone")
+	_, err := a.Sweep(ctx)
+	require.ErrorIs(t, err, rec.deleteErr)
+	require.ErrorIs(t, err, st.tokenErr, "a token that could not be ended is reported")
+
+	rec.deleteErr, st.tokenErr = nil, nil
+	_, err = a.Sweep(ctx)
+	require.NoError(t, err)
+	assert.NotContains(t, rec.held, "t")
+}
+
+// Where the receiver is removed, an edit leaves the token alone, since another
+// provision may be handing it over; a rotation or a fresh enable ends it.
+func TestOnlyARotationEndsTheTokenOfARemovedReceiver(t *testing.T) {
 	ctx := context.Background()
 	a, _, st := newAlertingFixture()
 	st.project, st.repos = &core.Project{ID: "p"}, nil
 	tr := alertingTrigger("t", true, time.Time{})
 	st.hashes["t"] = HashWebhookToken("whk_old")
 
-	sealed, err := fakeSealer{}.Seal(ctx, vault.UserTenant(tr.UserID), []byte("whk_pending"), WebhookPendingTokenAAD(tr.ID))
-	require.NoError(t, err)
-	st.pending["t"], st.pendingSealed["t"] = HashWebhookToken("whk_pending"), sealed
 	require.NoError(t, a.Provision(ctx, tr, true))
+	assert.True(t, st.opens("t", "whk_old"))
+	require.NoError(t, a.Provision(ctx, tr, false))
 	assert.False(t, st.opens("t", "whk_old"))
-	assert.False(t, st.opens("t", "whk_pending"))
 }
 
 // An app linked, moved or removed after a receiver was written is sent on the

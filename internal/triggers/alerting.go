@@ -162,7 +162,7 @@ func (a *Alerting) connect(ctx context.Context, t *core.Trigger, keepPrevious bo
 	}
 	if why := scope.unconnectable(); why != "" {
 		// Sweep removes a receiver this leaves behind.
-		if err := a.leaveUnconnected(ctx, t.ID, scope); err != nil {
+		if err := a.leaveUnconnected(ctx, t.ID, keepPrevious, scope); err != nil {
 			logging.WarnContext(ctx, "could not remove the alert receiver of a project that cannot be connected", "trigger_id", t.ID, "error", err)
 		}
 		return why
@@ -192,20 +192,25 @@ func (a *Alerting) connect(ctx context.Context, t *core.Trigger, keepPrevious bo
 
 // leaveUnconnected disconnects a trigger whose project's scope cannot be sent:
 // what its receiver holds is another scope, perhaps the whole organization's
-// alerts. Its tokens end first, so nothing is delivered even while the removal
-// fails. Removing a receiver that does not exist succeeds.
-func (a *Alerting) leaveUnconnected(ctx context.Context, triggerID string, scope alertScope) error {
+// alerts. The receiver is removed. Where that fails, or the old token must end
+// anyway (keepPrevious false), the trigger is given a token nobody holds, so
+// nothing is delivered. Otherwise the tokens are left alone: another provision
+// may be handing one over. Removing a receiver that does not exist succeeds.
+func (a *Alerting) leaveUnconnected(ctx context.Context, triggerID string, keepPrevious bool, scope alertScope) error {
 	logging.InfoContext(ctx, "not connecting an automation to alerts", "trigger_id", triggerID,
 		"reason", string(scope.unconnectable()), "left_out", scope.leftOut)
-	// A token nobody is handed.
+	removeErr := a.Retire(ctx, triggerID)
+	if removeErr == nil && keepPrevious {
+		return nil
+	}
 	_, hash, err := NewWebhookToken()
 	if err != nil {
-		return err
+		return errors.Join(removeErr, err)
 	}
 	if err := a.store.SetTriggerWebhookTokenHash(ctx, triggerID, hash); err != nil {
-		err = fmt.Errorf("end the alert receiver's old token: %w", err)
+		return errors.Join(removeErr, fmt.Errorf("end the alert receiver's old token: %w", err))
 	}
-	return errors.Join(err, a.Retire(ctx, triggerID))
+	return removeErr
 }
 
 // stagedToken is the token this provision hands the control plane, and its
@@ -427,7 +432,7 @@ func (a *Alerting) Sweep(ctx context.Context) (AlertingReport, error) {
 				if !isHeld {
 					return why
 				}
-				if err := a.leaveUnconnected(ctx, id, scope); err != nil {
+				if err := a.leaveUnconnected(ctx, id, true, scope); err != nil {
 					errs = append(errs, fmt.Errorf("trigger %s: %w", id, err))
 					return why
 				}
