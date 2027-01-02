@@ -278,7 +278,7 @@ func TestMessagesHoldEveryAttachmentType(t *testing.T) {
 	t.Parallel()
 
 	repo := newFakeBlockRepo()
-	svc := New(Deps{Repo: repo})
+	svc := New(Deps{Repo: repo, Chats: nil, Messages: nil, Senders: nil, Signaler: nil, ToolCanceler: nil})
 	for _, typ := range attachment.Types() {
 		id := "att-" + string(typ)
 		repo.attachments[id] = &db.Attachment{ID: id, Filename: "file", AttachmentType: string(typ)}

@@ -308,7 +308,7 @@ func TestCallLLMDrain_DeliversAttachmentsOfAnyType(t *testing.T) {
 				Body: "what goes wrong in this clip?", Attachments: []string{attID}, Status: core.AgentMessageStatusQueued, CreatedAt: now,
 			}))
 
-			act := NewCallLLMActivity(CallLLMDeps{Store: catalogpintest.Repo(t, f.h.Repo()), Mailbox: store.NewAgentMessageExtStore(f.h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(f.h.Repo()), Messages: store.NewMessageExtStore(f.h.Repo().ORM()), Senders: store.NewThreadExtStore(f.h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(f.h.Repo().ORM()), ConfigProvider: &staticConfigProvider{}})
+			act := NewCallLLMActivity(CallLLMDeps{Store: catalogpintest.Repo(t, f.h.Repo()), Mailbox: store.NewAgentMessageExtStore(f.h.Repo().ORM()), Threads: newThreadsFor(f.h), Spawns: store.NewToolCallExtStore(f.h.Repo().ORM()), ConfigProvider: &staticConfigProvider{}})
 			runInActivity(t, f.h, func(actCtx context.Context) error {
 				act.drainAgentMailbox(actCtx, f.chatID, f.chatID)
 				return nil
