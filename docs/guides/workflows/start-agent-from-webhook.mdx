@@ -71,7 +71,7 @@ By the end of this guide your CI can start an agent with one HTTP request: when 
             content: "deploy-failure-triage stopped at {{ failure.node_id }}: {{ failure.error }}"
     ```
 
-    `mode: plan` gives the agent read-only tools. The `on_failure:` step makes a failed unattended run say so; without it `reliant workflow lint` warns `[no-failure-path]`.
+    `mode: plan` gives the agent no edit tools and tells it not to change code, though its shell can still write files. The `on_failure:` step makes a failed unattended run say so; without it `reliant workflow lint` warns `[no-failure-path]`.
   </Step>
   <Step title="Check it against a sample delivery">
     `--trigger-payload` runs the filter, the inputs mapping and the prompt against a sample event. `-V` prints the warnings:
