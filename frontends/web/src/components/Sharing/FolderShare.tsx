@@ -179,9 +179,13 @@ export function FolderShare({ group: opened, onClose }: { group: ScopeGroup; onC
         {candidates.length > 0 && (
           <>
             <ProjectDisclosure />
-            <p className="text-meta text-muted-foreground">
-              Sharing a project shares none of its chats. {PROJECT_APPS_NOTE} {group.visibility === "org" ? FOLDER_NAME_NOTE : PRIVATE_FOLDER_SHARE_NOTE}
-            </p>
+            <p className="text-meta text-muted-foreground">Sharing a project shares none of its chats. {PROJECT_APPS_NOTE}</p>
+            {group.visibility === "org" ? (
+              <p className="text-meta text-muted-foreground">{FOLDER_NAME_NOTE}</p>
+            ) : (
+              // A change to who sees the folder, not a standing fact: said apart, in full ink.
+              <p className="text-meta text-foreground">{PRIVATE_FOLDER_SHARE_NOTE}</p>
+            )}
           </>
         )}
         {error && (
