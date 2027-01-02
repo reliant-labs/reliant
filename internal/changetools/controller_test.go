@@ -33,6 +33,10 @@ func (f fakeChangeProjects) GetProject(context.Context, string) (*db.Project, er
 	return f.project, nil
 }
 
+func (f fakeChangeProjects) OrgAppProject(context.Context, string, string) (string, error) {
+	return "", nil
+}
+
 func (f fakeChangeProjects) ListRepoForgeAppsByProject(context.Context, string) ([]core.RepoForgeApp, error) {
 	return nil, nil
 }

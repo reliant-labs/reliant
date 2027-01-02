@@ -46,6 +46,10 @@ func (f fakeSecretProjects) ListProjectHostedAppLinks(context.Context, []string)
 	return nil, nil
 }
 
+func (f fakeSecretProjects) OrgAppProject(context.Context, string, string) (string, error) {
+	return "", nil
+}
+
 // linkedSecretProjects is a chat's project with apps linked to it.
 type linkedSecretProjects struct {
 	fakeSecretProjects

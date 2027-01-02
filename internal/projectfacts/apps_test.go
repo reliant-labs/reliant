@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
@@ -15,6 +16,16 @@ import (
 type fakeAppsStore struct {
 	recorded, linked       []string
 	recordedErr, linkedErr error
+	// holders is the project that holds each app's link, by app name.
+	holders   map[string]string
+	holderErr error
+}
+
+func (f fakeAppsStore) OrgAppProject(_ context.Context, orgID, appName string) (string, error) {
+	if orgID != "org-1" {
+		return "", fmt.Errorf("asked of org %q", orgID)
+	}
+	return f.holders[appName], f.holderErr
 }
 
 func (f fakeAppsStore) ListRepoForgeAppsByProject(context.Context, string) ([]core.RepoForgeApp, error) {
@@ -91,6 +102,32 @@ func TestProjectApps(t *testing.T) {
 	got, err := ProjectApps(t.Context(), fakeAppsStore{}, nil)
 	assert.NoError(t, err)
 	assert.Empty(t, got.Names)
+}
+
+// An app given to another project is no longer this one's, though its
+// repository still records the name. The forge name stays, whoever holds it.
+func TestProjectAppsLeavesOutAppsAnotherProjectHolds(t *testing.T) {
+	org, shop := "org-1", "shop"
+	project := &core.Project{ID: "p1", OrgID: &org}
+
+	got, err := ProjectApps(t.Context(), fakeAppsStore{recorded: []string{"shop"}, holders: map[string]string{"shop": "p2"}}, project)
+	require.NoError(t, err)
+	assert.Empty(t, got.Names, "its only recorded app was given away")
+	assert.Empty(t, got.Default)
+
+	got, err = ProjectApps(t.Context(), fakeAppsStore{recorded: []string{"shop", "blog"}, holders: map[string]string{"shop": "p2", "blog": "p1"}}, project)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"blog"}, got.Names)
+	assert.Equal(t, "blog", got.Default)
+
+	got, err = ProjectApps(t.Context(), fakeAppsStore{recorded: []string{"shop"}, holderErr: errors.New("down")}, project)
+	require.Error(t, err)
+	assert.Empty(t, got.Default, "who holds it is not known")
+
+	named := &core.Project{ID: "p1", OrgID: &org, ForgeProjectName: &shop}
+	got, err = ProjectApps(t.Context(), fakeAppsStore{recorded: []string{"shop"}, holders: map[string]string{"shop": "p2"}}, named)
+	require.NoError(t, err)
+	assert.Equal(t, "shop", got.Default, "the forge name answers as before")
 }
 
 // A question names a bounded list of apps and says how many it left out.

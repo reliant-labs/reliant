@@ -14,7 +14,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/gitremote"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
-	"github.com/reliant-labs/reliant/internal/projectfacts"
 )
 
 // connectionsTimeout bounds asking which apps are connected: for GitHub on a
@@ -149,14 +148,26 @@ func (s *Service) readForgeApps(ctx context.Context, sc *scope, project *core.Pr
 			sc.forgeApps = append(sc.forgeApps, name)
 		}
 	}
-	// The chat's tools default to the first of its project's apps: its forge
-	// name, then those its repositories record, then those linked to it.
-	own, err := projectfacts.ProjectApps(ctx, s.deps.Rows, project)
+	// The chat's tools default to the first: the forge name, then the apps
+	// the project's repositories record, then those linked to it. The first
+	// stays what callers hear today (projectfacts.ProjectApps picks none of
+	// several).
+	if project.ForgeProjectName != nil {
+		add(*project.ForgeProjectName)
+	}
+	nested, err := s.deps.Rows.ListRepoForgeAppsByProject(ctx, project.ID)
 	if err != nil {
 		s.deps.Logger.WarnContext(ctx, "light tools: reading the project's forge apps failed", "chat_id", sc.chatID, "error", err)
 	}
-	for _, name := range own.Names {
-		add(name)
+	for _, app := range nested {
+		add(app.Name)
+	}
+	links, err := s.deps.Rows.ListProjectHostedAppLinks(ctx, []string{project.ID})
+	if err != nil {
+		s.deps.Logger.WarnContext(ctx, "light tools: reading the project's linked apps failed", "chat_id", sc.chatID, "error", err)
+	}
+	for _, link := range links {
+		add(link.AppName)
 	}
 	if len(sc.forgeApps) > 0 {
 		sc.forgeApp = sc.forgeApps[0]

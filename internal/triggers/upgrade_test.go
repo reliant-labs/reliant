@@ -45,6 +45,10 @@ type upgradeStore struct {
 	writes int
 }
 
+func (s *upgradeStore) OrgAppProject(context.Context, string, string) (string, error) {
+	return "", nil
+}
+
 func (s *upgradeStore) ListRepoForgeAppsByProject(context.Context, string) ([]core.RepoForgeApp, error) {
 	return nil, nil
 }
