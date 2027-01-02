@@ -12,6 +12,18 @@ import (
 	openaidriver "github.com/reliant-labs/reliant/internal/llm/drivers/openai"
 )
 
+// markProviderError gives a driver's error the facts the workflow runtime
+// decides by, which cannot import the SDKs' error types: that it is a
+// context-window refusal (markContextOverflow), and the HTTP status the
+// provider answered with (drivererrors.StatusOf). The text stays the
+// provider's.
+func markProviderError(err error) error {
+	if err == nil {
+		return nil
+	}
+	return drivererrors.WithStatus(markContextOverflow(err), providerFailureOf(err).Status)
+}
+
 // markContextOverflow marks err as drivererrors.ErrContextOverflow when it is
 // a provider refusing the prompt as larger than the model's window, and
 // returns it unchanged otherwise. The text stays the provider's.

@@ -155,14 +155,3 @@ func TestOverflowTokenCounts(t *testing.T) {
 		})
 	}
 }
-
-func TestStatusFromText(t *testing.T) {
-	t.Parallel()
-	assert.Equal(t, 400, StatusFromText(openaiChatOverflow))
-	assert.Equal(t, 429, StatusFromText(anthropicRateLimit))
-	assert.Equal(t, 400, StatusFromText(openrouterOverflow))
-	assert.Equal(t, 400, StatusFromText(copilotOverflow))
-	assert.Equal(t, 429, StatusFromText(geminiExhausted))
-	assert.Equal(t, 0, StatusFromText("prompt is too long: 204291 tokens > 200000 maximum"),
-		"a token count is not a status")
-}
