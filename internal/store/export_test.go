@@ -2,6 +2,8 @@
 package store
 
 import (
+	"context"
+
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/uptrace/bun"
 
@@ -57,4 +59,10 @@ func SharedProjectsQuery(db orm.Context, f core.SharedProjectFilters) string {
 // ListRunsQuery is the statement ListRuns runs.
 func ListRunsQuery(db orm.Context, filters core.RunListFilters) *bun.SelectQuery {
 	return listRunsQuery(db, filters)
+}
+
+// EraseUserConnectionEventsInBatches is EraseUserConnectionEvents with a batch
+// size a test can fill.
+func EraseUserConnectionEventsInBatches(ctx context.Context, db orm.Context, userID string, batch int64) (int64, error) {
+	return eraseUserConnectionEvents(ctx, db, userID, batch)
 }

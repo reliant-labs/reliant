@@ -56,7 +56,7 @@ func newGrantRPCFixture(t *testing.T) *grantRPCFixture {
 	})
 	require.NoError(t, err)
 	svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{
-		Logger: testkit.DiscardLogger(), Config: &config.Config{}, Connections: &connection.StubConnections{}, Grants: grants,
+		Logger: testkit.DiscardLogger(), Config: &config.Config{}, Chats: &connection.StubChats{}, Connections: &connection.StubConnections{}, Grants: grants,
 	}))
 	return &grantRPCFixture{svc: svc, repo: repo, m: roleMembership{"org-1": {"ada": "admin", "mel": "member"}, "org-2": {"bob": "admin"}}}
 }

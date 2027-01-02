@@ -117,7 +117,10 @@ func (s *Service) forgeFallbackTargets(ctx context.Context, userID string, proje
 }
 
 // forgeNameOf is forge's name for project (forge.yaml `name`), "" when it is
-// not known to be a forge project.
+// not known to be a forge project. It is not the project's default app
+// (projectfacts.ProjectApps): a borrowed checkout is read at its root, so only
+// the root forge.yaml's name identifies it, and an app known by a link proves
+// nothing about the folder.
 func forgeNameOf(project *db.Project) string {
 	if project == nil || !project.IsForge || project.ForgeProjectName == nil {
 		return ""

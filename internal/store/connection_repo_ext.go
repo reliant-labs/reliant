@@ -196,6 +196,16 @@ func GetLiveConnection(ctx context.Context, db orm.Context, id string) (*core.Co
 	return selectConnection(ctx, db, false, whereConnection(ConnectionFieldID, id))
 }
 
+// OwnedConnectionExists reports whether owner has, or had, a connection with
+// this id: a deleted one keeps its row for the audit trail.
+func OwnedConnectionExists(ctx context.Context, db orm.Context, owner core.ConnectionOwner, id string) (bool, error) {
+	pred, args := ownerPredicate(owner)
+	return db.Bun().NewSelect().Model((*Connection)(nil)).WhereAllWithDeleted().
+		Where("? = ?", bun.Ident(ConnectionFieldID), id).
+		Where(pred, args...).
+		Exists(ctx)
+}
+
 // ListUserConnections returns the user's live personal connections, of one
 // integration when integrationID is set, ordered by integration then age.
 func ListUserConnections(ctx context.Context, db orm.Context, userID, integrationID string) ([]*core.Connection, error) {

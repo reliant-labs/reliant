@@ -14,8 +14,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 )
 
-// New returns the Purger for repo's database.
-func New(tb testing.TB, repo *db.TestDB) *accountpurge.Purger {
+// New returns the Purger for repo's database, its dependencies changed by with.
+func New(tb testing.TB, repo *db.TestDB, with ...func(*accountpurge.Deps)) *accountpurge.Purger {
 	tb.Helper()
 	v := db.NewTestVault(tb, repo)
 	tokens, err := automationtokens.NewInstrumented(automationtokens.Deps{DB: repo, Sealer: v})
@@ -30,7 +30,11 @@ func New(tb testing.TB, repo *db.TestDB) *accountpurge.Purger {
 	if err != nil {
 		tb.Fatalf("connectionvault.New: %v", err)
 	}
-	p, err := accountpurge.New(accountpurge.Deps{DB: repo, Automation: tokens, Accounts: accounts, Connections: connections})
+	deps := accountpurge.Deps{DB: repo, Automation: tokens, Accounts: accounts, Connections: connections, ConnectionHistory: connections}
+	for _, change := range with {
+		change(&deps)
+	}
+	p, err := accountpurge.New(deps)
 	if err != nil {
 		tb.Fatalf("accountpurge.New: %v", err)
 	}

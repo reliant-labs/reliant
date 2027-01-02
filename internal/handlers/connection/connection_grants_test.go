@@ -74,7 +74,7 @@ func TestConnectionGrantRPCsAreUnavailableWithoutTheGrantsService(t *testing.T) 
 func TestCreateApiKeyConnectionPassesAllowedHosts(t *testing.T) {
 	t.Parallel()
 	var got connections.CreateAPIKeyParams
-	svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Logger: slog.Default(), Config: &config.Config{}, Connections: &connection.StubConnections{
+	svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Logger: slog.Default(), Config: &config.Config{}, Chats: &connection.StubChats{}, Connections: &connection.StubConnections{
 		CreateAPIKeyFunc: func(_ context.Context, p connections.CreateAPIKeyParams) (*core.Connection, error) {
 			got = p
 			return &core.Connection{ID: "c1", AllowedHosts: []string{"api.example.com"}, AccessMode: core.ConnectionAccessGrants}, nil
