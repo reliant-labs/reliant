@@ -56,11 +56,3 @@ func TestQuestionResolveActivity_AnswersOnlyWithTheMessage(t *testing.T) {
 		assert.Equal(t, []string{"Bold"}, texts)
 	}
 }
-
-// Whatever the failure says, closing a card is tried again.
-func TestCardCloseErrorIsRetried(t *testing.T) {
-	t.Parallel()
-	_, retry := (&cardCloseError{assert.AnError}).RetryAfter()
-	assert.True(t, retry)
-	assert.ErrorIs(t, &cardCloseError{assert.AnError}, assert.AnError)
-}

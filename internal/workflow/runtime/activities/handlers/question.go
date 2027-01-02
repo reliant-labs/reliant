@@ -335,7 +335,7 @@ func (a *QuestionResolveActivity) Execute(ctx context.Context, input QuestionRes
 	// ordering keeps the emit honest about what was actually closed.
 	question, err := a.repo.GetQuestionByID(ctx, input.QuestionID)
 	if err != nil {
-		return QuestionResolveOutput{}, &cardCloseError{fmt.Errorf("failed to read question: %w", err)}
+		return QuestionResolveOutput{}, cardNotClosed(ctx, input.QuestionID, fmt.Errorf("failed to read question: %w", err))
 	}
 
 	// The workflow resolves a question it stopped waiting on (timeout, or new
@@ -345,7 +345,7 @@ func (a *QuestionResolveActivity) Execute(ctx context.Context, input QuestionRes
 		logger.Info("[QuestionResolve] Question already resolved; keeping its answer",
 			"questionID", input.QuestionID)
 		if err := a.writer.EnsureReply(ctx, question); err != nil {
-			return QuestionResolveOutput{}, &cardCloseError{err}
+			return QuestionResolveOutput{}, cardNotClosed(ctx, input.QuestionID, err)
 		}
 		out := QuestionResolveOutput{Success: true, AlreadyResolved: true}
 		if question.ResponseData != nil {
@@ -356,7 +356,7 @@ func (a *QuestionResolveActivity) Execute(ctx context.Context, input QuestionRes
 	}
 
 	if err := a.writer.ResolveQuestion(ctx, input.QuestionID, responseData); err != nil {
-		return QuestionResolveOutput{}, &cardCloseError{fmt.Errorf("failed to resolve question: %w", err)}
+		return QuestionResolveOutput{}, cardNotClosed(ctx, input.QuestionID, fmt.Errorf("failed to resolve question: %w", err))
 	}
 
 	return QuestionResolveOutput{Success: true}, nil
