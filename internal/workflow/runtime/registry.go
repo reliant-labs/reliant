@@ -1129,7 +1129,7 @@ func (w *ActivityWrapper[I, O]) Execute(ctx context.Context, input I) (O, error)
 	// would recreate the very loop the rule exists to break. Temporal records
 	// the activity as failed, the loop unwinds, and the run settles at its
 	// stopped status instead of burning turns.
-	if decision := lifecycle.MayExecuteWork(ctx, w.workflowReader(), workflowID, w.workKind); !decision.Allowed {
+	if decision := lifecycle.MayExecuteWork(ctx, w.workflowReader(), workflowID, w.workKind, activityType); !decision.Allowed {
 		logging.WarnContext(ctx, "[ActivityWrapper] Refusing to execute activity for a stopped workflow",
 			"activityType", activityType,
 			"workflowID", workflowID,

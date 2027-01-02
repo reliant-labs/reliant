@@ -249,6 +249,10 @@ func newPauseCoordinator(ctx workflow.Context, workflowID string, opts pauseOpti
 			var resume map[string]interface{}
 			pc.resumeCh.Receive(gCtx, &resume)
 			runSessionFrom(gCtx).offerFromSignal(gCtx, resume)
+			if stopOrderFrom(pc.root).overtaken() &&
+				workflow.GetVersion(pc.root, resumeBeforePauseChangeID, workflow.DefaultVersion, 1) != workflow.DefaultVersion {
+				continue // paused again since
+			}
 			if pc.holdResume && !pc.requested {
 				// No pause armed: hold the resume until one arms, or discard
 				// it if a newer explicit pause supersedes it (see type doc).

@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/workflow/machinewait"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -679,4 +680,33 @@ func TestResumeInterruptedWorkflow_ResetGuardProgress_AllowsAgain(t *testing.T) 
 	assert.True(t, tc.resetCalled)
 	// Ensure the sentinel errors are distinct (defensive).
 	assert.False(t, errors.Is(ErrResetAttemptsExhausted, ErrNoReplayableHistory))
+}
+
+// A resumed run that waits for its machine is asked to look at it, and only
+// once its row reads running: a look that still finds it paused wakes nothing.
+func TestResumeWorkflow_AsksForTheMachineAfterTheRowReadsRunning(t *testing.T) {
+	for name, tc := range map[string]struct {
+		before db.WorkflowStatus
+		want   []string
+	}{
+		"paused":      {before: db.Paused(), want: []string{SignalResume, machinewait.SignalName}},
+		"not paused":  {before: db.Failed(), want: []string{SignalResume}},
+		"was running": {before: db.Active(), want: []string{SignalResume}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tc2 := &mockPauseTemporalClient{}
+			repo := newMockPauseRepo()
+			repo.initialStatus = tc.before
+			var sent []string
+			tc2.afterSignal = func(signal string) {
+				sent = append(sent, signal)
+				if signal == machinewait.SignalName {
+					assert.Equal(t, db.Active(), repo.status("wf-1"))
+				}
+			}
+			ps := NewPauseService(PauseServiceDeps{Temporal: tc2, Store: repo, Workflows: repo, Updates: repo})
+			require.NoError(t, ps.ResumeWorkflow(context.Background(), "wf-1", "chat-1", nil))
+			assert.Equal(t, tc.want, sent)
+		})
+	}
 }

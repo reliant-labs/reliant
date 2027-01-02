@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
+
 	"github.com/reliant-labs/reliant/internal/chatactivity"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
@@ -499,7 +500,8 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 		// no launcher.
 		poolStore := store.NewMachinePoolExtStore(cfg.Database)
 		placements := store.NewRunMachinePlacementExtStore(cfg.Database)
-		runs := machinepool.NewRunPlacer(poolStore, placements, cfg.Database).WithQueue(store.NewMachinePoolWaiterExtStore(cfg.Database))
+		runs := machinepool.NewRunPlacer(poolStore, placements, cfg.Database).WithQueue(store.NewMachinePoolWaiterExtStore(cfg.Database)).
+			WithRuns(store.NewWorkflowExtStore(cfg.Database))
 		if w, ok := cfg.DaemonRouter.(toolexec.RunWaker); ok {
 			runs = runs.WithWaker(poolMemberWaker{w: w})
 		}
@@ -722,6 +724,7 @@ func workerOptions(cfg *Config, onFatalError func(error), gomaxprocs int) worker
 			&machineFence{},
 			newActivityRelease(),
 			&inboxBudgets{},
+			v2.NewStopOrderInterceptor(),
 		}, cfg.WorkflowInterceptors...),
 	}
 }
