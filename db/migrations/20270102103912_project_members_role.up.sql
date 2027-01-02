@@ -1,7 +1,7 @@
 -- forge:backward-compatible — one new column with a constant default (a catalog change, no rewrite). The previous release never names it: its inserts get 'viewer', and it reads every row as a viewer.
 
 -- Migration: project_members_role
--- Created: 2027-01-02T04:30:00Z
+-- Created: 2027-01-02T10:39:12Z
 --
 -- A person on a project has a role (core.ProjectRole): 'viewer' reads it,
 -- 'owner' owns it. The first owner is projects.user_id and needs no row; the
