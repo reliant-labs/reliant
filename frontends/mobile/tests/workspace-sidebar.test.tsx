@@ -117,3 +117,67 @@ it("search uses parent results and reports loading, errors and empty states", as
   expect(cancel).toHaveBeenCalledTimes(1);
   act(() => tree.unmount());
 });
+
+const rowsOf = (tree: ReturnType<typeof create>) =>
+  tree.root.findAll(
+    (node) =>
+      node.props.accessibilityRole === "button" &&
+      typeof node.props.onPress === "function" &&
+      !!node.props.accessibilityState &&
+      "selected" in node.props.accessibilityState,
+  );
+
+it("opens a row's menu by holding it or by its accessibility action; a tap still opens it", async () => {
+  const open = jest.fn();
+  const onMenu = jest.fn();
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<WorkspaceSidebar chats={[chat]} open={open} onMenu={onMenu} />);
+  });
+  const row = rowsOf(tree)[0];
+  expect(row.props.accessibilityActions).toEqual([{ name: "menu", label: "Chat actions" }]);
+  act(() => row.props.onPress());
+  expect(open).toHaveBeenCalledWith(chat);
+  expect(onMenu).not.toHaveBeenCalled();
+  act(() => row.props.onLongPress());
+  act(() => row.props.onAccessibilityAction({ nativeEvent: { actionName: "menu" } }));
+  expect(onMenu.mock.calls.map(([of]) => of)).toEqual([chat, chat]);
+  expect(open).toHaveBeenCalledTimes(1);
+  await act(async () => tree.unmount());
+});
+
+it.each([
+  ["a chat shared with the person", { ...chat, viewerAccess: true } as Chat, true],
+  ["a list with no menu, as when read-only", chat, false],
+])("offers no menu on %s", async (_name, shown, offered) => {
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(
+      <WorkspaceSidebar chats={[shown]} open={() => {}} onMenu={offered ? jest.fn() : undefined} />,
+    );
+  });
+  const row = rowsOf(tree)[0];
+  expect(row.props.onLongPress).toBeUndefined();
+  expect(row.props.accessibilityActions).toBeUndefined();
+  expect(row.props.onAccessibilityAction).toBeUndefined();
+  await act(async () => tree.unmount());
+});
+
+it("offers the menu on search results", async () => {
+  const onMenu = jest.fn();
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(
+      <ChatSearch
+        query="chat"
+        onChange={() => {}}
+        chats={[chat]}
+        open={() => {}}
+        onMenu={onMenu}
+      />,
+    );
+  });
+  act(() => rowsOf(tree)[0].props.onLongPress());
+  expect(onMenu.mock.calls[0][0]).toBe(chat);
+  await act(async () => tree.unmount());
+});

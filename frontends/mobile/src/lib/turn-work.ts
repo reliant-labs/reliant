@@ -5,6 +5,7 @@ import type { TurnWork as FoldedRun } from "@reliantlabs/app-core/transcript-tim
 
 import { ContentBlockType, DisplayStyle, MessageRole, ToolCallStatus } from "../gen/reliant/v1/chat_pb";
 import { activityStepLabels } from "./activity-step-label";
+import type { TranscriptState } from "./transcript-rows";
 
 /** What a native work fold draws: one shared run of work, joined to its state. */
 export interface TurnWork {
@@ -75,7 +76,7 @@ export function toolCallOwners(messages: readonly Message[]): ReadonlyMap<string
  * Join the shared pass's runs of work to this chat's state. Body descriptors and
  * argument labels are owner-only opt-in.
  */
-export function createWorkProjection(state: ChatState, includeDetails: boolean) {
+export function createWorkProjection(state: TranscriptState, includeDetails: boolean) {
   const held = heldMessages(state);
   const owners = toolCallOwners(held);
   // The SDK's result index is chat-wide, including messages outside this

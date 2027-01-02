@@ -9,10 +9,7 @@
 
 import type { GitBranch } from "../hooks/useBranches";
 
-/** Spaces are not legal in a branch name, so runs of them collapse to one hyphen. */
-export function normalizeWorkspaceName(value: string): string {
-  return value.trim().replace(/\s+/g, "-");
-}
+export { normalizeWorkspaceName } from "@reliantlabs/app-core/workspace-create";
 
 /**
  * The branch a new workspace starts from when the user doesn't pick one: the

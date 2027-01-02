@@ -5,7 +5,7 @@ import type { Chat } from "../gen/reliant/v1/chat_pb";
 import { chats } from "../lib/chats";
 import { usePalette } from "../lib/theme";
 import { Action } from "./action";
-import { ChatRow } from "./workspace-sidebar";
+import { ChatRow, type ChatMenuHandler } from "./workspace-sidebar";
 
 /** The archived chats of the list's scope, latest first. Read only while on screen. */
 export function ArchivedChats({
@@ -14,6 +14,7 @@ export function ArchivedChats({
   projectNames,
   selected,
   open,
+  onMenu,
 }: {
   orgId?: string;
   /** Whether the list's project or group holds a chat. */
@@ -21,6 +22,7 @@ export function ArchivedChats({
   projectNames?: ReadonlyMap<string, string>;
   selected?: string;
   open: (chat: Chat) => void;
+  onMenu?: ChatMenuHandler;
 }) {
   const c = usePalette();
   const archive = useInfiniteQuery({
@@ -40,12 +42,18 @@ export function ArchivedChats({
   const failed = archive.isError;
   return (
     <View>
+      {onMenu && rows.length ? (
+        <Text style={[styles.message, { color: c.quiet }]}>
+          Hold a chat to restore it or delete it permanently.
+        </Text>
+      ) : null}
       {rows.map((chat) => (
         <ChatRow
           key={chat.id}
           chat={chat}
           selected={chat.id === selected}
           open={open}
+          onMenu={onMenu}
           projectName={chat.generalChat ? undefined : projectNames?.get(chat.projectId)}
         />
       ))}

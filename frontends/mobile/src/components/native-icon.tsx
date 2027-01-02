@@ -28,6 +28,7 @@ const fallback: Partial<Record<SFSymbol, string>> = {
   "exclamationmark.circle.fill": "!",
   "questionmark.circle": "?",
   "arrow.uturn.backward": "↶",
+  "arrowshape.turn.up.left": "↩",
   "arrow.up.circle": "↑",
   "arrow.up.right": "↗",
   "building.2": "▦",
@@ -37,6 +38,7 @@ const fallback: Partial<Record<SFSymbol, string>> = {
   bell: "○",
   tray: "▱",
   folder: "▰",
+  "folder.badge.plus": "▰",
   gearshape: "⚙",
   "text.bubble": "▢",
   paperclip: "↪",
@@ -45,6 +47,10 @@ const fallback: Partial<Record<SFSymbol, string>> = {
   "ellipsis.bubble": "…",
   photo: "▧",
   doc: "▤",
+  trash: "×",
+  archivebox: "▤",
+  "square.and.arrow.down": "↓",
+  "arrow.down.right.and.arrow.up.left": "⇲",
 };
 
 // Android draws Material Symbols, to match the Material tab bar beside them.
@@ -74,6 +80,7 @@ const material: Partial<Record<SFSymbol, AndroidSymbol>> = {
   "exclamationmark.circle.fill": "error",
   "questionmark.circle": "help",
   "arrow.uturn.backward": "undo",
+  "arrowshape.turn.up.left": "reply",
   "arrow.up.circle": "arrow_circle_up",
   "arrow.up.right": "open_in_new",
   "building.2": "apartment",
@@ -83,6 +90,7 @@ const material: Partial<Record<SFSymbol, AndroidSymbol>> = {
   bell: "notifications",
   tray: "inbox",
   folder: "folder",
+  "folder.badge.plus": "create_new_folder",
   gearshape: "settings",
   "text.bubble": "chat",
   paperclip: "attach_file",
@@ -113,6 +121,12 @@ const material: Partial<Record<SFSymbol, AndroidSymbol>> = {
   "gauge.with.dots.needle.33percent": "speed",
   ladybug: "bug_report",
   tag: "sell",
+  trash: "delete",
+  archivebox: "archive",
+  "envelope.badge": "mark_email_unread",
+  "arrow.triangle.branch": "call_split",
+  "square.and.arrow.down": "download",
+  "arrow.down.right.and.arrow.up.left": "compress",
 };
 
 export function NativeIcon({

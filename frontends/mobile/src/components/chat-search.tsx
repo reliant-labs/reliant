@@ -1,8 +1,8 @@
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { Chat } from "../gen/reliant/v1/chat_pb";
 import { usePalette } from "../lib/theme";
-import { NativeIcon } from "./native-icon";
-import { ChatRow } from "./workspace-sidebar";
+import { TextField } from "./text-field";
+import { ChatRow, type ChatMenuHandler } from "./workspace-sidebar";
 
 export type ChatSearchProps = {
   query: string;
@@ -15,6 +15,7 @@ export type ChatSearchProps = {
   onRetry?: () => void;
   scopeLabel?: string;
   projectNames?: ReadonlyMap<string, string>;
+  onMenu?: ChatMenuHandler;
 };
 
 export function ChatSearch({
@@ -28,24 +29,23 @@ export function ChatSearch({
   onRetry,
   scopeLabel,
   projectNames,
+  onMenu,
 }: ChatSearchProps) {
   const c = usePalette();
   return (
     <View style={[styles.root, { backgroundColor: c.background }]}>
       <View style={styles.toolbar}>
-        <View style={[styles.field, { backgroundColor: c.surface }]}>
-          <NativeIcon name="magnifyingglass" color={c.quiet} size={16} />
-          <TextInput
+        <View style={styles.field}>
+          <TextField
+            icon="magnifyingglass"
             accessibilityLabel="Search chats"
             autoFocus
             value={query}
             onChangeText={onChange}
             placeholder="Search"
-            placeholderTextColor={c.quiet}
             clearButtonMode="while-editing"
             autoCorrect={false}
             returnKeyType="search"
-            style={[styles.input, { color: c.ink }]}
           />
         </View>
         {onCancel ? (
@@ -86,6 +86,7 @@ export function ChatSearch({
                 key={chat.id}
                 chat={chat}
                 open={open}
+                onMenu={onMenu}
                 projectName={projectNames?.get(chat.projectId)}
               />
             ))
@@ -104,15 +105,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 8,
   },
-  field: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-  },
-  input: { flex: 1, minWidth: 0, minHeight: 44, fontSize: 16 },
+  field: { flex: 1 },
   cancel: { minHeight: 44, justifyContent: "center", paddingHorizontal: 4 },
   scroll: { flex: 1, minHeight: 0 },
   content: { paddingHorizontal: 10, paddingBottom: 20 },

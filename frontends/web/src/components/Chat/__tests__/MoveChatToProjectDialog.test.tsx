@@ -50,7 +50,8 @@ vi.mock("@/lib/toast-manager", () => ({
   toast: { success: mocks.toastSuccess, error: vi.fn(), info: vi.fn(), notify: vi.fn() },
 }));
 
-const { MoveChatToProjectDialog, moveTarget } = await import("../MoveChatToProjectDialog");
+const { moveTarget } = await import("@reliantlabs/app-core/chat-placement");
+const { MoveChatToProjectDialog } = await import("../MoveChatToProjectDialog");
 
 beforeEach(() => {
   vi.clearAllMocks();

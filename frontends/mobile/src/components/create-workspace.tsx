@@ -1,3 +1,4 @@
+import { DEFAULT_COPY_PATHS, normalizeWorkspaceName } from "@reliantlabs/app-core/workspace-create";
 import { randomUUID } from "expo-crypto";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -8,13 +9,13 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { useQueryClient } from "@tanstack/react-query";
 import { WorktreeStatus, type Worktree } from "../gen/reliant/v1/worktree_pb";
 import { worktrees } from "../lib/chats";
 import { usePalette } from "../lib/theme";
+import { TextField } from "./text-field";
 
 /** Creates without changing the current chat or workspace selection. */
 export function CreateWorkspace({
@@ -46,8 +47,7 @@ export function CreateWorkspace({
       live.current = false;
     };
   }, []);
-  // Matches web's normalizeWorkspaceName: whitespace runs become hyphens.
-  const finalName = name.trim().replace(/\s+/g, "-");
+  const finalName = normalizeWorkspaceName(name);
   const submit = async () => {
     if (!finalName || inFlight.current) return;
     inFlight.current = true;
@@ -63,7 +63,7 @@ export function CreateWorkspace({
         name: finalName,
         branch: finalName,
         baseBranch: base.trim() || undefined,
-        copyFiles: [".env", ".env.local"],
+        copyFiles: [...DEFAULT_COPY_PATHS],
         force: false,
         idempotencyKey: key,
       });
@@ -95,24 +95,22 @@ export function CreateWorkspace({
               New workspace
             </Text>
             <Text style={{ color: c.quiet }}>Name (also the new branch)</Text>
-            <TextInput
+            <TextField
               accessibilityLabel="Workspace name"
               value={name}
               onChangeText={setName}
               editable={!attempted}
               autoCapitalize="none"
               autoCorrect={false}
-              style={[styles.input, { color: c.ink, borderColor: c.border }]}
             />
             <Text style={{ color: c.quiet }}>Base branch (optional)</Text>
-            <TextInput
+            <TextField
               accessibilityLabel="Base branch"
               value={base}
               onChangeText={setBase}
               editable={!attempted}
               autoCapitalize="none"
               autoCorrect={false}
-              style={[styles.input, { color: c.ink, borderColor: c.border }]}
             />
             <Text style={{ color: c.quiet }}>
               A base branch you enter applies to all repositories in this project. Leave it blank to
@@ -187,6 +185,5 @@ const styles = StyleSheet.create({
   fill: { flex: 1, minHeight: 0 },
   content: { padding: 24, gap: 12 },
   title: { fontSize: 20, fontWeight: "600" },
-  input: { borderWidth: 1, borderRadius: 8, minHeight: 48, paddingHorizontal: 12 },
   button: { minHeight: 48, justifyContent: "center" },
 });
