@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/logging"
 )
 
@@ -29,7 +30,7 @@ func (s *Service) rehomeKeptApps(ctx context.Context, projectID, userID string, 
 		return
 	}
 	for _, home := range homes {
-		if home.OwnerUserID != userID {
+		if !authz.CanAccessPersonal(ctx, userID, home.OwnerUserID) {
 			continue // Someone else's delete moved it: their project is theirs.
 		}
 		for _, app := range apps {
