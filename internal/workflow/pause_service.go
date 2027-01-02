@@ -150,9 +150,9 @@ type PauseService struct {
 // burst of them takes the whole pool for the locks, and then nobody, they
 // included, gets a connection: fifty at once over a pool of 25 all failed after
 // decisionTimeout, and every other query waited as long. Six locks leave two of
-// the eight connections a development pool has, and those of two servers three
-// of the 15 a pooler in front of the database may share out among them. A lower
-// number would let fewer busy chats hold up the decisions in all others.
+// the eight connections a development pool has, and those of two servers still
+// leave some of a small pooler's. A lower number would let fewer busy chats hold
+// up the decisions in all others.
 const (
 	decisionTimeout = 10 * time.Second
 	decisionsAtOnce = 6
