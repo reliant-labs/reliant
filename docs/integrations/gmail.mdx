@@ -37,6 +37,10 @@ Files move by reference, so their bytes never pass through the conversation:
 
 Before the move, agents' Gmail tools were `gmail__message_send`, `gmail__draft_create`, `gmail__message_list`, `gmail__message_get`, `gmail__thread_get`, `gmail__label_list` and `gmail__sendas_list`. They are deprecated and keep working: an agent is no longer handed them through `tag:integration`, a glob such as `gmail__*`, or `loadable_tools: ["*"]`, and `load_tool` does not list them, but a workflow whose `tools` or `loadable_tools` names one exactly still gets it. The workflow actions below (`gmail/message.send@1` and the rest), the new email trigger and GTM's email sending are unchanged.
 
+### Reliant's own sign-in mails
+
+Reliant's own sign-in and confirmation mails are left out of what the Gmail tools, actions and trigger return. `gmail__search_threads` also leaves out a conversation that holds one; opened by its id, the conversation shows its other messages. The tools don't forward or reply to such a mail either. `gmail/message.list@1` may still list the id of an older one, but it can't be opened. Reliant's alerts and billing notices are read like any mail.
+
 ## Actions
 
 | Action | What it does |
