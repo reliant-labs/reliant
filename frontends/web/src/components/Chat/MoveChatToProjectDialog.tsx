@@ -13,12 +13,12 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
+import { canMoveNow, moveTarget } from "@reliantlabs/app-core/chat-placement";
 import Modal from "../forge-ui/modal";
 import Button from "@/components/forge-ui/button";
 import Input from "@/components/forge-ui/input";
 import { useChat, useMoveChatToProject } from "@/hooks/chat-queries";
-import { useProjectDaemonInstalls, useProjects, type ProjectDaemonInfo } from "@/hooks/project-queries";
-import { ChatActivity } from "@/gen/reliant/v1/chat_pb";
+import { useProjectDaemonInstalls, useProjects } from "@/hooks/project-queries";
 import { ProjectInstallState } from "@/gen/reliant/v1/project_pb";
 import { useChatStore } from "@/store/chatStore";
 import { openChat } from "@/store/openChat";
@@ -29,40 +29,6 @@ interface MoveChatToProjectDialogProps {
   chatId: string;
   open: boolean;
   onClose: () => void;
-}
-
-/** Where the chat would run in a project, for one row of the picker. */
-export interface MoveTarget {
-  /** The server would accept the move. */
-  movable: boolean;
-  hint: string;
-}
-
-/**
- * The machine a project's row promises, by the server's rule: the chat's own
- * machine when it has the project (or the project is installed nowhere, so any
- * machine is accepted), else one that has it, else none — a project still
- * being set up everywhere cannot take the chat yet.
- */
-export function moveTarget(
-  installs: ReadonlyArray<Pick<ProjectDaemonInfo, "project_id" | "daemon_id" | "install_state">>,
-  projectId: string,
-  chat: { activeDaemonId?: string; noMachine?: boolean },
-): MoveTarget {
-  if (chat.noMachine) return { movable: true, hint: "Stays without a machine" };
-  const rows = installs.filter((row) => row.project_id === projectId);
-  if (rows.length === 0) return { movable: true, hint: "Not set up on a machine yet" };
-  const ready = rows.filter((row) => row.install_state === ProjectInstallState.INSTALLED);
-  if (chat.activeDaemonId && ready.some((row) => row.daemon_id === chat.activeDaemonId)) {
-    return { movable: true, hint: "On this chat's machine" };
-  }
-  if (ready.length > 0) return { movable: true, hint: "Moves to a machine that has it" };
-  return { movable: false, hint: "Not set up on any of your machines yet" };
-}
-
-/** The chat may move now: idle, or stopped on an error. */
-export function canMoveNow(activity: ChatActivity | undefined): boolean {
-  return activity === undefined || activity === ChatActivity.IDLE || activity === ChatActivity.ERROR;
 }
 
 export function MoveChatToProjectDialog({ chatId, open, onClose }: MoveChatToProjectDialogProps) {
@@ -84,12 +50,17 @@ export function MoveChatToProjectDialog({ chatId, open, onClose }: MoveChatToPro
 
   const candidates = useMemo(() => {
     const needle = filter.trim().toLowerCase();
+    const checkouts = installs.map((row) => ({
+      projectId: row.project_id,
+      daemonId: row.daemon_id,
+      installed: row.install_state === ProjectInstallState.INSTALLED,
+    }));
     return projects
       .filter((project) => project.id !== chat?.projectId)
       .filter((project) => !needle || project.name.toLowerCase().includes(needle))
       .map((project) => ({
         project,
-        target: moveTarget(installs, project.id, { activeDaemonId: chat?.activeDaemonId, noMachine: chat?.noMachine }),
+        target: moveTarget(checkouts, project.id, { activeDaemonId: chat?.activeDaemonId, noMachine: chat?.noMachine }),
       }));
   }, [projects, installs, chat?.projectId, chat?.activeDaemonId, chat?.noMachine, filter]);
 

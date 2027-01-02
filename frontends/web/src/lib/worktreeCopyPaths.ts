@@ -8,12 +8,7 @@
  * pieces like `.env`, local config, or `node_modules`.
  */
 
-/**
- * What the create dialog pre-fills. Exact paths, so these are the `.env` and
- * `.env.local` at the workspace root — copied when present, skipped when not.
- * Nested ones (`api/.env`) must be added by path.
- */
-export const DEFAULT_COPY_PATHS: readonly string[] = [".env", ".env.local"];
+export { DEFAULT_COPY_PATHS, repoPathToWorkspacePath } from "@reliantlabs/app-core/workspace-create";
 
 /** Parse the comma-separated input field into trimmed, non-empty entries. */
 export function parseCopyPathsInput(input: string): string[] {
@@ -46,14 +41,4 @@ export function copyPathError(entry: string): string | null {
   }
   if (segments.length === 0) return `"${entry}" names the workspace root itself.`;
   return null;
-}
-
-/**
- * Turn a path reported by one repo's `git status` — relative to THAT repo —
- * into a workspace-root path. A single-repo project's repo is the root, so
- * its paths pass through unchanged.
- */
-export function repoPathToWorkspacePath(repoRelativePath: string, filePath: string): string {
-  const prefix = repoRelativePath.replace(/^\.\/?/, "").replace(/\/+$/, "");
-  return prefix === "" ? filePath : `${prefix}/${filePath}`;
 }

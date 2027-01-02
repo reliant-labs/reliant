@@ -23,6 +23,7 @@
  */
 
 import { ConnectError } from "@connectrpc/connect";
+import { DAEMON_CONNECTING_REASONS as SHARED_CONNECTING_REASONS } from "@reliantlabs/app-core/daemon-retry";
 import { ConnectClientError } from "@reliantlabs/forge-web-runtime";
 
 /**
@@ -393,13 +394,7 @@ export type ErrorReason = (typeof ERROR_REASONS)[number];
  * The machine is on its way: starting, asleep, waking, or reconnecting. A
  * surface waits and retries on any of these (daemon-wait.ts, daemon-retry.ts).
  */
-export const DAEMON_CONNECTING_REASONS = [
-  "daemon_starting",
-  "daemon_suspended",
-  "daemon_waking",
-  "daemon_not_connected",
-  "daemon_reconnecting",
-] as const satisfies readonly ErrorReason[];
+export const DAEMON_CONNECTING_REASONS = SHARED_CONNECTING_REASONS satisfies readonly ErrorReason[];
 
 /**
  * The account is not entitled to what it asked for, and a billing or identity
