@@ -15,7 +15,8 @@ import (
 )
 
 // ListSharedChats lists the chats other members shared with an org the
-// caller is a live member of: the store's visibility predicate, then the
+// caller is a live member of, and those following a project the caller was
+// named on: the store's visibility predicate, then the
 // viewer rule per row (a person, a live member, no credential bound
 // elsewhere), each in the viewer's shape.
 func (s *Service) ListSharedChats(
@@ -56,7 +57,8 @@ func (s *Service) ListSharedChats(
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to list shared chats"))
 	}
-	ctx = authz.WithViewerReads(ctx)
+	// The rows' project grants are read once, for the whole page.
+	ctx = authz.PrefetchChatProjectGrants(authz.WithViewerReads(ctx), userID, chats)
 	for _, c := range authz.SharedChatsFor(ctx, userID, chats) {
 		// Each row carries the caller's level on it: a member of an
 		// org-shared chat holds more than view (chat-collaboration.md §12).
@@ -65,7 +67,7 @@ func (s *Service) ListSharedChats(
 		if access, err := authz.ReadChatAccess(ctx, userID, c); err == nil {
 			role = access.Role()
 		}
-		row := chatproto.ForMember(chatproto.Chat(c), role, authz.ChatProjectShared(c))
+		row := chatproto.ForMember(chatproto.Chat(c), role, authz.ChatReadsProject(ctx, userID, c))
 		// A member who may write here reads a wait by its reason code, as
 		// GetChat answers them, never the owner's provider or its limits.
 		if GrantsAllowed(s.deps.Collaboration) && (role == core.ChatMemberReply || role == core.ChatMemberManage) {

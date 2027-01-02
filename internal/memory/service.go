@@ -861,7 +861,8 @@ func (r *reviser) canRevise(ctx context.Context, m *store.MemoryItem) error {
 // untrusted fact: its owner (an org one, also an org admin). A project or
 // repo fact: its author or any person who can read the project (promotion
 // only widens it to people who could already read the project), or an
-// admin of its org. A personal fact: its owner.
+// admin of its org. A person only named on the project reads its memory and
+// changes none of it. A personal fact: its owner.
 func (r *reviser) canApprove(ctx context.Context, m *store.MemoryItem) error {
 	if !r.byPerson {
 		return svcerr.PermissionDenied("only a person approves memory")
@@ -881,7 +882,7 @@ func (r *reviser) canApprove(ctx context.Context, m *store.MemoryItem) error {
 		if err != nil {
 			return ErrDenied
 		}
-		if _, err := authz.ReadProjectAccess(authz.WithViewerReads(ctx), r.actor, p); err == nil {
+		if access, err := authz.ReadProjectAccess(authz.WithViewerReads(ctx), r.actor, p); err == nil && !authz.ReadsProjectByGrantOnly(access, p) {
 			return nil
 		}
 		if p.OrgID != nil && authz.RequireOrgAdmin(ctx, r.actor, *p.OrgID) == nil {
