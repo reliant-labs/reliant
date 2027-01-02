@@ -68,6 +68,7 @@ export function BranchSheet({
   }
   return (
     <ChatSheet
+      closeLabel={change.doing ? "Done" : "Cancel"}
       visible
       title={TITLES[page]}
       onClose={change.close}

@@ -320,7 +320,7 @@ it("reuses the workspace even after the sheet was closed and opened again", asyn
   await open(() => commands.branch(source, "m1"));
   await nameWorkspace("try-it");
   await press("Create and branch");
-  await press("Done");
+  await press("Cancel");
   // A workspace that is there does not need the chat's own to be read again.
   server.repos.listRepos.mockRejectedValueOnce(new Error("offline"));
   await open(() => commands.branch(source, "m1"));
@@ -557,7 +557,7 @@ it("continues a chat in a project with one id across retries", async () => {
   await press("Create project chat");
   expect(text()).toContain("Couldn’t continue in this project. Try again.");
   // Closing the sheet does not lose the try.
-  await press("Done");
+  await press("Cancel");
   await place(general, "Continue in a project…");
   await press("properties");
   await press("Create project chat");

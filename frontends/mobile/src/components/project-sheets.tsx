@@ -166,7 +166,12 @@ export function MoveChatSheet({ chat: listed, host, onClose }: SheetProps) {
     });
   }
   return (
-    <ChatSheet visible title="Move to project" onClose={change.close}>
+    <ChatSheet
+      visible
+      title="Move to project"
+      closeLabel={change.doing ? "Done" : "Cancel"}
+      onClose={change.close}
+    >
       <Text style={[styles.text, { color: c.quiet }]}>
         The chat keeps its history and continues in the project you pick. Paths from earlier
         messages belong to the old project; the assistant is told so.
@@ -248,7 +253,12 @@ export function ContinueChatSheet({
     );
   }
   return (
-    <ChatSheet visible title="Continue in a project" onClose={change.close}>
+    <ChatSheet
+      visible
+      title="Continue in a project"
+      closeLabel={change.doing ? "Done" : "Cancel"}
+      onClose={change.close}
+    >
       <Text style={[styles.text, { color: c.quiet }]}>
         This creates a separate project chat with a copy of the visible conversation text.
         Attachments and tool activity are not copied. The original stays unchanged, and nothing runs
