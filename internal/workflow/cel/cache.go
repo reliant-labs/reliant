@@ -28,11 +28,15 @@ const (
 	// from workflow definitions, which users write, so this one must be
 	// bounded; a few thousand covers every built-in and a long tail of drafts.
 	programCacheSize = 4096
+	// programCacheText bounds their keys together, in bytes: checking a draft's
+	// triggers compiles them, and a program grows with its text, by 50 to 250
+	// bytes a byte. The built-in workflows' expressions take a third of it.
+	programCacheText = 1 << 20
 )
 
 var (
 	envCache     = newLRU[*cel.Env](envCacheSize)
-	programCache = newLRU[*CompiledExpr](programCacheSize)
+	programCache = newLRU[*CompiledExpr](programCacheSize).boundKeys(programCacheText)
 )
 
 // CompiledExpr is one expression checked and planned against one environment.
@@ -139,6 +143,10 @@ type lru[V any] struct {
 	limit int
 	order *list.List // front = most recently used; values are *lruEntry[V]
 	items map[string]*list.Element
+
+	// keyLimit bounds keyBytes, the length of the keys held together; 0 is no
+	// bound.
+	keyLimit, keyBytes int
 }
 
 type lruEntry[V any] struct {
@@ -148,6 +156,12 @@ type lruEntry[V any] struct {
 
 func newLRU[V any](limit int) *lru[V] {
 	return &lru[V]{limit: limit, order: list.New(), items: make(map[string]*list.Element, limit)}
+}
+
+// boundKeys makes c hold at most n bytes of keys. Call it before c is used.
+func (c *lru[V]) boundKeys(n int) *lru[V] {
+	c.keyLimit = n
+	return c
 }
 
 func (c *lru[V]) get(key string) (V, bool) {
@@ -161,9 +175,10 @@ func (c *lru[V]) get(key string) (V, bool) {
 	return zero, false
 }
 
-// add stores value under key, evicting the least recently used entry past the
-// limit. Two callers that both missed may both add; the later one wins, and
-// since a value is a pure function of its key either is correct.
+// add stores value under key, evicting the least recently used entries past
+// either limit. A key over keyLimit by itself is not stored. Two callers that
+// both missed may both add; the later one wins, and since a value is a pure
+// function of its key either is correct.
 func (c *lru[V]) add(key string, value V) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -172,11 +187,17 @@ func (c *lru[V]) add(key string, value V) {
 		c.order.MoveToFront(el)
 		return
 	}
+	if c.keyLimit > 0 && len(key) > c.keyLimit {
+		return
+	}
 	c.items[key] = c.order.PushFront(&lruEntry[V]{key: key, value: value})
-	for c.order.Len() > c.limit {
+	c.keyBytes += len(key)
+	for c.order.Len() > c.limit || (c.keyLimit > 0 && c.keyBytes > c.keyLimit) {
 		oldest := c.order.Back()
 		c.order.Remove(oldest)
-		delete(c.items, oldest.Value.(*lruEntry[V]).key)
+		evicted := oldest.Value.(*lruEntry[V]).key
+		delete(c.items, evicted)
+		c.keyBytes -= len(evicted)
 	}
 }
 
