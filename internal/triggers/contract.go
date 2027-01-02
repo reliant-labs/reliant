@@ -164,7 +164,11 @@ type AlertingStore interface {
 	GetTriggerWebhookCredentials(ctx context.Context, id string) (*core.TriggerWebhookCredentials, error)
 	GetProject(ctx context.Context, id string) (*core.Project, error)
 	ListReposByProject(ctx context.Context, projectID string) ([]*core.Repo, error)
+	ListProjectHostedAppLinks(ctx context.Context, projectIDs []string) ([]core.ProjectHostedAppLink, error)
 	ListAllWorkflowTriggerActivations(ctx context.Context) ([]*core.Trigger, error)
+	// SetTriggerWebhookTokenHash ends a trigger's tokens where a receiver
+	// that cannot be connected may still hold one.
+	SetTriggerWebhookTokenHash(ctx context.Context, id string, hash []byte) error
 	// AlertConnectionClock, RecordAlertConnection, ForgetAlertConnections and
 	// ListFailedAlertConnections keep whether a trigger could be connected
 	// (alert_connection.go).
