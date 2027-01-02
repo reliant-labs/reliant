@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
 
@@ -61,11 +60,6 @@ func (r *Reclaimer) scratchPass(ctx context.Context, dryRun bool) []Entry {
 	return out
 }
 
-// agentDirName matches a sub-agent's directory in its chat's scratch
-// directory: the system prompt gives each sub-agent <chat dir>/<agent id>/,
-// and an agent id is a UUID.
-var agentDirName = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-
 // scratchDir decides, and unless dryRun does, what happens to one scratch
 // directory, and returns its entry (and, for a chat's directory, those of its
 // sub-agents' directories first). Only a directory idle as a whole is
@@ -112,7 +106,7 @@ func agentDirs(dir string) []string {
 	}
 	var out []string
 	for _, de := range entries {
-		if de.IsDir() && agentDirName.MatchString(de.Name()) {
+		if de.IsDir() && worktreereclaim.IsAgentScratchDir(de.Name()) {
 			out = append(out, filepath.Join(dir, de.Name()))
 		}
 	}
@@ -166,7 +160,7 @@ func (r *Reclaimer) scratchVerdict(ctx context.Context, dir string) (Entry, dirS
 	idle := now.Sub(used)
 	e := Entry{Path: dir, LastUse: used, IdleHours: int(idle.Hours())}
 	switch {
-	case s.Keep:
+	case r.kept(dir):
 		e.Action, e.Reason = ActionKept, "it has a "+KeepFile+" file"
 		return e, s, false
 	case idle < r.floors().ScratchStripIdle:
@@ -186,6 +180,11 @@ func (r *Reclaimer) scratchVerdict(ctx context.Context, dir string) (Entry, dirS
 		return e, s, false
 	}
 	return e, s, true
+}
+
+// kept reports whether a KeepFile keeps the scratch directory dir.
+func (r *Reclaimer) kept(dir string) bool {
+	return worktreereclaim.KeptScratchDir(r.ScratchRoot, dir) != ""
 }
 
 // All authorization, including activity and git state, is read after
@@ -352,7 +351,7 @@ func (r *Reclaimer) removeScratchDir(ctx context.Context, dir string, s dirScan,
 		if chat {
 			used = latest(used, lastOf(r.ChatUse, dir))
 		}
-		if fresh.Keep || fresh.unmeasured() != "" || r.now().Sub(used) < r.floors().ScratchRemoveIdle {
+		if r.kept(dir) || fresh.unmeasured() != "" || r.now().Sub(used) < r.floors().ScratchRemoveIdle {
 			return fmt.Errorf("scratch authorization changed")
 		}
 		if reason := wholeRemovalHold(ctx, dir, fresh); reason != "" {
