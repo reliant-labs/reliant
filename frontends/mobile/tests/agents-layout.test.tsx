@@ -470,6 +470,9 @@ it("puts transcript jumps on Duo’s right rail in either posture without losing
   mockHeight = 1194;
   mockRightInset = 0;
   await act(async () => tree.update(<HomeScreen />));
+  // It floats over the text here, so it is gone once there is nowhere to go.
+  expect(tree.root.findAllByType(TranscriptJumpControls)).toHaveLength(0);
+  await act(async () => publish(mockChat.id));
   expect(tree.root.findAllByType(TranscriptJumpControls)).toHaveLength(1);
   expect(tree.root.findAllByProps({ testID: "duo-transcript-rail" })).toHaveLength(0);
   expect(mockOpen.mock.calls).toEqual([[mockChat.id]]);
@@ -621,6 +624,7 @@ it("aligns the conversation beside the status bar and moves actions left on port
   mockWidth = 669;
   mockHeight = 951;
   mockTop = 12;
+  mockBottom = 34;
   let tree!: ReturnType<typeof create>;
   await act(async () => {
     tree = create(<HomeScreen />);
@@ -635,6 +639,9 @@ it("aligns the conversation beside the status bar and moves actions left on port
   const chatTop = () => StyleSheet.flatten(content().props.children[1].props.style).paddingTop;
   expect(leftActions()).toEqual(["Hide sidebar", "Search chats", "New chat"]);
   expect(chatTop()).toBe(0);
+  // Level with the rail beside it, with the keyboard up or not.
+  expect(StyleSheet.flatten(content().props.children[0].props.style).paddingBottom).toBe(12);
+  expect(tree.root.findByType(KeyboardAvoidingView).props.keyboardVerticalOffset).toBe(-12);
 
   await act(async () => {
     tree.root.findByProps({ accessibilityLabel: "Hide sidebar" }).props.onPress();

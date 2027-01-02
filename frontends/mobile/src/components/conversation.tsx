@@ -1,9 +1,9 @@
 import type { JsonValue } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FAILED_SEND_PREFIX } from "@reliantlabs/sdk/client";
-import { isPersonMessage } from "@reliantlabs/app-core/transcript-message";
-import { createFoldKeys, liveFoldIndex } from "@reliantlabs/app-core/transcript-timeline";
+import { isLocalOnlyMessageId } from "@reliantlabs/sdk/client";
+import { withQuote } from "@reliantlabs/app-core/quote-reply";
+import { isFromAgent } from "@reliantlabs/app-core/transcript-message";
 import {
   useCallback,
   useEffect,
@@ -12,19 +12,13 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ComponentRef,
   type ReactNode,
 } from "react";
-import { FlatList, StyleSheet, Text, TextInput, View } from "react-native";
+import { Keyboard, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { ApprovalService } from "../gen/reliant/v1/approval_pb";
-import { WaitService, WaitState, type Wait } from "../gen/reliant/v1/wait_pb";
-import {
-  ChatAccessLevel,
-  ChatActivity,
-  DisplayStyle,
-  MessageRole,
-  type Chat,
-} from "../gen/reliant/v1/chat_pb";
-import { activityLabel, chatRecency } from "../lib/agent-history";
+import { ChatAccessLevel, ChatActivity, type Chat } from "../gen/reliant/v1/chat_pb";
+import { activityLabel } from "../lib/agent-history";
 import { chats, openConversation, workflows } from "../lib/chats";
 import {
   eligibleWorkflowScalars,
@@ -38,40 +32,33 @@ import { modeInput, modelInputPath, modelOverride } from "../lib/composer-option
 import { runControl } from "../lib/run-controls";
 import { usePalette } from "../lib/theme";
 import { useLargeText } from "../lib/large-text";
-import { questionProjection } from "../lib/surfaced-question";
-import { transcriptRows } from "../lib/transcript-rows";
-import { activeSpawns, spawnProjection } from "../lib/spawn-activity";
+import { activeSpawns } from "../lib/spawn-activity";
 import { useAttachments } from "../lib/use-attachments";
+import type { OpenAgentThread } from "../lib/use-agent-threads";
 import { useDismissUnread } from "../lib/use-dismiss-unread";
+import { useTranscriptRows } from "../lib/use-transcript-rows";
 import { webBaseUrl } from "../lib/chat-web-origin";
 import { Action } from "./action";
-import { AgentMarkdown } from "./agent-markdown";
 import { AttachmentControls } from "./attachment-controls";
 import { ChatActions } from "./chat-actions";
-import { ChatRunningIndicator } from "./chat-running-indicator";
 import { ComposerOptions, type ModelSelection } from "./composer-options";
-import { MessageAttachment } from "./message-attachment";
 import { NativeIconButton } from "./native-icon";
-import { WorkActivityFold } from "./work-activity";
-import { ActiveSpawnRoster, SpawnActivityRow } from "./spawn-activity";
+import { ActiveSpawnRoster } from "./spawn-activity";
 import { QueuedMessages } from "./queued-messages";
-import { useTranscriptFollow } from "./use-transcript-follow";
+import { ReplyToPartSheet } from "./reply-to-part-sheet";
 import {
-  scrollToListEnd,
-  transcriptHorizontalPadding,
-  transcriptMaxWidth,
-  useTranscriptViewport,
-} from "./use-transcript-viewport";
+  TranscriptList,
+  type TranscriptListHandle,
+  type TranscriptNavigation,
+} from "./transcript-list";
+import { DockNote, ScrollDock } from "./scroll-dock";
+import { InputSurface } from "./text-field";
 
 const approvals = connectClient(ApprovalService);
-const waitService = connectClient(WaitService);
 
 type ContextUsageListener = (chatId: string, usage: { used: number; limit: number } | null) => void;
 
-export type TranscriptNavigation = {
-  canJumpToBottom: boolean;
-  jumpToBottom: () => void;
-};
+export type { TranscriptNavigation };
 type NavigationListener = (chatId: string, navigation: TranscriptNavigation | null) => void;
 
 export function Conversation({
@@ -80,20 +67,27 @@ export function Conversation({
   readOnly = false,
   active = true,
   preservePositionOnResize = false,
+  bottomInset = 0,
   onContextUsage,
   onSessionChange,
   onTranscriptNavigationChange,
   transcriptJumpControls,
+  onBranch,
+  onOpenThread,
 }: {
   chat: Chat;
   review?: { focus: ReviewFocus };
   readOnly?: boolean;
   active?: boolean;
   preservePositionOnResize?: boolean;
+  /** Screen below the message box, which the transcript scrolls through too. */
+  bottomInset?: number;
   onContextUsage?: ContextUsageListener;
   onSessionChange?: (chatId: string, session: ReturnType<typeof openConversation> | null) => void;
   onTranscriptNavigationChange?: NavigationListener;
   transcriptJumpControls?: ReactNode;
+  onBranch?: (chatId: string, messageId: string) => void;
+  onOpenThread?: OpenAgentThread;
 }) {
   const chatId = chat.id;
   const [session, setSession] = useState<ReturnType<typeof openConversation>>();
@@ -125,9 +119,12 @@ export function Conversation({
       readOnly={readOnly}
       active={active}
       preservePositionOnResize={preservePositionOnResize}
+      bottomInset={bottomInset}
       onContextUsage={onContextUsage}
       onTranscriptNavigationChange={onTranscriptNavigationChange}
       transcriptJumpControls={transcriptJumpControls}
+      onBranch={onBranch}
+      onOpenThread={onOpenThread}
     />
   ) : null;
 }
@@ -139,9 +136,12 @@ function Transcript({
   readOnly,
   active,
   preservePositionOnResize,
+  bottomInset,
   onContextUsage,
   onTranscriptNavigationChange,
   transcriptJumpControls,
+  onBranch,
+  onOpenThread,
 }: {
   session: ReturnType<typeof openConversation>;
   chat: Chat;
@@ -149,34 +149,24 @@ function Transcript({
   readOnly: boolean;
   active: boolean;
   preservePositionOnResize: boolean;
+  bottomInset: number;
   onContextUsage?: ContextUsageListener;
   onTranscriptNavigationChange?: NavigationListener;
   transcriptJumpControls?: ReactNode;
+  onBranch?: (chatId: string, messageId: string) => void;
+  onOpenThread?: OpenAgentThread;
 }) {
   const colors = usePalette();
   const largeText = useLargeText();
+  const { fontScale } = useWindowDimensions();
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const status = useSyncExternalStore(session.subscribe, session.getConnectionStatus);
   const error = useSyncExternalStore(session.subscribe, session.getError);
   const [text, setText] = useState("");
-  const list = useRef<FlatList<(typeof messages)[number]>>(null);
-  const {
-    followLatest,
-    gesture,
-    canJumpToBottom,
-    track,
-    hold: holdTranscript,
-    goToEnd,
-    gestures,
-  } = useTranscriptFollow(list);
-  const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingJump = useRef<{ id: string; attempts: number } | null>(null);
-  const cancelJump = useCallback(() => {
-    if (retry.current) clearTimeout(retry.current);
-    retry.current = null;
-    pendingJump.current = null;
-  }, []);
-  useEffect(() => cancelJump, [cancelJump]);
+  const [dockHeight, setDockHeight] = useState(0);
+  const composer = useRef<ComponentRef<typeof TextInput>>(null);
+  const [replyTo, setReplyTo] = useState<{ open: boolean; text: string }>();
+  const list = useRef<TranscriptListHandle>(null);
   const [model, setModel] = useState<(ModelSelection & { workflow: string }) | null>(null);
   const [options, setOptions] = useState<{
     workflow: string;
@@ -255,6 +245,7 @@ function Transcript({
     refetchOnWindowFocus: "always",
   });
   const control = runControl(current);
+  const runPaused = control === "resume";
   const activity = current.activity;
   const running = activity === ChatActivity.RUNNING;
   const runLabel = running ? "Thinking" : activityLabel[activity];
@@ -389,191 +380,30 @@ function Transcript({
     chat.id,
     active && canInspectToolBodies && !!current.unread && !state.syncPending,
   );
-  // Fold keys outlive each rebuild, so an older page does not remount a fold.
-  const [foldKeys] = useState(createFoldKeys);
-  const viewer = !!current.viewerAccess;
-  const timeline = useMemo(
-    () => transcriptRows(state, { ownerDetails: canInspectToolBodies, viewer, foldKeys }),
-    [state, canInspectToolBodies, viewer, foldKeys],
-  );
-  const projectQuestion = useMemo(
-    () => (canInspectToolBodies ? questionProjection(state) : undefined),
-    [state, canInspectToolBodies],
-  );
-  // A bounded, chat-scoped snapshot; absence from a page is never evidence of
-  // absence. The SDK does not expose the waits refetch event, so do not claim
-  // an open snapshot is still live or poll in the background.
-  const canReadWaitDetails =
-    canInspectToolBodies &&
-    !!meta.data &&
-    current.accessLevel === undefined &&
-    state.chatId === chat.id;
-  const waitSnapshot = useQuery({
-    queryKey: ["chat-waits-snapshot", chat.id],
-    enabled: canReadWaitDetails && !!chat.id && timeline.some((row) => row.surfacedWait),
-    queryFn: ({ signal }) => waitService.listWaits({ chatId: chat.id, pageSize: 100 }, { signal }),
-    refetchOnWindowFocus: "always",
+  const messages = useTranscriptRows(state, current, {
+    ownerDetails: canInspectToolBodies,
+    // A bounded snapshot of the chat's waits is the owner's to read.
+    waits: canInspectToolBodies && !!meta.data && current.accessLevel === undefined,
+    runPaused,
   });
-  const waitsByCall = useMemo(() => {
-    const index = new Map<string, Wait | null>();
-    if (!canReadWaitDetails || waitSnapshot.isError) return index;
-    for (const wait of waitSnapshot.data?.waits ?? []) {
-      if (wait.chatId !== chat.id || !wait.toolCallId) continue;
-      index.set(wait.toolCallId, index.has(wait.toolCallId) ? null : wait);
-    }
-    return index;
-  }, [canReadWaitDetails, chat.id, waitSnapshot.data, waitSnapshot.isError]);
   const fetchBodies = useCallback(
     (ids: string[], options?: { signal?: AbortSignal }) =>
       session.fetchContentBlockBodies(ids, options),
     [session],
   );
-  const {
-    chatId: stateChatId,
-    messages: stateMessages,
-    streaming,
-    threads,
-    toolCalls,
-    workflowStatus,
-  } = state;
-  const projectSpawn = useMemo(
-    () =>
-      canInspectToolBodies
-        ? spawnProjection({
-            chatId: stateChatId,
-            messages: stateMessages,
-            streaming,
-            threads,
-            toolCalls,
-            workflowStatus,
-          })
-        : undefined,
-    [
-      canInspectToolBodies,
-      stateChatId,
-      stateMessages,
-      streaming,
-      threads,
-      toolCalls,
-      workflowStatus,
-    ],
-  );
+  const { threads, workflowStatus } = state;
   const roster = useMemo(
     () =>
-      canInspectToolBodies ? activeSpawns({ chatId: stateChatId, threads, workflowStatus }) : [],
-    [canInspectToolBodies, stateChatId, threads, workflowStatus],
-  );
-  const messages = useMemo(() => {
-    return timeline.flatMap((message) => {
-      const { work } = message;
-      const prompt =
-        message.surfaced === "machine"
-          ? current.noMachine
-            ? "The agent needs a machine. Connect one in the web app."
-            : "The agent asked for a machine."
-          : message.surfaced === "automation"
-            ? "Automation drafted. Review and create it in the web app."
-            : undefined;
-      const spawn = projectSpawn?.(message);
-      const question = projectQuestion?.(message);
-      const waitCall = message.surfacedWait ? message.contentBlocks[0]?.toolCallId : undefined;
-      const storedWait = waitCall ? waitsByCall.get(waitCall) : undefined;
-      const wait = message.surfacedWait
-        ? {
-            title: storedWait?.title || "Wait",
-            status: storedWait
-              ? storedWait.state === WaitState.CANCELLED
-                ? "Cancelled"
-                : storedWait.state === WaitState.DELIVERED
-                  ? "Result delivered"
-                  : storedWait.state === WaitState.RESOLVED
-                    ? "Resolved"
-                    : storedWait.state === WaitState.OPEN
-                      ? "Registered"
-                      : "Status unknown"
-              : "Status unknown",
-          }
-        : undefined;
-      const { body } = message;
-      const unconfirmed = message.id.startsWith(FAILED_SEND_PREFIX);
-      if (
-        !body &&
-        message.attachments.length === 0 &&
-        !unconfirmed &&
-        !work &&
-        !spawn &&
-        !question &&
-        !wait &&
-        !prompt
-      )
-        return [];
-      return [
-        {
-          ...message,
-          unconfirmed,
-          spawn,
-          question,
-          wait,
-          prompt,
-        },
-      ];
-    });
-  }, [timeline, projectSpawn, projectQuestion, waitsByCall, current.noMachine]);
-
-  const messagesRef = useRef(messages);
-  useEffect(() => {
-    messagesRef.current = messages;
-  }, [messages]);
-  const restoreIndex = useCallback(
-    (id: string) => {
-      const index = messagesRef.current.findIndex((message) => message.id === id);
-      if (index < 0) return;
-      cancelJump();
-      pendingJump.current = { id, attempts: 0 };
-      list.current?.scrollToIndex({ index, animated: false, viewPosition: 0 });
-    },
-    [cancelJump],
-  );
-  const cancelIndexRecovery = useCallback(
-    (id: string) => {
-      if (pendingJump.current?.id === id) cancelJump();
-    },
-    [cancelJump],
-  );
-  const { cancelResize, onLayout, onScroll, onContentSizeChange, CellRendererComponent } =
-    useTranscriptViewport(
-      list,
-      followLatest,
-      restoreIndex,
-      cancelIndexRecovery,
-      preservePositionOnResize,
-    );
-  const updateScrollPosition = (nativeEvent: Parameters<typeof onScroll>[0]) => {
-    if (onScroll(nativeEvent)) return;
-    // Folding the Duo scrolls too, and says nothing about where to stay.
-    if (preservePositionOnResize && !gesture.current) return;
-    track(nativeEvent);
-  };
-  const hasMessages = messages.length > 0;
-  const jumpToBottom = useCallback(() => {
-    cancelJump();
-    cancelResize();
-    goToEnd(true);
-  }, [cancelJump, cancelResize, goToEnd]);
-  useEffect(() => {
-    onTranscriptNavigationChange?.(chat.id, hasMessages ? { canJumpToBottom, jumpToBottom } : null);
-  }, [chat.id, onTranscriptNavigationChange, canJumpToBottom, hasMessages, jumpToBottom]);
-  useEffect(
-    () => () => onTranscriptNavigationChange?.(chat.id, null),
-    [chat.id, onTranscriptNavigationChange],
+      canInspectToolBodies
+        ? activeSpawns({ chatId: chat.id, threads, workflowStatus }, runPaused)
+        : [],
+    [canInspectToolBodies, chat.id, threads, workflowStatus, runPaused],
   );
 
   async function send() {
     if (!canSend || sendInFlight.current || runInFlight.current) return;
     if (!pendingSend.current && !canConfigure && (activeModel || activeOptions)) return;
-    cancelJump();
-    cancelResize();
-    goToEnd(false);
+    list.current?.followLatest();
     const body = text.trim();
     const ids = uploads.attachmentIds;
     const scalarDraft = scalarRef.current.token === scalarToken ? scalarRef.current.values : {};
@@ -637,9 +467,31 @@ function Transcript({
     }
   }
 
-  const liveIndex = liveFoldIndex(messages, running, (message) => !!message.work);
-  const liveWorkId = messages[liveIndex]?.work?.id;
-  const showRunLabel = activity !== ChatActivity.ERROR && !liveWorkId;
+  function addQuote(markdown: string) {
+    pendingSend.current = null;
+    setText(withQuote(text, markdown));
+  }
+  function focusComposer() {
+    composer.current?.focus();
+    composer.current?.setSelection?.(text.length, text.length);
+  }
+
+  // Streaming is keyed by thread, so compare the messages themselves.
+  const liveIds = useMemo(
+    () => new Set(Object.values(state.streaming).map(({ id }) => id)),
+    [state.streaming],
+  );
+  // Only its owner can branch a chat, from a message the server holds.
+  const canBranch = canConfigure && !current.generalChat;
+  const savedIds = useMemo(
+    () =>
+      new Set(
+        state.messages.flatMap(({ id }) =>
+          isLocalOnlyMessageId(id) || liveIds.has(id) ? [] : [id],
+        ),
+      ),
+    [state.messages, liveIds],
+  );
   if (accessLost) {
     return (
       <View style={styles.conversation}>
@@ -650,7 +502,8 @@ function Transcript({
     );
   }
   return (
-    <View style={styles.conversation}>
+    // Kept as a real view: the dock looks for its list beside it.
+    <View collapsable={false} style={styles.conversation}>
       {statusMessage ? (
         <View style={styles.status}>
           <Text
@@ -669,328 +522,215 @@ function Transcript({
           ) : null}
         </View>
       ) : null}
-      <FlatList
+      <TranscriptList
         ref={list}
-        data={messages}
-        ListHeaderComponent={
-          state.pagination?.hasMore ? (
-            <Action
-              label="Load older messages"
-              colors={colors}
-              onPress={() => {
-                holdTranscript();
-                void session.loadOlder().catch(() => undefined);
-              }}
-            />
-          ) : undefined
+        id={chat.id}
+        rows={messages}
+        chat={current}
+        running={running}
+        runLabel={activity === ChatActivity.ERROR ? undefined : runLabel}
+        active={active}
+        preservePositionOnResize={preservePositionOnResize}
+        bottomInset={dockHeight}
+        fetchBodies={canInspectToolBodies ? fetchBodies : undefined}
+        older={
+          state.pagination?.hasMore
+            ? { load: () => void session.loadOlder().catch(() => undefined) }
+            : undefined
         }
-        ListFooterComponent={
-          runLabel && showRunLabel ? (
-            <ChatRunningIndicator label={runLabel} live={running && active} />
-          ) : undefined
-        }
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.transcript}
-        keyboardShouldPersistTaps="handled"
-        maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
-        CellRendererComponent={CellRendererComponent}
-        onLayout={onLayout}
-        {...gestures}
-        onScrollBeginDrag={(event) => {
-          cancelJump();
-          cancelResize();
-          gestures.onScrollBeginDrag(event);
-        }}
-        onScrollEndDrag={(event) => {
-          updateScrollPosition(event.nativeEvent);
-          gestures.onScrollEndDrag(event);
-        }}
-        onMomentumScrollEnd={({ nativeEvent }) => {
-          updateScrollPosition(nativeEvent);
-          gestures.onMomentumScrollEnd();
-        }}
-        onScroll={({ nativeEvent }) => updateScrollPosition(nativeEvent)}
-        onScrollToIndexFailed={({ index, averageItemLength }) => {
-          const pending = pendingJump.current;
-          if (!pending || pending.attempts >= 5) {
-            cancelJump();
-            return;
-          }
-          pending.attempts++;
-          // Jump near the unmeasured row, let the list render there, then retry.
-          list.current?.scrollToOffset({
-            offset: Math.max(0, averageItemLength * index),
-            animated: false,
-          });
-          if (retry.current) clearTimeout(retry.current);
-          retry.current = setTimeout(() => {
-            retry.current = null;
-            if (pendingJump.current !== pending) return;
-            const nextIndex = messagesRef.current.findIndex((message) => message.id === pending.id);
-            if (nextIndex < 0) return cancelJump();
-            list.current?.scrollToIndex({
-              index: nextIndex,
-              animated: false,
-              viewPosition: 0,
-            });
-          }, 100);
-        }}
-        scrollEventThrottle={32}
-        onContentSizeChange={(width, height) => {
-          onContentSizeChange(width, height);
-          if (followLatest.current) scrollToListEnd(list.current, false);
-        }}
-        onStartReached={() => {
-          if (state.pagination?.hasMore && !followLatest.current)
-            void session.loadOlder().catch(() => undefined);
-        }}
-        onStartReachedThreshold={0.25}
-        ListEmptyComponent={
+        empty={
           !state.syncPending ? (
             <Text style={[styles.empty, { color: colors.quiet }]}>No messages yet.</Text>
           ) : undefined
         }
-        renderItem={({ item }) => {
-          const isYou =
-            isPersonMessage(item) &&
-            (!item.authorUserId || (!current.viewerAccess && item.authorUserId === current.userId));
-          const label =
-            item.sender?.title ||
-            item.authorName ||
-            (isYou ? "You" : item.role === MessageRole.ASSISTANT ? "Agent" : "Participant");
-          if (item.kind === "notice" || item.kind === "compaction") {
-            const tone =
-              item.displayStyle === DisplayStyle.WARNING
-                ? colors.attention
-                : item.displayStyle === DisplayStyle.SUCCESS
-                  ? colors.success
-                  : colors.quiet;
-            return (
-              <Text selectable style={[styles.systemNote, { color: tone }]}>
-                {item.kind === "compaction"
-                  ? "Conversation continued from earlier context"
-                  : item.body}
-              </Text>
-            );
-          }
-          const time =
-            item.body &&
-            !item.continuation &&
-            item.role === MessageRole.ASSISTANT &&
-            item.kind === "message"
-              ? chatRecency(item.createdAt)
-              : "";
-          const work = item.work ? (
-            <WorkActivityFold
-              work={item.work}
-              isLive={active && item.work.id === liveWorkId}
-              onInspect={holdTranscript}
-              fetchBodies={canInspectToolBodies ? fetchBodies : undefined}
-            />
-          ) : null;
-          return (
-            <View style={styles.message}>
-              {!isYou &&
-              item.role === MessageRole.USER &&
-              (item.body || item.attachments.length > 0) ? (
-                <Text style={[styles.author, { color: colors.quiet }]}>{label}</Text>
-              ) : null}
-              {item.attachments.length > 0 ? (
-                <View style={[styles.attachments, isYou && styles.trailingAttachments]}>
-                  {item.attachments.map((attachment, index) => (
-                    <MessageAttachment key={attachment.id || index} attachment={attachment} />
-                  ))}
-                </View>
-              ) : null}
-              {item.body ? (
-                <View
-                  style={isYou ? [styles.yours, { backgroundColor: colors.surface }] : undefined}
-                >
-                  {item.role === MessageRole.ASSISTANT && item.kind === "message" ? (
-                    <AgentMarkdown content={item.body} />
-                  ) : (
-                    <Text selectable style={[styles.body, { color: colors.ink }]}>
-                      {item.body}
-                    </Text>
-                  )}
-                </View>
-              ) : null}
-              {time ? <Text style={[styles.meta, { color: colors.quiet }]}>{time}</Text> : null}
-              {item.unconfirmed ? (
-                <Text style={{ color: colors.danger }}>Send unconfirmed</Text>
-              ) : null}
-              {work}
-              {item.question ? (
-                <View style={{ gap: 8 }}>
-                  <Text style={{ color: colors.quiet }}>{item.question.status}</Text>
-                  {item.question.text ? <AgentMarkdown content={item.question.text} /> : null}
-                </View>
-              ) : null}
-              {item.wait ? (
-                <View accessibilityLabel={`${item.wait.title}: ${item.wait.status}`}>
-                  <Text style={{ color: colors.ink }}>{item.wait.title}</Text>
-                  <Text style={{ color: colors.quiet }}>{item.wait.status}</Text>
-                </View>
-              ) : null}
-              {item.prompt ? <Text style={{ color: colors.ink }}>{item.prompt}</Text> : null}
-              {item.spawn ? <SpawnActivityRow spawn={item.spawn} active={active} /> : null}
-            </View>
-          );
-        }}
+        onReplyToPart={
+          // A draft being sent is cleared once it is, and its quote with it.
+          canWrite && !sending
+            ? (row) =>
+                isFromAgent(row) || liveIds.has(row.messageId)
+                  ? undefined
+                  : () => {
+                      Keyboard.dismiss();
+                      setReplyTo({ open: true, text: row.prose });
+                    }
+            : undefined
+        }
+        onBranch={
+          onBranch && canBranch
+            ? ({ messageId }) =>
+                savedIds.has(messageId) ? () => onBranch(chat.id, messageId) : undefined
+            : undefined
+        }
+        onOpenThread={onOpenThread}
+        onNavigationChange={onTranscriptNavigationChange}
       />
-      {transcriptJumpControls}
-      {!current.viewerAccess ? (
-        <ChatActions
-          chatId={chat.id}
-          compact
-          readOnly={readOnly || meta.isError}
-          state={state}
-          pendingApprovals={readOnly || meta.isError ? [] : pendingApprovals.data?.approvals}
-          review={review}
-          webBaseUrl={webBaseUrl}
-          onQuestionAnswered={() => void refreshMetadata()}
+      {replyTo ? (
+        <ReplyToPartSheet
+          visible={replyTo.open}
+          text={replyTo.text}
+          onClose={() => setReplyTo({ ...replyTo, open: false })}
+          onReply={addQuote}
+          onReplied={focusComposer}
         />
       ) : null}
-      <View style={styles.footer}>
-        {roster.length ? <ActiveSpawnRoster agents={roster} active={active} /> : null}
-        {runError || runNotice ? (
-          <Text accessibilityRole="alert" style={[styles.footerItem, { color: colors.danger }]}>
-            {runError || runNotice}
-          </Text>
+      {transcriptJumpControls ? (
+        // Beside the dock, not in it: the blur covers only what is in there.
+        <View pointerEvents="box-none" style={[styles.jumps, { bottom: dockHeight }]}>
+          {transcriptJumpControls}
+        </View>
+      ) : null}
+      <ScrollDock
+        bottomInset={bottomInset}
+        onLayout={({ nativeEvent }) => setDockHeight(nativeEvent.layout.height)}
+      >
+        {!current.viewerAccess ? (
+          <ChatActions
+            chatId={chat.id}
+            compact
+            readOnly={readOnly || meta.isError}
+            state={state}
+            pendingApprovals={readOnly || meta.isError ? [] : pendingApprovals.data?.approvals}
+            review={review}
+            webBaseUrl={webBaseUrl}
+            onQuestionAnswered={() => void refreshMetadata()}
+          />
         ) : null}
-        <QueuedMessages
-          chatId={chat.id}
-          threadId={current.workflowId || ""}
-          enabled={
-            canWrite &&
-            !!meta.data &&
-            !meta.isPlaceholderData &&
-            current.accessLevel === undefined &&
-            !!current.workflowId
-          }
-          running={running && !state.pendingQuestions?.length}
-          status={status}
-          messages={state.messages.map((message) => message.id).join("|")}
-          onChanged={() => void refreshMetadata()}
-        />
-        {sendError ? (
-          <Text accessibilityRole="alert" style={[styles.footerItem, { color: colors.danger }]}>
-            {sendError}
-          </Text>
-        ) : null}
-        {readOnly || current.viewerAccess ? (
-          <Text style={[styles.footerItem, { color: colors.quiet }]}>
-            Read-only conversation. Open Reliant on the web to make changes.
-          </Text>
-        ) : (
-          <>
-            <AttachmentControls hidePicker state={uploads} disabled={sending || !canWrite} />
-            <View
-              style={[
-                styles.composer,
-                { backgroundColor: colors.background, borderColor: colors.border },
-              ]}
-            >
-              <ComposerOptions
-                chat={current}
-                disabled={sending || !canWrite}
-                canConfigure={canConfigure}
-                onAddAttachment={() => void uploads.pickFiles()}
-                onAddPhotos={() => void uploads.pickPhotos()}
-                selected={activeModel}
-                params={activeOptions?.params ?? {}}
-                selectedPresets={activeOptions?.presets ?? current.selectedPresets}
-                scalarInputs={scalarInputs}
-                scalarScopeKey={JSON.stringify([scalarScope, schemaKey])}
-                scalarDraft={scalarState.token === scalarToken ? scalarState.values : {}}
-                onScalarChange={(name, value) => {
-                  if (
-                    !canConfigure ||
-                    scalarRef.current.token !== scalarToken ||
-                    !fields[name] ||
-                    (value !== undefined && !validWorkflowScalar(fields[name], value))
-                  )
-                    return;
-                  const values = { ...scalarRef.current.values };
-                  if (value === undefined) delete values[name];
-                  else values[name] = value;
-                  scalarRef.current = { token: scalarToken, values };
-                  pendingSend.current = null;
-                  setScalarState({ token: scalarToken, values });
-                }}
-                onOptionsChange={(params, presets, replacesModel, presetKeys) => {
-                  pendingSend.current = null;
-                  if (replacesModel) setModel(null);
-                  if (presetKeys && scalarRef.current.token === scalarToken) {
+        <View pointerEvents="box-none" style={styles.footer}>
+          {canInspectToolBodies && onOpenThread ? (
+            <ActiveSpawnRoster agents={roster} active={active} onOpen={onOpenThread} />
+          ) : null}
+          {runError || runNotice ? (
+            <DockNote accessibilityRole="alert" style={{ color: colors.danger }}>
+              {runError || runNotice}
+            </DockNote>
+          ) : null}
+          <QueuedMessages
+            chatId={chat.id}
+            threadId={current.workflowId || ""}
+            enabled={
+              canWrite &&
+              !!meta.data &&
+              !meta.isPlaceholderData &&
+              current.accessLevel === undefined &&
+              !!current.workflowId
+            }
+            running={running && !state.pendingQuestions?.length}
+            status={status}
+            messages={state.messages.map((message) => message.id).join("|")}
+            onChanged={() => void refreshMetadata()}
+          />
+          {sendError ? (
+            <DockNote accessibilityRole="alert" style={{ color: colors.danger }}>
+              {sendError}
+            </DockNote>
+          ) : null}
+          {readOnly || current.viewerAccess ? (
+            <DockNote style={{ color: colors.quiet }}>
+              Read-only conversation. Open Reliant on the web to make changes.
+            </DockNote>
+          ) : (
+            <>
+              <AttachmentControls hidePicker state={uploads} disabled={sending || !canWrite} />
+              <InputSurface style={styles.composer}>
+                <ComposerOptions
+                  chat={current}
+                  disabled={sending || !canWrite}
+                  canConfigure={canConfigure}
+                  onAddAttachment={() => void uploads.pickFiles()}
+                  onAddPhotos={() => void uploads.pickPhotos()}
+                  selected={activeModel}
+                  params={activeOptions?.params ?? {}}
+                  selectedPresets={activeOptions?.presets ?? current.selectedPresets}
+                  scalarInputs={scalarInputs}
+                  scalarScopeKey={JSON.stringify([scalarScope, schemaKey])}
+                  scalarDraft={scalarState.token === scalarToken ? scalarState.values : {}}
+                  onScalarChange={(name, value) => {
+                    if (
+                      !canConfigure ||
+                      scalarRef.current.token !== scalarToken ||
+                      !fields[name] ||
+                      (value !== undefined && !validWorkflowScalar(fields[name], value))
+                    )
+                      return;
                     const values = { ...scalarRef.current.values };
-                    for (const key of presetKeys) delete values[key];
+                    if (value === undefined) delete values[name];
+                    else values[name] = value;
                     scalarRef.current = { token: scalarToken, values };
+                    pendingSend.current = null;
                     setScalarState({ token: scalarToken, values });
-                  }
-                  setOptions({
-                    workflow: workflowName,
-                    params,
-                    presets,
-                    presetDirty: !!presetKeys || !!activeOptions?.presetDirty,
-                  });
-                }}
-                onSelect={(selection) => {
-                  pendingSend.current = null;
-                  setModel({ ...selection, workflow: workflowName });
-                }}
-              >
-                <TextInput
-                  accessibilityLabel="Message"
-                  placeholder="Describe a task…"
-                  placeholderTextColor={colors.quiet}
-                  multiline
-                  value={text}
-                  editable={!sending && canWrite}
-                  onChangeText={(next) => {
-                    if (next !== text) pendingSend.current = null;
-                    setText(next);
                   }}
-                  style={[styles.input, largeText && styles.inputStacked, { color: colors.ink }]}
-                />
-                {control ? (
-                  <NativeIconButton
-                    name={control === "stop" ? "stop.fill" : "play.fill"}
-                    label={control === "stop" ? "Pause agent" : "Resume agent"}
-                    hint={runBusy ? "Updating run" : undefined}
-                    disabled={runBusy || sending || !canWrite}
-                    onPress={() => void changeRun()}
-                    // Always a filled circle; Send is the dark one once there is a draft.
-                    tone={canSend ? "default" : "primary"}
-                    size={15}
+                  onOptionsChange={(params, presets, replacesModel, presetKeys) => {
+                    pendingSend.current = null;
+                    if (replacesModel) setModel(null);
+                    if (presetKeys && scalarRef.current.token === scalarToken) {
+                      const values = { ...scalarRef.current.values };
+                      for (const key of presetKeys) delete values[key];
+                      scalarRef.current = { token: scalarToken, values };
+                      setScalarState({ token: scalarToken, values });
+                    }
+                    setOptions({
+                      workflow: workflowName,
+                      params,
+                      presets,
+                      presetDirty: !!presetKeys || !!activeOptions?.presetDirty,
+                    });
+                  }}
+                  onSelect={(selection) => {
+                    pendingSend.current = null;
+                    setModel({ ...selection, workflow: workflowName });
+                  }}
+                >
+                  <TextInput
+                    ref={composer}
+                    accessibilityLabel="Message"
+                    placeholder="Describe a task…"
+                    placeholderTextColor={colors.quiet}
+                    multiline
+                    value={text}
+                    editable={!sending && canWrite}
+                    onChangeText={(next) => {
+                      if (next !== text) pendingSend.current = null;
+                      setText(next);
+                    }}
+                    style={[
+                      styles.input,
+                      largeText && styles.inputStacked,
+                      // iOS can keep the height of a sent draft after its text is cleared.
+                      !text && !largeText && { maxHeight: 22 + 22 * fontScale },
+                      { color: colors.ink },
+                    ]}
                   />
-                ) : null}
-                <NativeIconButton
-                  name="arrow.up"
-                  label={running ? "Queue message for the agent’s next turn" : "Send message"}
-                  disabled={!canSend}
-                  onPress={() => void send()}
-                  tone="primary"
-                />
-              </ComposerOptions>
-            </View>
-          </>
-        )}
-      </View>
+                  {control ? (
+                    <NativeIconButton
+                      name={control === "stop" ? "stop.fill" : "play.fill"}
+                      label={control === "stop" ? "Pause agent" : "Resume agent"}
+                      hint={runBusy ? "Updating run" : undefined}
+                      disabled={runBusy || sending || !canWrite}
+                      onPress={() => void changeRun()}
+                      // Always a filled circle; Send is the dark one once there is a draft.
+                      tone={canSend ? "default" : "primary"}
+                      size={15}
+                    />
+                  ) : null}
+                  <NativeIconButton
+                    name="arrow.up"
+                    label={running ? "Queue message for the agent’s next turn" : "Send message"}
+                    disabled={!canSend}
+                    onPress={() => void send()}
+                    tone="primary"
+                  />
+                </ComposerOptions>
+              </InputSurface>
+            </>
+          )}
+        </View>
+      </ScrollDock>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   conversation: { flex: 1, minWidth: 0, minHeight: 0 },
-  transcript: {
-    flexGrow: 1,
-    paddingHorizontal: transcriptHorizontalPadding,
-    paddingVertical: 16,
-    gap: 16,
-    width: "100%",
-    maxWidth: transcriptMaxWidth,
-    alignSelf: "center",
-  },
   status: {
     paddingHorizontal: 16,
     minHeight: 34,
@@ -1001,31 +741,16 @@ const styles = StyleSheet.create({
   statusText: { flex: 1, minWidth: 140, paddingVertical: 6, fontSize: 13 },
   notice: { paddingHorizontal: 16, paddingVertical: 8, fontSize: 13 },
   empty: { textAlign: "center", padding: 24 },
-  message: { gap: 6, maxWidth: "100%" },
-  meta: { fontSize: 12, paddingTop: 2 },
-  attachments: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  trailingAttachments: { justifyContent: "flex-end" },
-
-  systemNote: { fontSize: 13, lineHeight: 19, paddingVertical: 4 },
-  yours: {
-    alignSelf: "flex-end",
-    maxWidth: "90%",
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 16,
-  },
-  author: { fontSize: 12, fontWeight: "600", marginBottom: 3 },
-  body: { fontSize: 16, lineHeight: 24 },
+  jumps: { position: "absolute", left: 0, right: 0, alignItems: "center" },
   footer: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, gap: 6 },
-  footerItem: { width: "100%", maxWidth: 720, alignSelf: "center" },
   composer: {
     width: "100%",
     maxWidth: 720,
     alignSelf: "center",
-    borderWidth: 1,
-    borderRadius: 16,
+    // Half the height of one line, so it is a capsule until the text wraps.
+    borderRadius: 27,
     minHeight: 54,
-    padding: 4,
+    padding: 5,
     gap: 2,
   },
   input: {

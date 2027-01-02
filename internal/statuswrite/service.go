@@ -83,7 +83,9 @@ func (s *service) UpdateWorkflowStatus(ctx context.Context, id string, status co
 // is not already Running, transition it to Running and emit an activity event.
 // Designed to be called from the activity wrapper so that any Temporal activity
 // execution automatically flips the chat into the active state.
-// Returns quickly with no DB writes when the workflow is already Running.
+// Returns quickly with no DB writes when the workflow is already Running. A
+// status written between the read and the write wins: it is newer than what
+// was corrected here.
 func (s *service) EnsureWorkflowRunning(ctx context.Context, workflowID, chatID string) {
 	if workflowID == "" {
 		return
@@ -104,7 +106,14 @@ func (s *service) EnsureWorkflowRunning(ctx context.Context, workflowID, chatID 
 		"chatID", chatID,
 		"currentStatus", wf.Status.Label(),
 	)
-	if err := s.UpdateWorkflowStatus(ctx, workflowID, core.Active()); err != nil {
+	err = s.deps.Tx.RunTx(ctx, statusWrite, func(txCtx context.Context) error {
+		swapped, err := s.deps.Workflows.CompareAndSwapWorkflowStatus(txCtx, workflowID, core.Active(), wf.Status)
+		if err != nil || !swapped || wf.ChatID == "" {
+			return err
+		}
+		return s.deps.Activity.EmitChatActivityIfChanged(txCtx, wf.ChatID)
+	})
+	if err != nil {
 		logging.WarnContext(ctx, "[EnsureWorkflowRunning] Failed to update workflow status",
 			"workflowID", workflowID,
 			"error", err,

@@ -23,6 +23,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/integrations/catalog"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
+	"github.com/reliant-labs/reliant/internal/integrations/ownmail"
 	"github.com/reliant-labs/reliant/internal/netguard/netguardtest"
 )
 
@@ -41,6 +42,9 @@ type fakeGmail struct {
 	email    string
 	history  uint64 // the mailbox's current history id
 	messages map[string]map[string]any
+	// lookupStatus answers reading a message, by id, with that failure
+	// although messages.list still names it.
+	lookupStatus map[string]int
 	// records is the history log: each entry is one history record.
 	records []historyRecord
 	// expiredBefore makes history.list 404 for any startHistoryId below it.
@@ -108,6 +112,10 @@ func (f *fakeGmail) serve(w http.ResponseWriter, r *http.Request) {
 		f.list(w, r.URL.Query())
 	case r.Method == "GET" && strings.HasPrefix(path, "/messages/"):
 		id := strings.TrimPrefix(path, "/messages/")
+		if status := f.lookupStatus[id]; status != 0 {
+			googleErr(w, status, "X", "x", "upstream said no")
+			return
+		}
 		m, ok := f.messages[id]
 		if !ok {
 			googleErr(w, 404, "NOT_FOUND", "notFound", "Requested entity was not found.")
@@ -218,7 +226,11 @@ func (f *fakeGmail) thread(w http.ResponseWriter, id string, q url.Values) {
 
 func (f *fakeGmail) list(w http.ResponseWriter, q url.Values) {
 	ids := make([]string, 0, len(f.messages))
-	for id := range f.messages {
+	for id, m := range f.messages {
+		// Of the search syntax, only the lookup of Reliant's mails.
+		if q.Get("q") == ownmail.Query && !ownmail.Mentions(fmt.Sprint(m["payload"])) {
+			continue
+		}
 		ids = append(ids, id)
 	}
 	sort.Sort(sort.Reverse(sort.StringSlice(ids)))

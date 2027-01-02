@@ -99,9 +99,39 @@ func (s *service) Converge(ctx context.Context, now time.Time, limit int) (Pass,
 			}
 		}
 	}
+	if err := s.convergeKeptApps(ctx, limit); err != nil {
+		return pass, err
+	}
 	pruned, err := store.PruneSettledAppDeletions(ctx, s.db, now.Add(-settledRetention), pruneBatch)
 	pass.Pruned = pruned
 	return pass, err
+}
+
+// convergeKeptApps makes the moves a delete or a restore did not get to: an
+// app a deleted project keeps gets its home, and a restored project gets back
+// the apps moved out of it. One that fails is logged and tried next pass.
+func (s *service) convergeKeptApps(ctx context.Context, limit int) error {
+	deleted, err := store.ProjectsWithKeptAppsToMove(ctx, s.db, limit)
+	if err != nil {
+		return err
+	}
+	for _, id := range deleted {
+		if err := store.RehomeKeptApps(ctx, s.db, id); err != nil {
+			logging.WarnContext(ctx, "project app deletion: could not move a deleted project's kept apps; the next pass retries",
+				"error", err, "project_id", id)
+		}
+	}
+	restored, err := store.ProjectsWithKeptAppsToReturn(ctx, s.db, limit)
+	if err != nil {
+		return err
+	}
+	for _, id := range restored {
+		if _, err := store.ReturnKeptApps(ctx, s.db, id); err != nil {
+			logging.WarnContext(ctx, "project app deletion: could not bring a restored project's apps back; the next pass retries",
+				"error", err, "project_id", id)
+		}
+	}
+	return nil
 }
 
 // notHeldElsewhere is r.Apps (each once) split into the ones to delete and
@@ -142,7 +172,9 @@ func (s *service) request(r Request) store.AppDeletionRequest {
 
 // attemptAndReport tries the project's due rows once, within inlineBudget,
 // and answers every row of the project (only those wanted onlyWant, when it is
-// set), with held reported as kept.
+// set), with held reported as kept. Each app is reported once: a held app that
+// has this delete's row (a repeated delete, once the app moved to its home) is
+// reported from the row.
 func (s *service) attemptAndReport(ctx context.Context, projectID string, held []string, onlyWant string) ([]AppResult, error) {
 	rows, err := store.ClaimAppDeletions(ctx, s.db, projectID, s.now(), attemptLease, 200)
 	if err != nil {
@@ -168,19 +200,31 @@ func (s *service) attemptAndReport(ctx context.Context, projectID string, held [
 	if err != nil {
 		return nil, err
 	}
+	isHeld := map[string]bool{}
+	for _, h := range held {
+		isHeld[h] = true
+	}
 	var out []AppResult
+	reported := map[string]bool{}
 	for _, row := range all {
 		if onlyWant != "" && row.Want != onlyWant {
+			continue
+		}
+		// An earlier restore's row says nothing about a hold there is now.
+		if isHeld[row.App] && row.Want == store.AppDeletionWantRestored {
 			continue
 		}
 		r := resultOf(row)
 		if r.Status == StatusNotHosted {
 			continue
 		}
+		reported[row.App] = true
 		out = append(out, r)
 	}
 	for _, h := range held {
-		out = append(out, AppResult{App: h, Status: StatusHeldElsewhere, Message: "another project of the organization still holds this app"})
+		if !reported[h] {
+			out = append(out, AppResult{App: h, Status: StatusHeldElsewhere, Message: "another project of the organization still holds this app"})
+		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].App < out[j].App })
 	return out, nil

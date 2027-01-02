@@ -16,6 +16,12 @@ export async function loadLastConversation(subject: string): Promise<string | nu
   }
 }
 
+/** Forget a chat the person put away, so the next launch does not reopen it. */
+export async function forgetLastConversation(subject: string, id: string): Promise<void> {
+  if ((await loadLastConversation(subject)) !== id) return;
+  await SecureStore.deleteItemAsync(keyFor(subject)).catch(() => undefined);
+}
+
 export async function saveLastConversation(subject: string, id: string): Promise<void> {
   if (Platform.OS === "web" || !validID(id)) return;
   // One opaque identifier, no message text or credentials. Restore always asks

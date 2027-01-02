@@ -1,11 +1,11 @@
 import type { ChatState } from "@reliantlabs/sdk/client";
 import { ToolCallStatus } from "../gen/reliant/v1/chat_pb";
 import { parseQuestion } from "./chat-action-questions";
-import type { TranscriptMessage } from "./transcript-rows";
+import type { TranscriptMessage, TranscriptState } from "./transcript-rows";
 import { heldMessages, toolCallOwners } from "./turn-work";
 
 /** Index once per state; only question updates authorize text, never tool bodies. */
-export function questionProjection(state: ChatState) {
+export function questionProjection(state: TranscriptState) {
   const owners = toolCallOwners(heldMessages(state));
   const questions = new Map<string, ChatState["asyncQuestions"][number] | null>();
   for (const question of [...state.pendingQuestions, ...state.asyncQuestions]) {

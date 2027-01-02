@@ -15,6 +15,7 @@ import (
 	"unicode"
 
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
+	"github.com/reliant-labs/reliant/internal/integrations/ownmail"
 )
 
 // attachment.get downloads one attachment of a message and stores it as a
@@ -88,6 +89,10 @@ func attachmentGet(ctx context.Context, call httpaction.ExecutorCall) (*httpacti
 	var m apiMessage
 	if err := c.doWith(ctx, lim, "GET", msgPath, url.Values{"format": {"full"}}, nil, &m); err != nil {
 		return attachmentFailure(err)
+	}
+	if withheld(&m) {
+		// A part can be the body itself, not only a file.
+		return &httpaction.Result{IsError: true, Content: ownmail.Notice}, nil
 	}
 	p := findPart(m.Payload, func(p *apiPart) bool { return partID != "" && p.PartID == partID })
 	if p == nil && attID != "" {

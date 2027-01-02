@@ -365,7 +365,7 @@ func (m *MockTx) RunTxCalls() []MockTxRunTxCall {
 var _ Tx = (*MockTx)(nil)
 
 // forge:section MockWorkflows
-// forge:hash=38da9f74f40c17f5e365d64a842eca76836e8c396171c6235cf9e091cde431ab
+// forge:hash=4d583bc7e7d3d24c45f2f20022a4ff8c1f0ec1c39e9ae0f5e0e1233a348fc0c6
 
 // MockWorkflows is a test mock for the Workflows interface.
 //
@@ -377,6 +377,7 @@ var _ Tx = (*MockTx)(nil)
 type MockWorkflows struct {
 	contractkit.Recorder
 	UpdateWorkflowStatusFunc               func(context.Context, string, core.WorkflowStatus) error
+	CompareAndSwapWorkflowStatusFunc       func(context.Context, string, core.WorkflowStatus, core.WorkflowStatus) (bool, error)
 	LoadWorkflowFunc                       func(context.Context, string) (*core.Workflow, error)
 	CascadeTerminalStatusToDescendantsFunc func(context.Context, string, core.WorkflowStopReason) error
 	ReapOrphanedWorkflowDescendantsFunc    func(context.Context) ([]core.ReapedWorkflow, error)
@@ -390,6 +391,15 @@ func (m *MockWorkflows) UpdateWorkflowStatus(ctx context.Context, id string, sta
 		return m.UpdateWorkflowStatusFunc(ctx, id, status)
 	}
 	return contractkit.MockNotSet("MockWorkflows", "UpdateWorkflowStatus")
+}
+
+// CompareAndSwapWorkflowStatus records the call and delegates to CompareAndSwapWorkflowStatusFunc when set.
+func (m *MockWorkflows) CompareAndSwapWorkflowStatus(ctx context.Context, id string, newStatus core.WorkflowStatus, expected core.WorkflowStatus) (bool, error) {
+	m.Recorder.Record("CompareAndSwapWorkflowStatus", ctx, id, newStatus, expected)
+	if m.CompareAndSwapWorkflowStatusFunc != nil {
+		return m.CompareAndSwapWorkflowStatusFunc(ctx, id, newStatus, expected)
+	}
+	return false, contractkit.MockNotSet("MockWorkflows", "CompareAndSwapWorkflowStatus")
 }
 
 // LoadWorkflow records the call and delegates to LoadWorkflowFunc when set.
@@ -445,6 +455,30 @@ func (m *MockWorkflows) UpdateWorkflowStatusCalls() []MockWorkflowsUpdateWorkflo
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
 		r.Status, _ = c.Args[2].(core.WorkflowStatus)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockWorkflowsCompareAndSwapWorkflowStatusCall is one recorded call of MockWorkflows.CompareAndSwapWorkflowStatus, one
+// field per parameter.
+type MockWorkflowsCompareAndSwapWorkflowStatusCall struct {
+	Ctx       context.Context
+	ID        string
+	NewStatus core.WorkflowStatus
+	Expected  core.WorkflowStatus
+}
+
+// CompareAndSwapWorkflowStatusCalls returns every recorded CompareAndSwapWorkflowStatus call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CompareAndSwapWorkflowStatus").
+func (m *MockWorkflows) CompareAndSwapWorkflowStatusCalls() []MockWorkflowsCompareAndSwapWorkflowStatusCall {
+	var out []MockWorkflowsCompareAndSwapWorkflowStatusCall
+	for _, c := range m.Recorder.Calls("CompareAndSwapWorkflowStatus") {
+		var r MockWorkflowsCompareAndSwapWorkflowStatusCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		r.NewStatus, _ = c.Args[2].(core.WorkflowStatus)
+		r.Expected, _ = c.Args[3].(core.WorkflowStatus)
 		out = append(out, r)
 	}
 	return out

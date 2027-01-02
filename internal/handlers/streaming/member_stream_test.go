@@ -45,9 +45,11 @@ func newSwitchableGrants(userID string, role core.ChatMemberRole) *switchableGra
 	return g
 }
 
-func (*switchableGrants) ProjectGrants(context.Context, string, []string) (map[string]bool, error) {
+func (*switchableGrants) ProjectGrants(context.Context, string, []string) (map[string]core.ProjectRole, error) {
 	return nil, nil
 }
+
+func (*switchableGrants) ProjectOwners(context.Context, string) ([]string, error) { return nil, nil }
 
 func (g *switchableGrants) ChatMemberRole(_ context.Context, _, userID string) (core.ChatMemberRole, error) {
 	g.asked.Add(1)

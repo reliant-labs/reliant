@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/attachment"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -113,4 +114,42 @@ func TestSaveMessage_AChatsOwnNeverReadsTheHistory(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, own, *blocks[0].Content)
 	require.EqualValues(t, 1, historyReads.Load())
+}
+
+// A first message holds an attachment of every type in the block the shared
+// rule names, and a note for one it names none for.
+func TestSaveMessage_HoldsEveryAttachmentType(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	now := time.Now().UTC()
+	chatID := uuid.NewString()
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, UserID: "test-user", ProjectID: "test-project", CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now})
+	require.NoError(t, err)
+
+	types := attachment.Types()
+	ids := make([]string, len(types))
+	for i, typ := range types {
+		ids[i] = uuid.NewString()
+		require.NoError(t, rowreads.Of(repo).CreateAttachment(ctx, &db.Attachment{
+			ID: ids[i], UserID: "test-user", Filename: "file", MimeType: "application/octet-stream", AttachmentType: string(typ), CreatedAt: now, UpdatedAt: now,
+		}))
+	}
+
+	msg, err := messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, chatID, int32(pb.MessageRole_MESSAGE_ROLE_USER), "", nil, ids, nil)
+
+	require.NoError(t, err)
+	blocks, err := rowreads.Of(repo).ListContentBlocks(ctx, msg.ID)
+	require.NoError(t, err)
+	require.Len(t, blocks, len(types))
+	for i, typ := range types {
+		want, ok := core.AttachmentBlockType(string(typ))
+		if !ok {
+			require.Equal(t, core.UnavailableAttachmentNote(ids[i]), *blocks[i].Content, typ)
+			continue
+		}
+		require.Equal(t, want, blocks[i].BlockType, typ)
+		require.Equal(t, ids[i], *blocks[i].Content, typ)
+	}
 }

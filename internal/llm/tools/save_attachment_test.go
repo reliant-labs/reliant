@@ -354,3 +354,23 @@ func TestExtensionMismatchWarning(t *testing.T) {
 		})
 	}
 }
+
+// The line a model gets for an attached video sends it here, and only here.
+func TestSaveAttachment_WritesAVideo(t *testing.T) {
+	repo := newFakeAttachmentRepo()
+	video := storedPNG(t, repo, "clip", "test-user")
+	video.Filename, video.MimeType, video.AttachmentType = "demo.mp4", "video/mp4", string(attachment.TypeVideo)
+	video.Content = []byte("\x00\x00\x00\x18ftypmp42\xff\xfe")
+	repo.stored["clip"] = video
+
+	recorder := &recordingDaemon{}
+	resp, err := (&saveAttachmentTool{repo: repo}).Execute(saveInChatCtx(t).WithDaemon(recorder), SaveAttachmentParams{AttachmentID: "clip", SaveTo: "demo.mp4"})
+	require.NoError(t, err)
+	require.False(t, resp.IsError, resp.Content)
+	assert.Equal(t, video.Content, recorder.content)
+
+	resp, err = (&ReadAttachmentTool{repo: repo}).Execute(saveInChatCtx(t), ReadAttachmentParams{AttachmentID: "clip"})
+	require.NoError(t, err)
+	assert.True(t, resp.IsError)
+	assert.Contains(t, resp.Content, "save_attachment")
+}

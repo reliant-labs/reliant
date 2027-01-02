@@ -158,7 +158,7 @@ func TestLinkAppToProject_CreatesWithoutRemote(t *testing.T) {
 	assert.Equal(t, 0, w.count(`SELECT count(*) FROM repos WHERE project_id = $1`, p.ID), "no repo")
 	assert.Equal(t, 1, w.count(`SELECT count(*) FROM worktrees WHERE project_id = $1 AND is_main`, p.ID))
 
-	created, err := store.ListProjectsCreatedForApps(context.Background(), w.env.ORM, []string{p.ID, "other"})
+	created, err := store.ListProjectsWithNoFolderToMake(context.Background(), w.env.ORM, []string{p.ID, "other"})
 	require.NoError(t, err)
 	assert.Equal(t, []string{p.ID}, created)
 }
@@ -191,12 +191,13 @@ func TestLinkAppToProject_AttachesByRemote_OwnersFirst(t *testing.T) {
 	assert.Equal(t, "remote", l.LinkedBy)
 	assert.False(t, l.Created)
 
-	// Another member's owner: the oldest project wins.
+	// A third person's deploy attaches to nobody else's: they get their own.
 	res = w.linkApp(shopApp(func(in *store.LinkAppToProjectInput) {
 		withRemote(in)
 		in.AppName, in.AppID, in.OwnerUserID = "shop-2", "app-2", "u-third"
 	}))
-	assert.Equal(t, "p-other", res.ProjectID)
+	assert.Equal(t, store.AppLinkCreated, res.Outcome)
+	assert.NotContains(t, []string{"p-other", "p-mine"}, res.ProjectID)
 }
 
 func TestLinkAppToProject_AttachesByOwnRepoName(t *testing.T) {
@@ -207,7 +208,7 @@ func TestLinkAppToProject_AttachesByOwnRepoName(t *testing.T) {
 	w.repo("r-parent-nested", "p-parent", "shop", "")
 	w.forgeApp("r-parent-nested", "", "shop")
 	// A project whose root forge.yaml names it does.
-	w.project("p-shop", "u-other", linkOrg)
+	w.project("p-shop", linkOwner, linkOrg)
 	w.repo("r-shop", "p-shop", "", "")
 	w.forgeApp("r-shop", "", "shop")
 
@@ -228,7 +229,7 @@ func TestLinkAppToProject_CorroboratedHintAttachesByCheckout(t *testing.T) {
 	w := newLinkWorld(t)
 	w.project("p-old", linkOwner, linkOrg) // older, a checkout of the remote
 	w.repo("r-old", "p-old", "", "https://github.com/acme/shop")
-	w.project("p-hinted", "u-other", linkOrg)
+	w.project("p-hinted", linkOwner, linkOrg)
 	w.repo("r-hinted", "p-hinted", "", "https://github.com/acme/fork")
 	w.forgeApp("r-hinted", "apps/web", "shop")
 
@@ -269,7 +270,7 @@ func TestLinkAppToProject_HeldByDeletedProject(t *testing.T) {
 	assert.Equal(t, 1, w.count(`SELECT count(*) FROM projects WHERE org_id = $1`, linkOrg), "no project created")
 
 	// A live candidate is attached ahead of a deleted one.
-	w.project("p-live", "u-other", linkOrg)
+	w.project("p-live", linkOwner, linkOrg)
 	w.repo("r-live", "p-live", "", "")
 	w.forgeApp("r-live", "", "shop")
 	res = w.linkApp(shopApp(nil))

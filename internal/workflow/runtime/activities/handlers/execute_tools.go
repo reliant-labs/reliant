@@ -104,6 +104,11 @@ type toolExecutionContext struct {
 	// daemonSelector specifies which daemon should execute tools.
 	// Set from the workflow or node daemon field. nil means use default resolution.
 	daemonSelector *toolexec.DaemonSelector
+	// machineRefused is why the call may not use a machine for the project it
+	// runs in, "" when it may (routeCallProject; for an agent whose own
+	// workspace it may not work in, loadToolExecutionContext). A tool that
+	// runs on the server carries it along (toolexec.ToolRequest.MachineRefused).
+	machineRefused string
 
 	// checkout is the machine the call runs on and the project's checkout
 	// there (resolveCallCheckout): the request's project root, and the main
@@ -203,8 +208,10 @@ func (a *ExecuteToolsActivity) loadToolExecutionContext(
 		case err != nil && tools.NeedsMachine(toolName):
 			return nil, err.Error()
 		case err != nil:
-			// As for an archived workspace above: it runs unbound.
+			// As for an archived workspace above: it runs unbound, and uses
+			// no machine for the primary in its place.
 			tec.worktree, tec.worktreeThreadBound = &rctx.WorktreeInfo{}, false
+			tec.machineRefused = err.Error()
 		case home != nil:
 			tec.chatPrimary, tec.project, project = project, home, home
 		}
@@ -301,6 +308,7 @@ func (tec *toolExecutionContext) buildToolRequest() *toolexec.ToolRequest {
 		GroupFolder:      tec.groupFolder,
 		Timeout:          toolexec.DefaultToolTimeout,
 		DaemonSelector:   tec.daemonSelector,
+		MachineRefused:   tec.machineRefused,
 		Repos:            tec.repos,
 		BoundParams:      tec.boundParams,
 		FileScope:        tec.fileScope,
@@ -311,9 +319,10 @@ func (tec *toolExecutionContext) buildToolRequest() *toolexec.ToolRequest {
 
 // chatID returns the chat ID for status emissions
 // actingUserID is the person a tool call executes as: the user its request
-// carries (buildToolRequest), and the one its run scope is bound to.
+// carries (buildToolRequest), and the one its run scope is bound to. It is the
+// chat's owner (authz.ChatMayUseMachine).
 func (tec *toolExecutionContext) actingUserID() string {
-	return tec.project.UserID
+	return tec.chat.UserID
 }
 
 func (tec *toolExecutionContext) getChatID() string {
@@ -1156,7 +1165,10 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 	// carried from call_llm: the executor's factory has none of its own, and
 	// a worker-local copy is what a restart used to lose.
 	if toolName == tools.ToolSkill && tec.project != nil {
-		skills := a.projectSkills(ctx, tec.project.ID, configMachine(ctx, a.machines, tec.project.UserID, tec.daemonSelector))
+		var skills []cfgpkg.StoredSkill
+		if authz.ChatMayUseMachine(ctx, tec.chat, tec.project) == nil {
+			skills = a.projectSkills(ctx, tec.project.ID, configMachine(ctx, a.machines, tec.actingUserID(), tec.daemonSelector))
+		}
 		ctx = tools.WithSkills(ctx, tools.WithServerSkills(skills, tools.CapabilitiesFrom(ctx)))
 	}
 

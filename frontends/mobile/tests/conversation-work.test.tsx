@@ -7,7 +7,6 @@ import { Action } from "../src/components/action";
 import { Conversation, type TranscriptNavigation } from "../src/components/conversation";
 import { WorkActivityFold, WorkActivityRow } from "../src/components/work-activity";
 import { ActiveSpawnRoster, SpawnActivityRow } from "../src/components/spawn-activity";
-import * as spawnActivity from "../src/lib/spawn-activity";
 import { ComposerOptions } from "../src/components/composer-options";
 import { InputSchema } from "../src/gen/reliant/v1/workflow_v2_pb";
 import { ChatRunningIndicator } from "../src/components/chat-running-indicator";
@@ -104,7 +103,11 @@ jest.mock("@tanstack/react-query", () => {
     useQueryClient: () => client,
   };
 });
-jest.mock("@reliantlabs/sdk/client", () => ({ FAILED_SEND_PREFIX: "failed:" }));
+jest.mock("@reliantlabs/sdk/client", () => ({
+  FAILED_SEND_PREFIX: "failed:",
+  isLocalOnlyMessageId: (id: string) => id.startsWith("failed:"),
+}));
+jest.mock("expo-clipboard", () => ({ setStringAsync: async () => true }));
 jest.mock("../src/lib/connect", () => ({ connectClient: () => ({}) }));
 jest.mock("../src/lib/chats", () => ({
   chats: { pauseChat: (args: { chatId: string }) => mockPause(args) },
@@ -431,8 +434,7 @@ it("offers older history even when the transcript is too short to scroll", async
   await act(async () => {
     tree = create(<Conversation chat={mockChat} />);
   });
-  const header = tree.root.findByType(FlatList).props.ListHeaderComponent;
-  expect(header.props.label).toBe("Load older messages");
+  const header = tree.root.findAllByType(Action).find((node) => node.props.label === "Load older messages")!;
   expect(mockLoadOlder).not.toHaveBeenCalled();
   await act(async () => header.props.onPress());
   expect(mockLoadOlder).toHaveBeenCalledTimes(1);
@@ -650,11 +652,11 @@ it("disables configuration until authoritative metadata arrives", async () => {
   act(() => tree.unmount());
 });
 
-it("shows owner spawn and independent roster, never to viewers, and handles terminal updates", async () => {
+it("shows spawns to everyone and the roster to the owner, and handles terminal updates", async () => {
   const originalMessages = mockState.messages;
   const originalThreads = mockState.threads;
   const originalWorkflows = mockState.workflowStatus;
-  const projection = jest.spyOn(spawnActivity, "spawnProjection");
+  const openThread = jest.fn();
   let tree!: ReturnType<typeof create>;
   try {
     mockState.messages = [
@@ -678,17 +680,17 @@ it("shows owner spawn and independent roster, never to viewers, and handles term
         chat_id: "chat",
         thread: "child",
         origin: "spawn",
-        title: "Research",
+        title: "Research from its thread",
         status: "running",
         created_at: "2026-01-01T00:00:00Z",
       },
     ] as unknown as typeof mockState.threads;
     mockMeta = mockChat; // Parent is idle; child remains visible.
     await act(async () => {
-      tree = create(<Conversation chat={mockChat} />);
+      tree = create(<Conversation chat={mockChat} onOpenThread={openThread} />);
     });
     expect(tree.root.findByType(ActiveSpawnRoster).props.agents).toMatchObject([
-      { name: "Research", status: "running" },
+      { name: "Research from its thread", status: "running" },
     ]);
     expect(tree.root.findAllByType(SpawnActivityRow).map((row) => row.props.spawn)).toContainEqual(
       expect.objectContaining({ name: "Research", status: "running" }),
@@ -697,22 +699,24 @@ it("shows owner spawn and independent roster, never to viewers, and handles term
     mockState.workflowStatus = {
       child: { status: "completed", timestamp: "2026-01-01T00:01:00Z" },
     };
-    await act(async () => tree.update(<Conversation chat={mockChat} />));
-    expect(tree.root.findAllByType(ActiveSpawnRoster)).toHaveLength(0);
+    await act(async () => tree.update(<Conversation chat={mockChat} onOpenThread={openThread} />));
+    expect(tree.root.findByType(ActiveSpawnRoster).props.agents).toEqual([]);
     expect(tree.root.findAllByType(SpawnActivityRow).map((row) => row.props.spawn)).toContainEqual(
       expect.objectContaining({ name: "Research", status: "completed" }),
     );
 
     for (const accessLevel of [undefined, ChatAccessLevel.VIEW, ChatAccessLevel.REPLY]) {
       mockMeta = { ...mockChat, viewerAccess: true, accessLevel } as Chat;
-      projection.mockClear();
-      await act(async () => tree.update(<Conversation chat={mockMeta!} />));
-      expect(tree.root.findAllByType(SpawnActivityRow)).toHaveLength(0);
+      await act(async () => tree.update(<Conversation chat={mockMeta!} onOpenThread={openThread} />));
+      // As on web: the row opens the agent's thread, the strip is the owner's.
+      const row = tree.root.findByType(SpawnActivityRow);
+      expect(row.props.spawn).toMatchObject({ id: "child", name: "Research from its thread" });
+      row.props.onOpen({ id: "child", name: "Research" });
+      expect(openThread).toHaveBeenLastCalledWith({ id: "child", name: "Research" });
       expect(tree.root.findAllByType(ActiveSpawnRoster)).toHaveLength(0);
-      expect(projection).not.toHaveBeenCalled();
       // Give each access level a fresh projection transition from owner.
       mockMeta = mockChat;
-      await act(async () => tree.update(<Conversation chat={mockChat} />));
+      await act(async () => tree.update(<Conversation chat={mockChat} onOpenThread={openThread} />));
     }
   } finally {
     if (tree) act(() => tree.unmount());
@@ -720,7 +724,6 @@ it("shows owner spawn and independent roster, never to viewers, and handles term
     mockState.threads = originalThreads;
     mockState.workflowStatus = originalWorkflows;
     mockMeta = mockChat;
-    projection.mockRestore();
   }
 });
 
@@ -768,6 +771,62 @@ it("publishes the jump to bottom, preserves the draft and resumes following", as
   expect(tree.root.findByType(TextInput).props.value).toBe("Draft");
   act(() => tree.unmount());
   expect(onNavigation).toHaveBeenLastCalledWith("chat", null);
+});
+
+it("is one line tall again once its draft is gone", async () => {
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<Conversation chat={mockChat} />);
+  });
+  const maxHeight = () =>
+    StyleSheet.flatten(tree.root.findByType(TextInput).props.style).maxHeight as number;
+  const empty = maxHeight();
+  await act(async () => tree.root.findByType(TextInput).props.onChangeText("One\nTwo\nThree"));
+  expect(maxHeight()).toBe(136);
+  await act(async () => tree.root.findByType(TextInput).props.onChangeText(""));
+  expect(maxHeight()).toBe(empty);
+  expect(empty).toBeLessThan(88);
+  act(() => tree.unmount());
+});
+
+it("stays at the end when the keyboard shortens the list, and only then", async () => {
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<Conversation chat={mockChat} bottomInset={34} />);
+  });
+  const list = tree.root.findByType(FlatList);
+  mockNativeEnd(list.instance);
+  const scrollToOffset = jest.fn();
+  (list.instance as unknown as { scrollToOffset: unknown }).scrollToOffset = scrollToOffset;
+  const layout = (height: number) =>
+    list.props.onLayout({ nativeEvent: { layout: { width: 400, height } } });
+  const at = (height: number, y: number) => ({
+    nativeEvent: {
+      contentOffset: { y },
+      contentSize: { height: 1000 },
+      layoutMeasurement: { width: 400, height },
+      velocity: { y: 0 },
+    },
+  });
+  act(() => {
+    list.props.onContentSizeChange(400, 1000);
+    layout(600);
+    list.props.onScroll(at(600, 400));
+  });
+  expect(scrollToOffset).not.toHaveBeenCalled();
+  act(() => {
+    // The scroll view can report its new height before layout does.
+    list.props.onScroll(at(300, 400));
+    layout(300);
+  });
+  expect(scrollToOffset.mock.calls).toEqual([[{ offset: 700, animated: true }]]);
+  act(() => {
+    list.props.onScrollBeginDrag(at(300, 700));
+    list.props.onScrollEndDrag(at(300, 100));
+    layout(600);
+  });
+  expect(scrollToOffset.mock.calls).toEqual([[{ offset: 700, animated: true }]]);
+  act(() => tree.unmount());
 });
 
 it("offers no jump in a chat with no messages", async () => {
