@@ -224,8 +224,9 @@ export function chatHandlers() {
     }),
     // No chat waits on a condition (the chat-waits overlay has one that does).
     ...serve(WaitService, { listWaits: () => ({ waits: [] }) }),
-    // Nobody has shared a chat with the org yet.
-    ...serve(SharingService, { listSharedChats: () => ({ chats: [] }) }),
+    // Nobody has shared a chat with the org, or invited Alex to one (the
+    // shared-with-you overlay has both).
+    ...serve(SharingService, { listSharedChats: () => ({ chats: [] }), listChatsGrantedToMe: () => ({ chats: [] }) }),
     ...serve(ApprovalService, {
       listApprovalsByChat: (req) => (req.chatId === MAIN ? { approvals: [cartTotalsApproval()], total: 1 } : { approvals: [], total: 0 }),
     }),

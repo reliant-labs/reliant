@@ -93,6 +93,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/runstart"
 	"github.com/reliant-labs/reliant/internal/secretexec"
 	"github.com/reliant-labs/reliant/internal/serveraction"
+	"github.com/reliant-labs/reliant/internal/statusnoticetools"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal"
 	"github.com/reliant-labs/reliant/internal/temporal/stopnudge"
@@ -734,6 +735,10 @@ type WorkerToolsFactoryDeps struct {
 	// manage_change; nil when self-hosted.
 	// forge:optional-dep
 	ChangeController tools.ChangeController
+	// StatusNoticeController lists and drafts status page notices for
+	// manage_status_notice; nil when self-hosted.
+	// forge:optional-dep
+	StatusNoticeController tools.StatusNoticeController
 	// MachineController acts on the user's machines for list_machines /
 	// manage_machine; nil when self-hosted.
 	// forge:optional-dep
@@ -784,6 +789,27 @@ func NewChangeController(d ChangeControllerDeps) tools.ChangeController {
 	}
 	return changetools.NewInstrumented(changetools.Deps{
 		Projects:     projectfacts.NewAppReads(d.DB),
+		ControlPlane: d.ControlPlane,
+	})
+}
+
+// StatusNoticeControllerDeps are what NewStatusNoticeController reads.
+type StatusNoticeControllerDeps struct {
+	DB           orm.Context
+	ControlPlane *configv1.ControlPlaneConfig
+}
+
+// NewStatusNoticeController is nil when self-hosted: status pages live in the
+// control plane, and the tool says so.
+//
+//forge:optional-component: status pages live in the control plane; a self-hosted worker has none
+//forge:root-only worker
+func NewStatusNoticeController(d StatusNoticeControllerDeps) tools.StatusNoticeController {
+	if !ControlPlaneEndpoint(d.ControlPlane).Hosted() {
+		return nil
+	}
+	return statusnoticetools.NewInstrumented(statusnoticetools.Deps{
+		Projects:     store.NewProjectExtStore(d.DB),
 		ControlPlane: d.ControlPlane,
 	})
 }
@@ -896,6 +922,9 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		// list_changes / get_change / manage_change run Forge Changes as the
 		// user, through the control plane's ChangesService.
 		ChangeController: d.ChangeController,
+		// manage_status_notice lists and drafts status page notices as the
+		// user, through the control plane's StatusService.
+		StatusNoticeController: d.StatusNoticeController,
 		// list_secrets lists hosted secret names as the user, through the
 		// control plane's ListUsableSecrets.
 		SecretLister: d.SecretLister,

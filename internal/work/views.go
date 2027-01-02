@@ -56,7 +56,10 @@ func (r *chatReader) mayReadRun(ctx context.Context, runID string) bool {
 	return err == nil && r.mayRead(ctx, run.ChatID)
 }
 
-// readableProjects is which of ids are the org's projects the actor may read.
+// readableProjects is which of ids are the org's projects the actor may read:
+// their own and those shared with the org. Being named on a project gives the
+// board nothing, because this same set is what a task may be linked to and
+// unlinked from, and a named person only reads.
 func (s *service) readableProjects(ctx context.Context, actor Actor, ids []string) (map[string]bool, error) {
 	out := map[string]bool{}
 	if len(ids) == 0 {
@@ -66,11 +69,12 @@ func (s *service) readableProjects(ctx context.Context, actor Actor, ids []strin
 	if err != nil {
 		return nil, err
 	}
+	viewing := authz.PrefetchProjectGrants(authz.WithViewerReads(ctx), actor.UserID, projects)
 	for _, p := range projects {
 		if p.OrgID == nil || *p.OrgID != actor.OrgID {
 			continue
 		}
-		if _, denied := authz.ReadProjectAccess(authz.WithViewerReads(ctx), actor.UserID, p); denied == nil {
+		if access, denied := authz.ReadProjectAccess(viewing, actor.UserID, p); denied == nil && !authz.ReadsProjectByGrantOnly(access, p) {
 			out[p.ID] = true
 		}
 	}

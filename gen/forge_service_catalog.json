@@ -745,6 +745,7 @@
         "SecretExecResolver",
         "SecretLister",
         "Sessions",
+        "StatusNoticeController",
         "StoredConfigProvider",
         "StreamingHub",
         "SyncingChecks",
@@ -77208,6 +77209,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.SharingService/ListChatsGrantedToMe",
+          "name": "ListChatsGrantedToMe",
+          "input": "reliant.v1.ListChatsGrantedToMeRequest",
+          "output": "reliant.v1.ListChatsGrantedToMeResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.SharingService/ListSharedChats",
           "name": "ListSharedChats",
           "input": "reliant.v1.ListSharedChatsRequest",
@@ -77389,6 +77400,29 @@
             "Description": "ListSharedProjects lists the projects other members shared with an\norganization the caller is a live member of, most recently active first,\neach with viewer_access set and without path."
           },
           {
+            "Name": "ListChatsGrantedToMe",
+            "InputType": "ListChatsGrantedToMeRequest",
+            "OutputType": "ListChatsGrantedToMeResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListChatsGrantedToMeRequest",
+            "OutputTypeFQ": "reliant.v1.ListChatsGrantedToMeResponse",
+            "InputProtoFile": "reliant/v1/sharing.proto",
+            "OutputProtoFile": "reliant/v1/sharing.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "reads only: lists chats the caller was invited to"
+            },
+            "Description": "ListChatsGrantedToMe lists the chats the caller was invited to (holds a\ngrant on, at any level) in an organization they are a live member of, most\nrecently active first: the \"Shared with you\" list. Never the caller's own\nand never an archived one. A chat also shared with the whole organization\nis listed here too, at the level of the grant. Each carries viewer_access\nand access_level, and leaves out what is the owner's alone (see\nChat.viewer_access). Empty while chat collaboration is off\n(chat_collaboration.enabled)."
+          },
+          {
             "Name": "SetWorkflowDraftSharing",
             "InputType": "SetWorkflowDraftSharingRequest",
             "OutputType": "SetWorkflowDraftSharingResponse",
@@ -77550,6 +77584,31 @@
               "Name": "caller_has_grant",
               "ProtoType": "bool",
               "IsOptional": false
+            }
+          ],
+          "ListChatsGrantedToMeRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "limit",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "offset",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
+          "ListChatsGrantedToMeResponse": [
+            {
+              "Name": "chats",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.Chat"
             }
           ],
           "ListSharedChatsRequest": [
@@ -78059,6 +78118,36 @@
               "kind": "bool"
             }
           ],
+          "reliant.v1.ListChatsGrantedToMeRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "limit",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "100"
+              }
+            },
+            {
+              "name": "offset",
+              "kind": "int32",
+              "validate": {
+                "gte": "0"
+              }
+            }
+          ],
+          "reliant.v1.ListChatsGrantedToMeResponse": [
+            {
+              "name": "chats",
+              "kind": "message",
+              "type_name": "reliant.v1.Chat",
+              "repeated": true
+            }
+          ],
           "reliant.v1.ListSharedChatsRequest": [
             {
               "name": "org_id",
@@ -78517,6 +78606,8 @@
           "reliant.v1.ChatSelection": "reliant/v1/chat.proto",
           "reliant.v1.ListChatMembersRequest": "reliant/v1/sharing.proto",
           "reliant.v1.ListChatMembersResponse": "reliant/v1/sharing.proto",
+          "reliant.v1.ListChatsGrantedToMeRequest": "reliant/v1/sharing.proto",
+          "reliant.v1.ListChatsGrantedToMeResponse": "reliant/v1/sharing.proto",
           "reliant.v1.ListSharedChatsRequest": "reliant/v1/sharing.proto",
           "reliant.v1.ListSharedChatsResponse": "reliant/v1/sharing.proto",
           "reliant.v1.ListSharedProjectsRequest": "reliant/v1/sharing.proto",
@@ -104590,6 +104681,18 @@
       "implementation_candidates": []
     },
     {
+      "id": "StatusNoticeController",
+      "name": "StatusNoticeController",
+      "kind": "provider",
+      "type": "github.com/reliant-labs/reliant/internal/llm/tools.StatusNoticeController",
+      "source": {
+        "path": "internal/app/providers_worker.go",
+        "symbol": "NewStatusNoticeController"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "StoredConfigProvider",
       "name": "StoredConfigProvider",
       "kind": "provider",
@@ -111541,6 +111644,19 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "StatusNoticeController",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "StoredConfigProvider",
       "field": "DB",
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
@@ -113926,6 +114042,19 @@
       ],
       "providers": [
         "SecretLister"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkerToolsFactory",
+      "field": "StatusNoticeController",
+      "interface": "github.com/reliant-labs/reliant/internal/llm/tools.StatusNoticeController",
+      "methods": [],
+      "candidates": [
+        "StatusNoticeController"
+      ],
+      "providers": [
+        "StatusNoticeController"
       ],
       "resolution": "composition_expression"
     },

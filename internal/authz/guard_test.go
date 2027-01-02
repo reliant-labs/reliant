@@ -359,6 +359,7 @@ var shareGuard = struct {
 		"internal/handlers/sharing/rpc_set_chat_visibility.go":         "decides who may change a shared chat",
 		"internal/handlers/sharing/rpc_set_project_visibility.go":      "decides who may change a shared project",
 		"internal/handlers/sharing/rpc_list_shared_chats.go":           "the shared list, in the viewer's shape",
+		"internal/handlers/sharing/rpc_list_chats_granted_to_me.go":    "the chats the caller was invited to, each decided once, in the viewer's shape",
 		"internal/handlers/sharing/rpc_list_shared_projects.go":        "the shared list, in the viewer's shape",
 		"internal/handlers/sharing/rpc_set_workflow_draft_sharing.go":  "decides who may change a shared saved workflow",
 		"internal/handlers/sharing/rpc_list_shared_workflow_drafts.go": "the shared list of saved workflows (pb.SharedWorkflowDraft: no source path, origin or version)",
@@ -377,6 +378,7 @@ var shareGuard = struct {
 	},
 	shareRPCs: []string{
 		"sharing.proto:ListChatMembers",
+		"sharing.proto:ListChatsGrantedToMe",
 		"sharing.proto:ListSharedChats",
 		"sharing.proto:ListSharedProjects",
 		"sharing.proto:ListSharedWorkflowDrafts",
@@ -465,7 +467,7 @@ func TestSharingReachesOnlyWhatIsListed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rpc := regexp.MustCompile(`(?m)^\s*rpc\s+(Set\w*Visibility|SetWorkflowDraftSharing|ListShared\w*|StreamOrgUpdates|\w+ChatMembers?)\s*\(`)
+	rpc := regexp.MustCompile(`(?m)^\s*rpc\s+(Set\w*Visibility|SetWorkflowDraftSharing|ListShared\w*|ListChatsGrantedToMe|StreamOrgUpdates|\w+ChatMembers?)\s*\(`)
 	var found []string
 	for _, p := range protos {
 		src, err := os.ReadFile(p)
@@ -607,7 +609,7 @@ var chatMemberReadersAllowed = map[string]string{
 
 // chatMemberAccess matches a use of chat_members: SQL naming the table, or the
 // store's API over it.
-var chatMemberAccess = regexp.MustCompile(`\bchat_members\b|\b(New)?ChatMemberExtStore\b|\bstore\.(ChatMember\w*|ListChatMembers|GetChatMember|ApplyChatMemberChange)\b`)
+var chatMemberAccess = regexp.MustCompile(`\bchat_members\b|\b(New)?ChatMemberExtStore\b|\bstore\.(NewGrants|ChatMember\w*|ListChatMembers|GetChatMember|ApplyChatMemberChange)\b`)
 
 // TestChatMembersReadOnlyInAuthzAndStore keeps the member rule in one place
 // (chat-collaboration.md §4.4), as TestNoVisibilityReadsOutsideAuthz does for
@@ -630,6 +632,47 @@ func TestChatMembersReadOnlyInAuthzAndStore(t *testing.T) {
 	for prefix := range chatMemberReadersAllowed {
 		if !seen[prefix] {
 			t.Errorf("chatMemberReadersAllowed[%q] reads chat_members no more: remove it", prefix)
+		}
+	}
+}
+
+// projectMemberReadersAllowed may read or write a project_members row: the
+// store that maps it, the rule itself, and the few that only remove rows or
+// wire the reader.
+var projectMemberReadersAllowed = map[string]string{
+	"internal/store/":                    "the one reader of project_members, and the merge, move and list queries",
+	"internal/authz/":                    "the rule itself (Grants)",
+	"internal/db/core/project_member.go": "the row's limit (core.MaxProjectMembers)",
+	"internal/accountpurge/":             "deletes a purged user's rows",
+	"internal/memory/scope.go":           "candidate projects for the Memory page, each then decided by ReadProjectAccess",
+	"internal/app/":                      "wires the store into authz (SetProcessGrants)",
+	"internal/viewertest/":               "the viewer-matrix fixture; imported by _test.go files only",
+}
+
+// projectMemberAccess matches a use of project_members: SQL naming the table,
+// or the store's API over it.
+var projectMemberAccess = regexp.MustCompile(`\bproject_members\b|\b(New)?ProjectMember(Ext)?Store\b|\bstore\.(NewGrants|ProjectGrants|ProjectMember\w*|\w+ProjectMember\w*)\b`)
+
+// TestProjectMembersReadOnlyInAuthzAndStore keeps the rule for people named on
+// a project in one place, as TestChatMembersReadOnlyInAuthzAndStore does for
+// chat members. Decide with ReadProjectAccess / ReadChatAccess instead.
+func TestProjectMembersReadOnlyInAuthzAndStore(t *testing.T) {
+	seen := map[string]bool{}
+	goSources(t, func(rel string, src []byte) {
+		if !projectMemberAccess.Match(src) {
+			return
+		}
+		for prefix := range projectMemberReadersAllowed {
+			if strings.HasPrefix(rel, prefix) {
+				seen[prefix] = true
+				return
+			}
+		}
+		t.Errorf("%s reads project_members: ask internal/authz (ReadProjectAccess, ReadChatAccess, ChatReadsProject) instead, or add it to projectMemberReadersAllowed with the reason", rel)
+	})
+	for prefix := range projectMemberReadersAllowed {
+		if !seen[prefix] {
+			t.Errorf("projectMemberReadersAllowed[%q] reads project_members no more: remove it", prefix)
 		}
 	}
 }

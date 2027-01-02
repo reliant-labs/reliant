@@ -16,10 +16,8 @@ import (
 
 // A context-window refusal reaching the activity boundary has already been
 // resent smaller by call_llm, so it is terminal; and it is decided by
-// identity, before the text rules. The "429 in a token count" case is the
-// point: the streaming rule treats "429" anywhere in a "failed to stream"
-// message as a transient status, and a token count can contain those digits.
-// What crosses to the workflow keeps the type, since Go identity does not
+// identity, before the text rules, which would end it without its type. What
+// crosses to the workflow keeps the type, since Go identity does not
 // survive serialization.
 func TestClassifyError_ContextOverflowIsTerminalByIdentity(t *testing.T) {
 	t.Parallel()
@@ -47,9 +45,11 @@ func TestClassifyError_ContextOverflowIsTerminalByIdentity(t *testing.T) {
 		})
 	}
 
-	// The control: without the identity, the "429" case reads as a transient
-	// streaming failure, so the case above is identity winning.
-	assert.False(t, isTerminal(classifyError(errors.New("failed to stream: 204291 tokens"))))
+	// The control: without the identity the same text ends as an ordinary
+	// terminal error, so the type above comes from identity.
+	var plain *temporal.ApplicationError
+	require.ErrorAs(t, classifyError(fmt.Errorf("failed to stream: %s", refusal)), &plain)
+	assert.Equal(t, "TerminalError", plain.Type())
 }
 
 // An overflow that outlived call_llm's resends is the user's to change: a user

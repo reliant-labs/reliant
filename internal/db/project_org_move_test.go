@@ -174,6 +174,8 @@ func TestMoveProjectOrg_RestampsWhatMovesAndLeavesWhatStays(t *testing.T) {
 	f.run("r-error", "c-error", core.Failed())
 	f.share(core.ShareKindProject, "p-move")
 	f.share(core.ShareKindChat, "c-shared")
+	// A person named on the project (project_members).
+	f.exec(`INSERT INTO project_members (project_id, user_id, granted_by) VALUES ('p-move', 'erin', $1)`, moveOwner)
 	// A person granted reply on one of its private chats (chat_members).
 	f.exec(`INSERT INTO chat_members (chat_id, user_id, role, granted_by) VALUES ('c-archived', 'dana', 'reply', $1)`, moveOwner)
 
@@ -184,6 +186,7 @@ func TestMoveProjectOrg_RestampsWhatMovesAndLeavesWhatStays(t *testing.T) {
 	f.run("r-stay", "c-stay", core.Completed())
 	f.share(core.ShareKindChat, "c-stay")
 	f.exec(`INSERT INTO chat_members (chat_id, user_id, role, granted_by) VALUES ('c-stay', 'dana', 'view', $1)`, moveOwner)
+	f.exec(`INSERT INTO project_members (project_id, user_id, granted_by) VALUES ('p-stay', 'erin', $1)`, moveOwner)
 	f.trigger("t-stay", "p-stay", true, nil)
 
 	// Triggers: enabled on the source org's bot, enabled on the owner's own
@@ -252,6 +255,11 @@ func TestMoveProjectOrg_RestampsWhatMovesAndLeavesWhatStays(t *testing.T) {
 	require.NotEmpty(t, events)
 	assert.Equal(t, core.ShareActionMoved, events[0].Action)
 	assert.Equal(t, moveSrc, events[0].OrgID)
+	// The named person's removal, naming whom.
+	assert.Zero(t, f.count(`SELECT count(*) FROM project_members WHERE project_id = 'p-move'`))
+	assert.Equal(t, 1, f.count(`SELECT count(*) FROM project_members WHERE project_id = 'p-stay'`), "a name on a project that stays stays")
+	assert.Equal(t, 1, f.count(`SELECT count(*) FROM share_events WHERE resource_kind = 'project' AND resource_id = 'p-move'
+		AND target_user_id = 'erin' AND action = $1 AND org_id = $2`, string(core.ShareActionMoved), moveSrc))
 	events, err = store.ListShareEvents(ctx, f.repo.ORM(), core.ShareKindChat, "c-shared")
 	require.NoError(t, err)
 	require.NotEmpty(t, events)
@@ -267,7 +275,7 @@ func TestMoveProjectOrg_RestampsWhatMovesAndLeavesWhatStays(t *testing.T) {
 	assert.Equal(t, core.ShareActionMoved, events[0].Action)
 	assert.Equal(t, moveSrc, events[0].OrgID)
 	assert.Equal(t, "dana", events[0].TargetUserID)
-	assert.Equal(t, shareEventsBefore+3, f.count(`SELECT count(*) FROM share_events`))
+	assert.Equal(t, shareEventsBefore+4, f.count(`SELECT count(*) FROM share_events`))
 	// The org feed (org-sharing S4) reports each unshare in the source org,
 	// so its members' shared lists drop the items, and says nothing to the
 	// target's.
@@ -295,7 +303,7 @@ func TestMoveProjectOrg_RestampsWhatMovesAndLeavesWhatStays(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, core.ProjectOrgMoveStateMoved, got.State)
 	assert.Equal(t, core.ProjectOrgMoveCounts{
-		Chats: 3, Runs: 4, Triggers: 4, TriggersPaused: 2, SharesCleared: 3, BindingsCleared: 1,
+		Chats: 3, Runs: 4, Triggers: 4, TriggersPaused: 2, SharesCleared: 4, BindingsCleared: 1,
 	}, got.Counts)
 
 	// A retried commit is a no-op that reports the move it made.

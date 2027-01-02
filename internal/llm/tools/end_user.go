@@ -96,6 +96,8 @@ var endUserToolClasses = buildEndUserToolClasses(map[endUserAccess][]string{
 		ToolListTriggerEvents, ToolListTriggers, ToolPauseTrigger, ToolStopChangeArm, ToolUpdateTriggerActivation,
 		// Changes and deploys, machines, waits on GitHub.
 		ToolChangeResults, ToolGetChange, ToolListChanges, ToolManageChange,
+		// The status page.
+		ToolManageStatusNotice,
 		ToolListMachines, ToolManageMachine, ToolManageMachinePool, ToolRequestMachine,
 		ToolCancelWait, ToolListWaits, ToolWaitFor,
 		// Memory, control of other runs, the Inbox list, worktrees.

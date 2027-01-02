@@ -50,7 +50,7 @@ func (collabDirectory) Membership(_ context.Context, userID, orgID string) (acce
 // collabContext is a request context in the scenario's org, as the API
 // listener's edge makes it: membership, the chat grants, a person's session.
 func collabContext(ctx context.Context, s *Stack) context.Context {
-	ctx = authz.WithGrants(authz.WithMembership(ctx, collabMembership{}), store.NewChatMemberExtStore(s.Repo.ORM()))
+	ctx = authz.WithGrants(authz.WithMembership(ctx, collabMembership{}), store.NewGrants(s.Repo.ORM()))
 	return auth.WithCredential(ctx, auth.CredentialSession)
 }
 
