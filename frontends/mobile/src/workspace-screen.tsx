@@ -818,10 +818,13 @@ function Agents({
   }
 
   // Read after a server call answers, when the screen or the tab may have changed since.
-  const onScreen = useRef<{ chatId?: string; visible: boolean }>({ visible: agentsVisible });
+  const onScreen = useRef<{ chatId?: string; screen?: Screen; visible: boolean }>({
+    visible: agentsVisible,
+  });
   useLayoutEffect(() => {
     onScreen.current = {
       chatId: screen === "conversation" ? selected?.id : undefined,
+      screen,
       visible: agentsVisible,
     };
     // Another organization's workspace may be showing once this one is gone.
@@ -831,6 +834,7 @@ function Agents({
   }, [screen, selected?.id, agentsVisible]);
   const commands = useChatCommands({
     isOpen: (chatId) => onScreen.current.visible && onScreen.current.chatId === chatId,
+    place: () => JSON.stringify(onScreen.current),
     leave: (chatId, gone) => {
       if (onScreen.current.chatId === chatId) {
         if (onScreen.current.visible) showScreen("new");

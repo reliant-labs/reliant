@@ -34,11 +34,14 @@ function failure(error: unknown, fallback: string): string {
  */
 export function useChatCommands({
   isOpen,
+  place,
   leave,
   show,
 }: {
   /** Whether this chat is the one on screen now. */
   isOpen: (chatId: string) => boolean;
+  /** What is on screen now, to tell whether the person has moved on. */
+  place: () => string;
   /** Take a chat off screen. `gone` also forgets it, along with its unsent draft. */
   leave: (chatId: string, gone: boolean) => void;
   show: (chat: Chat) => void;
@@ -83,9 +86,15 @@ export function useChatCommands({
 
   const restore = (chat: Chat, reopen = false) =>
     run(chat.id, "Couldn’t restore the chat. Try again.", async () => {
+      const from = place();
       await chats.updateChatState({ chatId: chat.id, state: ChatState.IDLE });
-      if (reopen) show({ ...chat, state: ChatState.IDLE });
-      setNotice({ message: "Chat restored" });
+      const restored = { ...chat, state: ChatState.IDLE };
+      const moved = place() !== from;
+      if (reopen && !moved) show(restored);
+      setNotice({
+        message: "Chat restored",
+        action: reopen && moved ? { label: "Open", onPress: () => show(restored) } : undefined,
+      });
     });
   const archiveNow = (chat: Chat) =>
     run(chat.id, "Couldn’t archive the chat. Try again.", async () => {
