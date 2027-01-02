@@ -60,6 +60,7 @@ import {
   transcriptMaxWidth,
   useTranscriptViewport,
 } from "./use-transcript-viewport";
+import { InputSurface } from "./text-field";
 
 const approvals = connectClient(ApprovalService);
 const waitService = connectClient(WaitService);
@@ -898,12 +899,7 @@ function Transcript({
         ) : (
           <>
             <AttachmentControls hidePicker state={uploads} disabled={sending || !canWrite} />
-            <View
-              style={[
-                styles.composer,
-                { backgroundColor: colors.background, borderColor: colors.border },
-              ]}
-            >
+            <InputSurface style={styles.composer}>
               <ComposerOptions
                 chat={current}
                 disabled={sending || !canWrite}
@@ -985,7 +981,7 @@ function Transcript({
                   tone="primary"
                 />
               </ComposerOptions>
-            </View>
+            </InputSurface>
           </>
         )}
       </View>
@@ -1035,10 +1031,10 @@ const styles = StyleSheet.create({
     width: "100%",
     maxWidth: 720,
     alignSelf: "center",
-    borderWidth: 1,
-    borderRadius: 16,
+    // Half the height of one line, so it is a capsule until the text wraps.
+    borderRadius: 27,
     minHeight: 54,
-    padding: 4,
+    padding: 5,
     gap: 2,
   },
   input: {

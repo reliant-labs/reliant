@@ -1,14 +1,5 @@
 import { useState } from "react";
-import {
-  ActivityIndicator,
-  Linking,
-  Pressable,
-  Share,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { ActivityIndicator, Linking, Pressable, Share, StyleSheet, Text, View } from "react-native";
 import type { SFSymbol } from "expo-symbols";
 
 import {
@@ -26,6 +17,7 @@ import { usePalette } from "../lib/theme";
 import { AgentRuns } from "./agent-runs";
 import { ChatSheet } from "./chat-sheet";
 import { NativeIcon, NativeIconButton } from "./native-icon";
+import { TextField } from "./text-field";
 
 function workflowStatus(state: WorkflowState, reason: WorkflowStopReason): string | undefined {
   if (state === WorkflowState.ACTIVE) return "Running";
@@ -268,12 +260,11 @@ export function ChatHeader({
         ) : null}
         {panel === "rename" ? (
           <>
-            <TextInput
+            <TextField
               accessibilityLabel="Chat title"
               value={draft}
               onChangeText={setDraft}
               editable={!saving && canRename}
-              style={[styles.input, { color: c.ink, borderColor: c.border }]}
             />
             <Pressable
               accessibilityRole="button"
@@ -333,10 +324,4 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, minWidth: 0 },
   rowLabel: { fontSize: 15, fontWeight: "500" },
   detail: { fontSize: 12, marginTop: 2 },
-  input: {
-    minHeight: 44,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-  },
 });
