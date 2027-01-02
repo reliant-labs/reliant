@@ -49,8 +49,8 @@ func TestResume_HeldChatIsNoRestart(t *testing.T) {
 	}
 }
 
-// A held chat's compaction is cancelled, whatever the run does. One that has
-// ended, or that Temporal does not know, is no error.
+// A held chat's compaction is cancelled, also when its row cannot be read. One
+// that has ended, or that Temporal does not know, is no error.
 func TestCancelCompaction(t *testing.T) {
 	t.Parallel()
 	compaction := core.CompactionWorkflowID("chat-1")
@@ -64,7 +64,7 @@ func TestCancelCompaction(t *testing.T) {
 		"under way":             {row: &db.Workflow{ID: compaction, Status: db.Active()}, cancelled: true},
 		"ended":                 {row: &db.Workflow{ID: compaction, Status: db.Completed()}},
 		"there never was one":   {rowErr: svcerr.NotFound("workflow")},
-		"its row is unreadable": {rowErr: errors.New("connection reset"), fails: true},
+		"its row is unreadable": {rowErr: errors.New("connection reset"), cancelled: true},
 		"gone from Temporal":    {row: &db.Workflow{ID: compaction, Status: db.Active()}, cancelErr: serviceerror.NewNotFound("gone"), cancelled: true},
 		"Temporal is away":      {row: &db.Workflow{ID: compaction, Status: db.Active()}, cancelErr: errors.New("away"), cancelled: true, fails: true},
 	} {
