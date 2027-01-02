@@ -40,6 +40,7 @@ func TestDbMessagesToMessages_PresentedImageIsNotReplayedToTheModel(t *testing.T
 			return atts[id], nil
 		},
 	}
+	repo.GetAttachmentsByIDsFunc = describedBy(repo.GetAttachmentFunc)
 
 	msgs, err := DbMessagesToMessages(context.Background(), []*db.Message{
 		{ID: "m", ChatID: "chat", Role: reliantv1.MessageRole_MESSAGE_ROLE_TOOL, ContextWindowID: "cw"},

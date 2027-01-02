@@ -1,5 +1,6 @@
 /**
- * Videos a tool produced, rendered as content in the conversation.
+ * Videos a tool produced or a person attached, rendered as content in the
+ * conversation.
  *
  * Sibling of MessageGeneratedImages, and deliberately not merged into it: an
  * image is fetched whole through gRPC and shown from a blob URL, but a clip can

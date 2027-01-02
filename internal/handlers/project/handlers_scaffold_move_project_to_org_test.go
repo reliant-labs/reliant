@@ -112,8 +112,22 @@ func (f *moveFixture) service(t *testing.T, gateOn bool) *project.Service {
 }
 
 func personIn(t *testing.T, m authz.Membership) context.Context {
-	return authz.WithCredentialKind(authz.WithMembership(project.AuthedContext(t), m), authz.CredentialKindPerson)
+	ctx := authz.WithGrants(authz.WithMembership(project.AuthedContext(t), m), soleOwners{})
+	return authz.WithCredentialKind(ctx, authz.CredentialKindPerson)
 }
+
+// soleOwners is a Grants over projects that have no one but their user_id.
+type soleOwners struct{}
+
+func (soleOwners) ChatMemberRole(context.Context, string, string) (core.ChatMemberRole, error) {
+	return "", nil
+}
+
+func (soleOwners) ProjectGrants(context.Context, string, []string) (map[string]core.ProjectRole, error) {
+	return nil, nil
+}
+
+func (soleOwners) ProjectOwners(context.Context, string) ([]string, error) { return nil, nil }
 
 func moveReq(projectID, to, from, key string) *connect.Request[pb.MoveProjectToOrgRequest] {
 	return connect.NewRequest(&pb.MoveProjectToOrgRequest{ProjectId: projectID, ToOrgId: to, ExpectedFromOrgId: from, RequestKey: key})

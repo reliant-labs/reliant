@@ -21,7 +21,7 @@ func TestStoppedSubAgentAndItsParamsCrossAContinueAsNew(t *testing.T) {
 	tracker.recordThreadInputOverride("agent", map[string]interface{}{"model": "gpt-5@openai"})
 
 	successor := &ChildWorkflowTracker{}
-	successor.seedStoppedSpawns(tracker.stoppedSpawnHandoffs())
+	successor.seedStoppedSpawns(nil, tracker.stoppedSpawnHandoffs())
 	successor.seedThreadInputOverrides(tracker.threadInputOverridesHandoff())
 
 	stopped := successor.stoppedSpawnFor("agent")

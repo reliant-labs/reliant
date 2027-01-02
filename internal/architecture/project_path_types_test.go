@@ -147,6 +147,11 @@ func projectNamed(x ast.Expr) bool {
 // projectPathReads counts the reads of a project's .Path in each function of
 // file, keyed "<rel>:<func>".
 func (ix *projectTypeIndex) projectPathReads(file *ast.File, rel string, into map[string]int) {
+	ix.projectFieldReads(file, rel, "Path", into)
+}
+
+// projectFieldReads is projectPathReads for any field of a project.
+func (ix *projectTypeIndex) projectFieldReads(file *ast.File, rel, field string, into map[string]int) {
 	q := fileProjectQualifiers(file, rel)
 	for _, decl := range file.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
@@ -243,7 +248,7 @@ func (ix *projectTypeIndex) projectPathReads(file *ast.File, rel string, into ma
 			return false
 		}
 		ast.Inspect(fn.Body, func(n ast.Node) bool {
-			if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "Path" && (isProject(sel.X) || projectNamed(sel.X)) {
+			if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == field && (isProject(sel.X) || projectNamed(sel.X)) {
 				into[rel+":"+fn.Name.Name]++
 			}
 			return true

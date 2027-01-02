@@ -357,7 +357,7 @@ func resolveRunExecutorContext(ctx context.Context, repo RunExecutorContextStore
 	// ProjectPath is resolved once the command's machine is final
 	// (resolveRunCheckout): it is that machine's checkout.
 	execCtx := RunExecutorContext{
-		UserID:      project.UserID,
+		UserID:      chat.UserID,
 		ChatID:      chatID,
 		ProjectID:   project.ID,
 		ProjectName: project.Name,

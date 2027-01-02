@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -42,6 +43,11 @@ type RunPlacements interface {
 	MoveRunMachinePlacement(ctx context.Context, p *core.RunMachinePlacement, fromDaemonID string) (*core.RunMachinePlacement, error)
 }
 
+// RunReader reads a run's row. store.WorkflowExtStore implements it.
+type RunReader interface {
+	LoadWorkflow(ctx context.Context, id string) (*core.Workflow, error)
+}
+
 // TxRunner runs fn in one transaction; the stores above join it through ctx.
 // *orm.Client implements it.
 type TxRunner interface {
@@ -57,6 +63,8 @@ type RunPlacer struct {
 	pools      RunPools
 	placements RunPlacements
 	tx         TxRunner
+	// runs reads whether a run is paused (WithRuns); nil is never.
+	runs RunReader
 }
 
 // NewRunPlacer builds a RunPlacer over its stores.
@@ -67,6 +75,13 @@ func NewRunPlacer(pools RunPools, placements RunPlacements, tx TxRunner) *RunPla
 // WithWaker lets the RunPlacer act on a Wake decision.
 func (p *RunPlacer) WithWaker(w Waker) *RunPlacer {
 	p.Placer.WithWaker(w)
+	return p
+}
+
+// WithRuns lets a paused run's wait wake no member and keep no place in the
+// queue (wait).
+func (p *RunPlacer) WithRuns(r RunReader) *RunPlacer {
+	p.runs = r
 	return p
 }
 
@@ -244,7 +259,7 @@ func (p *RunPlacer) placeOnPool(ctx context.Context, req RunRequest, from string
 			return named(PlaceRunOutput{Exhausted: true, Reason: d.Reason(pool.Name)}, pool), nil
 		}
 		if d.Kind != Run {
-			return p.wait(ctx, req, pool, d), nil
+			return p.wait(ctx, req, pool, d)
 		}
 		out, err := p.record(ctx, req, pool, d.Member, p.chatSlotGuard(pool, d.Member, req), from)
 		if errors.Is(err, errMemberBusy) {
@@ -252,11 +267,11 @@ func (p *RunPlacer) placeOnPool(ctx context.Context, req RunRequest, from string
 		}
 		var gated gatedError
 		if errors.As(err, &gated) {
-			return p.waitWith(ctx, req, pool, gated.reason), nil
+			return p.waitWith(ctx, req, pool, gated.reason)
 		}
 		return out, err
 	}
-	return p.waitWith(ctx, req, pool, WaitingPrefix+pool.Name+" (every free member was taken by a concurrent placement)"), nil
+	return p.waitWith(ctx, req, pool, WaitingPrefix+pool.Name+" (every free member was taken by a concurrent placement)")
 }
 
 // heldMembers is the set of pool's members on which the run's chat already
@@ -452,10 +467,15 @@ func (p *RunPlacer) record(ctx context.Context, req RunRequest, pool Pool, m Mem
 
 // wait answers a Queue or Wake decision: no member can take the run now.
 // Wake asks for the member to wake first (wake, then place); a wake that
-// fails waits too, saying why, and the next ask tries again.
-func (p *RunPlacer) wait(ctx context.Context, req RunRequest, pool Pool, d Decision) PlaceRunOutput {
+// fails waits too, saying why, and the next ask tries again. A paused run's
+// wait wakes nothing.
+func (p *RunPlacer) wait(ctx context.Context, req RunRequest, pool Pool, d Decision) (PlaceRunOutput, error) {
 	reason := d.Reason(pool.Name)
-	if d.Kind == Wake {
+	paused, err := p.paused(ctx, req.WorkflowID)
+	if err != nil {
+		return PlaceRunOutput{}, err
+	}
+	if d.Kind == Wake && !paused {
 		if err := p.Wake(ctx, pool.UserID, d.Member.DaemonID); err != nil {
 			reason = fmt.Sprintf("%s%s (could not wake %s: %v)", WaitingPrefix, pool.Name, d.Member.label(), err)
 		}
@@ -467,13 +487,39 @@ func (p *RunPlacer) wait(ctx context.Context, req RunRequest, pool Pool, d Decis
 // (Enroll): it holds its place while it waits, and is asked again by the
 // runtime (at most placeRunWaitMax apart, internal/workflow/runtime). An
 // enrollment that fails is logged and the run waits outside the queue, as
-// before the queue existed.
-func (p *RunPlacer) waitWith(ctx context.Context, req RunRequest, pool Pool, reason string) PlaceRunOutput {
+// before the queue existed. A paused run is not enrolled: it would hold a slot
+// back from the runs behind it that can work. The place it had counts for
+// WaiterTTL more, and is its own again if it is resumed before
+// WaiterForgetAfter.
+func (p *RunPlacer) waitWith(ctx context.Context, req RunRequest, pool Pool, reason string) (PlaceRunOutput, error) {
+	paused, err := p.paused(ctx, req.WorkflowID)
+	if err != nil {
+		return PlaceRunOutput{}, err
+	}
+	if paused {
+		return named(PlaceRunOutput{Waiting: true, Paused: true, Reason: reason}, pool), nil
+	}
 	if err := p.Enroll(ctx, pool, req.ProjectID, req.ask()); err != nil {
 		slog.WarnContext(ctx, "machine pool: could not enroll a waiting run in the pool's queue; it waits outside it",
 			"pool", pool.Name, "workflow_id", req.WorkflowID, "scope", req.Scope, "error", err)
 	}
-	return named(PlaceRunOutput{Waiting: true, Reason: reason}, pool)
+	return named(PlaceRunOutput{Waiting: true, Reason: reason}, pool), nil
+}
+
+// paused reports whether the run workflowID reads paused. One with no row is
+// not.
+func (p *RunPlacer) paused(ctx context.Context, workflowID string) (bool, error) {
+	if p.runs == nil {
+		return false, nil
+	}
+	run, err := p.runs.LoadWorkflow(ctx, workflowID)
+	if svcerr.IsNotFound(err) || (err == nil && run == nil) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read whether run %s is paused: %w", workflowID, err)
+	}
+	return run.Status == core.Paused(), nil
 }
 
 // named sets out's pool, for a named pool (a labels placement names none).

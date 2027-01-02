@@ -30,12 +30,15 @@ type helperFunc = func(ctx context.Context, self, dir string, p *hostProbe) (ove
 func withProbe(t *testing.T, slow, limit time.Duration, helper helperFunc) {
 	t.Helper()
 	_ = Available(selfPath(t))
+	// settle returns with probeMu held and the last probe over, its answer
+	// stored and its directory gone.
 	settle := func() {
-		probeMu.Lock()
-		p := lastProbe
-		probeMu.Unlock()
-		if p != nil {
-			testkit.Receive(t, "the end of the probe", p.removed)
+		var over *hostProbe
+		for probeMu.Lock(); lastProbe != over; probeMu.Lock() {
+			over = lastProbe
+			probeMu.Unlock()
+			testkit.Receive(t, "the probe's answer", over.answered)
+			testkit.Receive(t, "the end of the probe", over.removed)
 		}
 	}
 	settle()
@@ -55,8 +58,10 @@ func withProbe(t *testing.T, slow, limit time.Duration, helper helperFunc) {
 		return helper(ctx, self, dir, p)
 	}
 	probeSlow, probeLimit, helperProbe, lastProbe = slow, limit, inTurn, nil
+	probeMu.Unlock()
 	t.Cleanup(func() {
 		settle()
+		defer probeMu.Unlock()
 		probeSlow, probeLimit, helperProbe, removeProbeDir = savedSlow, savedLimit, savedHelper, savedRemove
 		probeAfterFunc, probePause = savedAfterFunc, savedPause
 		probeCauses.Clear()

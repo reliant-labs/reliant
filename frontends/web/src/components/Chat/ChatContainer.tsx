@@ -318,9 +318,11 @@ export function ChatContainer({
     }
   }, [chatId]);
 
-  // A run nobody watches shows remote images as text. So does a chat that has
-  // not loaded, which has not said yet what started it.
-  const blockRemoteImages = !currentChat || isUnattendedLaunchKind(currentChat.launchKind);
+  // A run nobody watches shows remote images as text, and so does a branch that
+  // carries such a run's history. So does a chat that has not loaded, which has
+  // not said yet what started it.
+  const blockRemoteImages =
+    !currentChat || currentChat.historyUnattended || isUnattendedLaunchKind(currentChat.launchKind);
 
   return (
     <BlockRemoteImagesContext.Provider value={blockRemoteImages}>

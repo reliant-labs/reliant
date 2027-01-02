@@ -120,7 +120,7 @@ func resumeStoppedSpawnFromDurableState(ctx workflow.Context, thread string, dep
 	tracker.beginStoppedLookup(thread)
 	workflow.Go(ctx, func(gCtx workflow.Context) {
 		defer tracker.endStoppedLookup(thread)
-		if !tracker.adoptStoppedSpawn(lookupStoppedSpawn(gCtx, deps.chatID, thread)) {
+		if !tracker.adoptStoppedSpawn(gCtx, lookupStoppedSpawn(gCtx, deps.chatID, thread)) {
 			return
 		}
 		resumeStoppedSpawn(gCtx, thread, deps)
@@ -195,7 +195,7 @@ func (t *ChildWorkflowTracker) stoppedLookupsInFlight() bool {
 // no stopped agent is remembered as such for this execution. What the
 // execution learned of the thread while the lookup ran wins over it: an agent
 // running again, or one it saw stop itself.
-func (t *ChildWorkflowTracker) adoptStoppedSpawn(h *SpawnHandoff) bool {
+func (t *ChildWorkflowTracker) adoptStoppedSpawn(ctx workflow.Context, h *SpawnHandoff) bool {
 	if h == nil {
 		return false
 	}
@@ -213,7 +213,7 @@ func (t *ChildWorkflowTracker) adoptStoppedSpawn(h *SpawnHandoff) bool {
 		t.notStopped[thread] = true
 		return false
 	}
-	t.seedStoppedSpawns([]SpawnHandoff{*h})
+	t.seedStoppedSpawns(ctx, []SpawnHandoff{*h})
 	return t.stoppedSpawnFor(thread) != nil
 }
 
@@ -265,7 +265,7 @@ func stoppedAgentsAwaitingResume(ctx workflow.Context, chatID, rootThread string
 	var stopped []SpawnHandoff
 	for _, thread := range candidates {
 		if tracker.needsStoppedLookup(thread, rootThread) {
-			tracker.adoptStoppedSpawn(lookupStoppedSpawn(ctx, chatID, thread))
+			tracker.adoptStoppedSpawn(ctx, lookupStoppedSpawn(ctx, chatID, thread))
 		}
 		if rec := tracker.stoppedSpawnFor(thread); rec != nil && !tracker.endsStoppedOnBudget(ctx, rec.handoff) {
 			stopped = append(stopped, rec.handoff)
@@ -294,7 +294,8 @@ func stoppedAgentsAwaitingResume(ctx workflow.Context, chatID, rootThread string
 // loop. Its root waits on them before its first turn — the turn that reads
 // what they report — unless the root itself was woken too, in which case
 // that wake gets its turn first. The other stopped agents, the load_tool
-// grants and the per-thread params cross as a continue-as-new carries them.
+// grants and the per-thread params cross as a continue-as-new carries them, and
+// with each stopped agent the budgets it set itself.
 func stoppedAgentsSuccessorInput(input WorkflowInput, awaiting []SpawnHandoff, tracker *ChildWorkflowTracker, rootWoken bool) WorkflowInput {
 	successor := lateWakeSuccessorInput(input)
 	// It continues the same logical run, so the activation carry it read
@@ -328,8 +329,8 @@ func stoppedAgentsSuccessorInput(input WorkflowInput, awaiting []SpawnHandoff, t
 	}
 	successor.Resume = &ResumeInput{
 		AwaitSpawnsFirst:      !rootWoken,
-		ResumeStopped:         awaiting,
-		StoppedSpawns:         remembered,
+		ResumeStopped:         tracker.withOwnBudgets(awaiting),
+		StoppedSpawns:         tracker.withOwnBudgets(remembered),
 		ToolGrants:            tracker.toolGrantsHandoff(),
 		AmbientMemoryExcluded: tracker.ambientMemoryHandoff(),
 		ThreadInputs:          tracker.threadInputOverridesHandoff(),
@@ -423,8 +424,9 @@ func (t *ChildWorkflowTracker) stoppedSpawnHandoffs() []SpawnHandoff {
 	return out
 }
 
-// seedStoppedSpawns restores the stopped sub-agents a predecessor carried.
-func (t *ChildWorkflowTracker) seedStoppedSpawns(handoffs []SpawnHandoff) {
+// seedStoppedSpawns restores the stopped sub-agents a predecessor carried, and
+// the budgets they set themselves.
+func (t *ChildWorkflowTracker) seedStoppedSpawns(ctx workflow.Context, handoffs []SpawnHandoff) {
 	for _, h := range handoffs {
 		if h.ToolCallID == "" || h.ChildThread == "" || h.ParentThread == "" {
 			continue
@@ -432,6 +434,9 @@ func (t *ChildWorkflowTracker) seedStoppedSpawns(handoffs []SpawnHandoff) {
 		if t.stoppedSpawns == nil {
 			t.stoppedSpawns = make(map[string]*detachedSpawnRecord)
 		}
+		t.seedOwnBudgets(ctx, h)
+		// From here the tracker counts them, and hands them on.
+		h.OwnBudgets = nil
 		t.stoppedSpawns[h.ChildThread] = &detachedSpawnRecord{
 			ToolCallID:   h.ToolCallID,
 			ParentThread: h.ParentThread,
@@ -614,12 +619,14 @@ func resumeStoppedSpawn(ctx workflow.Context, thread string, deps stoppedSpawnRe
 	prep.childExecContext.CPUTier = runCPUTierFrom(ctx)
 	// Live from this moment, so a second doorbell finds it running, and its
 	// parent's loop waits for its outcome.
+	budget := tracker.spawnBudgetScope(h)
 	tracker.registerDetachedSpawn(&detachedSpawnRecord{
 		ToolCallID:   h.ToolCallID,
 		ChatID:       deps.chatID,
 		ParentThread: h.ParentThread,
 		ChildThread:  h.ChildThread,
 		handoff:      h,
+		budget:       budget,
 	})
 	logger.Info("[SpawnResume] Resuming a sub-agent that stopped on a failure",
 		"childThread", h.ChildThread,
@@ -641,7 +648,7 @@ func resumeStoppedSpawn(ctx workflow.Context, thread string, deps stoppedSpawnRe
 			Origin:              model.ThreadOriginSpawn,
 			SpawnedByToolCallID: h.ToolCallID,
 		})
-		startDetachedSpawn(withBudgetScope(gCtx, tracker.spawnBudgetScope(h)), config, deps.chatID, h.ParentWorkflowID, h.ParentThread, deps.projectPath, deps.workflowInputs,
+		startDetachedSpawn(withBudgetScope(gCtx, budget), config, deps.chatID, h.ParentWorkflowID, h.ParentThread, deps.projectPath, deps.workflowInputs,
 			tracker, deps.makeThreadPauseCtrl, deps.makeThreadInterrupt, prep)
 	})
 	return true

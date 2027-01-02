@@ -19,6 +19,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/questions"
@@ -88,6 +89,11 @@ func (f pausedFixture) isMarked(t *testing.T) bool {
 
 func (f pausedFixture) systemNotes(t *testing.T) int {
 	t.Helper()
+	return f.systemNotesSaying(t, machineBackNote)
+}
+
+func (f pausedFixture) systemNotesSaying(t *testing.T, text string) int {
+	t.Helper()
 	n := 0
 	msgs, err := rowreads.Of(f.repo).ListMessages(f.ctx, f.chatID, db.MessageListOptions{})
 	require.NoError(t, err)
@@ -98,7 +104,7 @@ func (f pausedFixture) systemNotes(t *testing.T) int {
 		blocks, err := rowreads.Of(f.repo).ListContentBlocks(f.ctx, m.ID)
 		require.NoError(t, err)
 		for _, b := range blocks {
-			if b.Content != nil && *b.Content == machineBackNote {
+			if b.Content != nil && *b.Content == text {
 				n++
 			}
 		}
@@ -213,4 +219,25 @@ func TestResumePausedForMachine_FailedResumeKeepsTheMark(t *testing.T) {
 	require.Error(t, err)
 	assert.False(t, ok)
 	assert.True(t, f.isMarked(t))
+}
+
+// A chat whose owner doesn't own its project stays paused. It is not marked
+// again for the next connect to try, and it is told why, once.
+func TestResumePausedForMachine_NotInAProjectOfAnotherPerson(t *testing.T) {
+	t.Parallel()
+	f := newPausedFixture(t)
+	f.markBreakerPause(t)
+	_, err := f.repo.ORM().Bun().NewRaw(`UPDATE projects SET user_id = 'u-other' WHERE id = (SELECT project_id FROM chats WHERE id = ?)`, f.chatID).Exec(f.ctx)
+	require.NoError(t, err)
+
+	for range 2 {
+		ok, err := f.svc.ResumePausedForMachine(f.ctx, f.chatID)
+		require.NoError(t, err)
+		assert.False(t, ok)
+	}
+
+	assert.False(t, f.isMarked(t))
+	assert.Zero(t, f.pause.resumeCount())
+	assert.Zero(t, f.systemNotes(t), "the agent is not told its machine is back")
+	assert.Equal(t, 1, f.systemNotesSaying(t, authz.ErrChatNotProjectOwners.Error()))
 }

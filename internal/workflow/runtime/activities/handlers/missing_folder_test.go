@@ -299,10 +299,10 @@ func TestDescribeMissingFolder_ReadsTheProjectsRecords(t *testing.T) {
 		}
 	}
 
-	m := a.describeMissingFolder(ctx, project, "box-"+f.user, "/p/shop", "/p/shop")
+	m := a.describeMissingFolder(ctx, project.UserID, project, "box-"+f.user, "/p/shop", "/p/shop")
 	assert.Equal(t, `"box"`, m.machine)
 	assert.Equal(t, []string{`"laptop"`}, m.elsewhere)
 	assert.True(t, m.cloneable)
 	project.RemoteURL = nil
-	assert.False(t, a.describeMissingFolder(ctx, project, "box-"+f.user, "/p/shop", "/p/shop").cloneable)
+	assert.False(t, a.describeMissingFolder(ctx, project.UserID, project, "box-"+f.user, "/p/shop", "/p/shop").cloneable)
 }

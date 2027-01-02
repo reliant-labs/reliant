@@ -46,6 +46,7 @@ func TestDbMessagesToMessages_FoldsToolMediaIntoItsResult(t *testing.T) {
 			return atts[id], nil
 		},
 	}
+	repo.GetAttachmentsByIDsFunc = describedBy(repo.GetAttachmentFunc)
 
 	msgs, err := DbMessagesToMessages(context.Background(), []*db.Message{
 		{ID: "m", ChatID: "chat", Role: reliantv1.MessageRole_MESSAGE_ROLE_TOOL, ContextWindowID: "cw"},
@@ -90,6 +91,7 @@ func TestDbMessagesToMessages_OrphanToolMediaIsKept(t *testing.T) {
 			return &db.Attachment{MimeType: "image/png", Content: []byte("png")}, nil
 		},
 	}
+	repo.GetAttachmentsByIDsFunc = describedBy(repo.GetAttachmentFunc)
 	msgs, err := DbMessagesToMessages(context.Background(), []*db.Message{
 		{ID: "t", ChatID: "chat", Role: reliantv1.MessageRole_MESSAGE_ROLE_TOOL, ContextWindowID: "cw"},
 	}, repo)
@@ -112,6 +114,7 @@ func TestDbMessagesToMessages_UserImageStaysAPart(t *testing.T) {
 			return &db.Attachment{MimeType: "image/png", Content: []byte("png")}, nil
 		},
 	}
+	repo.GetAttachmentsByIDsFunc = describedBy(repo.GetAttachmentFunc)
 	msgs, err := DbMessagesToMessages(context.Background(), []*db.Message{
 		{ID: "u", ChatID: "chat", Role: reliantv1.MessageRole_MESSAGE_ROLE_USER, ContextWindowID: "cw"},
 	}, repo)

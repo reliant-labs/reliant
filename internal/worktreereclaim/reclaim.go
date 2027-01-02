@@ -45,6 +45,10 @@ type Reclaimer struct {
 	// (<home>/.reliant/worktrees). A path outside it is refused, and a missing
 	// Root means the volume is not there, not that its worktrees are gone.
 	Root string
+	// ScratchRoot is the directory the chats' scratch directories are in
+	// (scratch.go); "" means no checkout is in one. NewReclaimer sets
+	// DefaultScratchRoot.
+	ScratchRoot string
 	// Cwds reports process working directories; nil means ProcessCwds.
 	Cwds CwdSnapshot
 	// IdleFloor applies to automatic removal only.
@@ -122,7 +126,8 @@ type cachedSize struct {
 
 // NewReclaimer returns a Reclaimer rooted at root.
 func NewReclaimer(root string) *Reclaimer {
-	return &Reclaimer{Root: root, Cwds: ProcessCwds, IdleFloor: DefaultIdleFloor, Budget: DefaultBudget, ArchiveClockSkew: DefaultArchiveClockSkew,
+	scratch, _ := DefaultScratchRoot() // "" without a home directory, and then there is no scratch
+	return &Reclaimer{Root: root, ScratchRoot: scratch, Cwds: ProcessCwds, IdleFloor: DefaultIdleFloor, Budget: DefaultBudget, ArchiveClockSkew: DefaultArchiveClockSkew,
 		PRMerged: GitHubPRMerged, FetchBase: FetchBaseBranch, ProcessUse: CheckProcessUse}
 }
 

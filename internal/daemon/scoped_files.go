@@ -37,6 +37,9 @@ func WithFileScope(c Client, scope *daemonpolicy.FileScope) Client {
 		return &scoped
 	case *LocalClient:
 		return scopedLocalClient{Executor: c, scope: scope}
+	case refusedClient:
+		// It opens no file.
+		return c
 	}
 	return nil
 }

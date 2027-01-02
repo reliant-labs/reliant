@@ -132,7 +132,8 @@ func (r *Reclaimer) finishDisposal(ctx context.Context, e *SweepEntry, q, orig, 
 
 // recoverInterrupted settles what earlier passes' reclaims left behind
 // (needsRecovery), several at once, before anything else looks at their
-// repositories. In mode on an interrupted deletion is finished until finishBy.
+// repositories. In mode on an interrupted deletion is finished until finishBy,
+// except in a scratch directory with a KeepFile: what remains stays there.
 func (r *Reclaimer) recoverInterrupted(ctx context.Context, entries []SweepEntry, opts SweepOptions, dir string, finishBy time.Time) {
 	parked := interruptedOrder(entries)
 	jobs := make(chan int)
@@ -143,9 +144,13 @@ func (r *Reclaimer) recoverInterrupted(ctx context.Context, entries []SweepEntry
 			defer wg.Done()
 			for i := range jobs {
 				e, at := &entries[i], entries[i].Path
-				finish := opts.Mode == SweepOn && !opts.CaptureOnly && time.Now().Before(finishBy)
+				kept := r.scratchKeep(at)
+				finish := opts.Mode == SweepOn && !opts.CaptureOnly && kept == "" && time.Now().Before(finishBy)
 				r.recoverReclaim(ctx, e, dir, finish)
 				if e.Outcome == OutcomeSweepHeld {
+					if kept != "" {
+						e.Detail = kept + "; " + e.Detail
+					}
 					// Measured afresh: a deletion that stopped has shrunk it.
 					e.Bytes, _ = DirSize(ctx, at)
 				}

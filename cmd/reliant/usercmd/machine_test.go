@@ -31,8 +31,10 @@ type fakeDaemons struct {
 	controlplanev1connect.UnimplementedDaemonServiceHandler
 	bearer  string
 	resized []string
-	resumed []string
-	renamed []string
+	// afterResize is the machine's status after a resize.
+	afterResize controlplanev1.DaemonStatus
+	resumed     []string
+	renamed     []string
 }
 
 func (f *fakeDaemons) UpdateDaemon(_ context.Context, req *connect.Request[daemonv1.UpdateDaemonRequest]) (*connect.Response[daemonv1.UpdateDaemonResponse], error) {
@@ -55,7 +57,7 @@ func (f *fakeDaemons) ListDaemons(_ context.Context, req *connect.Request[daemon
 
 func (f *fakeDaemons) ResizeDaemon(_ context.Context, req *connect.Request[daemonv1.ResizeDaemonRequest]) (*connect.Response[daemonv1.ResizeDaemonResponse], error) {
 	f.resized = append(f.resized, req.Msg.GetDaemonId()+"="+machineSizeName(req.Msg.GetSize()))
-	return connect.NewResponse(&daemonv1.ResizeDaemonResponse{}), nil
+	return connect.NewResponse(&daemonv1.ResizeDaemonResponse{Daemon: &controlplanev1.Daemon{Status: f.afterResize}}), nil
 }
 
 func (f *fakeDaemons) ResumeDaemon(_ context.Context, req *connect.Request[daemonv1.ResumeDaemonRequest]) (*connect.Response[daemonv1.ResumeDaemonResponse], error) {
@@ -90,8 +92,16 @@ func TestMachineCommandsCallTheControlPlaneAsTheLogin(t *testing.T) {
 	assert.Contains(t, out, "suspended")
 	assert.Contains(t, out, "xl")
 
-	_, err = run("resize", "cicd", "2xl")
-	require.NoError(t, err)
+	for status, want := range map[controlplanev1.DaemonStatus]string{
+		controlplanev1.DaemonStatus_DAEMON_STATUS_PENDING:   "cicd (d-cicd) is now 2xl and is starting now.\n",
+		controlplanev1.DaemonStatus_DAEMON_STATUS_FAILED:    "cicd (d-cicd) is now 2xl. Saved, but the machine didn't start.\n",
+		controlplanev1.DaemonStatus_DAEMON_STATUS_SUSPENDED: "cicd (d-cicd) is now 2xl; it takes effect when it next starts.\n",
+	} {
+		fake.resized, fake.afterResize = nil, status
+		out, err = run("resize", "cicd", "2xl")
+		require.NoError(t, err)
+		assert.Equal(t, want, out)
+	}
 	_, err = run("start", "d-cicd")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"d-cicd=2xl"}, fake.resized)

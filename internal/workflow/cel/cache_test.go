@@ -125,6 +125,28 @@ func TestLRUIsBounded(t *testing.T) {
 	assert.Equal(t, 2, c.len())
 }
 
+// The keys' bytes are bounded together as well as the entries' number: a few
+// long expressions evict as many short ones do, and one over the whole bound
+// is not kept and evicts nothing.
+func TestLRUBoundsItsKeysBytes(t *testing.T) {
+	t.Parallel()
+	c := newLRU[int](100).boundKeys(10)
+	c.add("aaaa", 1)
+	c.add("bbbb", 2)
+	c.add("aaaa", 3) // replaced: counted once
+	assert.Equal(t, 2, c.len())
+	c.add("cccc", 4) // 12 bytes: evicts b, the least recently used
+	_, ok := c.get("bbbb")
+	assert.False(t, ok)
+	c.add("eleven bytes", 5)
+	_, ok = c.get("eleven bytes")
+	assert.False(t, ok)
+	assert.Equal(t, 2, c.len())
+	c.add("0123456789", 6) // fills the bound alone
+	assert.Equal(t, 1, c.len())
+	assert.Equal(t, 10, c.keyBytes)
+}
+
 // BenchmarkEvaluateValue measures one wfcel evaluation (edge conditions,
 // declared outputs and node config all come through here).
 func BenchmarkEvaluateValue(b *testing.B) {

@@ -66818,6 +66818,14 @@
               "name": "purge_after",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "home_project_id",
+              "kind": "string"
+            },
+            {
+              "name": "home_project_name",
+              "kind": "string"
             }
           ],
           "reliant.v1.ProjectCheckout": [
@@ -67781,7 +67789,8 @@
           "reliant.v1.ProjectMergeBlockerKind": [
             "PROJECT_MERGE_BLOCKER_KIND_UNSPECIFIED",
             "PROJECT_MERGE_BLOCKER_KIND_RUNNING_WORK",
-            "PROJECT_MERGE_BLOCKER_KIND_SAME_MACHINE"
+            "PROJECT_MERGE_BLOCKER_KIND_SAME_MACHINE",
+            "PROJECT_MERGE_BLOCKER_KIND_OTHER_OWNERS"
           ],
           "reliant.v1.ProjectOrgMoveState": [
             "PROJECT_ORG_MOVE_STATE_UNSPECIFIED",
@@ -67865,7 +67874,8 @@
           "reliant.v1.ProjectMergeBlockerKind": [
             0,
             1,
-            2
+            2,
+            3
           ],
           "reliant.v1.ProjectOrgMoveState": [
             0,

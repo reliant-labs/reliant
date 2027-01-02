@@ -17,7 +17,7 @@ export const IMAGE_EXTENSIONS = new Set([
   '.webp',
 ]);
 
-// Video containers the app can store and play back (generated clips).
+// Video containers the app can store and play back (generated or uploaded clips).
 export const VIDEO_EXTENSIONS = new Set([
   '.mp4',
   '.webm',
@@ -156,17 +156,17 @@ export function isTextFile(filename: string): boolean {
 export function getUnsupportedFileMessage(filename: string): string {
   const ext = getExtension(filename);
   if (!ext) {
-    return `Files without extensions are not supported. Supported: images (jpg, png, gif, webp) and text files (md, txt, json, code files, etc.)`;
+    return `Files without extensions are not supported. Supported: images (jpg, png, gif, webp), videos (mp4, webm, mov), PDFs and text files (md, txt, json, code files, etc.)`;
   }
-  return `File type "${ext}" is not supported. Supported: images (jpg, png, gif, webp) and text files (md, txt, json, code files, etc.)`;
+  return `File type "${ext}" is not supported. Supported: images (jpg, png, gif, webp), videos (mp4, webm, mov), PDFs and text files (md, txt, json, code files, etc.)`;
 }
 
 /**
  * Get MIME types for the file input accept attribute
  */
 export function getAcceptedMimeTypes(): string {
-  // Images
-  const imageMimes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+  // Images and videos
+  const mediaMimes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'video/mp4', 'video/webm', 'video/quicktime'];
   
   // Text - use wildcard for text/* and common extensions
   const textMimes = [
@@ -181,9 +181,10 @@ export function getAcceptedMimeTypes(): string {
   // Also include common extensions for file picker
   const extensions = [
     ...Array.from(IMAGE_EXTENSIONS),
+    ...Array.from(VIDEO_EXTENSIONS),
     ...Array.from(DOCUMENT_EXTENSIONS),
     ...Array.from(TEXT_EXTENSIONS),
   ];
 
-  return [...imageMimes, ...textMimes, ...extensions].join(',');
+  return [...mediaMimes, ...textMimes, ...extensions].join(',');
 }
