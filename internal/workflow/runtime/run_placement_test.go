@@ -8,10 +8,12 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
+	"go.temporal.io/sdk/workflow"
 	"google.golang.org/protobuf/encoding/protojson"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -325,23 +327,42 @@ func TestDynamicWorkflow_PlacementDoesNotCountPausedTime(t *testing.T) {
 	waiting := machinepool.PlaceRunOutput{Waiting: true, Reason: "waiting: every member is busy"}
 	paused := waiting
 	paused.Paused = true
-	run := func(t *testing.T, place func(waited time.Duration) machinepool.PlaceRunOutput) (*placementRecorder, time.Duration, error) {
+	run := func(t *testing.T, marked bool, place func(waited time.Duration) machinepool.PlaceRunOutput) (*placementRecorder, time.Duration, error) {
 		env := (&temporaltest.WorkflowTestSuite{}).NewTestWorkflowEnvironment()
 		start := env.Now()
+		asked := false
+		env.OnGetVersion(pausedPlacementWaitChangeID, workflow.DefaultVersion, workflow.Version(1)).
+			Return(func(string, workflow.Version, workflow.Version) workflow.Version {
+				asked = true
+				return 1
+			}).Maybe()
+		env.OnGetVersion(mock.Anything, mock.Anything, mock.Anything).
+			Return(func(_ string, _, newest workflow.Version) workflow.Version { return newest }).Maybe()
 		rec := setupPlacementEnv(t, env,
 			placementWorkflow(t, placementSeqYAML, map[string]*reliantv1.DaemonSelectorProto{"": {Pool: "builders"}}),
 			func(machinepool.PlaceRunInput, int) (machinepool.PlaceRunOutput, error) {
 				return place(env.Now().Sub(start)), nil
 			})
 		env.ExecuteWorkflow(DynamicWorkflow, placementInput(nil))
+		assert.Equal(t, marked, asked, "only a wait past the cap is marked")
 		return rec, env.Now().Sub(start), env.GetWorkflowError()
 	}
 	const day = 24 * time.Hour
 
 	t.Run("paused for three days, then placed", func(t *testing.T) {
 		t.Parallel()
-		_, _, err := run(t, func(waited time.Duration) machinepool.PlaceRunOutput {
+		_, _, err := run(t, true, func(waited time.Duration) machinepool.PlaceRunOutput {
 			if waited < 3*day {
+				return paused
+			}
+			return machinepool.PlaceRunOutput{DaemonID: "m1"}
+		})
+		require.NoError(t, err)
+	})
+	t.Run("paused for an hour, then placed", func(t *testing.T) {
+		t.Parallel()
+		_, _, err := run(t, false, func(waited time.Duration) machinepool.PlaceRunOutput {
+			if waited < time.Hour {
 				return paused
 			}
 			return machinepool.PlaceRunOutput{DaemonID: "m1"}
@@ -350,7 +371,7 @@ func TestDynamicWorkflow_PlacementDoesNotCountPausedTime(t *testing.T) {
 	})
 	t.Run("paused for two days, then a day of waiting", func(t *testing.T) {
 		t.Parallel()
-		_, took, err := run(t, func(waited time.Duration) machinepool.PlaceRunOutput {
+		_, took, err := run(t, true, func(waited time.Duration) machinepool.PlaceRunOutput {
 			if waited < 2*day {
 				return paused
 			}
@@ -361,7 +382,7 @@ func TestDynamicWorkflow_PlacementDoesNotCountPausedTime(t *testing.T) {
 	})
 	t.Run("paused for good", func(t *testing.T) {
 		t.Parallel()
-		rec, took, err := run(t, func(time.Duration) machinepool.PlaceRunOutput { return paused })
+		rec, took, err := run(t, true, func(time.Duration) machinepool.PlaceRunOutput { return paused })
 		require.ErrorContains(t, err, "this run was paused for 7 days")
 		assert.InDelta(t, (7 * day).Hours(), took.Hours(), 0.5)
 		assert.Less(t, len(rec.asks), 2100)

@@ -80,12 +80,12 @@ func TestTheLastOfAPauseAndAResumeStands(t *testing.T) {
 }
 
 // A history recorded without the order goes on as it did. Only a run that was
-// paused again after a resume it had not read records the marker.
+// paused again after a resume it had not read records the marker, and only that
+// one cannot go back to a worker without the order.
 func TestStopOrderGate(t *testing.T) {
 	s := startCANProbeServer(t)
-	replay := func(h *historypb.History) error {
-		r, err := worker.NewWorkflowReplayerWithOptions(worker.WorkflowReplayerOptions{
-			Interceptors: []interceptor.WorkerInterceptor{NewStopOrderInterceptor()}})
+	replay := func(h *historypb.History, order ...interceptor.WorkerInterceptor) error {
+		r, err := worker.NewWorkflowReplayerWithOptions(worker.WorkflowReplayerOptions{Interceptors: order})
 		require.NoError(t, err)
 		r.RegisterWorkflowWithOptions(stopOrderProbe, workflow.RegisterOptions{Name: stopOrderProbeName})
 		return r.ReplayWorkflowHistory(tlog.NewStructuredLogger(slog.New(slog.NewTextHandler(io.Discard, nil))), h)
@@ -129,7 +129,12 @@ func TestStopOrderGate(t *testing.T) {
 
 			h := s.history(run.GetID(), run.GetRunID())
 			require.Equal(t, tc.markers, changeMarkers(h, resumeBeforePauseChangeID))
-			require.NoError(t, replay(h))
+			require.NoError(t, replay(h, NewStopOrderInterceptor()))
+			if tc.markers > 0 {
+				require.Error(t, replay(h))
+			} else {
+				require.NoError(t, replay(h))
+			}
 		})
 	}
 }
