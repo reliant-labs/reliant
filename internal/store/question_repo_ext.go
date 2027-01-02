@@ -48,6 +48,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/uptrace/bun"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
@@ -542,6 +543,26 @@ func releaseAsyncAnswerClaim(ctx context.Context, db orm.Context, id, token stri
 	}
 	n, err := res.RowsAffected()
 	return n > 0, err
+}
+
+const questionReplySavedSQL = `
+SELECT EXISTS (SELECT 1 FROM messages WHERE id = ?0 AND chat_id = ?1)
+    OR EXISTS (
+        SELECT 1 FROM messages m JOIN message_content_blocks b ON b.message_id = m.id
+        WHERE m.thread_id = ?2 AND m.chat_id = ?1 AND m.role = ?3 AND m.sender_thread_id IS NULL
+          AND m.created_at >= ?4 AND b.block_type = ?5 AND b.content = ?6)`
+
+// QuestionReplySaved reports whether the message that carries an answer is in
+// threadID of chatID: the one named messageID, or, from a server that named it
+// at random, a person's message with its text written since the question was asked.
+func QuestionReplySaved(ctx context.Context, db orm.Context, chatID, threadID, messageID, text string, since time.Time) (bool, error) {
+	var saved bool
+	if err := db.Bun().NewRaw(questionReplySavedSQL, messageID, chatID, threadID,
+		reliantv1.MessageRole_MESSAGE_ROLE_USER, since,
+		reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, StorableText(text)).Scan(ctx, &saved); err != nil {
+		return false, fmt.Errorf("failed to look up an answer's message: %w", err)
+	}
+	return saved, nil
 }
 
 const asyncAnswerLandedIDsSQL = `

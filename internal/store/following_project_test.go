@@ -136,3 +136,37 @@ func TestSharedChatListUsesItsIndex(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(raw), &plan))
 	assert.True(t, strings.Contains(raw, "chats_shared_or_following_by_org"), "the plan does not use the index:\n%s", raw)
 }
+
+// The chats a person was invited to are read from their grants
+// (chat_members_user), not by scanning the org's chats.
+func TestGrantedChatListReadsFromTheGrants(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	t.Cleanup(cleanup)
+	f := viewertest.New(t, repo)
+	ctx := context.Background()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		_, err := repo.ORM().Bun().NewRaw(q, args...).Exec(ctx)
+		require.NoError(t, err, q)
+	}
+	exec(`INSERT INTO chats (id, title, project_id, user_id, org_id, created_at, updated_at, last_active)
+		SELECT 'bulk-' || n, 'chat', ?, ?, ?, now(), now(), now() - n * interval '1 second'
+		FROM generate_series(1, 20000) n`, f.ProjectID, f.OwnerID, viewertest.OrgID)
+	// Other people's invitations, and a few of the viewer's.
+	exec(`INSERT INTO chat_members (chat_id, user_id, role, granted_by)
+		SELECT 'bulk-' || n, CASE WHEN n % 4000 = 0 THEN ? ELSE 'person-' || n % 500 END, 'view', ?
+		FROM generate_series(1, 20000) n`, f.ViewerID, f.OwnerID)
+	exec(`ANALYZE chats, projects, chat_members`)
+
+	filters := core.GrantedChatFilters{OrgID: viewertest.OrgID, ViewerUserID: f.ViewerID, Limit: 50}
+	listed, err := store.ListChatsGrantedTo(ctx, repo.ORM(), filters)
+	require.NoError(t, err)
+	require.Len(t, listed, 5)
+	assert.Equal(t, "bulk-4000", listed[0].ID, "most recently active first")
+	assert.Equal(t, core.VisibilityOrg, listed[0].ProjectVisibility, "every row carries its project's sharing")
+
+	var raw string
+	require.NoError(t, repo.ORM().QueryRow(ctx, `EXPLAIN (FORMAT JSON) `+store.GrantedChatsQuery(repo.ORM(), filters)).Scan(&raw))
+	assert.Contains(t, raw, "chat_members_user", "the plan does not start from the person's grants")
+	assert.Contains(t, raw, "chats_pkey", "each granted chat is read by its id, not found by scanning the org's")
+}

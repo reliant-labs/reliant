@@ -254,13 +254,17 @@ func TestNoVisibilityReadsOutsideAuthz(t *testing.T) {
 }
 
 // followingVisibility names the files that may name a chat's "same as its
-// project" value. Every server must read it before anything writes it, so
-// today each is a declaration or a read. An entry that writes it is a
-// deliberate change.
+// project" value. An entry that writes it is a deliberate change: a chat is
+// stored with it only while every project of it is shared with its org
+// (EveryProjectShared), under a lock on those projects.
 var followingVisibility = map[string]string{
-	"internal/db/core/visibility.go":     "declares it",
-	"internal/authz/authz.go":            "reads it: who sees a following chat",
-	"internal/store/project_schedule.go": "reads it: which listed chats need their project's sharing",
+	"internal/db/core/visibility.go":              "declares it",
+	"internal/authz/authz.go":                     "reads it: who sees a following chat",
+	"internal/store/project_schedule.go":          "reads it: which listed chats need their project's sharing",
+	"internal/authz/follow.go":                    "decides a new chat is stored with it (NewChatVisibility), for the launcher",
+	"internal/store/share_event_repo_ext.go":      "the resets that store a following chat private",
+	"internal/store/chat_repo_ext.go":             "a moved chat stops following (moveChatToProjectSQL)",
+	"internal/store/project_org_move_repo_ext.go": "reads it: the move preview counts the following chats that attach the project",
 }
 
 // TestOnlyReadsNameTheFollowingVisibility fails on a new use of
@@ -294,7 +298,7 @@ func TestOnlyReadsNameTheFollowingVisibility(t *testing.T) {
 				return nil
 			}
 			if _, ok := followingVisibility[rel]; !ok {
-				t.Errorf("%s names the following visibility: nothing may write it yet (followingVisibility)", rel)
+				t.Errorf("%s names the following visibility: a new writer needs the checks followingVisibility names", rel)
 			}
 			used[rel] = true
 			return nil
@@ -326,6 +330,7 @@ var shareGuard = struct {
 	visibilityWriters: map[string]string{
 		"internal/store/share_event_repo_ext.go": "ApplyShareChange, the one writer, and the shared lists' read predicates",
 		"internal/store/gtm_workflow_links.go":   "ListGTMWorkflowDrafts' read predicate; it writes nothing",
+		"internal/store/chat_repo_ext.go":        "moveChatToProjectSQL stores a following chat private as it moves; it never shares",
 		"internal/viewertest/viewertest.go":      "the viewer-matrix fixture seeds a shared row; imported by _test.go files only",
 		// control-plane docs/design/org-project-move.md §1.2, D7.
 		"internal/store/project_org_move_repo_ext.go": "MoveProjectOrg clears every share of a project moving to another org, with a share_events row (moved) each; it never shares",
@@ -356,9 +361,11 @@ var shareGuard = struct {
 		"internal/handlers/project/rpc_set_app_project.go":             "SetAppProject: refuses only, PermissionDenied for a project the caller may read and NotFound otherwise; returns nothing of it; matrix: TestSetAppProject_RefusesAnAppInSomeoneElsesProject",
 		"internal/handlers/project/rpc_list_projects_with_apps.go":     "ListProjectsWithApps: shared projects in the viewer's shape (projectproto.ForViewer), repos without remotes, no checkouts",
 		"internal/projectgroups/projectgroups.go":                      "a project group's members and an org's tag counts: each project decided once (ReadProjectAccess); its callers answer a viewer's member with projectproto.ForViewer and never work in it",
-		"internal/handlers/sharing/rpc_set_chat_visibility.go":         "decides who may change a shared chat",
+		"internal/handlers/sharing/rpc_set_chat_visibility.go":         "decides who may change a shared chat; answers it in the shape its caller reads it (chatAsRead)",
+		"internal/handlers/sharing/rpc_set_chat_access.go":             "decides who may change each chat; answers each through chatAsRead; matrix: TestSetChatAccess",
 		"internal/handlers/sharing/rpc_set_project_visibility.go":      "decides who may change a shared project",
 		"internal/handlers/sharing/rpc_list_shared_chats.go":           "the shared list, in the viewer's shape",
+		"internal/handlers/sharing/rpc_list_chats_granted_to_me.go":    "the chats the caller was invited to, each decided once, in the viewer's shape",
 		"internal/handlers/sharing/rpc_list_shared_projects.go":        "the shared list, in the viewer's shape",
 		"internal/handlers/sharing/rpc_set_workflow_draft_sharing.go":  "decides who may change a shared saved workflow",
 		"internal/handlers/sharing/rpc_list_shared_workflow_drafts.go": "the shared list of saved workflows (pb.SharedWorkflowDraft: no source path, origin or version)",
@@ -377,10 +384,12 @@ var shareGuard = struct {
 	},
 	shareRPCs: []string{
 		"sharing.proto:ListChatMembers",
+		"sharing.proto:ListChatsGrantedToMe",
 		"sharing.proto:ListSharedChats",
 		"sharing.proto:ListSharedProjects",
 		"sharing.proto:ListSharedWorkflowDrafts",
 		"sharing.proto:RemoveChatMember",
+		"sharing.proto:SetChatAccess",
 		"sharing.proto:SetChatMember",
 		"sharing.proto:SetChatVisibility",
 		"sharing.proto:SetProjectVisibility",
@@ -423,7 +432,7 @@ func goSources(t *testing.T, fn func(rel string, src []byte)) {
 
 // TestSharingReachesOnlyWhatIsListed pins where sharing reaches: the one
 // writer of a visibility column is store.ApplyShareChange, only SharingService
-// calls it, the share rpcs are SharingService's nine and StreamOrgUpdates, and the read sites that
+// calls it, the share rpcs are SharingService's ten and StreamOrgUpdates, and the read sites that
 // serve viewers are exactly shareGuard.viewerReadSites. A new one is a
 // deliberate change here, with its redaction and its viewer-matrix row.
 func TestSharingReachesOnlyWhatIsListed(t *testing.T) {
@@ -465,7 +474,7 @@ func TestSharingReachesOnlyWhatIsListed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rpc := regexp.MustCompile(`(?m)^\s*rpc\s+(Set\w*Visibility|SetWorkflowDraftSharing|ListShared\w*|StreamOrgUpdates|\w+ChatMembers?)\s*\(`)
+	rpc := regexp.MustCompile(`(?m)^\s*rpc\s+(Set\w*Visibility|SetChatAccess|SetWorkflowDraftSharing|ListShared\w*|ListChatsGrantedToMe|StreamOrgUpdates|\w+ChatMembers?)\s*\(`)
 	var found []string
 	for _, p := range protos {
 		src, err := os.ReadFile(p)

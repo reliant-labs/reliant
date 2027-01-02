@@ -921,6 +921,60 @@ func (ToolBodyMode) EnumDescriptor() ([]byte, []int) {
 	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{13}
 }
 
+// ChatStartAccess is who reads a new chat besides its owner.
+type ChatStartAccess int32
+
+const (
+	// PRIVATE.
+	ChatStartAccess_CHAT_START_ACCESS_UNSPECIFIED ChatStartAccess = 0
+	// Only its owner.
+	ChatStartAccess_CHAT_START_ACCESS_PRIVATE ChatStartAccess = 1
+	// The same as its project: the organization reads it while the project is
+	// shared with it.
+	ChatStartAccess_CHAT_START_ACCESS_FOLLOW_PROJECT ChatStartAccess = 2
+)
+
+// Enum value maps for ChatStartAccess.
+var (
+	ChatStartAccess_name = map[int32]string{
+		0: "CHAT_START_ACCESS_UNSPECIFIED",
+		1: "CHAT_START_ACCESS_PRIVATE",
+		2: "CHAT_START_ACCESS_FOLLOW_PROJECT",
+	}
+	ChatStartAccess_value = map[string]int32{
+		"CHAT_START_ACCESS_UNSPECIFIED":    0,
+		"CHAT_START_ACCESS_PRIVATE":        1,
+		"CHAT_START_ACCESS_FOLLOW_PROJECT": 2,
+	}
+)
+
+func (x ChatStartAccess) Enum() *ChatStartAccess {
+	p := new(ChatStartAccess)
+	*p = x
+	return p
+}
+
+func (x ChatStartAccess) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ChatStartAccess) Descriptor() protoreflect.EnumDescriptor {
+	return file_reliant_v1_chat_proto_enumTypes[14].Descriptor()
+}
+
+func (ChatStartAccess) Type() protoreflect.EnumType {
+	return &file_reliant_v1_chat_proto_enumTypes[14]
+}
+
+func (x ChatStartAccess) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ChatStartAccess.Descriptor instead.
+func (ChatStartAccess) EnumDescriptor() ([]byte, []int) {
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{14}
+}
+
 // ChatKindFilter narrows a chat list to phone chats (Chat.phone_chat) or to
 // everything but them.
 type ChatKindFilter int32
@@ -959,11 +1013,11 @@ func (x ChatKindFilter) String() string {
 }
 
 func (ChatKindFilter) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_chat_proto_enumTypes[14].Descriptor()
+	return file_reliant_v1_chat_proto_enumTypes[15].Descriptor()
 }
 
 func (ChatKindFilter) Type() protoreflect.EnumType {
-	return &file_reliant_v1_chat_proto_enumTypes[14]
+	return &file_reliant_v1_chat_proto_enumTypes[15]
 }
 
 func (x ChatKindFilter) Number() protoreflect.EnumNumber {
@@ -972,7 +1026,7 @@ func (x ChatKindFilter) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ChatKindFilter.Descriptor instead.
 func (ChatKindFilter) EnumDescriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{14}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{15}
 }
 
 type VoiceSpeaker int32
@@ -1008,11 +1062,11 @@ func (x VoiceSpeaker) String() string {
 }
 
 func (VoiceSpeaker) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_chat_proto_enumTypes[15].Descriptor()
+	return file_reliant_v1_chat_proto_enumTypes[16].Descriptor()
 }
 
 func (VoiceSpeaker) Type() protoreflect.EnumType {
-	return &file_reliant_v1_chat_proto_enumTypes[15]
+	return &file_reliant_v1_chat_proto_enumTypes[16]
 }
 
 func (x VoiceSpeaker) Number() protoreflect.EnumNumber {
@@ -1021,7 +1075,7 @@ func (x VoiceSpeaker) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use VoiceSpeaker.Descriptor instead.
 func (VoiceSpeaker) EnumDescriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{15}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{16}
 }
 
 // RecoveryType indicates what kind of resume/recovery happened
@@ -1061,11 +1115,11 @@ func (x RecoveryType) String() string {
 }
 
 func (RecoveryType) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_chat_proto_enumTypes[16].Descriptor()
+	return file_reliant_v1_chat_proto_enumTypes[17].Descriptor()
 }
 
 func (RecoveryType) Type() protoreflect.EnumType {
-	return &file_reliant_v1_chat_proto_enumTypes[16]
+	return &file_reliant_v1_chat_proto_enumTypes[17]
 }
 
 func (x RecoveryType) Number() protoreflect.EnumNumber {
@@ -1074,7 +1128,7 @@ func (x RecoveryType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use RecoveryType.Descriptor instead.
 func (RecoveryType) EnumDescriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{16}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{17}
 }
 
 // WorkflowExecutionView selects how much step history GetWorkflowExecutions
@@ -1125,11 +1179,11 @@ func (x WorkflowExecutionView) String() string {
 }
 
 func (WorkflowExecutionView) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_chat_proto_enumTypes[17].Descriptor()
+	return file_reliant_v1_chat_proto_enumTypes[18].Descriptor()
 }
 
 func (WorkflowExecutionView) Type() protoreflect.EnumType {
-	return &file_reliant_v1_chat_proto_enumTypes[17]
+	return &file_reliant_v1_chat_proto_enumTypes[18]
 }
 
 func (x WorkflowExecutionView) Number() protoreflect.EnumNumber {
@@ -1138,7 +1192,7 @@ func (x WorkflowExecutionView) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use WorkflowExecutionView.Descriptor instead.
 func (WorkflowExecutionView) EnumDescriptor() ([]byte, []int) {
-	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{17}
+	return file_reliant_v1_chat_proto_rawDescGZIP(), []int{18}
 }
 
 type ProviderPolicy_OnLimit int32
@@ -1174,11 +1228,11 @@ func (x ProviderPolicy_OnLimit) String() string {
 }
 
 func (ProviderPolicy_OnLimit) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_chat_proto_enumTypes[18].Descriptor()
+	return file_reliant_v1_chat_proto_enumTypes[19].Descriptor()
 }
 
 func (ProviderPolicy_OnLimit) Type() protoreflect.EnumType {
-	return &file_reliant_v1_chat_proto_enumTypes[18]
+	return &file_reliant_v1_chat_proto_enumTypes[19]
 }
 
 func (x ProviderPolicy_OnLimit) Number() protoreflect.EnumNumber {
@@ -1229,11 +1283,11 @@ func (x ProviderPolicy_Funding) String() string {
 }
 
 func (ProviderPolicy_Funding) Descriptor() protoreflect.EnumDescriptor {
-	return file_reliant_v1_chat_proto_enumTypes[19].Descriptor()
+	return file_reliant_v1_chat_proto_enumTypes[20].Descriptor()
 }
 
 func (ProviderPolicy_Funding) Type() protoreflect.EnumType {
-	return &file_reliant_v1_chat_proto_enumTypes[19]
+	return &file_reliant_v1_chat_proto_enumTypes[20]
 }
 
 func (x ProviderPolicy_Funding) Number() protoreflect.EnumNumber {
@@ -1869,8 +1923,12 @@ func (x *AttachProjectToChatRequest) GetProjectId() string {
 // AttachProjectToChatResponse is the chat's projects after the attach, as
 // ListChatProjects lists them.
 type AttachProjectToChatResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Projects      []*ChatProject         `protobuf:"bytes,1,rep,name=projects,proto3" json:"projects,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Projects []*ChatProject         `protobuf:"bytes,1,rep,name=projects,proto3" json:"projects,omitempty"`
+	// True when attaching made the chat private: it followed its project
+	// (Chat.follows_project) and the attached project is not shared with the
+	// chat's organization.
+	BecamePrivate bool `protobuf:"varint,2,opt,name=became_private,json=becamePrivate,proto3" json:"became_private,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1910,6 +1968,13 @@ func (x *AttachProjectToChatResponse) GetProjects() []*ChatProject {
 		return x.Projects
 	}
 	return nil
+}
+
+func (x *AttachProjectToChatResponse) GetBecamePrivate() bool {
+	if x != nil {
+		return x.BecamePrivate
+	}
+	return false
 }
 
 type DetachProjectFromChatRequest struct {
@@ -3497,8 +3562,18 @@ type StartChatRequest struct {
 	// INVALID_ARGUMENT with daemon_id, no_machine or chat_id. A worktree_id that
 	// lives on one machine still decides.
 	LeastBusyMachine bool `protobuf:"varint,29,opt,name=least_busy_machine,json=leastBusyMachine,proto3" json:"least_busy_machine,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Who reads the new chat besides its owner. Unset means PRIVATE, for every
+	// client. FOLLOW_PROJECT makes it "the same as its project", and only when
+	// all of these hold, otherwise the chat is private and the response says so
+	// (Chat.follows_project): the deployment allows it
+	// (Project.new_chats_can_follow), a person started an ordinary chat (not a
+	// manual run, builder test, command-line run or API start), it is not a
+	// general chat or an end user's, and the project and every attached project
+	// are shared with the chat's organization. Ignored with chat_id: a branch
+	// starts private.
+	StartAccess   ChatStartAccess `protobuf:"varint,30,opt,name=start_access,json=startAccess,proto3,enum=reliant.v1.ChatStartAccess" json:"start_access,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StartChatRequest) Reset() {
@@ -3683,6 +3758,13 @@ func (x *StartChatRequest) GetLeastBusyMachine() bool {
 		return x.LeastBusyMachine
 	}
 	return false
+}
+
+func (x *StartChatRequest) GetStartAccess() ChatStartAccess {
+	if x != nil {
+		return x.StartAccess
+	}
+	return ChatStartAccess_CHAT_START_ACCESS_UNSPECIFIED
 }
 
 // StartChatResponse returns the started chat and the ids of its root run.
@@ -9748,9 +9830,10 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\x1aAttachProjectToChatRequest\x12\x17\n" +
 	"\achat_id\x18\x01 \x01(\tR\x06chatId\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x02 \x01(\tR\tprojectId\"R\n" +
+	"project_id\x18\x02 \x01(\tR\tprojectId\"y\n" +
 	"\x1bAttachProjectToChatResponse\x123\n" +
-	"\bprojects\x18\x01 \x03(\v2\x17.reliant.v1.ChatProjectR\bprojects\"V\n" +
+	"\bprojects\x18\x01 \x03(\v2\x17.reliant.v1.ChatProjectR\bprojects\x12%\n" +
+	"\x0ebecame_private\x18\x02 \x01(\bR\rbecamePrivate\"V\n" +
 	"\x1cDetachProjectFromChatRequest\x12\x17\n" +
 	"\achat_id\x18\x01 \x01(\tR\x06chatId\x12\x1d\n" +
 	"\n" +
@@ -9971,7 +10054,8 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\x04role\x18\x01 \x01(\x0e2\x17.reliant.v1.MessageRoleR\x04role\x12\x18\n" +
 	"\acontent\x18\x02 \x01(\tR\acontent\x12B\n" +
 	"\rdisplay_style\x18\x03 \x01(\x0e2\x18.reliant.v1.DisplayStyleH\x00R\fdisplayStyle\x88\x01\x01B\x10\n" +
-	"\x0e_display_style\"\xeb\t\n" +
+	"\x0e_display_style\"\xab\n" +
+	"\n" +
 	"\x10StartChatRequest\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x19\n" +
@@ -9999,7 +10083,8 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\fgeneral_chat\x18\x1b \x01(\bR\vgeneralChat\x12\x1d\n" +
 	"\n" +
 	"phone_chat\x18\x1c \x01(\bR\tphoneChat\x12,\n" +
-	"\x12least_busy_machine\x18\x1d \x01(\bR\x10leastBusyMachine\x1aY\n" +
+	"\x12least_busy_machine\x18\x1d \x01(\bR\x10leastBusyMachine\x12>\n" +
+	"\fstart_access\x18\x1e \x01(\x0e2\x1b.reliant.v1.ChatStartAccessR\vstartAccess\x1aY\n" +
 	"\x13WorkflowParamsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12,\n" +
 	"\x05value\x18\x02 \x01(\v2\x16.google.protobuf.ValueR\x05value:\x028\x01\x1aB\n" +
@@ -10666,7 +10751,11 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\fToolBodyMode\x12\x1e\n" +
 	"\x1aTOOL_BODY_MODE_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13TOOL_BODY_MODE_FULL\x10\x01\x12\x17\n" +
-	"\x13TOOL_BODY_MODE_STUB\x10\x02*i\n" +
+	"\x13TOOL_BODY_MODE_STUB\x10\x02*y\n" +
+	"\x0fChatStartAccess\x12!\n" +
+	"\x1dCHAT_START_ACCESS_UNSPECIFIED\x10\x00\x12\x1d\n" +
+	"\x19CHAT_START_ACCESS_PRIVATE\x10\x01\x12$\n" +
+	" CHAT_START_ACCESS_FOLLOW_PROJECT\x10\x02*i\n" +
 	"\x0eChatKindFilter\x12 \n" +
 	"\x1cCHAT_KIND_FILTER_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15CHAT_KIND_FILTER_TEXT\x10\x01\x12\x1a\n" +
@@ -10784,7 +10873,7 @@ func file_reliant_v1_chat_proto_rawDescGZIP() []byte {
 	return file_reliant_v1_chat_proto_rawDescData
 }
 
-var file_reliant_v1_chat_proto_enumTypes = make([]protoimpl.EnumInfo, 20)
+var file_reliant_v1_chat_proto_enumTypes = make([]protoimpl.EnumInfo, 21)
 var file_reliant_v1_chat_proto_msgTypes = make([]protoimpl.MessageInfo, 122)
 var file_reliant_v1_chat_proto_goTypes = []any{
 	(ChatState)(0),                            // 0: reliant.v1.ChatState
@@ -10801,338 +10890,340 @@ var file_reliant_v1_chat_proto_goTypes = []any{
 	(ChatOrigin)(0),                           // 11: reliant.v1.ChatOrigin
 	(ToolCallStatus)(0),                       // 12: reliant.v1.ToolCallStatus
 	(ToolBodyMode)(0),                         // 13: reliant.v1.ToolBodyMode
-	(ChatKindFilter)(0),                       // 14: reliant.v1.ChatKindFilter
-	(VoiceSpeaker)(0),                         // 15: reliant.v1.VoiceSpeaker
-	(RecoveryType)(0),                         // 16: reliant.v1.RecoveryType
-	(WorkflowExecutionView)(0),                // 17: reliant.v1.WorkflowExecutionView
-	(ProviderPolicy_OnLimit)(0),               // 18: reliant.v1.ProviderPolicy.OnLimit
-	(ProviderPolicy_Funding)(0),               // 19: reliant.v1.ProviderPolicy.Funding
-	(*ChatProject)(nil),                       // 20: reliant.v1.ChatProject
-	(*GetNewChatMachineRequest)(nil),          // 21: reliant.v1.GetNewChatMachineRequest
-	(*GetNewChatMachineResponse)(nil),         // 22: reliant.v1.GetNewChatMachineResponse
-	(*NewChatMachine)(nil),                    // 23: reliant.v1.NewChatMachine
-	(*ListChatProjectsRequest)(nil),           // 24: reliant.v1.ListChatProjectsRequest
-	(*ListChatProjectsResponse)(nil),          // 25: reliant.v1.ListChatProjectsResponse
-	(*ListChatPullRequestsRequest)(nil),       // 26: reliant.v1.ListChatPullRequestsRequest
-	(*ListChatPullRequestsResponse)(nil),      // 27: reliant.v1.ListChatPullRequestsResponse
-	(*ChatPullRequest)(nil),                   // 28: reliant.v1.ChatPullRequest
-	(*AttachProjectToChatRequest)(nil),        // 29: reliant.v1.AttachProjectToChatRequest
-	(*AttachProjectToChatResponse)(nil),       // 30: reliant.v1.AttachProjectToChatResponse
-	(*DetachProjectFromChatRequest)(nil),      // 31: reliant.v1.DetachProjectFromChatRequest
-	(*DetachProjectFromChatResponse)(nil),     // 32: reliant.v1.DetachProjectFromChatResponse
-	(*Chat)(nil),                              // 33: reliant.v1.Chat
-	(*ChatSelection)(nil),                     // 34: reliant.v1.ChatSelection
-	(*ProviderPolicy)(nil),                    // 35: reliant.v1.ProviderPolicy
-	(*ArchivedChat)(nil),                      // 36: reliant.v1.ArchivedChat
-	(*Message)(nil),                           // 37: reliant.v1.Message
-	(*MessageSender)(nil),                     // 38: reliant.v1.MessageSender
-	(*ContentBlock)(nil),                      // 39: reliant.v1.ContentBlock
-	(*Attachment)(nil),                        // 40: reliant.v1.Attachment
-	(*InputMessage)(nil),                      // 41: reliant.v1.InputMessage
-	(*StartChatRequest)(nil),                  // 42: reliant.v1.StartChatRequest
-	(*StartChatResponse)(nil),                 // 43: reliant.v1.StartChatResponse
-	(*ReplayEvent)(nil),                       // 44: reliant.v1.ReplayEvent
-	(*RunNowRequest)(nil),                     // 45: reliant.v1.RunNowRequest
-	(*RunNowResponse)(nil),                    // 46: reliant.v1.RunNowResponse
-	(*ListChatsRequest)(nil),                  // 47: reliant.v1.ListChatsRequest
-	(*ListChatsResponse)(nil),                 // 48: reliant.v1.ListChatsResponse
-	(*GetChatRequest)(nil),                    // 49: reliant.v1.GetChatRequest
-	(*GetChatResponse)(nil),                   // 50: reliant.v1.GetChatResponse
-	(*UpdateChatRequest)(nil),                 // 51: reliant.v1.UpdateChatRequest
-	(*UpdateChatResponse)(nil),                // 52: reliant.v1.UpdateChatResponse
-	(*AdoptChatRequest)(nil),                  // 53: reliant.v1.AdoptChatRequest
-	(*AdoptChatResponse)(nil),                 // 54: reliant.v1.AdoptChatResponse
-	(*UnadoptChatRequest)(nil),                // 55: reliant.v1.UnadoptChatRequest
-	(*UnadoptChatResponse)(nil),               // 56: reliant.v1.UnadoptChatResponse
-	(*DeleteChatRequest)(nil),                 // 57: reliant.v1.DeleteChatRequest
-	(*DeleteChatResponse)(nil),                // 58: reliant.v1.DeleteChatResponse
-	(*SearchChatsRequest)(nil),                // 59: reliant.v1.SearchChatsRequest
-	(*SearchChatsResponse)(nil),               // 60: reliant.v1.SearchChatsResponse
-	(*ListArchivedChatsRequest)(nil),          // 61: reliant.v1.ListArchivedChatsRequest
-	(*ListArchivedChatsResponse)(nil),         // 62: reliant.v1.ListArchivedChatsResponse
-	(*SendMessageRequest)(nil),                // 63: reliant.v1.SendMessageRequest
-	(*SendMessageResponse)(nil),               // 64: reliant.v1.SendMessageResponse
-	(*VoiceTranscriptTurn)(nil),               // 65: reliant.v1.VoiceTranscriptTurn
-	(*AppendVoiceTranscriptRequest)(nil),      // 66: reliant.v1.AppendVoiceTranscriptRequest
-	(*AppendVoiceTranscriptResponse)(nil),     // 67: reliant.v1.AppendVoiceTranscriptResponse
-	(*SendAgentMessageRequest)(nil),           // 68: reliant.v1.SendAgentMessageRequest
-	(*SendAgentMessageResponse)(nil),          // 69: reliant.v1.SendAgentMessageResponse
-	(*ListQueuedAgentMessagesRequest)(nil),    // 70: reliant.v1.ListQueuedAgentMessagesRequest
-	(*QueuedAgentMessage)(nil),                // 71: reliant.v1.QueuedAgentMessage
-	(*ListQueuedAgentMessagesResponse)(nil),   // 72: reliant.v1.ListQueuedAgentMessagesResponse
-	(*CancelQueuedAgentMessageRequest)(nil),   // 73: reliant.v1.CancelQueuedAgentMessageRequest
-	(*CancelQueuedAgentMessageResponse)(nil),  // 74: reliant.v1.CancelQueuedAgentMessageResponse
-	(*InterruptThreadRequest)(nil),            // 75: reliant.v1.InterruptThreadRequest
-	(*InterruptThreadResponse)(nil),           // 76: reliant.v1.InterruptThreadResponse
-	(*ListMessagesRequest)(nil),               // 77: reliant.v1.ListMessagesRequest
-	(*ListMessagesResponse)(nil),              // 78: reliant.v1.ListMessagesResponse
-	(*ChatErrorUpdate)(nil),                   // 79: reliant.v1.ChatErrorUpdate
-	(*GetToolResultRequest)(nil),              // 80: reliant.v1.GetToolResultRequest
-	(*GetToolResultResponse)(nil),             // 81: reliant.v1.GetToolResultResponse
-	(*GetContentBlockBodiesRequest)(nil),      // 82: reliant.v1.GetContentBlockBodiesRequest
-	(*ContentBlockBody)(nil),                  // 83: reliant.v1.ContentBlockBody
-	(*GetContentBlockBodiesResponse)(nil),     // 84: reliant.v1.GetContentBlockBodiesResponse
-	(*UpdateChatStateRequest)(nil),            // 85: reliant.v1.UpdateChatStateRequest
-	(*UpdateChatStateResponse)(nil),           // 86: reliant.v1.UpdateChatStateResponse
-	(*TerminateChatRequest)(nil),              // 87: reliant.v1.TerminateChatRequest
-	(*TerminateChatResponse)(nil),             // 88: reliant.v1.TerminateChatResponse
-	(*PauseChatRequest)(nil),                  // 89: reliant.v1.PauseChatRequest
-	(*PauseChatResponse)(nil),                 // 90: reliant.v1.PauseChatResponse
-	(*ResumeChatRequest)(nil),                 // 91: reliant.v1.ResumeChatRequest
-	(*RetryUsageLimitWaitRequest)(nil),        // 92: reliant.v1.RetryUsageLimitWaitRequest
-	(*RetryUsageLimitWaitResponse)(nil),       // 93: reliant.v1.RetryUsageLimitWaitResponse
-	(*ResumeChatResponse)(nil),                // 94: reliant.v1.ResumeChatResponse
-	(*DismissChatRequest)(nil),                // 95: reliant.v1.DismissChatRequest
-	(*DismissChatResponse)(nil),               // 96: reliant.v1.DismissChatResponse
-	(*MarkUnreadChatRequest)(nil),             // 97: reliant.v1.MarkUnreadChatRequest
-	(*MarkUnreadChatResponse)(nil),            // 98: reliant.v1.MarkUnreadChatResponse
-	(*CompactChatRequest)(nil),                // 99: reliant.v1.CompactChatRequest
-	(*CompactChatResponse)(nil),               // 100: reliant.v1.CompactChatResponse
-	(*WorkspaceBranchContext)(nil),            // 101: reliant.v1.WorkspaceBranchContext
-	(*BranchChatRequest)(nil),                 // 102: reliant.v1.BranchChatRequest
-	(*BranchChatResponse)(nil),                // 103: reliant.v1.BranchChatResponse
-	(*BranchInfo)(nil),                        // 104: reliant.v1.BranchInfo
-	(*ListBranchesRequest)(nil),               // 105: reliant.v1.ListBranchesRequest
-	(*ListBranchesResponse)(nil),              // 106: reliant.v1.ListBranchesResponse
-	(*UpdateWorkflowParamsRequest)(nil),       // 107: reliant.v1.UpdateWorkflowParamsRequest
-	(*UpdateWorkflowParamsResponse)(nil),      // 108: reliant.v1.UpdateWorkflowParamsResponse
-	(*UpdateChatProviderPolicyRequest)(nil),   // 109: reliant.v1.UpdateChatProviderPolicyRequest
-	(*UpdateChatProviderPolicyResponse)(nil),  // 110: reliant.v1.UpdateChatProviderPolicyResponse
-	(*ChatUpdate)(nil),                        // 111: reliant.v1.ChatUpdate
-	(*GetChatUpdatesRequest)(nil),             // 112: reliant.v1.GetChatUpdatesRequest
-	(*GetChatUpdatesResponse)(nil),            // 113: reliant.v1.GetChatUpdatesResponse
-	(*ChatPlan)(nil),                          // 114: reliant.v1.ChatPlan
-	(*ListChatPlansRequest)(nil),              // 115: reliant.v1.ListChatPlansRequest
-	(*ListChatPlansResponse)(nil),             // 116: reliant.v1.ListChatPlansResponse
-	(*StepExecution)(nil),                     // 117: reliant.v1.StepExecution
-	(*WorkflowExecution)(nil),                 // 118: reliant.v1.WorkflowExecution
-	(*GetThreadWorkflowInputsRequest)(nil),    // 119: reliant.v1.GetThreadWorkflowInputsRequest
-	(*GetThreadWorkflowInputsResponse)(nil),   // 120: reliant.v1.GetThreadWorkflowInputsResponse
-	(*GetWorkflowExecutionsRequest)(nil),      // 121: reliant.v1.GetWorkflowExecutionsRequest
-	(*GetWorkflowExecutionsResponse)(nil),     // 122: reliant.v1.GetWorkflowExecutionsResponse
-	(*ListStepExecutionsRequest)(nil),         // 123: reliant.v1.ListStepExecutionsRequest
-	(*ListStepExecutionsResponse)(nil),        // 124: reliant.v1.ListStepExecutionsResponse
-	(*GetWorkflowNodeExecutionsRequest)(nil),  // 125: reliant.v1.GetWorkflowNodeExecutionsRequest
-	(*GetWorkflowNodeExecutionsResponse)(nil), // 126: reliant.v1.GetWorkflowNodeExecutionsResponse
-	(*SetChatDaemonRequest)(nil),              // 127: reliant.v1.SetChatDaemonRequest
-	(*SetChatDaemonResponse)(nil),             // 128: reliant.v1.SetChatDaemonResponse
-	(*ContinueChatInProjectRequest)(nil),      // 129: reliant.v1.ContinueChatInProjectRequest
-	(*ContinueChatInProjectResponse)(nil),     // 130: reliant.v1.ContinueChatInProjectResponse
-	(*MoveChatToProjectRequest)(nil),          // 131: reliant.v1.MoveChatToProjectRequest
-	(*MoveChatToProjectResponse)(nil),         // 132: reliant.v1.MoveChatToProjectResponse
-	nil,                                       // 133: reliant.v1.Chat.SelectedPresetsEntry
-	nil,                                       // 134: reliant.v1.StartChatRequest.WorkflowParamsEntry
-	nil,                                       // 135: reliant.v1.StartChatRequest.SelectedPresetsEntry
-	nil,                                       // 136: reliant.v1.RunNowRequest.InputsEntry
-	nil,                                       // 137: reliant.v1.RunNowRequest.PresetsEntry
-	nil,                                       // 138: reliant.v1.SendMessageRequest.WorkflowParamsEntry
-	nil,                                       // 139: reliant.v1.SendMessageRequest.SelectedPresetsEntry
-	nil,                                       // 140: reliant.v1.UpdateWorkflowParamsRequest.ParamsEntry
-	nil,                                       // 141: reliant.v1.GetThreadWorkflowInputsResponse.InputsEntry
-	(*timestamppb.Timestamp)(nil),             // 142: google.protobuf.Timestamp
-	(*WorktreeSummary)(nil),                   // 143: reliant.v1.WorktreeSummary
-	(ResourceVisibility)(0),                   // 144: reliant.v1.ResourceVisibility
-	(*structpb.Struct)(nil),                   // 145: google.protobuf.Struct
-	(PlanStatus)(0),                           // 146: reliant.v1.PlanStatus
-	(*structpb.Value)(nil),                    // 147: google.protobuf.Value
+	(ChatStartAccess)(0),                      // 14: reliant.v1.ChatStartAccess
+	(ChatKindFilter)(0),                       // 15: reliant.v1.ChatKindFilter
+	(VoiceSpeaker)(0),                         // 16: reliant.v1.VoiceSpeaker
+	(RecoveryType)(0),                         // 17: reliant.v1.RecoveryType
+	(WorkflowExecutionView)(0),                // 18: reliant.v1.WorkflowExecutionView
+	(ProviderPolicy_OnLimit)(0),               // 19: reliant.v1.ProviderPolicy.OnLimit
+	(ProviderPolicy_Funding)(0),               // 20: reliant.v1.ProviderPolicy.Funding
+	(*ChatProject)(nil),                       // 21: reliant.v1.ChatProject
+	(*GetNewChatMachineRequest)(nil),          // 22: reliant.v1.GetNewChatMachineRequest
+	(*GetNewChatMachineResponse)(nil),         // 23: reliant.v1.GetNewChatMachineResponse
+	(*NewChatMachine)(nil),                    // 24: reliant.v1.NewChatMachine
+	(*ListChatProjectsRequest)(nil),           // 25: reliant.v1.ListChatProjectsRequest
+	(*ListChatProjectsResponse)(nil),          // 26: reliant.v1.ListChatProjectsResponse
+	(*ListChatPullRequestsRequest)(nil),       // 27: reliant.v1.ListChatPullRequestsRequest
+	(*ListChatPullRequestsResponse)(nil),      // 28: reliant.v1.ListChatPullRequestsResponse
+	(*ChatPullRequest)(nil),                   // 29: reliant.v1.ChatPullRequest
+	(*AttachProjectToChatRequest)(nil),        // 30: reliant.v1.AttachProjectToChatRequest
+	(*AttachProjectToChatResponse)(nil),       // 31: reliant.v1.AttachProjectToChatResponse
+	(*DetachProjectFromChatRequest)(nil),      // 32: reliant.v1.DetachProjectFromChatRequest
+	(*DetachProjectFromChatResponse)(nil),     // 33: reliant.v1.DetachProjectFromChatResponse
+	(*Chat)(nil),                              // 34: reliant.v1.Chat
+	(*ChatSelection)(nil),                     // 35: reliant.v1.ChatSelection
+	(*ProviderPolicy)(nil),                    // 36: reliant.v1.ProviderPolicy
+	(*ArchivedChat)(nil),                      // 37: reliant.v1.ArchivedChat
+	(*Message)(nil),                           // 38: reliant.v1.Message
+	(*MessageSender)(nil),                     // 39: reliant.v1.MessageSender
+	(*ContentBlock)(nil),                      // 40: reliant.v1.ContentBlock
+	(*Attachment)(nil),                        // 41: reliant.v1.Attachment
+	(*InputMessage)(nil),                      // 42: reliant.v1.InputMessage
+	(*StartChatRequest)(nil),                  // 43: reliant.v1.StartChatRequest
+	(*StartChatResponse)(nil),                 // 44: reliant.v1.StartChatResponse
+	(*ReplayEvent)(nil),                       // 45: reliant.v1.ReplayEvent
+	(*RunNowRequest)(nil),                     // 46: reliant.v1.RunNowRequest
+	(*RunNowResponse)(nil),                    // 47: reliant.v1.RunNowResponse
+	(*ListChatsRequest)(nil),                  // 48: reliant.v1.ListChatsRequest
+	(*ListChatsResponse)(nil),                 // 49: reliant.v1.ListChatsResponse
+	(*GetChatRequest)(nil),                    // 50: reliant.v1.GetChatRequest
+	(*GetChatResponse)(nil),                   // 51: reliant.v1.GetChatResponse
+	(*UpdateChatRequest)(nil),                 // 52: reliant.v1.UpdateChatRequest
+	(*UpdateChatResponse)(nil),                // 53: reliant.v1.UpdateChatResponse
+	(*AdoptChatRequest)(nil),                  // 54: reliant.v1.AdoptChatRequest
+	(*AdoptChatResponse)(nil),                 // 55: reliant.v1.AdoptChatResponse
+	(*UnadoptChatRequest)(nil),                // 56: reliant.v1.UnadoptChatRequest
+	(*UnadoptChatResponse)(nil),               // 57: reliant.v1.UnadoptChatResponse
+	(*DeleteChatRequest)(nil),                 // 58: reliant.v1.DeleteChatRequest
+	(*DeleteChatResponse)(nil),                // 59: reliant.v1.DeleteChatResponse
+	(*SearchChatsRequest)(nil),                // 60: reliant.v1.SearchChatsRequest
+	(*SearchChatsResponse)(nil),               // 61: reliant.v1.SearchChatsResponse
+	(*ListArchivedChatsRequest)(nil),          // 62: reliant.v1.ListArchivedChatsRequest
+	(*ListArchivedChatsResponse)(nil),         // 63: reliant.v1.ListArchivedChatsResponse
+	(*SendMessageRequest)(nil),                // 64: reliant.v1.SendMessageRequest
+	(*SendMessageResponse)(nil),               // 65: reliant.v1.SendMessageResponse
+	(*VoiceTranscriptTurn)(nil),               // 66: reliant.v1.VoiceTranscriptTurn
+	(*AppendVoiceTranscriptRequest)(nil),      // 67: reliant.v1.AppendVoiceTranscriptRequest
+	(*AppendVoiceTranscriptResponse)(nil),     // 68: reliant.v1.AppendVoiceTranscriptResponse
+	(*SendAgentMessageRequest)(nil),           // 69: reliant.v1.SendAgentMessageRequest
+	(*SendAgentMessageResponse)(nil),          // 70: reliant.v1.SendAgentMessageResponse
+	(*ListQueuedAgentMessagesRequest)(nil),    // 71: reliant.v1.ListQueuedAgentMessagesRequest
+	(*QueuedAgentMessage)(nil),                // 72: reliant.v1.QueuedAgentMessage
+	(*ListQueuedAgentMessagesResponse)(nil),   // 73: reliant.v1.ListQueuedAgentMessagesResponse
+	(*CancelQueuedAgentMessageRequest)(nil),   // 74: reliant.v1.CancelQueuedAgentMessageRequest
+	(*CancelQueuedAgentMessageResponse)(nil),  // 75: reliant.v1.CancelQueuedAgentMessageResponse
+	(*InterruptThreadRequest)(nil),            // 76: reliant.v1.InterruptThreadRequest
+	(*InterruptThreadResponse)(nil),           // 77: reliant.v1.InterruptThreadResponse
+	(*ListMessagesRequest)(nil),               // 78: reliant.v1.ListMessagesRequest
+	(*ListMessagesResponse)(nil),              // 79: reliant.v1.ListMessagesResponse
+	(*ChatErrorUpdate)(nil),                   // 80: reliant.v1.ChatErrorUpdate
+	(*GetToolResultRequest)(nil),              // 81: reliant.v1.GetToolResultRequest
+	(*GetToolResultResponse)(nil),             // 82: reliant.v1.GetToolResultResponse
+	(*GetContentBlockBodiesRequest)(nil),      // 83: reliant.v1.GetContentBlockBodiesRequest
+	(*ContentBlockBody)(nil),                  // 84: reliant.v1.ContentBlockBody
+	(*GetContentBlockBodiesResponse)(nil),     // 85: reliant.v1.GetContentBlockBodiesResponse
+	(*UpdateChatStateRequest)(nil),            // 86: reliant.v1.UpdateChatStateRequest
+	(*UpdateChatStateResponse)(nil),           // 87: reliant.v1.UpdateChatStateResponse
+	(*TerminateChatRequest)(nil),              // 88: reliant.v1.TerminateChatRequest
+	(*TerminateChatResponse)(nil),             // 89: reliant.v1.TerminateChatResponse
+	(*PauseChatRequest)(nil),                  // 90: reliant.v1.PauseChatRequest
+	(*PauseChatResponse)(nil),                 // 91: reliant.v1.PauseChatResponse
+	(*ResumeChatRequest)(nil),                 // 92: reliant.v1.ResumeChatRequest
+	(*RetryUsageLimitWaitRequest)(nil),        // 93: reliant.v1.RetryUsageLimitWaitRequest
+	(*RetryUsageLimitWaitResponse)(nil),       // 94: reliant.v1.RetryUsageLimitWaitResponse
+	(*ResumeChatResponse)(nil),                // 95: reliant.v1.ResumeChatResponse
+	(*DismissChatRequest)(nil),                // 96: reliant.v1.DismissChatRequest
+	(*DismissChatResponse)(nil),               // 97: reliant.v1.DismissChatResponse
+	(*MarkUnreadChatRequest)(nil),             // 98: reliant.v1.MarkUnreadChatRequest
+	(*MarkUnreadChatResponse)(nil),            // 99: reliant.v1.MarkUnreadChatResponse
+	(*CompactChatRequest)(nil),                // 100: reliant.v1.CompactChatRequest
+	(*CompactChatResponse)(nil),               // 101: reliant.v1.CompactChatResponse
+	(*WorkspaceBranchContext)(nil),            // 102: reliant.v1.WorkspaceBranchContext
+	(*BranchChatRequest)(nil),                 // 103: reliant.v1.BranchChatRequest
+	(*BranchChatResponse)(nil),                // 104: reliant.v1.BranchChatResponse
+	(*BranchInfo)(nil),                        // 105: reliant.v1.BranchInfo
+	(*ListBranchesRequest)(nil),               // 106: reliant.v1.ListBranchesRequest
+	(*ListBranchesResponse)(nil),              // 107: reliant.v1.ListBranchesResponse
+	(*UpdateWorkflowParamsRequest)(nil),       // 108: reliant.v1.UpdateWorkflowParamsRequest
+	(*UpdateWorkflowParamsResponse)(nil),      // 109: reliant.v1.UpdateWorkflowParamsResponse
+	(*UpdateChatProviderPolicyRequest)(nil),   // 110: reliant.v1.UpdateChatProviderPolicyRequest
+	(*UpdateChatProviderPolicyResponse)(nil),  // 111: reliant.v1.UpdateChatProviderPolicyResponse
+	(*ChatUpdate)(nil),                        // 112: reliant.v1.ChatUpdate
+	(*GetChatUpdatesRequest)(nil),             // 113: reliant.v1.GetChatUpdatesRequest
+	(*GetChatUpdatesResponse)(nil),            // 114: reliant.v1.GetChatUpdatesResponse
+	(*ChatPlan)(nil),                          // 115: reliant.v1.ChatPlan
+	(*ListChatPlansRequest)(nil),              // 116: reliant.v1.ListChatPlansRequest
+	(*ListChatPlansResponse)(nil),             // 117: reliant.v1.ListChatPlansResponse
+	(*StepExecution)(nil),                     // 118: reliant.v1.StepExecution
+	(*WorkflowExecution)(nil),                 // 119: reliant.v1.WorkflowExecution
+	(*GetThreadWorkflowInputsRequest)(nil),    // 120: reliant.v1.GetThreadWorkflowInputsRequest
+	(*GetThreadWorkflowInputsResponse)(nil),   // 121: reliant.v1.GetThreadWorkflowInputsResponse
+	(*GetWorkflowExecutionsRequest)(nil),      // 122: reliant.v1.GetWorkflowExecutionsRequest
+	(*GetWorkflowExecutionsResponse)(nil),     // 123: reliant.v1.GetWorkflowExecutionsResponse
+	(*ListStepExecutionsRequest)(nil),         // 124: reliant.v1.ListStepExecutionsRequest
+	(*ListStepExecutionsResponse)(nil),        // 125: reliant.v1.ListStepExecutionsResponse
+	(*GetWorkflowNodeExecutionsRequest)(nil),  // 126: reliant.v1.GetWorkflowNodeExecutionsRequest
+	(*GetWorkflowNodeExecutionsResponse)(nil), // 127: reliant.v1.GetWorkflowNodeExecutionsResponse
+	(*SetChatDaemonRequest)(nil),              // 128: reliant.v1.SetChatDaemonRequest
+	(*SetChatDaemonResponse)(nil),             // 129: reliant.v1.SetChatDaemonResponse
+	(*ContinueChatInProjectRequest)(nil),      // 130: reliant.v1.ContinueChatInProjectRequest
+	(*ContinueChatInProjectResponse)(nil),     // 131: reliant.v1.ContinueChatInProjectResponse
+	(*MoveChatToProjectRequest)(nil),          // 132: reliant.v1.MoveChatToProjectRequest
+	(*MoveChatToProjectResponse)(nil),         // 133: reliant.v1.MoveChatToProjectResponse
+	nil,                                       // 134: reliant.v1.Chat.SelectedPresetsEntry
+	nil,                                       // 135: reliant.v1.StartChatRequest.WorkflowParamsEntry
+	nil,                                       // 136: reliant.v1.StartChatRequest.SelectedPresetsEntry
+	nil,                                       // 137: reliant.v1.RunNowRequest.InputsEntry
+	nil,                                       // 138: reliant.v1.RunNowRequest.PresetsEntry
+	nil,                                       // 139: reliant.v1.SendMessageRequest.WorkflowParamsEntry
+	nil,                                       // 140: reliant.v1.SendMessageRequest.SelectedPresetsEntry
+	nil,                                       // 141: reliant.v1.UpdateWorkflowParamsRequest.ParamsEntry
+	nil,                                       // 142: reliant.v1.GetThreadWorkflowInputsResponse.InputsEntry
+	(*timestamppb.Timestamp)(nil),             // 143: google.protobuf.Timestamp
+	(*WorktreeSummary)(nil),                   // 144: reliant.v1.WorktreeSummary
+	(ResourceVisibility)(0),                   // 145: reliant.v1.ResourceVisibility
+	(*structpb.Struct)(nil),                   // 146: google.protobuf.Struct
+	(PlanStatus)(0),                           // 147: reliant.v1.PlanStatus
+	(*structpb.Value)(nil),                    // 148: google.protobuf.Value
 }
 var file_reliant_v1_chat_proto_depIdxs = []int32{
-	23,  // 0: reliant.v1.GetNewChatMachineResponse.machines:type_name -> reliant.v1.NewChatMachine
-	20,  // 1: reliant.v1.ListChatProjectsResponse.projects:type_name -> reliant.v1.ChatProject
-	28,  // 2: reliant.v1.ListChatPullRequestsResponse.pull_requests:type_name -> reliant.v1.ChatPullRequest
-	142, // 3: reliant.v1.ChatPullRequest.linked_at:type_name -> google.protobuf.Timestamp
-	20,  // 4: reliant.v1.AttachProjectToChatResponse.projects:type_name -> reliant.v1.ChatProject
-	20,  // 5: reliant.v1.DetachProjectFromChatResponse.projects:type_name -> reliant.v1.ChatProject
+	24,  // 0: reliant.v1.GetNewChatMachineResponse.machines:type_name -> reliant.v1.NewChatMachine
+	21,  // 1: reliant.v1.ListChatProjectsResponse.projects:type_name -> reliant.v1.ChatProject
+	29,  // 2: reliant.v1.ListChatPullRequestsResponse.pull_requests:type_name -> reliant.v1.ChatPullRequest
+	143, // 3: reliant.v1.ChatPullRequest.linked_at:type_name -> google.protobuf.Timestamp
+	21,  // 4: reliant.v1.AttachProjectToChatResponse.projects:type_name -> reliant.v1.ChatProject
+	21,  // 5: reliant.v1.DetachProjectFromChatResponse.projects:type_name -> reliant.v1.ChatProject
 	0,   // 6: reliant.v1.Chat.state:type_name -> reliant.v1.ChatState
-	133, // 7: reliant.v1.Chat.selected_presets:type_name -> reliant.v1.Chat.SelectedPresetsEntry
+	134, // 7: reliant.v1.Chat.selected_presets:type_name -> reliant.v1.Chat.SelectedPresetsEntry
 	8,   // 8: reliant.v1.Chat.activity:type_name -> reliant.v1.ChatActivity
 	1,   // 9: reliant.v1.Chat.workflow_state:type_name -> reliant.v1.WorkflowState
 	2,   // 10: reliant.v1.Chat.workflow_stop_reason:type_name -> reliant.v1.WorkflowStopReason
-	34,  // 11: reliant.v1.Chat.selection:type_name -> reliant.v1.ChatSelection
-	143, // 12: reliant.v1.Chat.worktree:type_name -> reliant.v1.WorktreeSummary
+	35,  // 11: reliant.v1.Chat.selection:type_name -> reliant.v1.ChatSelection
+	144, // 12: reliant.v1.Chat.worktree:type_name -> reliant.v1.WorktreeSummary
 	11,  // 13: reliant.v1.Chat.origin:type_name -> reliant.v1.ChatOrigin
-	144, // 14: reliant.v1.Chat.visibility:type_name -> reliant.v1.ResourceVisibility
+	145, // 14: reliant.v1.Chat.visibility:type_name -> reliant.v1.ResourceVisibility
 	10,  // 15: reliant.v1.Chat.access_level:type_name -> reliant.v1.ChatAccessLevel
 	9,   // 16: reliant.v1.Chat.usage_limit_wait_reason:type_name -> reliant.v1.UsageLimitWaitReason
-	145, // 17: reliant.v1.ChatSelection.params:type_name -> google.protobuf.Struct
-	35,  // 18: reliant.v1.ChatSelection.provider_policy:type_name -> reliant.v1.ProviderPolicy
-	18,  // 19: reliant.v1.ProviderPolicy.on_limit:type_name -> reliant.v1.ProviderPolicy.OnLimit
-	19,  // 20: reliant.v1.ProviderPolicy.funding:type_name -> reliant.v1.ProviderPolicy.Funding
-	33,  // 21: reliant.v1.ArchivedChat.chat:type_name -> reliant.v1.Chat
+	146, // 17: reliant.v1.ChatSelection.params:type_name -> google.protobuf.Struct
+	36,  // 18: reliant.v1.ChatSelection.provider_policy:type_name -> reliant.v1.ProviderPolicy
+	19,  // 19: reliant.v1.ProviderPolicy.on_limit:type_name -> reliant.v1.ProviderPolicy.OnLimit
+	20,  // 20: reliant.v1.ProviderPolicy.funding:type_name -> reliant.v1.ProviderPolicy.Funding
+	34,  // 21: reliant.v1.ArchivedChat.chat:type_name -> reliant.v1.Chat
 	3,   // 22: reliant.v1.Message.role:type_name -> reliant.v1.MessageRole
 	4,   // 23: reliant.v1.Message.streaming_state:type_name -> reliant.v1.StreamingState
-	39,  // 24: reliant.v1.Message.content_blocks:type_name -> reliant.v1.ContentBlock
-	40,  // 25: reliant.v1.Message.attachments:type_name -> reliant.v1.Attachment
+	40,  // 24: reliant.v1.Message.content_blocks:type_name -> reliant.v1.ContentBlock
+	41,  // 25: reliant.v1.Message.attachments:type_name -> reliant.v1.Attachment
 	5,   // 26: reliant.v1.Message.display_style:type_name -> reliant.v1.DisplayStyle
-	38,  // 27: reliant.v1.Message.sender:type_name -> reliant.v1.MessageSender
+	39,  // 27: reliant.v1.Message.sender:type_name -> reliant.v1.MessageSender
 	6,   // 28: reliant.v1.MessageSender.kind:type_name -> reliant.v1.AgentMessageKind
 	7,   // 29: reliant.v1.ContentBlock.type:type_name -> reliant.v1.ContentBlockType
 	12,  // 30: reliant.v1.ContentBlock.tool_call_status:type_name -> reliant.v1.ToolCallStatus
-	142, // 31: reliant.v1.Attachment.created_at:type_name -> google.protobuf.Timestamp
-	142, // 32: reliant.v1.Attachment.updated_at:type_name -> google.protobuf.Timestamp
+	143, // 31: reliant.v1.Attachment.created_at:type_name -> google.protobuf.Timestamp
+	143, // 32: reliant.v1.Attachment.updated_at:type_name -> google.protobuf.Timestamp
 	3,   // 33: reliant.v1.InputMessage.role:type_name -> reliant.v1.MessageRole
 	5,   // 34: reliant.v1.InputMessage.display_style:type_name -> reliant.v1.DisplayStyle
-	134, // 35: reliant.v1.StartChatRequest.workflow_params:type_name -> reliant.v1.StartChatRequest.WorkflowParamsEntry
-	135, // 36: reliant.v1.StartChatRequest.selected_presets:type_name -> reliant.v1.StartChatRequest.SelectedPresetsEntry
-	41,  // 37: reliant.v1.StartChatRequest.messages:type_name -> reliant.v1.InputMessage
-	33,  // 38: reliant.v1.StartChatResponse.chat:type_name -> reliant.v1.Chat
-	145, // 39: reliant.v1.ReplayEvent.payload:type_name -> google.protobuf.Struct
-	136, // 40: reliant.v1.RunNowRequest.inputs:type_name -> reliant.v1.RunNowRequest.InputsEntry
-	137, // 41: reliant.v1.RunNowRequest.presets:type_name -> reliant.v1.RunNowRequest.PresetsEntry
-	44,  // 42: reliant.v1.RunNowRequest.replay:type_name -> reliant.v1.ReplayEvent
-	33,  // 43: reliant.v1.RunNowResponse.chat:type_name -> reliant.v1.Chat
-	14,  // 44: reliant.v1.ListChatsRequest.kind:type_name -> reliant.v1.ChatKindFilter
-	33,  // 45: reliant.v1.ListChatsResponse.chats:type_name -> reliant.v1.Chat
-	143, // 46: reliant.v1.ListChatsResponse.main_worktrees:type_name -> reliant.v1.WorktreeSummary
-	33,  // 47: reliant.v1.GetChatResponse.chat:type_name -> reliant.v1.Chat
-	33,  // 48: reliant.v1.UpdateChatResponse.chat:type_name -> reliant.v1.Chat
-	33,  // 49: reliant.v1.AdoptChatResponse.chat:type_name -> reliant.v1.Chat
-	33,  // 50: reliant.v1.UnadoptChatResponse.chat:type_name -> reliant.v1.Chat
-	14,  // 51: reliant.v1.SearchChatsRequest.kind:type_name -> reliant.v1.ChatKindFilter
-	33,  // 52: reliant.v1.SearchChatsResponse.chats:type_name -> reliant.v1.Chat
-	14,  // 53: reliant.v1.ListArchivedChatsRequest.kind:type_name -> reliant.v1.ChatKindFilter
-	36,  // 54: reliant.v1.ListArchivedChatsResponse.chats:type_name -> reliant.v1.ArchivedChat
-	138, // 55: reliant.v1.SendMessageRequest.workflow_params:type_name -> reliant.v1.SendMessageRequest.WorkflowParamsEntry
-	139, // 56: reliant.v1.SendMessageRequest.selected_presets:type_name -> reliant.v1.SendMessageRequest.SelectedPresetsEntry
-	41,  // 57: reliant.v1.SendMessageRequest.messages:type_name -> reliant.v1.InputMessage
-	15,  // 58: reliant.v1.VoiceTranscriptTurn.speaker:type_name -> reliant.v1.VoiceSpeaker
-	65,  // 59: reliant.v1.AppendVoiceTranscriptRequest.turns:type_name -> reliant.v1.VoiceTranscriptTurn
-	6,   // 60: reliant.v1.QueuedAgentMessage.sender_kind:type_name -> reliant.v1.AgentMessageKind
-	71,  // 61: reliant.v1.ListQueuedAgentMessagesResponse.messages:type_name -> reliant.v1.QueuedAgentMessage
-	71,  // 62: reliant.v1.ListQueuedAgentMessagesResponse.undelivered:type_name -> reliant.v1.QueuedAgentMessage
-	13,  // 63: reliant.v1.ListMessagesRequest.tool_bodies:type_name -> reliant.v1.ToolBodyMode
-	37,  // 64: reliant.v1.ListMessagesResponse.messages:type_name -> reliant.v1.Message
-	79,  // 65: reliant.v1.ListMessagesResponse.errors:type_name -> reliant.v1.ChatErrorUpdate
-	83,  // 66: reliant.v1.GetContentBlockBodiesResponse.bodies:type_name -> reliant.v1.ContentBlockBody
-	0,   // 67: reliant.v1.UpdateChatStateRequest.state:type_name -> reliant.v1.ChatState
-	0,   // 68: reliant.v1.UpdateChatStateResponse.state:type_name -> reliant.v1.ChatState
-	0,   // 69: reliant.v1.UpdateChatStateResponse.previous_state:type_name -> reliant.v1.ChatState
-	16,  // 70: reliant.v1.ResumeChatResponse.recovery_type:type_name -> reliant.v1.RecoveryType
-	0,   // 71: reliant.v1.DismissChatResponse.state:type_name -> reliant.v1.ChatState
-	0,   // 72: reliant.v1.MarkUnreadChatResponse.state:type_name -> reliant.v1.ChatState
-	101, // 73: reliant.v1.BranchChatRequest.workspace_context:type_name -> reliant.v1.WorkspaceBranchContext
-	33,  // 74: reliant.v1.BranchChatResponse.chat:type_name -> reliant.v1.Chat
-	104, // 75: reliant.v1.ListBranchesResponse.branches:type_name -> reliant.v1.BranchInfo
-	140, // 76: reliant.v1.UpdateWorkflowParamsRequest.params:type_name -> reliant.v1.UpdateWorkflowParamsRequest.ParamsEntry
-	34,  // 77: reliant.v1.UpdateWorkflowParamsResponse.selection:type_name -> reliant.v1.ChatSelection
-	35,  // 78: reliant.v1.UpdateChatProviderPolicyRequest.provider_policy:type_name -> reliant.v1.ProviderPolicy
-	34,  // 79: reliant.v1.UpdateChatProviderPolicyResponse.selection:type_name -> reliant.v1.ChatSelection
-	13,  // 80: reliant.v1.GetChatUpdatesRequest.tool_bodies:type_name -> reliant.v1.ToolBodyMode
-	111, // 81: reliant.v1.GetChatUpdatesResponse.updates:type_name -> reliant.v1.ChatUpdate
-	146, // 82: reliant.v1.ChatPlan.status:type_name -> reliant.v1.PlanStatus
-	114, // 83: reliant.v1.ListChatPlansResponse.plans:type_name -> reliant.v1.ChatPlan
-	118, // 84: reliant.v1.WorkflowExecution.children:type_name -> reliant.v1.WorkflowExecution
-	117, // 85: reliant.v1.WorkflowExecution.steps:type_name -> reliant.v1.StepExecution
-	1,   // 86: reliant.v1.WorkflowExecution.state:type_name -> reliant.v1.WorkflowState
-	2,   // 87: reliant.v1.WorkflowExecution.stop_reason:type_name -> reliant.v1.WorkflowStopReason
-	141, // 88: reliant.v1.GetThreadWorkflowInputsResponse.inputs:type_name -> reliant.v1.GetThreadWorkflowInputsResponse.InputsEntry
-	17,  // 89: reliant.v1.GetWorkflowExecutionsRequest.view:type_name -> reliant.v1.WorkflowExecutionView
-	118, // 90: reliant.v1.GetWorkflowExecutionsResponse.all_root_workflows:type_name -> reliant.v1.WorkflowExecution
-	117, // 91: reliant.v1.ListStepExecutionsResponse.step_executions:type_name -> reliant.v1.StepExecution
-	111, // 92: reliant.v1.GetWorkflowNodeExecutionsResponse.updates:type_name -> reliant.v1.ChatUpdate
-	33,  // 93: reliant.v1.SetChatDaemonResponse.chat:type_name -> reliant.v1.Chat
-	33,  // 94: reliant.v1.ContinueChatInProjectResponse.chat:type_name -> reliant.v1.Chat
-	33,  // 95: reliant.v1.MoveChatToProjectResponse.chat:type_name -> reliant.v1.Chat
-	147, // 96: reliant.v1.StartChatRequest.WorkflowParamsEntry.value:type_name -> google.protobuf.Value
-	147, // 97: reliant.v1.RunNowRequest.InputsEntry.value:type_name -> google.protobuf.Value
-	147, // 98: reliant.v1.SendMessageRequest.WorkflowParamsEntry.value:type_name -> google.protobuf.Value
-	147, // 99: reliant.v1.UpdateWorkflowParamsRequest.ParamsEntry.value:type_name -> google.protobuf.Value
-	147, // 100: reliant.v1.GetThreadWorkflowInputsResponse.InputsEntry.value:type_name -> google.protobuf.Value
-	42,  // 101: reliant.v1.ChatService.StartChat:input_type -> reliant.v1.StartChatRequest
-	45,  // 102: reliant.v1.ChatService.RunNow:input_type -> reliant.v1.RunNowRequest
-	53,  // 103: reliant.v1.ChatService.AdoptChat:input_type -> reliant.v1.AdoptChatRequest
-	55,  // 104: reliant.v1.ChatService.UnadoptChat:input_type -> reliant.v1.UnadoptChatRequest
-	47,  // 105: reliant.v1.ChatService.ListChats:input_type -> reliant.v1.ListChatsRequest
-	49,  // 106: reliant.v1.ChatService.GetChat:input_type -> reliant.v1.GetChatRequest
-	51,  // 107: reliant.v1.ChatService.UpdateChat:input_type -> reliant.v1.UpdateChatRequest
-	57,  // 108: reliant.v1.ChatService.DeleteChat:input_type -> reliant.v1.DeleteChatRequest
-	59,  // 109: reliant.v1.ChatService.SearchChats:input_type -> reliant.v1.SearchChatsRequest
-	61,  // 110: reliant.v1.ChatService.ListArchivedChats:input_type -> reliant.v1.ListArchivedChatsRequest
-	63,  // 111: reliant.v1.ChatService.SendMessage:input_type -> reliant.v1.SendMessageRequest
-	66,  // 112: reliant.v1.ChatService.AppendVoiceTranscript:input_type -> reliant.v1.AppendVoiceTranscriptRequest
-	68,  // 113: reliant.v1.ChatService.SendAgentMessage:input_type -> reliant.v1.SendAgentMessageRequest
-	70,  // 114: reliant.v1.ChatService.ListQueuedAgentMessages:input_type -> reliant.v1.ListQueuedAgentMessagesRequest
-	73,  // 115: reliant.v1.ChatService.CancelQueuedAgentMessage:input_type -> reliant.v1.CancelQueuedAgentMessageRequest
-	75,  // 116: reliant.v1.ChatService.InterruptThread:input_type -> reliant.v1.InterruptThreadRequest
-	77,  // 117: reliant.v1.ChatService.ListMessages:input_type -> reliant.v1.ListMessagesRequest
-	80,  // 118: reliant.v1.ChatService.GetToolResult:input_type -> reliant.v1.GetToolResultRequest
-	82,  // 119: reliant.v1.ChatService.GetContentBlockBodies:input_type -> reliant.v1.GetContentBlockBodiesRequest
-	85,  // 120: reliant.v1.ChatService.UpdateChatState:input_type -> reliant.v1.UpdateChatStateRequest
-	87,  // 121: reliant.v1.ChatService.TerminateChat:input_type -> reliant.v1.TerminateChatRequest
-	89,  // 122: reliant.v1.ChatService.PauseChat:input_type -> reliant.v1.PauseChatRequest
-	91,  // 123: reliant.v1.ChatService.ResumeChat:input_type -> reliant.v1.ResumeChatRequest
-	92,  // 124: reliant.v1.ChatService.RetryUsageLimitWait:input_type -> reliant.v1.RetryUsageLimitWaitRequest
-	95,  // 125: reliant.v1.ChatService.DismissChat:input_type -> reliant.v1.DismissChatRequest
-	97,  // 126: reliant.v1.ChatService.MarkUnreadChat:input_type -> reliant.v1.MarkUnreadChatRequest
-	99,  // 127: reliant.v1.ChatService.CompactChat:input_type -> reliant.v1.CompactChatRequest
-	102, // 128: reliant.v1.ChatService.BranchChat:input_type -> reliant.v1.BranchChatRequest
-	105, // 129: reliant.v1.ChatService.ListBranches:input_type -> reliant.v1.ListBranchesRequest
-	107, // 130: reliant.v1.ChatService.UpdateWorkflowParams:input_type -> reliant.v1.UpdateWorkflowParamsRequest
-	109, // 131: reliant.v1.ChatService.UpdateChatProviderPolicy:input_type -> reliant.v1.UpdateChatProviderPolicyRequest
-	112, // 132: reliant.v1.ChatService.GetChatUpdates:input_type -> reliant.v1.GetChatUpdatesRequest
-	115, // 133: reliant.v1.ChatService.ListChatPlans:input_type -> reliant.v1.ListChatPlansRequest
-	121, // 134: reliant.v1.ChatService.GetWorkflowExecutions:input_type -> reliant.v1.GetWorkflowExecutionsRequest
-	123, // 135: reliant.v1.ChatService.ListStepExecutions:input_type -> reliant.v1.ListStepExecutionsRequest
-	125, // 136: reliant.v1.ChatService.GetWorkflowNodeExecutions:input_type -> reliant.v1.GetWorkflowNodeExecutionsRequest
-	119, // 137: reliant.v1.ChatService.GetThreadWorkflowInputs:input_type -> reliant.v1.GetThreadWorkflowInputsRequest
-	127, // 138: reliant.v1.ChatService.SetChatDaemon:input_type -> reliant.v1.SetChatDaemonRequest
-	131, // 139: reliant.v1.ChatService.MoveChatToProject:input_type -> reliant.v1.MoveChatToProjectRequest
-	129, // 140: reliant.v1.ChatService.ContinueChatInProject:input_type -> reliant.v1.ContinueChatInProjectRequest
-	21,  // 141: reliant.v1.ChatService.GetNewChatMachine:input_type -> reliant.v1.GetNewChatMachineRequest
-	24,  // 142: reliant.v1.ChatService.ListChatProjects:input_type -> reliant.v1.ListChatProjectsRequest
-	26,  // 143: reliant.v1.ChatService.ListChatPullRequests:input_type -> reliant.v1.ListChatPullRequestsRequest
-	29,  // 144: reliant.v1.ChatService.AttachProjectToChat:input_type -> reliant.v1.AttachProjectToChatRequest
-	31,  // 145: reliant.v1.ChatService.DetachProjectFromChat:input_type -> reliant.v1.DetachProjectFromChatRequest
-	43,  // 146: reliant.v1.ChatService.StartChat:output_type -> reliant.v1.StartChatResponse
-	46,  // 147: reliant.v1.ChatService.RunNow:output_type -> reliant.v1.RunNowResponse
-	54,  // 148: reliant.v1.ChatService.AdoptChat:output_type -> reliant.v1.AdoptChatResponse
-	56,  // 149: reliant.v1.ChatService.UnadoptChat:output_type -> reliant.v1.UnadoptChatResponse
-	48,  // 150: reliant.v1.ChatService.ListChats:output_type -> reliant.v1.ListChatsResponse
-	50,  // 151: reliant.v1.ChatService.GetChat:output_type -> reliant.v1.GetChatResponse
-	52,  // 152: reliant.v1.ChatService.UpdateChat:output_type -> reliant.v1.UpdateChatResponse
-	58,  // 153: reliant.v1.ChatService.DeleteChat:output_type -> reliant.v1.DeleteChatResponse
-	60,  // 154: reliant.v1.ChatService.SearchChats:output_type -> reliant.v1.SearchChatsResponse
-	62,  // 155: reliant.v1.ChatService.ListArchivedChats:output_type -> reliant.v1.ListArchivedChatsResponse
-	64,  // 156: reliant.v1.ChatService.SendMessage:output_type -> reliant.v1.SendMessageResponse
-	67,  // 157: reliant.v1.ChatService.AppendVoiceTranscript:output_type -> reliant.v1.AppendVoiceTranscriptResponse
-	69,  // 158: reliant.v1.ChatService.SendAgentMessage:output_type -> reliant.v1.SendAgentMessageResponse
-	72,  // 159: reliant.v1.ChatService.ListQueuedAgentMessages:output_type -> reliant.v1.ListQueuedAgentMessagesResponse
-	74,  // 160: reliant.v1.ChatService.CancelQueuedAgentMessage:output_type -> reliant.v1.CancelQueuedAgentMessageResponse
-	76,  // 161: reliant.v1.ChatService.InterruptThread:output_type -> reliant.v1.InterruptThreadResponse
-	78,  // 162: reliant.v1.ChatService.ListMessages:output_type -> reliant.v1.ListMessagesResponse
-	81,  // 163: reliant.v1.ChatService.GetToolResult:output_type -> reliant.v1.GetToolResultResponse
-	84,  // 164: reliant.v1.ChatService.GetContentBlockBodies:output_type -> reliant.v1.GetContentBlockBodiesResponse
-	86,  // 165: reliant.v1.ChatService.UpdateChatState:output_type -> reliant.v1.UpdateChatStateResponse
-	88,  // 166: reliant.v1.ChatService.TerminateChat:output_type -> reliant.v1.TerminateChatResponse
-	90,  // 167: reliant.v1.ChatService.PauseChat:output_type -> reliant.v1.PauseChatResponse
-	94,  // 168: reliant.v1.ChatService.ResumeChat:output_type -> reliant.v1.ResumeChatResponse
-	93,  // 169: reliant.v1.ChatService.RetryUsageLimitWait:output_type -> reliant.v1.RetryUsageLimitWaitResponse
-	96,  // 170: reliant.v1.ChatService.DismissChat:output_type -> reliant.v1.DismissChatResponse
-	98,  // 171: reliant.v1.ChatService.MarkUnreadChat:output_type -> reliant.v1.MarkUnreadChatResponse
-	100, // 172: reliant.v1.ChatService.CompactChat:output_type -> reliant.v1.CompactChatResponse
-	103, // 173: reliant.v1.ChatService.BranchChat:output_type -> reliant.v1.BranchChatResponse
-	106, // 174: reliant.v1.ChatService.ListBranches:output_type -> reliant.v1.ListBranchesResponse
-	108, // 175: reliant.v1.ChatService.UpdateWorkflowParams:output_type -> reliant.v1.UpdateWorkflowParamsResponse
-	110, // 176: reliant.v1.ChatService.UpdateChatProviderPolicy:output_type -> reliant.v1.UpdateChatProviderPolicyResponse
-	113, // 177: reliant.v1.ChatService.GetChatUpdates:output_type -> reliant.v1.GetChatUpdatesResponse
-	116, // 178: reliant.v1.ChatService.ListChatPlans:output_type -> reliant.v1.ListChatPlansResponse
-	122, // 179: reliant.v1.ChatService.GetWorkflowExecutions:output_type -> reliant.v1.GetWorkflowExecutionsResponse
-	124, // 180: reliant.v1.ChatService.ListStepExecutions:output_type -> reliant.v1.ListStepExecutionsResponse
-	126, // 181: reliant.v1.ChatService.GetWorkflowNodeExecutions:output_type -> reliant.v1.GetWorkflowNodeExecutionsResponse
-	120, // 182: reliant.v1.ChatService.GetThreadWorkflowInputs:output_type -> reliant.v1.GetThreadWorkflowInputsResponse
-	128, // 183: reliant.v1.ChatService.SetChatDaemon:output_type -> reliant.v1.SetChatDaemonResponse
-	132, // 184: reliant.v1.ChatService.MoveChatToProject:output_type -> reliant.v1.MoveChatToProjectResponse
-	130, // 185: reliant.v1.ChatService.ContinueChatInProject:output_type -> reliant.v1.ContinueChatInProjectResponse
-	22,  // 186: reliant.v1.ChatService.GetNewChatMachine:output_type -> reliant.v1.GetNewChatMachineResponse
-	25,  // 187: reliant.v1.ChatService.ListChatProjects:output_type -> reliant.v1.ListChatProjectsResponse
-	27,  // 188: reliant.v1.ChatService.ListChatPullRequests:output_type -> reliant.v1.ListChatPullRequestsResponse
-	30,  // 189: reliant.v1.ChatService.AttachProjectToChat:output_type -> reliant.v1.AttachProjectToChatResponse
-	32,  // 190: reliant.v1.ChatService.DetachProjectFromChat:output_type -> reliant.v1.DetachProjectFromChatResponse
-	146, // [146:191] is the sub-list for method output_type
-	101, // [101:146] is the sub-list for method input_type
-	101, // [101:101] is the sub-list for extension type_name
-	101, // [101:101] is the sub-list for extension extendee
-	0,   // [0:101] is the sub-list for field type_name
+	135, // 35: reliant.v1.StartChatRequest.workflow_params:type_name -> reliant.v1.StartChatRequest.WorkflowParamsEntry
+	136, // 36: reliant.v1.StartChatRequest.selected_presets:type_name -> reliant.v1.StartChatRequest.SelectedPresetsEntry
+	42,  // 37: reliant.v1.StartChatRequest.messages:type_name -> reliant.v1.InputMessage
+	14,  // 38: reliant.v1.StartChatRequest.start_access:type_name -> reliant.v1.ChatStartAccess
+	34,  // 39: reliant.v1.StartChatResponse.chat:type_name -> reliant.v1.Chat
+	146, // 40: reliant.v1.ReplayEvent.payload:type_name -> google.protobuf.Struct
+	137, // 41: reliant.v1.RunNowRequest.inputs:type_name -> reliant.v1.RunNowRequest.InputsEntry
+	138, // 42: reliant.v1.RunNowRequest.presets:type_name -> reliant.v1.RunNowRequest.PresetsEntry
+	45,  // 43: reliant.v1.RunNowRequest.replay:type_name -> reliant.v1.ReplayEvent
+	34,  // 44: reliant.v1.RunNowResponse.chat:type_name -> reliant.v1.Chat
+	15,  // 45: reliant.v1.ListChatsRequest.kind:type_name -> reliant.v1.ChatKindFilter
+	34,  // 46: reliant.v1.ListChatsResponse.chats:type_name -> reliant.v1.Chat
+	144, // 47: reliant.v1.ListChatsResponse.main_worktrees:type_name -> reliant.v1.WorktreeSummary
+	34,  // 48: reliant.v1.GetChatResponse.chat:type_name -> reliant.v1.Chat
+	34,  // 49: reliant.v1.UpdateChatResponse.chat:type_name -> reliant.v1.Chat
+	34,  // 50: reliant.v1.AdoptChatResponse.chat:type_name -> reliant.v1.Chat
+	34,  // 51: reliant.v1.UnadoptChatResponse.chat:type_name -> reliant.v1.Chat
+	15,  // 52: reliant.v1.SearchChatsRequest.kind:type_name -> reliant.v1.ChatKindFilter
+	34,  // 53: reliant.v1.SearchChatsResponse.chats:type_name -> reliant.v1.Chat
+	15,  // 54: reliant.v1.ListArchivedChatsRequest.kind:type_name -> reliant.v1.ChatKindFilter
+	37,  // 55: reliant.v1.ListArchivedChatsResponse.chats:type_name -> reliant.v1.ArchivedChat
+	139, // 56: reliant.v1.SendMessageRequest.workflow_params:type_name -> reliant.v1.SendMessageRequest.WorkflowParamsEntry
+	140, // 57: reliant.v1.SendMessageRequest.selected_presets:type_name -> reliant.v1.SendMessageRequest.SelectedPresetsEntry
+	42,  // 58: reliant.v1.SendMessageRequest.messages:type_name -> reliant.v1.InputMessage
+	16,  // 59: reliant.v1.VoiceTranscriptTurn.speaker:type_name -> reliant.v1.VoiceSpeaker
+	66,  // 60: reliant.v1.AppendVoiceTranscriptRequest.turns:type_name -> reliant.v1.VoiceTranscriptTurn
+	6,   // 61: reliant.v1.QueuedAgentMessage.sender_kind:type_name -> reliant.v1.AgentMessageKind
+	72,  // 62: reliant.v1.ListQueuedAgentMessagesResponse.messages:type_name -> reliant.v1.QueuedAgentMessage
+	72,  // 63: reliant.v1.ListQueuedAgentMessagesResponse.undelivered:type_name -> reliant.v1.QueuedAgentMessage
+	13,  // 64: reliant.v1.ListMessagesRequest.tool_bodies:type_name -> reliant.v1.ToolBodyMode
+	38,  // 65: reliant.v1.ListMessagesResponse.messages:type_name -> reliant.v1.Message
+	80,  // 66: reliant.v1.ListMessagesResponse.errors:type_name -> reliant.v1.ChatErrorUpdate
+	84,  // 67: reliant.v1.GetContentBlockBodiesResponse.bodies:type_name -> reliant.v1.ContentBlockBody
+	0,   // 68: reliant.v1.UpdateChatStateRequest.state:type_name -> reliant.v1.ChatState
+	0,   // 69: reliant.v1.UpdateChatStateResponse.state:type_name -> reliant.v1.ChatState
+	0,   // 70: reliant.v1.UpdateChatStateResponse.previous_state:type_name -> reliant.v1.ChatState
+	17,  // 71: reliant.v1.ResumeChatResponse.recovery_type:type_name -> reliant.v1.RecoveryType
+	0,   // 72: reliant.v1.DismissChatResponse.state:type_name -> reliant.v1.ChatState
+	0,   // 73: reliant.v1.MarkUnreadChatResponse.state:type_name -> reliant.v1.ChatState
+	102, // 74: reliant.v1.BranchChatRequest.workspace_context:type_name -> reliant.v1.WorkspaceBranchContext
+	34,  // 75: reliant.v1.BranchChatResponse.chat:type_name -> reliant.v1.Chat
+	105, // 76: reliant.v1.ListBranchesResponse.branches:type_name -> reliant.v1.BranchInfo
+	141, // 77: reliant.v1.UpdateWorkflowParamsRequest.params:type_name -> reliant.v1.UpdateWorkflowParamsRequest.ParamsEntry
+	35,  // 78: reliant.v1.UpdateWorkflowParamsResponse.selection:type_name -> reliant.v1.ChatSelection
+	36,  // 79: reliant.v1.UpdateChatProviderPolicyRequest.provider_policy:type_name -> reliant.v1.ProviderPolicy
+	35,  // 80: reliant.v1.UpdateChatProviderPolicyResponse.selection:type_name -> reliant.v1.ChatSelection
+	13,  // 81: reliant.v1.GetChatUpdatesRequest.tool_bodies:type_name -> reliant.v1.ToolBodyMode
+	112, // 82: reliant.v1.GetChatUpdatesResponse.updates:type_name -> reliant.v1.ChatUpdate
+	147, // 83: reliant.v1.ChatPlan.status:type_name -> reliant.v1.PlanStatus
+	115, // 84: reliant.v1.ListChatPlansResponse.plans:type_name -> reliant.v1.ChatPlan
+	119, // 85: reliant.v1.WorkflowExecution.children:type_name -> reliant.v1.WorkflowExecution
+	118, // 86: reliant.v1.WorkflowExecution.steps:type_name -> reliant.v1.StepExecution
+	1,   // 87: reliant.v1.WorkflowExecution.state:type_name -> reliant.v1.WorkflowState
+	2,   // 88: reliant.v1.WorkflowExecution.stop_reason:type_name -> reliant.v1.WorkflowStopReason
+	142, // 89: reliant.v1.GetThreadWorkflowInputsResponse.inputs:type_name -> reliant.v1.GetThreadWorkflowInputsResponse.InputsEntry
+	18,  // 90: reliant.v1.GetWorkflowExecutionsRequest.view:type_name -> reliant.v1.WorkflowExecutionView
+	119, // 91: reliant.v1.GetWorkflowExecutionsResponse.all_root_workflows:type_name -> reliant.v1.WorkflowExecution
+	118, // 92: reliant.v1.ListStepExecutionsResponse.step_executions:type_name -> reliant.v1.StepExecution
+	112, // 93: reliant.v1.GetWorkflowNodeExecutionsResponse.updates:type_name -> reliant.v1.ChatUpdate
+	34,  // 94: reliant.v1.SetChatDaemonResponse.chat:type_name -> reliant.v1.Chat
+	34,  // 95: reliant.v1.ContinueChatInProjectResponse.chat:type_name -> reliant.v1.Chat
+	34,  // 96: reliant.v1.MoveChatToProjectResponse.chat:type_name -> reliant.v1.Chat
+	148, // 97: reliant.v1.StartChatRequest.WorkflowParamsEntry.value:type_name -> google.protobuf.Value
+	148, // 98: reliant.v1.RunNowRequest.InputsEntry.value:type_name -> google.protobuf.Value
+	148, // 99: reliant.v1.SendMessageRequest.WorkflowParamsEntry.value:type_name -> google.protobuf.Value
+	148, // 100: reliant.v1.UpdateWorkflowParamsRequest.ParamsEntry.value:type_name -> google.protobuf.Value
+	148, // 101: reliant.v1.GetThreadWorkflowInputsResponse.InputsEntry.value:type_name -> google.protobuf.Value
+	43,  // 102: reliant.v1.ChatService.StartChat:input_type -> reliant.v1.StartChatRequest
+	46,  // 103: reliant.v1.ChatService.RunNow:input_type -> reliant.v1.RunNowRequest
+	54,  // 104: reliant.v1.ChatService.AdoptChat:input_type -> reliant.v1.AdoptChatRequest
+	56,  // 105: reliant.v1.ChatService.UnadoptChat:input_type -> reliant.v1.UnadoptChatRequest
+	48,  // 106: reliant.v1.ChatService.ListChats:input_type -> reliant.v1.ListChatsRequest
+	50,  // 107: reliant.v1.ChatService.GetChat:input_type -> reliant.v1.GetChatRequest
+	52,  // 108: reliant.v1.ChatService.UpdateChat:input_type -> reliant.v1.UpdateChatRequest
+	58,  // 109: reliant.v1.ChatService.DeleteChat:input_type -> reliant.v1.DeleteChatRequest
+	60,  // 110: reliant.v1.ChatService.SearchChats:input_type -> reliant.v1.SearchChatsRequest
+	62,  // 111: reliant.v1.ChatService.ListArchivedChats:input_type -> reliant.v1.ListArchivedChatsRequest
+	64,  // 112: reliant.v1.ChatService.SendMessage:input_type -> reliant.v1.SendMessageRequest
+	67,  // 113: reliant.v1.ChatService.AppendVoiceTranscript:input_type -> reliant.v1.AppendVoiceTranscriptRequest
+	69,  // 114: reliant.v1.ChatService.SendAgentMessage:input_type -> reliant.v1.SendAgentMessageRequest
+	71,  // 115: reliant.v1.ChatService.ListQueuedAgentMessages:input_type -> reliant.v1.ListQueuedAgentMessagesRequest
+	74,  // 116: reliant.v1.ChatService.CancelQueuedAgentMessage:input_type -> reliant.v1.CancelQueuedAgentMessageRequest
+	76,  // 117: reliant.v1.ChatService.InterruptThread:input_type -> reliant.v1.InterruptThreadRequest
+	78,  // 118: reliant.v1.ChatService.ListMessages:input_type -> reliant.v1.ListMessagesRequest
+	81,  // 119: reliant.v1.ChatService.GetToolResult:input_type -> reliant.v1.GetToolResultRequest
+	83,  // 120: reliant.v1.ChatService.GetContentBlockBodies:input_type -> reliant.v1.GetContentBlockBodiesRequest
+	86,  // 121: reliant.v1.ChatService.UpdateChatState:input_type -> reliant.v1.UpdateChatStateRequest
+	88,  // 122: reliant.v1.ChatService.TerminateChat:input_type -> reliant.v1.TerminateChatRequest
+	90,  // 123: reliant.v1.ChatService.PauseChat:input_type -> reliant.v1.PauseChatRequest
+	92,  // 124: reliant.v1.ChatService.ResumeChat:input_type -> reliant.v1.ResumeChatRequest
+	93,  // 125: reliant.v1.ChatService.RetryUsageLimitWait:input_type -> reliant.v1.RetryUsageLimitWaitRequest
+	96,  // 126: reliant.v1.ChatService.DismissChat:input_type -> reliant.v1.DismissChatRequest
+	98,  // 127: reliant.v1.ChatService.MarkUnreadChat:input_type -> reliant.v1.MarkUnreadChatRequest
+	100, // 128: reliant.v1.ChatService.CompactChat:input_type -> reliant.v1.CompactChatRequest
+	103, // 129: reliant.v1.ChatService.BranchChat:input_type -> reliant.v1.BranchChatRequest
+	106, // 130: reliant.v1.ChatService.ListBranches:input_type -> reliant.v1.ListBranchesRequest
+	108, // 131: reliant.v1.ChatService.UpdateWorkflowParams:input_type -> reliant.v1.UpdateWorkflowParamsRequest
+	110, // 132: reliant.v1.ChatService.UpdateChatProviderPolicy:input_type -> reliant.v1.UpdateChatProviderPolicyRequest
+	113, // 133: reliant.v1.ChatService.GetChatUpdates:input_type -> reliant.v1.GetChatUpdatesRequest
+	116, // 134: reliant.v1.ChatService.ListChatPlans:input_type -> reliant.v1.ListChatPlansRequest
+	122, // 135: reliant.v1.ChatService.GetWorkflowExecutions:input_type -> reliant.v1.GetWorkflowExecutionsRequest
+	124, // 136: reliant.v1.ChatService.ListStepExecutions:input_type -> reliant.v1.ListStepExecutionsRequest
+	126, // 137: reliant.v1.ChatService.GetWorkflowNodeExecutions:input_type -> reliant.v1.GetWorkflowNodeExecutionsRequest
+	120, // 138: reliant.v1.ChatService.GetThreadWorkflowInputs:input_type -> reliant.v1.GetThreadWorkflowInputsRequest
+	128, // 139: reliant.v1.ChatService.SetChatDaemon:input_type -> reliant.v1.SetChatDaemonRequest
+	132, // 140: reliant.v1.ChatService.MoveChatToProject:input_type -> reliant.v1.MoveChatToProjectRequest
+	130, // 141: reliant.v1.ChatService.ContinueChatInProject:input_type -> reliant.v1.ContinueChatInProjectRequest
+	22,  // 142: reliant.v1.ChatService.GetNewChatMachine:input_type -> reliant.v1.GetNewChatMachineRequest
+	25,  // 143: reliant.v1.ChatService.ListChatProjects:input_type -> reliant.v1.ListChatProjectsRequest
+	27,  // 144: reliant.v1.ChatService.ListChatPullRequests:input_type -> reliant.v1.ListChatPullRequestsRequest
+	30,  // 145: reliant.v1.ChatService.AttachProjectToChat:input_type -> reliant.v1.AttachProjectToChatRequest
+	32,  // 146: reliant.v1.ChatService.DetachProjectFromChat:input_type -> reliant.v1.DetachProjectFromChatRequest
+	44,  // 147: reliant.v1.ChatService.StartChat:output_type -> reliant.v1.StartChatResponse
+	47,  // 148: reliant.v1.ChatService.RunNow:output_type -> reliant.v1.RunNowResponse
+	55,  // 149: reliant.v1.ChatService.AdoptChat:output_type -> reliant.v1.AdoptChatResponse
+	57,  // 150: reliant.v1.ChatService.UnadoptChat:output_type -> reliant.v1.UnadoptChatResponse
+	49,  // 151: reliant.v1.ChatService.ListChats:output_type -> reliant.v1.ListChatsResponse
+	51,  // 152: reliant.v1.ChatService.GetChat:output_type -> reliant.v1.GetChatResponse
+	53,  // 153: reliant.v1.ChatService.UpdateChat:output_type -> reliant.v1.UpdateChatResponse
+	59,  // 154: reliant.v1.ChatService.DeleteChat:output_type -> reliant.v1.DeleteChatResponse
+	61,  // 155: reliant.v1.ChatService.SearchChats:output_type -> reliant.v1.SearchChatsResponse
+	63,  // 156: reliant.v1.ChatService.ListArchivedChats:output_type -> reliant.v1.ListArchivedChatsResponse
+	65,  // 157: reliant.v1.ChatService.SendMessage:output_type -> reliant.v1.SendMessageResponse
+	68,  // 158: reliant.v1.ChatService.AppendVoiceTranscript:output_type -> reliant.v1.AppendVoiceTranscriptResponse
+	70,  // 159: reliant.v1.ChatService.SendAgentMessage:output_type -> reliant.v1.SendAgentMessageResponse
+	73,  // 160: reliant.v1.ChatService.ListQueuedAgentMessages:output_type -> reliant.v1.ListQueuedAgentMessagesResponse
+	75,  // 161: reliant.v1.ChatService.CancelQueuedAgentMessage:output_type -> reliant.v1.CancelQueuedAgentMessageResponse
+	77,  // 162: reliant.v1.ChatService.InterruptThread:output_type -> reliant.v1.InterruptThreadResponse
+	79,  // 163: reliant.v1.ChatService.ListMessages:output_type -> reliant.v1.ListMessagesResponse
+	82,  // 164: reliant.v1.ChatService.GetToolResult:output_type -> reliant.v1.GetToolResultResponse
+	85,  // 165: reliant.v1.ChatService.GetContentBlockBodies:output_type -> reliant.v1.GetContentBlockBodiesResponse
+	87,  // 166: reliant.v1.ChatService.UpdateChatState:output_type -> reliant.v1.UpdateChatStateResponse
+	89,  // 167: reliant.v1.ChatService.TerminateChat:output_type -> reliant.v1.TerminateChatResponse
+	91,  // 168: reliant.v1.ChatService.PauseChat:output_type -> reliant.v1.PauseChatResponse
+	95,  // 169: reliant.v1.ChatService.ResumeChat:output_type -> reliant.v1.ResumeChatResponse
+	94,  // 170: reliant.v1.ChatService.RetryUsageLimitWait:output_type -> reliant.v1.RetryUsageLimitWaitResponse
+	97,  // 171: reliant.v1.ChatService.DismissChat:output_type -> reliant.v1.DismissChatResponse
+	99,  // 172: reliant.v1.ChatService.MarkUnreadChat:output_type -> reliant.v1.MarkUnreadChatResponse
+	101, // 173: reliant.v1.ChatService.CompactChat:output_type -> reliant.v1.CompactChatResponse
+	104, // 174: reliant.v1.ChatService.BranchChat:output_type -> reliant.v1.BranchChatResponse
+	107, // 175: reliant.v1.ChatService.ListBranches:output_type -> reliant.v1.ListBranchesResponse
+	109, // 176: reliant.v1.ChatService.UpdateWorkflowParams:output_type -> reliant.v1.UpdateWorkflowParamsResponse
+	111, // 177: reliant.v1.ChatService.UpdateChatProviderPolicy:output_type -> reliant.v1.UpdateChatProviderPolicyResponse
+	114, // 178: reliant.v1.ChatService.GetChatUpdates:output_type -> reliant.v1.GetChatUpdatesResponse
+	117, // 179: reliant.v1.ChatService.ListChatPlans:output_type -> reliant.v1.ListChatPlansResponse
+	123, // 180: reliant.v1.ChatService.GetWorkflowExecutions:output_type -> reliant.v1.GetWorkflowExecutionsResponse
+	125, // 181: reliant.v1.ChatService.ListStepExecutions:output_type -> reliant.v1.ListStepExecutionsResponse
+	127, // 182: reliant.v1.ChatService.GetWorkflowNodeExecutions:output_type -> reliant.v1.GetWorkflowNodeExecutionsResponse
+	121, // 183: reliant.v1.ChatService.GetThreadWorkflowInputs:output_type -> reliant.v1.GetThreadWorkflowInputsResponse
+	129, // 184: reliant.v1.ChatService.SetChatDaemon:output_type -> reliant.v1.SetChatDaemonResponse
+	133, // 185: reliant.v1.ChatService.MoveChatToProject:output_type -> reliant.v1.MoveChatToProjectResponse
+	131, // 186: reliant.v1.ChatService.ContinueChatInProject:output_type -> reliant.v1.ContinueChatInProjectResponse
+	23,  // 187: reliant.v1.ChatService.GetNewChatMachine:output_type -> reliant.v1.GetNewChatMachineResponse
+	26,  // 188: reliant.v1.ChatService.ListChatProjects:output_type -> reliant.v1.ListChatProjectsResponse
+	28,  // 189: reliant.v1.ChatService.ListChatPullRequests:output_type -> reliant.v1.ListChatPullRequestsResponse
+	31,  // 190: reliant.v1.ChatService.AttachProjectToChat:output_type -> reliant.v1.AttachProjectToChatResponse
+	33,  // 191: reliant.v1.ChatService.DetachProjectFromChat:output_type -> reliant.v1.DetachProjectFromChatResponse
+	147, // [147:192] is the sub-list for method output_type
+	102, // [102:147] is the sub-list for method input_type
+	102, // [102:102] is the sub-list for extension type_name
+	102, // [102:102] is the sub-list for extension extendee
+	0,   // [0:102] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_chat_proto_init() }
@@ -11182,7 +11273,7 @@ func file_reliant_v1_chat_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_chat_proto_rawDesc), len(file_reliant_v1_chat_proto_rawDesc)),
-			NumEnums:      20,
+			NumEnums:      21,
 			NumMessages:   122,
 			NumExtensions: 0,
 			NumServices:   1,

@@ -66,6 +66,12 @@ var unattendedWithheld = []struct {
 		reason:    "unattended runs can't launch, ramp or roll out Forge Changes",
 	},
 	{
+		// A status page draft is text put in front of people to publish.
+		// Named, the tool still publishes nothing (status_notice_tools.go).
+		withholds: toolNamed(ToolManageStatusNotice),
+		reason:    "unattended runs can't draft status page notices unless their step names the tool",
+	},
+	{
 		// stop_change_arm stops only a change a person opted in, but an
 		// agent fed outside text must not pick which one: autopilot-oncall
 		// runs it as its own invoke_tool node, from its own attribution

@@ -25,6 +25,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/controlplane"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/projectfacts"
 )
 
 // Controller is tools.ChangeController for the worker: Forge Changes
@@ -59,10 +60,11 @@ type Controller struct {
 	capVerified map[string]time.Time
 }
 
-// Projects is how the calling chat's project names its org and forge
-// project, the defaults for a list or a new change.
+// Projects is how the calling chat's project names its org and default app,
+// the defaults for a list or a new change.
 type Projects interface {
 	GetProject(ctx context.Context, id string) (*core.Project, error)
+	projectfacts.AppsStore
 }
 
 // changeEnvironments lists an org's deploy environments, to name an
@@ -191,22 +193,78 @@ func (c *Controller) asUserSession(ctx context.Context, userID string) (string, 
 }
 
 // scope fills an org and forge project the caller left out from the calling
-// chat's project.
-func (c *Controller) scope(ctx context.Context, projectID, orgID, project string) (string, string, error) {
+// chat's project: its forge name, else its only app. With several apps and no
+// default it asks which, unless env already says which environment: then the
+// project stays "", as it does for a project with no app.
+func (c *Controller) scope(ctx context.Context, jwt, projectID, orgID, project, env string) (string, string, error) {
+	var chat *core.Project
 	if (orgID == "" || project == "") && projectID != "" && c.projects != nil {
-		if p, err := c.projects.GetProject(ctx, projectID); err == nil && p != nil {
-			if orgID == "" && p.OrgID != nil {
-				orgID = *p.OrgID
-			}
-			if project == "" && p.ForgeProjectName != nil {
-				project = *p.ForgeProjectName
-			}
+		if p, err := c.projects.GetProject(ctx, projectID); err == nil {
+			chat = p
 		}
+	}
+	chatOrg, forgeName := "", ""
+	if chat != nil && chat.OrgID != nil {
+		chatOrg = *chat.OrgID
+	}
+	if chat != nil && chat.ForgeProjectName != nil {
+		forgeName = strings.TrimSpace(*chat.ForgeProjectName)
+	}
+	if orgID == "" {
+		orgID = chatOrg
 	}
 	if orgID == "" {
 		return "", "", errors.New("the calling chat's project belongs to no org; name org_id")
 	}
-	return orgID, project, nil
+	// The project's apps are its own org's: a call for another org is not
+	// narrowed or questioned by them.
+	switch {
+	case project != "":
+		return orgID, project, nil
+	case forgeName != "" || chat == nil || orgID != chatOrg:
+		return orgID, forgeName, nil
+	}
+	byID, oneByName, envErr := c.environmentNamed(ctx, jwt, orgID, env)
+	if envErr != nil {
+		return "", "", fmt.Errorf("could not list the environments: %w", envErr)
+	}
+	// An id says which environment whatever app it belongs to.
+	if byID {
+		return orgID, "", nil
+	}
+	apps, err := projectfacts.ProjectApps(ctx, c.projects, chat)
+	switch {
+	case apps.Default != "":
+		return orgID, apps.Default, nil
+	case oneByName || (err == nil && len(apps.Names) == 0):
+		return orgID, "", nil
+	case apps.Choice() != "":
+		return "", "", svcerr.FailedPrecondition(apps.Choice() + " with project, or name the environment by its id")
+	default:
+		return "", "", fmt.Errorf("%w; name one with project", err)
+	}
+}
+
+// environmentNamed reports whether env is the id of one of the org's
+// environments, or the name of exactly one of them.
+func (c *Controller) environmentNamed(ctx context.Context, jwt, orgID, env string) (byID, oneByName bool, err error) {
+	if env == "" {
+		return false, false, nil
+	}
+	envs, err := c.environments(ctx, jwt, orgID, "")
+	if err != nil {
+		return false, false, err
+	}
+	if _, ok := envs[env]; ok {
+		return true, false, nil
+	}
+	named := 0
+	for _, name := range envs {
+		if name == env {
+			named++
+		}
+	}
+	return false, named == 1, nil
 }
 
 // environments is the org's environments (one forge project's when project
@@ -258,7 +316,7 @@ func (c *Controller) ListChanges(ctx context.Context, userID, projectID string, 
 	if err != nil {
 		return nil, err
 	}
-	orgID, project, err := c.scope(ctx, projectID, f.OrgID, f.Project)
+	orgID, project, err := c.scope(ctx, jwt, projectID, f.OrgID, f.Project, f.Environment)
 	if err != nil {
 		return nil, err
 	}
@@ -337,7 +395,7 @@ func (c *Controller) CreateChange(ctx context.Context, userID, projectID string,
 	if err != nil {
 		return tools.ChangeSummary{}, err
 	}
-	orgID, project, err := c.scope(ctx, projectID, in.OrgID, in.Project)
+	orgID, project, err := c.scope(ctx, jwt, projectID, in.OrgID, in.Project, in.Environment)
 	if err != nil {
 		return tools.ChangeSummary{}, err
 	}
