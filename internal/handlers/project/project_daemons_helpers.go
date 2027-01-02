@@ -230,6 +230,19 @@ func (s *Service) ensureProjectDirsOnDaemon(userID, daemonID string) error {
 		logging.Warn("project-dir-heal: failed to read which projects a deploy made", "error", err, "userID", userID, "daemonID", daemonID)
 		return nil
 	}
+	// This machine's own rows: where it holds each project, and on what
+	// branch. Unreadable, nothing is healed, as above.
+	rows, err := s.deps.Installs.ListProjectDaemonsForDaemon(ctx, daemonID)
+	if err != nil {
+		logging.Warn("project-dir-heal: failed to read the machine's checkouts", "error", err, "userID", userID, "daemonID", daemonID)
+		return nil
+	}
+	own := make(map[string]*core.ProjectDaemon, len(rows))
+	for _, row := range rows {
+		if row != nil {
+			own[row.ProjectID] = row
+		}
+	}
 	var healed, skippedRepository, skippedElsewhere, skippedDetached int
 	defer func() {
 		logging.Info("project-dir-heal: done",
@@ -264,6 +277,19 @@ func (s *Service) ensureProjectDirsOnDaemon(userID, daemonID string) error {
 				"userID", userID, "daemonID", daemonID, "projectID", project.ID, "path", project.Path)
 			continue
 		}
+		// A machine whose own row puts the checkout elsewhere holds it
+		// there: the row is not moved back to the creation path, and no
+		// empty folder is made there.
+		creationPath, branch := project.Path, project.DefaultBranch
+		if row := own[project.ID]; row != nil {
+			if ospath.Clean(row.Path) != ospath.Clean(creationPath) {
+				skippedElsewhere++
+				continue
+			}
+			if row.DefaultBranch != nil && *row.DefaultBranch != "" {
+				branch = row.DefaultBranch
+			}
+		}
 		// A plain folder that is already on another machine lives there: an
 		// empty twin here would read as a second checkout (the connect
 		// reconcile records it installed) and split the project's files.
@@ -271,13 +297,13 @@ func (s *Service) ensureProjectDirsOnDaemon(userID, daemonID string) error {
 			skippedElsewhere++
 			continue
 		}
-		if err := s.healProjectDir(ctx, userID, daemonID, project.Path); err != nil {
+		if err := s.healProjectDir(ctx, userID, daemonID, creationPath); err != nil {
 			if _, daemonRefused := toolexec.DaemonReportedText(err); daemonRefused {
-				logging.Warn("project-dir-heal: failed to mkdir project path", "error", err, "userID", userID, "daemonID", daemonID, "path", project.Path)
+				logging.Warn("project-dir-heal: failed to mkdir project path", "error", err, "userID", userID, "daemonID", daemonID, "path", creationPath)
 				continue
 			}
 			logging.Info("project-dir-heal: stopped; the machine did not answer, so the heal is retried later",
-				"error", err, "userID", userID, "daemonID", daemonID, "path", project.Path)
+				"error", err, "userID", userID, "daemonID", daemonID, "path", creationPath)
 			return err
 		}
 		// The folder this made is the project's checkout on this machine, so
@@ -289,7 +315,7 @@ func (s *Service) ensureProjectDirsOnDaemon(userID, daemonID string) error {
 		// same (project, machine, path).
 		// Never over a detach that committed while the mkdir ran, nor for a
 		// project moved out of the machine's org meanwhile.
-		if _, err := s.deps.Repo.RecordObservedProjectDaemonInScope(ctx, project.ID, daemonID, project.Path, project.DefaultBranch, scope); err != nil {
+		if _, err := s.deps.Repo.RecordObservedProjectDaemonInScope(ctx, project.ID, daemonID, creationPath, branch, scope); err != nil {
 			logging.Warn("project-dir-heal: made the folder but could not record it; the next connect's reconcile records it",
 				"error", err, "userID", userID, "daemonID", daemonID, "projectID", project.ID)
 		}

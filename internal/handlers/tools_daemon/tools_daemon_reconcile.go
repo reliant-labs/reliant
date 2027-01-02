@@ -180,15 +180,17 @@ func (s *Service) reconcileAndWatch(ctx context.Context, conn *daemonConnection,
 }
 
 // reconcileProjectDaemons is the testable core of the reconcile pass. For each
-// of the user's projects it asks check whether the path exists on the daemon;
-// if so it upserts a project_daemons row and, when the project has no remote
-// URL yet, backfills one from the discovered root remote. A database failure
-// for one project is logged and skipped. A check failure is a transport
-// failure (check reports a path that is simply absent as {Exists: false}), and
-// stops the pass with errReconcileInterrupted: every later check would meet
-// the same dead link, one timeout at a time. It returns the projects whose
-// path the daemon reported absent, and the paths of the checkouts it recorded
-// that the machine had no row for or whose lost clone it settled installed.
+// of the user's projects it asks check whether the checkout exists on the
+// daemon: at the path of the machine's own row, or, with no row yet, at the
+// path the project was created at. If so it upserts the project_daemons row
+// and, when the project has no remote URL yet, backfills one from the root
+// remote of a checkout at the creation path. A database failure for one
+// project is logged and skipped. A check failure is a transport failure (check
+// reports a path that is simply absent as {Exists: false}), and stops the pass
+// with errReconcileInterrupted: every later check would meet the same dead
+// link, one timeout at a time. It returns the projects whose checkout the
+// daemon reported absent, and the paths of the checkouts it recorded that the
+// machine had no row for or whose lost clone it settled installed.
 //
 // A machine holds only its org's projects: scope (authz.MachineScopeFor: the
 // machine's org, or its owner's default org when it is not known; nil only in
@@ -201,13 +203,20 @@ func (s *Service) reconcileAndWatch(ctx context.Context, conn *daemonConnection,
 // Running it on every connect is the one-off cleanup of those rows, and
 // idempotent.
 //
-// It never overwrites what the machine's own row already says without
-// evidence: a directory at the creation path is evidence of a checkout there
-// only when the row has no other path and no clone is landing or failed. A
-// machine whose recorded checkout is elsewhere keeps it, and a clone in
-// flight settles through its own outcome — unless that outcome is lost: a
-// clone installing for longer than staleInstallAfter since it could start
-// (stuckInstall) is settled from its row's own path (settleStaleInstall).
+// A machine's row is the record of its checkout, and nothing here overrules
+// it. An installed row is confirmed, or found missing, at its own path and
+// keeps its own default branch: the creation path never stands in for it. A
+// clone in flight settles through its own outcome — unless that outcome is
+// lost: a clone installing for longer than staleInstallAfter since it could
+// start (stuckInstall) is settled from its row's own path
+// (settleStaleInstall).
+//
+// A machine with no row is not given one for other code: a folder at the
+// creation path whose remote is definitely another repository's
+// (gitremote.DifferentRepository) is not recorded, and not missing either.
+// An existing row is never removed or refused for its remote: a checkout's
+// remote is changed, to a fork for one, without it ceasing to be the
+// project's.
 func reconcileProjectDaemons(
 	ctx context.Context,
 	database ProjectReconcileStore,
@@ -265,7 +274,7 @@ func reconcileProjectDaemons(
 		if ctx.Err() != nil {
 			break
 		}
-		if project == nil || strings.TrimSpace(project.ID) == "" || strings.TrimSpace(project.Path) == "" {
+		if project == nil || strings.TrimSpace(project.ID) == "" {
 			continue
 		}
 		if detached[project.ID] || !scope.Includes(project.OrgID) || project.NoCheckout {
@@ -314,19 +323,33 @@ func reconcileProjectDaemons(
 			skipped++
 			continue
 		}
-		if prior != nil && (prior.InstallState != core.ProjectInstallInstalled || ospath.Clean(prior.Path) != ospath.Clean(project.Path)) {
-			// The machine's row says something the creation path cannot
-			// overrule: its checkout is elsewhere, or a clone is landing or
-			// failed there.
+		if prior != nil && prior.InstallState != core.ProjectInstallInstalled {
+			// A clone is landing or failed there.
 			skipped++
 			continue
 		}
 
-		state, err := check(ctx, project.Path)
+		// Where to look: the machine's own checkout when it has a row,
+		// the creation path when it has none.
+		creationPath := project.Path
+		path, branch := creationPath, project.DefaultBranch
+		if prior != nil {
+			path = prior.Path
+			if deref(prior.DefaultBranch) != "" {
+				branch = prior.DefaultBranch
+			}
+		}
+		if strings.TrimSpace(path) == "" {
+			// A daemon reads an empty path as its working directory.
+			skipped++
+			continue
+		}
+
+		state, err := check(ctx, path)
 		if err != nil {
 			logging.InfoContext(ctx, LOG_PREFIX_TOOLS_DAEMON+" reconcile: interrupted; a path check met a transport failure, so the pass stops here and is retried once the link is ready",
 				"error", err, "userID", userID, "daemonID", daemonID,
-				"projectID", project.ID, "path", project.Path,
+				"projectID", project.ID, "path", path,
 				"reconciled", reconciled, "checked", i, "projects", len(projects))
 			return missing, added, fmt.Errorf("%w: %w", errReconcileInterrupted, err)
 		}
@@ -336,13 +359,20 @@ func reconcileProjectDaemons(
 			skipped++
 			continue
 		}
+		if prior == nil && gitremote.DifferentRepository(deref(project.RemoteURL), state.RemoteURL) {
+			logging.InfoContext(ctx, LOG_PREFIX_TOOLS_DAEMON+" reconcile: the folder at the project's path is a checkout of another repository; not recorded as the project's",
+				"userID", userID, "daemonID", daemonID, "projectID", project.ID, "path", path,
+				"projectRemote", gitremote.Redacted(deref(project.RemoteURL)), "folderRemote", gitremote.Redacted(state.RemoteURL))
+			skipped++
+			continue
+		}
 
 		// Recorded only if no detach committed since the detachments were
 		// read above, and only if the project is still in the machine's
 		// scope: the probe can take seconds, and the write must not undo a
 		// detach, or follow an org move out of the machine's org, that
 		// landed meanwhile. The org is re-read under the project's row lock.
-		recorded, err := database.RecordObservedProjectDaemonInScope(ctx, project.ID, daemonID, project.Path, project.DefaultBranch, scope)
+		recorded, err := database.RecordObservedProjectDaemonInScope(ctx, project.ID, daemonID, path, branch, scope)
 		if err != nil {
 			logging.WarnContext(ctx, LOG_PREFIX_TOOLS_DAEMON+" reconcile: failed to upsert project_daemon",
 				"error", err, "userID", userID, "daemonID", daemonID, "projectID", project.ID)
@@ -355,7 +385,7 @@ func reconcileProjectDaemons(
 		}
 		reconciled++
 		if prior == nil {
-			added = append(added, project.Path)
+			added = append(added, path)
 		}
 
 		// The machine's checkout, freshly walked: its repos' forge apps are
@@ -365,8 +395,10 @@ func reconcileProjectDaemons(
 		}
 
 		// Backfill projects.remote_url when it's unset and discover resolved a
-		// root remote for this clone.
-		if projectRemoteEmpty(project) && strings.TrimSpace(state.RemoteURL) != "" {
+		// root remote for this clone. Only the creation path's folder says
+		// what the project is; one recorded elsewhere may be anything the
+		// user attached to it.
+		if ospath.Clean(path) == ospath.Clean(creationPath) && projectRemoteEmpty(project) && strings.TrimSpace(state.RemoteURL) != "" {
 			if backfillProjectRemoteURL(ctx, database, project, strings.TrimSpace(state.RemoteURL)) {
 				backfilled++
 			}
