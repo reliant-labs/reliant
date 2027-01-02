@@ -18,6 +18,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/activity"
 	temporalclient "go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/interceptor"
@@ -351,13 +352,26 @@ func TestStory17_ResumedWhenItsHistoryCouldNotBeRead(t *testing.T) {
 	}
 }
 
+// requireNoStepAsked checks that the run never asked for its first step. That
+// the model was not called says less: a step of a run whose row reads paused is
+// refused, also when the run itself went on.
+func (h *Harness) requireNoStepAsked(workflowID string) {
+	h.T.Helper()
+	events := h.Stack.Temporal.GetWorkflowHistory(h.Ctx, workflowID, "", false, enums.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
+	for events.HasNext() {
+		event, err := events.Next()
+		require.NoError(h.T, err)
+		require.NotEqual(h.T, "CallLLM", event.GetActivityTaskScheduledEventAttributes().GetActivityType().GetName(), "the run went past its pause")
+	}
+}
+
 // staysPausedUntilOneResume checks that the run and its row are both paused with
 // no step started, and that one resume finishes the run.
 func (h *Harness) staysPausedUntilOneResume(chatID, workflowID string) {
 	h.T.Helper()
 	h.waitStandingStill(workflowID)
 	require.Equal(h.T, db.Paused(), h.run(workflowID).Status)
-	require.Empty(h.T, h.LLM.StreamCalls(), "the run stopped before its first step")
+	h.requireNoStepAsked(workflowID)
 
 	h.resumeChat(chatID)
 	h.WaitTemporalWorkflowDone(workflowID)
