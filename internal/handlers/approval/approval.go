@@ -289,12 +289,6 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 		ids = kept
 	}
 
-	// Nothing is decided in a held chat, a denial included: its run could not
-	// be told. The card stays open.
-	if err := s.deps.Signals.RefuseWhileHeld(ctx, chatID); err != nil {
-		return "", 0, 0, err
-	}
-
 	status := reliantv1.ApprovalStatus_APPROVAL_STATUS_APPROVED
 	statusName := "approved"
 	var denialReason *string
@@ -309,7 +303,7 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 	}
 
 	var resolved, skipped []*db.Approval
-	err := s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
+	save := func(txCtx context.Context) error {
 		resolved, skipped = nil, nil
 		for _, id := range ids {
 			approval, err := s.deps.ApprovalWrites.GetApproval(txCtx, id)
@@ -398,6 +392,11 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 			resolved = append(resolved, approval)
 		}
 		return nil
+	}
+	// Nothing is decided in a held chat, a denial included: its run could not
+	// be told. The card stays open.
+	err := s.deps.Signals.SaveDecision(ctx, chatID, func(ctx context.Context) error {
+		return s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), save)
 	})
 	if err != nil {
 		return "", 0, 0, svcerr.WrapOr(err, svcerr.Internal("failed to resolve approval"))

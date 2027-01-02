@@ -26,7 +26,7 @@ import (
 
 // freeChat is the signaler of a chat nothing holds.
 func freeChat() *approval.MockSignaler {
-	return &approval.MockSignaler{RefuseWhileHeldFunc: func(context.Context, string) error { return nil }}
+	return &approval.MockSignaler{SaveDecisionFunc: func(ctx context.Context, _ string, save func(context.Context) error) error { return save(ctx) }}
 }
 
 // personRepo is a repository holding one pending approval in a chat the

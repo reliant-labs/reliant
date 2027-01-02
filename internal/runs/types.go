@@ -19,6 +19,8 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/workflow"
 )
 
 // ErrNoWorkflow is returned when a chat has never started a root workflow, so
@@ -89,6 +91,13 @@ type PauseController interface {
 	ResumeWorkflow(ctx context.Context, workflowID, chatID string, inputUpdate map[string]interface{}) error
 	ResumeInterruptedWorkflow(ctx context.Context, workflowID, chatID string, inputUpdate map[string]interface{}) (string, error)
 	SignalWithRecovery(ctx context.Context, workflowID, signalName string, signalData interface{}, inputUpdate map[string]interface{}) error
+}
+
+// HoldSettler is the part of *workflow.PauseService that settles a run whose
+// chat's hold has ended (Service.SettleEndedHold).
+type HoldSettler interface {
+	PauseStanding(ctx context.Context, workflowID string) (workflow.PauseStanding, error)
+	SettleEndedHold(ctx context.Context, held core.HeldLiveChat, standing workflow.PauseStanding) (goesOn bool, err error)
 }
 
 // OutcomeKind is what a resume attempt settled as, in terms a caller can

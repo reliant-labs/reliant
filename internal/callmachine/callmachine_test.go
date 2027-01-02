@@ -10,6 +10,7 @@ func TestUserStop(t *testing.T) {
 		"user cancelled tool call":   true,
 		"user interrupted the agent": true,
 		"user paused the agent":      true,
+		"the chat is on hold":        true,
 
 		"":                            false,
 		"tool execution abandoned":    false,

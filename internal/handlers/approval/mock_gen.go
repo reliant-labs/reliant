@@ -438,7 +438,7 @@ func (m *MockChats) GetChatRowCalls() []MockChatsGetChatRowCall {
 var _ Chats = (*MockChats)(nil)
 
 // forge:section MockSignaler
-// forge:hash=98f8e4cd44cd144bc0ad9c802230352465eecea71e72712bb014844f07ebf115
+// forge:hash=c4c278815b0cd9058c155fbf9d98e93efc10d70963940f4747953a7d8a0a62e1
 
 // MockSignaler is a test mock for the Signaler interface.
 //
@@ -450,7 +450,7 @@ var _ Chats = (*MockChats)(nil)
 type MockSignaler struct {
 	contractkit.Recorder
 	SignalWithRecoveryFunc func(context.Context, string, string, interface{}, map[string]interface{}) error
-	RefuseWhileHeldFunc    func(context.Context, string) error
+	SaveDecisionFunc       func(context.Context, string, func(ctx context.Context) error) error
 	SignalOpenRunFunc      func(context.Context, string, string, interface{}) (bool, error)
 }
 
@@ -463,13 +463,13 @@ func (m *MockSignaler) SignalWithRecovery(ctx context.Context, workflowID string
 	return contractkit.MockNotSet("MockSignaler", "SignalWithRecovery")
 }
 
-// RefuseWhileHeld records the call and delegates to RefuseWhileHeldFunc when set.
-func (m *MockSignaler) RefuseWhileHeld(ctx context.Context, chatID string) error {
-	m.Recorder.Record("RefuseWhileHeld", ctx, chatID)
-	if m.RefuseWhileHeldFunc != nil {
-		return m.RefuseWhileHeldFunc(ctx, chatID)
+// SaveDecision records the call and delegates to SaveDecisionFunc when set.
+func (m *MockSignaler) SaveDecision(p0 context.Context, chatID string, save func(ctx context.Context) error) error {
+	m.Recorder.Record("SaveDecision", p0, chatID, save)
+	if m.SaveDecisionFunc != nil {
+		return m.SaveDecisionFunc(p0, chatID, save)
 	}
-	return contractkit.MockNotSet("MockSignaler", "RefuseWhileHeld")
+	return contractkit.MockNotSet("MockSignaler", "SaveDecision")
 }
 
 // SignalOpenRun records the call and delegates to SignalOpenRunFunc when set.
@@ -507,21 +507,23 @@ func (m *MockSignaler) SignalWithRecoveryCalls() []MockSignalerSignalWithRecover
 	return out
 }
 
-// MockSignalerRefuseWhileHeldCall is one recorded call of MockSignaler.RefuseWhileHeld, one
+// MockSignalerSaveDecisionCall is one recorded call of MockSignaler.SaveDecision, one
 // field per parameter.
-type MockSignalerRefuseWhileHeldCall struct {
+type MockSignalerSaveDecisionCall struct {
 	Ctx    context.Context
 	ChatID string
+	Save   func(ctx context.Context) error
 }
 
-// RefuseWhileHeldCalls returns every recorded RefuseWhileHeld call, oldest first, with
-// its arguments typed. It reads the same log as Calls("RefuseWhileHeld").
-func (m *MockSignaler) RefuseWhileHeldCalls() []MockSignalerRefuseWhileHeldCall {
-	var out []MockSignalerRefuseWhileHeldCall
-	for _, c := range m.Recorder.Calls("RefuseWhileHeld") {
-		var r MockSignalerRefuseWhileHeldCall
+// SaveDecisionCalls returns every recorded SaveDecision call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SaveDecision").
+func (m *MockSignaler) SaveDecisionCalls() []MockSignalerSaveDecisionCall {
+	var out []MockSignalerSaveDecisionCall
+	for _, c := range m.Recorder.Calls("SaveDecision") {
+		var r MockSignalerSaveDecisionCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
+		r.Save, _ = c.Args[2].(func(ctx context.Context) error)
 		out = append(out, r)
 	}
 	return out

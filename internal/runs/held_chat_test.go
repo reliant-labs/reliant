@@ -8,8 +8,12 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.temporal.io/api/serviceerror"
+
+	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/chathold"
+	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
@@ -42,5 +46,39 @@ func TestResume_HeldChatIsNoRestart(t *testing.T) {
 				assert.Zero(t, outcome.Kind, "no outcome beside the refusal")
 			})
 		}
+	}
+}
+
+// A held chat's compaction is cancelled, also when its row cannot be read. One
+// that has ended, or that Temporal does not know, is no error.
+func TestCancelCompaction(t *testing.T) {
+	t.Parallel()
+	compaction := core.CompactionWorkflowID("chat-1")
+	for name, tc := range map[string]struct {
+		row       *db.Workflow
+		rowErr    error
+		cancelErr error
+		cancelled bool
+		fails     bool
+	}{
+		"under way":             {row: &db.Workflow{ID: compaction, Status: db.Active()}, cancelled: true},
+		"ended":                 {row: &db.Workflow{ID: compaction, Status: db.Completed()}},
+		"there never was one":   {rowErr: svcerr.NotFound("workflow")},
+		"its row is unreadable": {rowErr: errors.New("connection reset"), cancelled: true},
+		"gone from Temporal":    {row: &db.Workflow{ID: compaction, Status: db.Active()}, cancelErr: serviceerror.NewNotFound("gone"), cancelled: true},
+		"Temporal is away":      {row: &db.Workflow{ID: compaction, Status: db.Active()}, cancelErr: errors.New("away"), cancelled: true, fails: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			repo, temporal, svc, _ := cancelFixture(t)
+			repo.workflow, repo.workflowErr, temporal.cancelErr = tc.row, tc.rowErr, tc.cancelErr
+			err := svc.CancelCompaction(context.Background(), "chat-1")
+			assert.Equal(t, tc.fails, err != nil, "%v", err)
+			var want []string
+			if tc.cancelled {
+				want = []string{compaction}
+			}
+			assert.Equal(t, want, temporal.cancelled)
+		})
 	}
 }

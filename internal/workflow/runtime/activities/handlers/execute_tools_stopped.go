@@ -28,9 +28,12 @@ const endProcessTimeout = 10 * time.Second
 // What a call reports that the user stopped as its command went to the
 // background. The first is said only once the machine has confirmed it.
 const (
-	stoppedProcessEndedFormat   = "The user stopped this call as its command went to the background. The command (process %s) is no longer running. Its effects are unknown, so verify before re-running it."
-	stoppedProcessUnknownFormat = "The user stopped this call as its command went to the background, and Reliant could not confirm that the command ended. It may still be running as process %s: check it with shell_output, and end it with shell_kill."
-	stoppedProcessUnnamed       = "The user stopped this call as its command went to the background, and Reliant could not confirm that the command ended. It may still be running: look for it with shell_list."
+	stoppedByUser = "The user stopped this call"
+	stoppedByHold = "This call was stopped because the chat was put on hold"
+
+	stoppedProcessEndedFormat   = stoppedByUser + " as its command went to the background. The command (process %s) is no longer running. Its effects are unknown, so verify before re-running it."
+	stoppedProcessUnknownFormat = stoppedByUser + " as its command went to the background, and Reliant could not confirm that the command ended. It may still be running as process %s: check it with shell_output, and end it with shell_kill."
+	stoppedProcessUnnamed       = stoppedByUser + " as its command went to the background, and Reliant could not confirm that the command ended. It may still be running: look for it with shell_list."
 )
 
 // endStoppedProcess ends the process of a call that the user stopped while its
@@ -41,7 +44,8 @@ const (
 // cancelled (UpsertToolCallStatus). The reconciler follows the process, but it
 // only asks about it and never ends it.
 //
-// Only a stop the user asked for ends a process (callmachine.UserStop). A row
+// Only a stop the user asked for, or a hold's, ends a process
+// (callmachine.UserStop). A row
 // is also closed by the clean-ups and by another attempt of this activity, and
 // nobody asked for the command to end then. The process is the one the machine
 // just named, never one read from the row.
@@ -68,6 +72,12 @@ func (a *ExecuteToolsActivity) endStoppedProcess(ctx context.Context, tec *toolE
 
 	processID := backgroundProcessIDFromMetadata(execResult.Metadata)
 	content := stoppedProcessUnnamed
+	// Nobody stopped a held chat's call, and the agent must not read that
+	// somebody did.
+	asRead := func(s string) string { return s }
+	if ptr.From(row.ErrorMessage) == callmachine.ChatHeld {
+		asRead = func(s string) string { return strings.Replace(s, stoppedByUser, stoppedByHold, 1) }
+	}
 	if processID != "" {
 		content = fmt.Sprintf(stoppedProcessEndedFormat, processID)
 		if err := a.endProcess(ctx, tec, execResult.DaemonID, processID); err != nil {
@@ -79,7 +89,7 @@ func (a *ExecuteToolsActivity) endStoppedProcess(ctx context.Context, tec *toolE
 
 	noteToolCancelled(ctx)
 	a.emitToolStatus(ctx, tec.getChatID(), tec.toolCallID, tec.toolName, toolStatusEvent(core.ToolCallStatusCancelled))
-	return a.buildToolResult(tec.toolCallID, tec.toolName, a.recordStoppedResult(ctx, tec, content), "", true, nil, nil), true
+	return a.buildToolResult(tec.toolCallID, tec.toolName, a.recordStoppedResult(ctx, tec, asRead(content)), "", true, nil, nil), true
 }
 
 // endProcess ends one background process of the call's chat on daemonID. nil

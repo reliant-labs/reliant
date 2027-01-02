@@ -136,7 +136,27 @@ type PauseService struct {
 	// nothing.
 	updates      ChatRefetcher
 	machinePause MachinePause
+
+	// decisions has a place for each decision being saved (decisionsAtOnce).
+	decisions chan struct{}
 }
+
+// decisionTimeout bounds the saving of one decision, its waits included. Some
+// callers have no deadline of their own, and the database pool sets none for a
+// connection it does not have.
+//
+// decisionsAtOnce is how many decisions this process saves at a time. Each takes
+// two connections, one for the chat's lock and one to save on. Without a bound a
+// burst of them takes the whole pool for the locks, and then nobody, they
+// included, gets a connection: fifty at once over a pool of 25 all failed after
+// decisionTimeout, and every other query waited as long. Six locks leave two of
+// the eight connections a development pool has, and those of two servers still
+// leave some of a small pooler's. A lower number would let fewer busy chats hold
+// up the decisions in all others.
+const (
+	decisionTimeout = 10 * time.Second
+	decisionsAtOnce = 6
+)
 
 // PauseServiceDeps is what a PauseService is built from.
 type PauseServiceDeps struct {
@@ -177,6 +197,7 @@ func NewPauseService(deps PauseServiceDeps) *PauseService {
 		workflows:      deps.Workflows,
 		updates:        deps.Updates,
 		machinePause:   deps.MachinePause,
+		decisions:      make(chan struct{}, decisionsAtOnce),
 	}
 }
 
@@ -230,6 +251,34 @@ func resumeSignal(ctx context.Context) interface{} {
 // something before it signals the chat's run.
 func (ps *PauseService) RefuseWhileHeld(ctx context.Context, chatID string) error {
 	return chathold.Check(ctx, ps.workflows, chatID)
+}
+
+// SaveDecision runs save, which saves a decision of a person in chatID, unless
+// the chat is held. Setting a hold takes the same lock, so no decision is saved
+// beside one. The lock comes before save's transaction: a serializable one that
+// waited for it inside would still read the chat as it was before the wait.
+//
+// It is let go before the decision is sent: sending may take it again, and has
+// its own time. An error from save may come after its commit (decisionTimeout
+// ran out on the way back), so the same decision made again must find the first.
+func (ps *PauseService) SaveDecision(ctx context.Context, chatID string, save func(ctx context.Context) error) error {
+	ctx, cancel := context.WithTimeout(ctx, decisionTimeout)
+	defer cancel()
+	select {
+	case ps.decisions <- struct{}{}:
+		defer func() { <-ps.decisions }()
+	case <-ctx.Done():
+		return &chathold.Error{Err: fmt.Errorf("wait to save the decision: %w", ctx.Err())}
+	}
+	release, err := ps.workflows.LockChatForDecision(ctx, chatID)
+	if err != nil {
+		return &chathold.Error{Err: err}
+	}
+	defer release()
+	if err := ps.RefuseWhileHeld(ctx, chatID); err != nil {
+		return err
+	}
+	return save(ctx)
 }
 
 // PauseWorkflow sends a pause signal to the Temporal workflow and updates the

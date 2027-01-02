@@ -1839,14 +1839,17 @@ schema ServerProcessConfigPipeline:
     github_queue_app_caller_secret: ConfigSecretRef = ConfigSecretRef { name = "reliant-secrets", key = "github_queue_app_caller_secret" }
 
 # forge:section schema ServerProcessConfigReconciler
-# forge:hash=e7bfa70a2e0f7539d0ee0de18a45da2ad480e8698bc4b7e555fc2dc058a2b41d
+# forge:hash=29c65b50a7a03fc7402cf84fb09bff65621f8331581ffad5112923c2792a73cd
 # ServerProcessConfigReconciler is the reconciler block (ReconcilerConfig) — author its values in config.k as `reconciler.<field> = ...`.
 schema ServerProcessConfigReconciler:
     # Workflow reconciler stall watchdog: off (no work), report (log, count and record stalled runs) or enforce (also stop them)
     stall_watchdog: str = "off"
+    # Putting chats on hold: off (none), count (log how many would be) or on
+    chat_holds: str = "off"
 
     check:
         stall_watchdog != "", "stall_watchdog = \"\" cannot reach the process: an empty RELIANT_RECONCILER_STALL_WATCHDOG counts as unset, so it would load the default \"off\" — set a value, or change its default in the proto"
+        chat_holds != "", "chat_holds = \"\" cannot reach the process: an empty RELIANT_CHAT_HOLDS counts as unset, so it would load the default \"off\" — set a value, or change its default in the proto"
 
 # forge:section schema ServerProcessConfigGtm
 # forge:hash=39d85e4d49615fc4ffa6ede94eb8b171090bc434bab7c013e57d55cf0abf86ac
@@ -2225,8 +2228,9 @@ serverProcessConfigEnvMap = lambda c: ServerProcessConfig, config_secrets: [str]
         "RELIANT_PIPELINE_ENABLED" = "true" if c.pipeline.enabled else "false"
 
         # forge:section serverProcessConfigEnvMap values reconciler
-        # forge:hash=60e60ef61f114e977ffdcd6e05ca15e52e835e4dd1f9627665b5aa867b27f5e2
+        # forge:hash=e8c96cc85aaa4330ec98e5494894c05f8431997055a53120ceedc837490f8e9d
         "RELIANT_RECONCILER_STALL_WATCHDOG" = c.reconciler.stall_watchdog
+        "RELIANT_CHAT_HOLDS" = c.reconciler.chat_holds
 
         # forge:section serverProcessConfigEnvMap values gtm
         # forge:hash=03475a4c2416ec955ba45c841a5e25844552f770c250a4984e60235e719baf07
@@ -2826,8 +2830,9 @@ ROOTS: {str: Root} = {
             "RELIANT_PIPELINE_ENABLED",
 
             # forge:section root api env reconciler
-            # forge:hash=61e1f0cf7fe0f4ecadd5042d5200121cc2fd39886496cc144a3210dea72032f5
+            # forge:hash=c90db51eca13bfdf2b4a0fe536f3a73e15e826ec0cc6321adc652b7fc8809017
             "RELIANT_RECONCILER_STALL_WATCHDOG",
+            "RELIANT_CHAT_HOLDS",
 
             # forge:section root api env gtm
             # forge:hash=a3576397d9a2386d166f04c9c10c55af3f08c10a0a5a1fd617e8d12a1814e880
@@ -3217,6 +3222,11 @@ ROOTS: {str: Root} = {
             # forge:section root worker env pipeline
             # forge:hash=27b08e9cee28d1479b57db4d6024cdfbb3be3797490236cbe08a4927cea191bb
             "RELIANT_PIPELINE_ENABLED",
+
+            # forge:section root worker env reconciler
+            # forge:hash=8c9decd06e5070c40819652ea0a26a46787cbf6fdc0411af1a12bc40e6f1dbf1
+            "RELIANT_RECONCILER_STALL_WATCHDOG",
+            "RELIANT_CHAT_HOLDS",
 
             # forge:section root worker env gtm
             # forge:hash=ab8ff6fe03524e0a4a9e17365ba3059c1140d211382b5d66ff9a07f6670bc305

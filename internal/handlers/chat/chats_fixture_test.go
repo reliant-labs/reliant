@@ -251,6 +251,10 @@ func (b *boundReads) ReleaseEndedChatHolds(context.Context, string) error {
 	return fmt.Errorf("chat fixture: ReleaseEndedChatHolds not programmed")
 }
 
+func (b *boundReads) ListHeldLiveChats(context.Context, string) ([]core.HeldLiveChat, error) {
+	return nil, fmt.Errorf("chat fixture: ListHeldLiveChats not programmed")
+}
+
 func (b *boundReads) UpdateChatActiveDaemon(context.Context, string, *string) error {
 	return fmt.Errorf("chat fixture: UpdateChatActiveDaemon not programmed")
 }
@@ -290,6 +294,10 @@ func (*MockChatReads) SetChatPausedForMachine(context.Context, string, bool) (bo
 
 func (*MockChatReads) ReleaseEndedChatHolds(context.Context, string) error {
 	return fmt.Errorf("chat fixture: ReleaseEndedChatHolds not programmed")
+}
+
+func (*MockChatReads) ListHeldLiveChats(context.Context, string) ([]core.HeldLiveChat, error) {
+	return nil, fmt.Errorf("chat fixture: ListHeldLiveChats not programmed")
 }
 
 func (*MockChatReads) UpdateChatActiveDaemon(context.Context, string, *string) error {

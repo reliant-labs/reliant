@@ -402,6 +402,20 @@ var (
 	)
 )
 
+// ─── Chat Hold Metrics ──────────────────────────────────────────────────────
+
+// ChatHoldsOverdue is the chats on hold that still ran ten minutes after they
+// should have stopped, as the last pass of this process found them. Only the
+// worker that made the pass has the newest number: read the maximum.
+var ChatHoldsOverdue = prometheus.NewGauge(
+	prometheus.GaugeOpts{
+		Namespace: "reliant",
+		Subsystem: "chat_holds",
+		Name:      "overdue",
+		Help:      "Chats on hold that still run ten minutes after they should have stopped. Per process, from its last pass: take the maximum.",
+	},
+)
+
 // ─── Dead-End Error Metrics ─────────────────────────────────────────────────
 
 var (
@@ -635,6 +649,8 @@ func initMetrics() {
 		DBErrorsTotal,
 		DBPendingWrites,
 		DBPeakPendingWrites,
+		// Chat holds
+		ChatHoldsOverdue,
 		// LLM
 		LLMRequestsTotal,
 		LLMRequestDuration,

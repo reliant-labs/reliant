@@ -694,6 +694,7 @@
         "AccountUsagePoller",
         "AgentRuns",
         "ChangeController",
+        "ChatHolds",
         "ChatUpdateHub",
         "Chatprlinks",
         "CredentialsAutomationtokens",
@@ -102513,6 +102514,18 @@
       "implementation_candidates": []
     },
     {
+      "id": "ChatHolds",
+      "name": "ChatHolds",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/app.ChatHolds",
+      "source": {
+        "path": "internal/app/chat_holds.go",
+        "symbol": "NewChatHolds"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "ChatTrace",
       "name": "ChatTrace",
       "kind": "component",
@@ -106982,6 +106995,45 @@
       ],
       "providers": [
         "Messagewrite"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "ChatHolds",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
+      "methods": [],
+      "candidates": [
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "ChatHolds",
+      "field": "Locks",
+      "interface": "github.com/reliant-labs/reliant/internal/dblock.Service",
+      "methods": [],
+      "candidates": [
+        "DBLocks"
+      ],
+      "providers": [
+        "DBLocks"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "ChatHolds",
+      "field": "Publisher",
+      "interface": "github.com/reliant-labs/reliant/internal/db/core.UpdatePublisher",
+      "methods": [],
+      "candidates": [
+        "UpdatePublisher"
+      ],
+      "providers": [
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },

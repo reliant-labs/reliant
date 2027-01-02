@@ -13,6 +13,7 @@ import (
 	"go.temporal.io/api/enums/v1"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/forge/pkg/testkit"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
@@ -333,4 +334,34 @@ func TestHeldChat_PendingBranchIsNotStarted(t *testing.T) {
 	require.NoError(t, start())
 	assert.Len(t, e.temporal.runsFor(branchID), 1)
 	assert.Zero(t, holdsOf(t, e.repo, branchID))
+}
+
+// Starting a branch ends its hold under the chat's lock, so it waits for
+// whoever is about to hold or pause it.
+func TestHeldChat_StartWaitsForTheChatsLock(t *testing.T) {
+	t.Parallel()
+	e := newBranchContinueEnv(t)
+	resp, err := e.svc.BranchChat(e.ctx, connect.NewRequest(&reliantv1.BranchChatRequest{ChatId: e.sourceID, MessageId: e.lastMessageID(t)}))
+	require.NoError(t, err)
+	branchID := resp.Msg.GetChat().GetId()
+	holdChat(t, e.repo, branchID, core.ChatHoldProjectDeleted, true)
+
+	release, err := store.LockChatRunControl(e.ctx, e.repo.ORM(), branchID)
+	require.NoError(t, err)
+	defer release()
+	started := make(chan error, 1)
+	go func() {
+		_, err := e.start(t, func(r *reliantv1.StartChatRequest) { r.ChatId = &branchID })
+		started <- err
+	}()
+	testkit.Eventually(t, "the start to wait for the lock", func() bool {
+		var waiting int
+		err := e.repo.ORM().Bun().NewRaw(`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event = 'advisory'`).Scan(context.Background(), &waiting)
+		return err == nil && waiting > 0
+	})
+	assert.Equal(t, 1, holdsOf(t, e.repo, branchID), "nothing is settled without the lock")
+	release()
+	require.NoError(t, <-started)
+	assert.Zero(t, holdsOf(t, e.repo, branchID))
+	assert.Len(t, e.temporal.runsFor(branchID), 1)
 }

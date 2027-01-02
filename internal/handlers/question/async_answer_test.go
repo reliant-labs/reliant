@@ -138,6 +138,9 @@ func (s noSignals) SignalOpenRun(_ context.Context, workflowID, signalName strin
 }
 
 func (noSignals) RefuseWhileHeld(context.Context, string) error { return nil }
+func (noSignals) SaveDecision(ctx context.Context, _ string, save func(context.Context) error) error {
+	return save(ctx)
+}
 
 func newAsyncAnswerFixture(t *testing.T) *asyncAnswerFixture {
 	t.Helper()

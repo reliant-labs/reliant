@@ -3,11 +3,9 @@ package chat
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
-	"go.temporal.io/api/serviceerror"
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -171,13 +169,10 @@ func (s *Service) cancelCompactionLocked(ctx context.Context, chatID string) {
 // its own timeout. Called under the run-control lock: a compaction recorded and
 // not yet started is not there to cancel.
 func (s *Service) cancelCompaction(ctx context.Context, chatID string) {
-	id := core.CompactionWorkflowID(chatID)
-	if row, err := s.deps.Workflows.LoadWorkflow(ctx, id); svcerr.IsNotFound(err) || (err == nil && (row == nil || !row.Status.Live())) {
+	if s.runs == nil {
 		return
 	}
-	err := s.deps.Temporal.CancelWorkflow(ctx, id, "")
-	var notFound *serviceerror.NotFound
-	if err != nil && !errors.As(err, &notFound) {
-		logging.ErrorContext(ctx, "Failed to cancel a chat's compaction", "error", err, "chatID", chatID, "workflowID", id)
+	if err := s.runs.CancelCompaction(ctx, chatID); err != nil {
+		logging.ErrorContext(ctx, "Failed to cancel a chat's compaction", "error", err, "chatID", chatID)
 	}
 }

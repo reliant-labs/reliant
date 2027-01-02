@@ -34,12 +34,36 @@ func (s *Service) refuseUnlessContinuable(ctx context.Context, chat *db.Chat, se
 	return err
 }
 
+// settleHoldLocked is settleHold for a caller that does not hold the chat's
+// run-control lock. A chat that is not held takes none.
+func (s *Service) settleHoldLocked(ctx context.Context, chat *db.Chat, sender string) error {
+	if err := s.refuseWhileHeld(ctx, chat.ID); err == nil || !chathold.Ended(err) {
+		return err
+	}
+	release := s.runs.LockRunControl(ctx, chat.ID)
+	defer release()
+	return s.settleHold(ctx, chat, sender)
+}
+
 // settleHold ends the hold on a chat whose owner continues it once every reason
-// has ended, and refuses in any other held chat.
+// has ended, and refuses in any other held chat. Called under the run-control
+// lock: it may have to correct what the run's row says.
 func (s *Service) settleHold(ctx context.Context, chat *db.Chat, sender string) error {
 	err := s.refuseWhileHeld(ctx, chat.ID)
 	if !chathold.Ended(err) || !continuesAsOwner(ctx, chat, sender) {
 		return err
+	}
+	// A run that reads live was either never paused for the hold, and goes on,
+	// or its row does not say so yet, and the caller resumes it like any other
+	// paused run. Without telling them apart the second would be stranded.
+	live, err := s.chatRows().ListHeldLiveChats(ctx, chat.ID)
+	if err != nil {
+		return svcerr.WrapOr(err, svcerr.Unavailable("failed to continue the chat"))
+	}
+	if len(live) > 0 && live[0].RootLive {
+		if _, err := s.runs.SettleEndedHold(ctx, live[0]); err != nil {
+			return svcerr.WrapOr(err, svcerr.Unavailable("failed to continue the chat"))
+		}
 	}
 	if err := s.chatRows().ReleaseEndedChatHolds(ctx, chat.ID); err != nil {
 		return svcerr.WrapOr(err, svcerr.Unavailable("failed to continue the chat"))

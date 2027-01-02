@@ -5517,7 +5517,7 @@ func (m *MockChatAttendance) RunMayHandSessionCalls() []MockChatAttendanceRunMay
 var _ ChatAttendance = (*MockChatAttendance)(nil)
 
 // forge:section MockChatRows
-// forge:hash=5d2dadcc3a85df7f05893e695719e2f092b7847955c12cda05c9d9ea68133ca8
+// forge:hash=ab5245525d031b7f68afe86139174709db8b5d037707b0f342e348ca175fb032
 
 // MockChatRows is a test mock for the ChatRows interface.
 //
@@ -5532,6 +5532,7 @@ type MockChatRows struct {
 	UpdateChatActiveDaemonFunc  func(context.Context, string, *string) error
 	SetChatPausedForMachineFunc func(context.Context, string, bool) (bool, error)
 	ReleaseEndedChatHoldsFunc   func(context.Context, string) error
+	ListHeldLiveChatsFunc       func(context.Context, string) ([]core.HeldLiveChat, error)
 	FindNoMachineBranchesFunc   func(context.Context, string, []string) ([]string, error)
 }
 
@@ -5569,6 +5570,15 @@ func (m *MockChatRows) ReleaseEndedChatHolds(ctx context.Context, chatID string)
 		return m.ReleaseEndedChatHoldsFunc(ctx, chatID)
 	}
 	return contractkit.MockNotSet("MockChatRows", "ReleaseEndedChatHolds")
+}
+
+// ListHeldLiveChats records the call and delegates to ListHeldLiveChatsFunc when set.
+func (m *MockChatRows) ListHeldLiveChats(ctx context.Context, chatID string) ([]core.HeldLiveChat, error) {
+	m.Recorder.Record("ListHeldLiveChats", ctx, chatID)
+	if m.ListHeldLiveChatsFunc != nil {
+		return m.ListHeldLiveChatsFunc(ctx, chatID)
+	}
+	return nil, contractkit.MockNotSet("MockChatRows", "ListHeldLiveChats")
 }
 
 // FindNoMachineBranches records the call and delegates to FindNoMachineBranchesFunc when set.
@@ -5657,6 +5667,26 @@ func (m *MockChatRows) ReleaseEndedChatHoldsCalls() []MockChatRowsReleaseEndedCh
 	var out []MockChatRowsReleaseEndedChatHoldsCall
 	for _, c := range m.Recorder.Calls("ReleaseEndedChatHolds") {
 		var r MockChatRowsReleaseEndedChatHoldsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockChatRowsListHeldLiveChatsCall is one recorded call of MockChatRows.ListHeldLiveChats, one
+// field per parameter.
+type MockChatRowsListHeldLiveChatsCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// ListHeldLiveChatsCalls returns every recorded ListHeldLiveChats call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListHeldLiveChats").
+func (m *MockChatRows) ListHeldLiveChatsCalls() []MockChatRowsListHeldLiveChatsCall {
+	var out []MockChatRowsListHeldLiveChatsCall
+	for _, c := range m.Recorder.Calls("ListHeldLiveChats") {
+		var r MockChatRowsListHeldLiveChatsCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
 		out = append(out, r)

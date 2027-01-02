@@ -118,16 +118,16 @@ func (s *Service) resolveNodeContinueAnswer(
 	// An answer with nothing in it (a bare "Continue" the question does not
 	// list) is recorded and sends nothing, so it owes nothing.
 	owes := formatAsyncAnswer(question.Metadata, responseData) != ""
-	var (
-		recorded bool
-		err      error
-	)
-	if owes {
-		byPerson := auth.RequirePerson(ctx, "answer the question") == nil
-		recorded, err = s.deps.Resolver.AnswerQuestionOwingDelivery(ctx, question.ID, stored, answeredBy, byPerson, nodeAnswerLease)
-	} else {
-		recorded, err = s.deps.Resolver.AnswerQuestion(ctx, question.ID, stored, answeredBy)
-	}
+	recorded := false
+	err := s.deps.Signals.SaveDecision(ctx, chat.ID, func(ctx context.Context) (err error) {
+		if owes {
+			byPerson := auth.RequirePerson(ctx, "answer the question") == nil
+			recorded, err = s.deps.Resolver.AnswerQuestionOwingDelivery(ctx, question.ID, stored, answeredBy, byPerson, nodeAnswerLease)
+		} else {
+			recorded, err = s.deps.Resolver.AnswerQuestion(ctx, question.ID, stored, answeredBy)
+		}
+		return err
+	})
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to resolve question"))
 	}

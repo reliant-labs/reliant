@@ -276,6 +276,18 @@ type ReconcilerConfig struct {
 	// Only these three values: a switch that kills runs must not fail open on
 	// a typo.
 	StallWatchdog string `protobuf:"bytes,1,opt,name=stall_watchdog,json=stallWatchdog,proto3" json:"stall_watchdog,omitempty"`
+	// Chats on hold (internal/holdsweep): what a chat runs is paused while its
+	// project is scheduled for deletion:
+	//
+	//   off    the default: no chat is put on hold, so what already runs in a
+	//          project scheduled for deletion goes on;
+	//   count  the same, and the worker logs how many chats it would hold;
+	//          nothing is written;
+	//   on     chats are put on hold and their runs paused, within about a
+	//          minute.
+	//
+	// A hold that exists is honored in every mode.
+	ChatHolds     string `protobuf:"bytes,2,opt,name=chat_holds,json=chatHolds,proto3" json:"chat_holds,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -313,6 +325,13 @@ func (*ReconcilerConfig) Descriptor() ([]byte, []int) {
 func (x *ReconcilerConfig) GetStallWatchdog() string {
 	if x != nil {
 		return x.StallWatchdog
+	}
+	return ""
+}
+
+func (x *ReconcilerConfig) GetChatHolds() string {
+	if x != nil {
+		return x.ChatHolds
 	}
 	return ""
 }
@@ -765,10 +784,13 @@ const file_reliant_config_v1_server_config_proto_rawDesc = "" +
 	"\x04work\x18\x15 \x01(\v2\x1d.reliant.config.v1.WorkConfigR\x04work:\x17\xca\xc1\x18\x13\n" +
 	"\areliant\x1a\b\n" +
 	"\x06serverJ\x04\b\t\x10\n" +
-	"R\x06sentry\"\xfc\x01\n" +
+	"R\x06sentry\"\x93\x03\n" +
 	"\x10ReconcilerConfig\x12\xe7\x01\n" +
 	"\x0estall_watchdog\x18\x01 \x01(\tB\xbf\x01\x82\xce\x18\xba\x01\n" +
-	"!RELIANT_RECONCILER_STALL_WATCHDOG\x1a\x03off*zWorkflow reconciler stall watchdog: off (no work), report (log, count and record stalled runs) or enforce (also stop them)J\x03offJ\x06reportJ\aenforceR\rstallWatchdog\"\xb3\x03\n" +
+	"!RELIANT_RECONCILER_STALL_WATCHDOG\x1a\x03off*zWorkflow reconciler stall watchdog: off (no work), report (log, count and record stalled runs) or enforce (also stop them)J\x03offJ\x06reportJ\aenforceR\rstallWatchdog\x12\x94\x01\n" +
+	"\n" +
+	"chat_holds\x18\x02 \x01(\tBu\x82\xce\x18q\n" +
+	"\x12RELIANT_CHAT_HOLDS\x1a\x03off*FPutting chats on hold: off (none), count (log how many would be) or onJ\x03offJ\x05countJ\x02onR\tchatHolds\"\xb3\x03\n" +
 	"\x0ePipelineConfig\x12\xb3\x01\n" +
 	"\aenabled\x18\x01 \x01(\bB\x98\x01\x82\xce\x18\x93\x01\n" +
 	"\x18RELIANT_PIPELINE_ENABLED*wRun Reliant's PR and release pipeline on this server: its server actions (uses: reliant/...) and RPCs; off refuses themR\aenabled\x12\xea\x01\n" +

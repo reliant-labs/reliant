@@ -3348,6 +3348,20 @@ func (g *Graph) newWorkDomain() (*WorkDomain, error) {
 	})
 }
 
+// newChatHolds constructs the ChatHolds provider (NewChatHolds, internal/app/chat_holds.go).
+func (g *Graph) newChatHolds() (*ChatHolds, error) {
+	return NewChatHolds(ChatHoldsDeps{
+		Reconciler: g.ServerProcessConfig.GetReconciler(),
+		Publisher:  g.UpdatePublisher(),
+		DB:         g.ORM(),
+		Temporal:   g.TemporalClient(),
+		Router:     g.WorkerDaemonRouter(),
+		Pause:      g.PauseService(),
+		Runs:       g.RunLifecycle(),
+		Locks:      g.DBLocks(),
+	})
+}
+
 // newWorkClaimSweep constructs the WorkClaimSweep provider (NewWorkClaimSweep, internal/app/work_claim_sweep.go).
 func (g *Graph) newWorkClaimSweep() (*WorkClaimSweep, error) {
 	return NewWorkClaimSweep(WorkClaimSweepDeps{

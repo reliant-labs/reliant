@@ -14,6 +14,9 @@ import (
 type CancelChatToolCallsOpts struct {
 	UserID string
 	ChatID string
+	// Held stops the calls because the chat is on hold, not because the user
+	// paused it: the calls' rows say so (callmachine.ChatHeld).
+	Held bool
 }
 
 // CancelChatToolCallsResult reports what the pause actually stopped.
@@ -63,7 +66,11 @@ func (s *Service) CancelChatToolCalls(ctx context.Context, opts CancelChatToolCa
 		return CancelChatToolCallsResult{}, fmt.Errorf("failed to read tool calls: %w", err)
 	}
 
-	outcome := s.cancelToolCalls(ctx, opts.UserID, inFlight, callmachine.UserPausedAgent)
+	reason := callmachine.UserPausedAgent
+	if opts.Held {
+		reason = callmachine.ChatHeld
+	}
+	outcome := s.cancelToolCalls(ctx, opts.UserID, inFlight, reason)
 	result := CancelChatToolCallsResult(outcome)
 
 	logging.InfoContext(ctx, "Pause cancelled in-flight tool calls",
