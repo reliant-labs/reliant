@@ -72,6 +72,11 @@ var (
 	ErrConflict = svcerr.Sentinel(svcerr.ErrFailedPrecondition, "it cannot be done in the current state")
 )
 
+// ErrLimit is a create past what the organization, or one task or goal, may
+// hold (ResourceExhausted, reason errreason.WorkLimit). The message says what is full
+// and what makes room.
+var ErrLimit = svcerr.Sentinel(svcerr.ErrResourceExhausted, "a task limit is reached")
+
 // StaleClaimError is ErrStaleClaim with what became of the claim. Its message
 // says what to do: a run's claims are released when its turn completes, so an
 // agent claims the task again in the next one. It names no run or chat.

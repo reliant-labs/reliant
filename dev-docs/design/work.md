@@ -101,6 +101,27 @@ member.
     Position only orders tasks of equal priority within a lane.
 11. A lane change is a person's act, as is every other change to the board itself.
 
+## Limits
+
+What an organization may hold (`internal/work/contract.go`). A create past one is refused with
+ResourceExhausted, reason `work_limit`, and a message that says what is full and what makes room.
+
+| | Agents stop at | People stop at |
+|---|---|---|
+| Lanes of the board | (only people change lanes) | 50 |
+| Tags | 500 | 1,000 |
+| Open goals | 1,000 | 2,000 |
+| Links on a task or goal | 200 | 400 |
+| Open waits on a task | 50 | 100 |
+| Comments by agents on a task or goal | 500 | (a person's are not limited) |
+| Tasks agents created that are in triage | 500 | (filing is not limited) |
+| Tasks in all, by number, for agents to create more | 100,000 | (not limited) |
+
+The wait that repeated failures add is not counted. A person is never held up by what agents added. Room is made by accepting or dropping a proposal,
+closing a goal, removing a tag or link, or clearing a wait. The limit is checked in the creating
+transaction, under the board lock or the task's or goal's row, so creates that race admit only what
+fits.
+
 ## Claims
 
 A claim says which run is working on a task now. The assignee is who is accountable. They are

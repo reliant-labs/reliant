@@ -30,28 +30,34 @@ func (t tree) depth(id string) int {
 
 // height is how many nodes the deepest chain under id has, id included.
 func (t tree) height(id string) int {
-	h := 0
-	for _, child := range t.children(id) {
-		h = max(h, t.height(child))
+	h, top := 1, t.depth(id)
+	for _, node := range t.subtree(id) {
+		h = max(h, t.depth(node)-top+1)
 	}
-	return h + 1
-}
-
-func (t tree) children(id string) []string {
-	var out []string
-	for c, p := range t {
-		if p == id {
-			out = append(out, c)
-		}
-	}
-	return out
+	return h
 }
 
 // subtree is id and every descendant.
 func (t tree) subtree(id string) []string {
+	children := make(map[string][]string, len(t))
+	for c, p := range t {
+		children[p] = append(children[p], c)
+	}
 	out := []string{id}
 	for i := 0; i < len(out); i++ {
-		out = append(out, t.children(out[i])...)
+		out = append(out, children[out[i]]...)
+	}
+	return out
+}
+
+// rollUp is each node's own counts plus those of every node under it.
+func (t tree) rollUp(own map[string][2]int32) map[string][2]int32 {
+	out := make(map[string][2]int32, len(t))
+	for id, counts := range own {
+		for at, n := id, 0; at != "" && n <= len(t); at, n = t[at], n+1 {
+			sum := out[at]
+			out[at] = [2]int32{sum[0] + counts[0], sum[1] + counts[1]}
+		}
 	}
 	return out
 }
@@ -81,7 +87,10 @@ func (t tree) reparent(id, parent, what string) error {
 }
 
 func (s *service) goalTree(ctx context.Context, orgID string) (tree, error) {
-	all, err := rows[store.WorkGoal](ctx, s.deps.DB, func(q *bun.SelectQuery) *bun.SelectQuery { return q.Where("org_id = ?", orgID) })
+	// The shape alone: a goal's text is large and no part of the tree.
+	all, err := rows[store.WorkGoal](ctx, s.deps.DB, func(q *bun.SelectQuery) *bun.SelectQuery {
+		return q.Column("id", "parent_goal_id").Where("org_id = ?", orgID)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -142,6 +151,7 @@ func (s *service) goalsFrom(ctx context.Context, orgID string, in []*store.WorkG
 	if err != nil {
 		return nil, err
 	}
+	totals := goals.rollUp(progress)
 	for _, r := range in {
 		g := Goal{
 			ID: r.ID, Title: r.Title, Description: r.Description, DoneWhen: r.DoneWhen, OwnerUserID: deref(r.OwnerUserID),
@@ -152,10 +162,7 @@ func (s *service) goalsFrom(ctx context.Context, orgID string, in []*store.WorkG
 		if r.DueOn != nil {
 			g.DueOn = r.DueOn.Format(time.DateOnly)
 		}
-		for _, id := range goals.subtree(r.ID) {
-			g.TasksDone += progress[id][0]
-			g.TasksTotal += progress[id][1]
-		}
+		g.TasksDone, g.TasksTotal = totals[r.ID][0], totals[r.ID][1]
 		out = append(out, g)
 	}
 	return out, nil
@@ -271,6 +278,9 @@ func (s *service) CreateGoal(ctx context.Context, actor Actor, in CreateGoalInpu
 	var out Goal
 	err = s.tx(ctx, func(ctx context.Context) error {
 		if err := s.lockBoard(ctx, actor.OrgID); err != nil {
+			return err
+		}
+		if err := s.roomForGoal(ctx, actor); err != nil {
 			return err
 		}
 		goals, err := s.goalTree(ctx, actor.OrgID)
