@@ -284,3 +284,15 @@ func TestAggregateAvailableModels_CodexUserIsOfferedGPT61Sol(t *testing.T) {
 		assert.Truef(t, enabled[id], "a Codex user's picker must offer %s; got %v", id, enabled)
 	}
 }
+
+// An id no model has is a bad input whatever is connected: it names the id and
+// does not send the user to their keys.
+func TestValidateModelSelector_UnknownModelIsNotAKeyProblem(t *testing.T) {
+	useProviderKeys(t, map[string]string{"anthropic": "sk-ant-api03-test"})
+
+	err := ValidateModelSelector(context.Background(), PersonalScope("user-1"), map[string]interface{}{"id": "no-such-model"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "unknown model 'no-such-model'")
+	assert.NotContains(t, err.Error(), "API key")
+	assert.NotErrorIs(t, err, drivererrors.ErrNoServableProvider)
+}

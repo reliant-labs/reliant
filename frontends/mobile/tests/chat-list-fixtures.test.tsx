@@ -131,7 +131,6 @@ describe("shared chat list fixtures", () => {
       );
     });
     try {
-      // Neither the unread chat nor the blocked one moves: native has no such sort.
       expect(drawn(tree)).toEqual(outline(fixtureOrders.newest_first.projects));
 
       for (const { filter, projects } of fixtureMachineFilters) {

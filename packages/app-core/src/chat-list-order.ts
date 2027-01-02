@@ -6,6 +6,16 @@ export type ChatSortOption =
   | "alphabetical_asc"
   | "alphabetical_desc";
 
+/** The sort orders, in the menu's order. */
+export const CHAT_SORT_OPTIONS: { value: ChatSortOption; label: string }[] = [
+  { value: "recent_activity", label: "Recent activity" },
+  { value: "needs_attention_first", label: "Needs attention" },
+  { value: "newest_first", label: "Newest first" },
+  { value: "oldest_first", label: "Oldest first" },
+  { value: "alphabetical_asc", label: "A → Z" },
+  { value: "alphabetical_desc", label: "Z → A" },
+];
+
 /**
  * The only chat fields ordering depends on. Kept structural so the desktop
  * sidebar (`ChatWithActivity`) and the navigation store (domain `Chat`) can

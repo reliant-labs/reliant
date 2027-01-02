@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, jest } from "@jest/globals";
 import { useEffect, useState, type ReactNode } from "react";
-import { TextInput } from "react-native";
+import { Platform, StyleSheet, TextInput, View } from "react-native";
 import { act, create } from "react-test-renderer";
 import { TabShell } from "../src/shell/tab-shell";
 
@@ -100,4 +100,24 @@ it("announces the rail's tabs by their full names and the selected one", async (
     ["More", ["More", false]],
   ]);
   await act(async () => tree.unmount());
+});
+
+it("starts the web build's screens under its floating tab bar, and no others", async () => {
+  const paddingTop = async () => {
+    let tree!: ReturnType<typeof create>;
+    await act(async () => {
+      tree = create(<TabShell />);
+    });
+    // The view right around the tabs; the root is the one above it.
+    const around = tree.root.findAll(
+      (node) => node.type === View && node.findAllByType(MockAgents).length > 0,
+    );
+    const value = StyleSheet.flatten(around.at(-1)!.props.style).paddingTop;
+    await act(async () => tree.unmount());
+    return value;
+  };
+  expect(await paddingTop()).toBeUndefined();
+  const os = jest.replaceProperty(Platform, "OS", "web");
+  expect(await paddingTop()).toBe(72);
+  os.restore();
 });

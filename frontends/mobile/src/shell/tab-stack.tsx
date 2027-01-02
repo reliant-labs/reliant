@@ -1,10 +1,9 @@
 import { isDevice, modelId } from "expo-device";
-import { Redirect, Stack } from "expo-router";
+import { Stack } from "expo-router";
 import type { TopLevelDestination } from "@reliantlabs/app-core/navigation";
 import { Platform, useWindowDimensions } from "react-native";
 import { isDuoDisplay } from "../lib/chat-layout";
 import { usePalette } from "../lib/theme";
-import { TAB_SHELL } from "./flag";
 import { tabs } from "./tabs";
 
 /** The native stack and header of one non-Agents tab. */
@@ -14,7 +13,6 @@ export function TabStack({ id }: { id: TopLevelDestination }) {
   // A large title goes under the bar, which is empty on these tabs. The Duo has
   // its status beside the screen, so nothing is above the title there.
   const largeTitle = Platform.OS === "ios" && isDuoDisplay(modelId, isDevice, width, height);
-  if (!TAB_SHELL) return <Redirect href="/" />;
   return (
     <Stack
       screenOptions={{
