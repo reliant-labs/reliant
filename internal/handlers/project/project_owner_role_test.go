@@ -4,7 +4,6 @@ package project
 
 import (
 	"context"
-	"log/slog"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -15,10 +14,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/accesstokenclient"
 	"github.com/reliant-labs/reliant/internal/auth"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/orgs"
-	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -110,12 +106,9 @@ func TestAddedOwnerReadsASharedProjectAsAnOwner(t *testing.T) {
 	f.withOwnerAndViewer()
 	f.sql(`UPDATE projects SET visibility = 'org', shared_at = NOW() WHERE id = ?`, f.project)
 	o := f.repo.ORM()
-	m := orgs.New(f.members)
-	svc := NewTestProject(t, WithProjectDeps(withStores(Deps{
-		Logger: slog.Default(), Config: &config.Config{}, Merges: &MockProjectMerges{},
-		Repo: rowreads.WithRepo(f.repo), Projects: projectaccesstest.For(f.repo), Purges: f.purges,
-		Orgs: m, Shared: store.NewShareEventExtStore(o), ProjectConfigs: store.NewProjectConfigExtStore(o),
-	})))
+	svc, m := f.service(func(d *Deps) {
+		d.Shared, d.ProjectConfigs = store.NewShareEventExtStore(o), store.NewProjectConfigExtStore(o)
+	})
 	viewerAccess := func(userID string) bool {
 		t.Helper()
 		resp, err := svc.ListProjectsWithApps(as(m, userID, auth.CredentialSession, ""), connect.NewRequest(&reliantv1.ListProjectsWithAppsRequest{}))
@@ -148,11 +141,9 @@ func TestPreviewMoveRefusesWhileThereIsASecondOwner(t *testing.T) {
 	f := newDeleteAuthFixture(t)
 	o := f.repo.ORM()
 	m := orgs.New(everyOrg{})
-	svc := NewTestProject(t, WithProjectDeps(withStores(Deps{
-		Logger: slog.Default(), Config: &config.Config{}, Merges: &MockProjectMerges{},
-		Repo: rowreads.WithRepo(f.repo), Projects: projectaccesstest.For(f.repo), Purges: f.purges,
-		Orgs: m, Ledger: store.NewProjectOrgMoveExtStore(o),
-	})))
+	svc, _ := f.service(func(d *Deps) {
+		d.Orgs, d.Ledger = m, store.NewProjectOrgMoveExtStore(o)
+	})
 	preview := func(userID string) error {
 		_, err := svc.PreviewProjectOrgMove(as(m, userID, auth.CredentialSession, ""),
 			connect.NewRequest(&reliantv1.PreviewProjectOrgMoveRequest{ProjectId: f.project, ToOrgId: "globex"}))

@@ -119,11 +119,15 @@ func newDeleteAuthFixture(t *testing.T) *deleteAuthFixture {
 
 // service is the project service over the fixture's database, deciding
 // membership as control-plane answers it now (a fresh resolver, so a
-// departure is seen at once).
-func (f *deleteAuthFixture) service() (*Service, *orgs.Resolver) {
+// departure is seen at once). with sets the dependencies a test needs besides.
+func (f *deleteAuthFixture) service(with ...func(*Deps)) (*Service, *orgs.Resolver) {
 	m := orgs.New(f.members)
 	clock := func() time.Time { return deleteNow }
-	return NewTestProject(f.t, WithProjectDeps(withStores(Deps{Merges: &MockProjectMerges{}, Repo: rowreads.WithRepo(f.repo), Projects: projectaccesstest.For(f.repo), Purges: f.purges, Orgs: m, Schedules: f.schedules, Now: clock}))), m
+	deps := withStores(Deps{Merges: &MockProjectMerges{}, Repo: rowreads.WithRepo(f.repo), Projects: projectaccesstest.For(f.repo), Purges: f.purges, Orgs: m, Schedules: f.schedules, Now: clock})
+	for _, set := range with {
+		set(&deps)
+	}
+	return NewTestProject(f.t, WithProjectDeps(deps)), m
 }
 
 // as is a request as userID through credential c; a machine token is also
