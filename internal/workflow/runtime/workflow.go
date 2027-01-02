@@ -1236,6 +1236,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// The owner's sign-in the run acts as the user with, refreshed by the
 	// signals that carry a newer one (run_session.go). Not a command.
 	ctx = withRunSession(ctx, execCtx)
+	ctx = withAskCounts(ctx)
 	// The run's identity on its spans (run_telemetry.go): which run — kept
 	// across continue-as-new and a resume — and which workflow. Every
 	// activity carries it from here.

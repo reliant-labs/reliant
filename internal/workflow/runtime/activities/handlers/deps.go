@@ -101,9 +101,13 @@ func NewWorkflowRuns(db orm.Context) WorkflowRuns {
 	}
 }
 
-// QuestionsByStep reads the questions one step raised in one loop iteration.
-// store.QuestionExtStore satisfies it.
+// QuestionsByStep reads a question by id, and the questions one step raised in
+// one loop iteration. store.QuestionExtStore satisfies it.
 type QuestionsByStep interface {
+	GetQuestion(ctx context.Context, id string) (*core.Question, error)
+	GetQuestionForRequest(ctx context.Context, requestID string) (*core.Question, error)
+	BindQuestionRequest(ctx context.Context, requestID, questionID string) (*core.Question, error)
+	ListPendingQuestionsByWorkflowStepIteration(ctx context.Context, workflowID string, stepID string, iteration int) ([]*core.Question, error)
 	ListQuestionsByWorkflowStepIteration(ctx context.Context, workflowID string, stepID string, iteration int) ([]*core.Question, error)
 }
 

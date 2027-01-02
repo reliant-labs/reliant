@@ -1495,9 +1495,9 @@ func (e *InlineWorkflowExecutor) executeAskQuestion(
 		return nil, fmt.Errorf("failed to evaluate ask_question node config: %w", err)
 	}
 
-	threadID := ""
+	threadID, loopPath := "", ""
 	if e.execContext != nil {
-		threadID = e.execContext.Thread
+		threadID, loopPath = e.execContext.Thread, e.execContext.LoopPath
 	}
 
 	return executeAskQuestionSignalFlow(e.ctx, askQuestionExecutionArgs(askQuestionExecution{
@@ -1508,6 +1508,7 @@ func (e *InlineWorkflowExecutor) executeAskQuestion(
 		LoopNodeID:     e.loopNodeID,
 		LoopIteration:  e.loopIteration,
 		NodePath:       joinNodePath(e.nodePath(), node.GetId()),
+		LoopPath:       loopPath,
 		Unattended:     IsUnattended(workflowInputs),
 		ActingIdentity: ActingIdentity(workflowInputs),
 		Automation:     automationName(workflowInputs),

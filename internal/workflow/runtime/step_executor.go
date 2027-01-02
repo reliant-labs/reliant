@@ -1141,9 +1141,9 @@ func (e *StepExecutor) startAction(
 // startAskQuestion runs the signal-backed ask_question node flow.
 func (e *StepExecutor) startAskQuestion(node *reliantv1.Node, evalResult *reliantv1.Node) (workflow.Future, string) {
 	resultFuture, resultSettable := workflow.NewFuture(e.ctx)
-	threadID := ""
+	threadID, loopPath := "", ""
 	if e.execContext != nil {
-		threadID = e.execContext.Thread
+		threadID, loopPath = e.execContext.Thread, e.execContext.LoopPath
 	}
 
 	workflow.Go(e.ctx, func(gCtx workflow.Context) {
@@ -1155,6 +1155,7 @@ func (e *StepExecutor) startAskQuestion(node *reliantv1.Node, evalResult *relian
 			LoopNodeID:     e.loopNodeID,
 			LoopIteration:  e.loopIteration,
 			NodePath:       joinNodePath(e.nodePathPrefix, node.GetId()),
+			LoopPath:       loopPath,
 			Unattended:     IsUnattended(e.workflowInputs),
 			ActingIdentity: ActingIdentity(e.workflowInputs),
 			Automation:     automationName(e.workflowInputs),

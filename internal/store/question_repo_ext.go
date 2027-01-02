@@ -75,6 +75,32 @@ func GetQuestion(ctx context.Context, db orm.Context, id string) (*core.Question
 	return questionFromRow(row), nil
 }
 
+// GetQuestionForRequest returns an adopted question regardless of its status.
+func GetQuestionForRequest(ctx context.Context, db orm.Context, requestID string) (*core.Question, error) {
+	var id string
+	err := db.Bun().NewRaw("SELECT question_id FROM question_request_bindings WHERE request_id = ?", requestID).Scan(ctx, &id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to read question request binding: %w", err)
+	}
+	return GetQuestion(ctx, db, id)
+}
+
+// BindQuestionRequest durably adopts a question before the activity returns it.
+// Concurrent attempts keep the first association and return that same question.
+func BindQuestionRequest(ctx context.Context, db orm.Context, requestID, questionID string) (*core.Question, error) {
+	var id string
+	err := db.Bun().NewRaw(`INSERT INTO question_request_bindings (request_id, question_id) VALUES (?, ?)
+		ON CONFLICT (request_id) DO UPDATE SET request_id = EXCLUDED.request_id
+		RETURNING question_id`, requestID, questionID).Scan(ctx, &id)
+	if err != nil {
+		return nil, fmt.Errorf("failed to bind question request: %w", err)
+	}
+	return GetQuestion(ctx, db, id)
+}
+
 // ListQuestionsByWorkflowStepIteration returns the questions one step raised
 // in one loop iteration of a workflow. A step raises a handful at most, well
 // under the generated List's default cap.
@@ -85,6 +111,21 @@ func ListQuestionsByWorkflowStepIteration(ctx context.Context, db orm.Context, w
 		orm.WhereEq(QuestionFieldLoopIteration, iteration))
 	if err != nil {
 		return nil, fmt.Errorf("failed to get questions by workflow step iteration: %w", err)
+	}
+	return questionsFromRows(rows), nil
+}
+
+// ListPendingQuestionsByWorkflowStepIteration is
+// ListQuestionsByWorkflowStepIteration for the questions still waiting for an
+// answer. Every run of a chat asks its own, so the answered ones add up.
+func ListPendingQuestionsByWorkflowStepIteration(ctx context.Context, db orm.Context, workflowID, stepID string, iteration int) ([]*core.Question, error) {
+	rows, err := ListQuestion(ctx, db,
+		orm.WhereEq(QuestionFieldWorkflowID, workflowID),
+		orm.WhereEq(QuestionFieldStepID, stepID),
+		orm.WhereEq(QuestionFieldLoopIteration, iteration),
+		orm.WhereEq(QuestionFieldStatus, int32(core.QuestionStatusPending)))
+	if err != nil {
+		return nil, fmt.Errorf("failed to get pending questions by workflow step iteration: %w", err)
 	}
 	return questionsFromRows(rows), nil
 }

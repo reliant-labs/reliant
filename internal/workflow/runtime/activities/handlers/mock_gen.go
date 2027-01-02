@@ -347,7 +347,7 @@ func (m *MockWorkflowRuns) LoadWorkflowCalls() []MockWorkflowRunsLoadWorkflowCal
 var _ WorkflowRuns = (*MockWorkflowRuns)(nil)
 
 // forge:section MockQuestionsByStep
-// forge:hash=d3b8913c098f44f26e3afe5a87037071db04c10f0066bede179acaae476b77f5
+// forge:hash=12a39b10f6e46ee0d5a27df966b1b0acf1a5ce1c059f976229ef30d7d56b65cc
 
 // MockQuestionsByStep is a test mock for the QuestionsByStep interface.
 //
@@ -358,7 +358,47 @@ var _ WorkflowRuns = (*MockWorkflowRuns)(nil)
 // canonical "MockQuestionsByStep.<Method>Func not set" error.
 type MockQuestionsByStep struct {
 	contractkit.Recorder
-	ListQuestionsByWorkflowStepIterationFunc func(context.Context, string, string, int) ([]*core.Question, error)
+	GetQuestionFunc                                 func(context.Context, string) (*core.Question, error)
+	GetQuestionForRequestFunc                       func(context.Context, string) (*core.Question, error)
+	BindQuestionRequestFunc                         func(context.Context, string, string) (*core.Question, error)
+	ListPendingQuestionsByWorkflowStepIterationFunc func(context.Context, string, string, int) ([]*core.Question, error)
+	ListQuestionsByWorkflowStepIterationFunc        func(context.Context, string, string, int) ([]*core.Question, error)
+}
+
+// GetQuestion records the call and delegates to GetQuestionFunc when set.
+func (m *MockQuestionsByStep) GetQuestion(ctx context.Context, id string) (*core.Question, error) {
+	m.Recorder.Record("GetQuestion", ctx, id)
+	if m.GetQuestionFunc != nil {
+		return m.GetQuestionFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockQuestionsByStep", "GetQuestion")
+}
+
+// GetQuestionForRequest records the call and delegates to GetQuestionForRequestFunc when set.
+func (m *MockQuestionsByStep) GetQuestionForRequest(ctx context.Context, requestID string) (*core.Question, error) {
+	m.Recorder.Record("GetQuestionForRequest", ctx, requestID)
+	if m.GetQuestionForRequestFunc != nil {
+		return m.GetQuestionForRequestFunc(ctx, requestID)
+	}
+	return nil, contractkit.MockNotSet("MockQuestionsByStep", "GetQuestionForRequest")
+}
+
+// BindQuestionRequest records the call and delegates to BindQuestionRequestFunc when set.
+func (m *MockQuestionsByStep) BindQuestionRequest(ctx context.Context, requestID string, questionID string) (*core.Question, error) {
+	m.Recorder.Record("BindQuestionRequest", ctx, requestID, questionID)
+	if m.BindQuestionRequestFunc != nil {
+		return m.BindQuestionRequestFunc(ctx, requestID, questionID)
+	}
+	return nil, contractkit.MockNotSet("MockQuestionsByStep", "BindQuestionRequest")
+}
+
+// ListPendingQuestionsByWorkflowStepIteration records the call and delegates to ListPendingQuestionsByWorkflowStepIterationFunc when set.
+func (m *MockQuestionsByStep) ListPendingQuestionsByWorkflowStepIteration(ctx context.Context, workflowID string, stepID string, iteration int) ([]*core.Question, error) {
+	m.Recorder.Record("ListPendingQuestionsByWorkflowStepIteration", ctx, workflowID, stepID, iteration)
+	if m.ListPendingQuestionsByWorkflowStepIterationFunc != nil {
+		return m.ListPendingQuestionsByWorkflowStepIterationFunc(ctx, workflowID, stepID, iteration)
+	}
+	return nil, contractkit.MockNotSet("MockQuestionsByStep", "ListPendingQuestionsByWorkflowStepIteration")
 }
 
 // ListQuestionsByWorkflowStepIteration records the call and delegates to ListQuestionsByWorkflowStepIterationFunc when set.
@@ -368,6 +408,92 @@ func (m *MockQuestionsByStep) ListQuestionsByWorkflowStepIteration(ctx context.C
 		return m.ListQuestionsByWorkflowStepIterationFunc(ctx, workflowID, stepID, iteration)
 	}
 	return nil, contractkit.MockNotSet("MockQuestionsByStep", "ListQuestionsByWorkflowStepIteration")
+}
+
+// MockQuestionsByStepGetQuestionCall is one recorded call of MockQuestionsByStep.GetQuestion, one
+// field per parameter.
+type MockQuestionsByStepGetQuestionCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetQuestionCalls returns every recorded GetQuestion call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetQuestion").
+func (m *MockQuestionsByStep) GetQuestionCalls() []MockQuestionsByStepGetQuestionCall {
+	var out []MockQuestionsByStepGetQuestionCall
+	for _, c := range m.Recorder.Calls("GetQuestion") {
+		var r MockQuestionsByStepGetQuestionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockQuestionsByStepGetQuestionForRequestCall is one recorded call of MockQuestionsByStep.GetQuestionForRequest, one
+// field per parameter.
+type MockQuestionsByStepGetQuestionForRequestCall struct {
+	Ctx       context.Context
+	RequestID string
+}
+
+// GetQuestionForRequestCalls returns every recorded GetQuestionForRequest call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetQuestionForRequest").
+func (m *MockQuestionsByStep) GetQuestionForRequestCalls() []MockQuestionsByStepGetQuestionForRequestCall {
+	var out []MockQuestionsByStepGetQuestionForRequestCall
+	for _, c := range m.Recorder.Calls("GetQuestionForRequest") {
+		var r MockQuestionsByStepGetQuestionForRequestCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.RequestID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockQuestionsByStepBindQuestionRequestCall is one recorded call of MockQuestionsByStep.BindQuestionRequest, one
+// field per parameter.
+type MockQuestionsByStepBindQuestionRequestCall struct {
+	Ctx        context.Context
+	RequestID  string
+	QuestionID string
+}
+
+// BindQuestionRequestCalls returns every recorded BindQuestionRequest call, oldest first, with
+// its arguments typed. It reads the same log as Calls("BindQuestionRequest").
+func (m *MockQuestionsByStep) BindQuestionRequestCalls() []MockQuestionsByStepBindQuestionRequestCall {
+	var out []MockQuestionsByStepBindQuestionRequestCall
+	for _, c := range m.Recorder.Calls("BindQuestionRequest") {
+		var r MockQuestionsByStepBindQuestionRequestCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.RequestID, _ = c.Args[1].(string)
+		r.QuestionID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockQuestionsByStepListPendingQuestionsByWorkflowStepIterationCall is one recorded call of MockQuestionsByStep.ListPendingQuestionsByWorkflowStepIteration, one
+// field per parameter.
+type MockQuestionsByStepListPendingQuestionsByWorkflowStepIterationCall struct {
+	Ctx        context.Context
+	WorkflowID string
+	StepID     string
+	Iteration  int
+}
+
+// ListPendingQuestionsByWorkflowStepIterationCalls returns every recorded ListPendingQuestionsByWorkflowStepIteration call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListPendingQuestionsByWorkflowStepIteration").
+func (m *MockQuestionsByStep) ListPendingQuestionsByWorkflowStepIterationCalls() []MockQuestionsByStepListPendingQuestionsByWorkflowStepIterationCall {
+	var out []MockQuestionsByStepListPendingQuestionsByWorkflowStepIterationCall
+	for _, c := range m.Recorder.Calls("ListPendingQuestionsByWorkflowStepIteration") {
+		var r MockQuestionsByStepListPendingQuestionsByWorkflowStepIterationCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.WorkflowID, _ = c.Args[1].(string)
+		r.StepID, _ = c.Args[2].(string)
+		r.Iteration, _ = c.Args[3].(int)
+		out = append(out, r)
+	}
+	return out
 }
 
 // MockQuestionsByStepListQuestionsByWorkflowStepIterationCall is one recorded call of MockQuestionsByStep.ListQuestionsByWorkflowStepIteration, one

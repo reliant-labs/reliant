@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/chatviews"
@@ -28,10 +29,16 @@ type QuestionCreateInput struct {
 	ChatID             string `json:"chat_id" reliant:"-"`
 	WorkflowID         string `json:"workflow_id" reliant:"-"`
 	TemporalWorkflowID string `json:"temporal_workflow_id" reliant:"-"`
-	ThreadID           string `json:"thread_id" reliant:"-"`
-	StepID             string `json:"step_id" reliant:"-"`
-	LoopNodeID         string `json:"loop_node_id,omitempty" reliant:"-"`
-	LoopIteration      int    `json:"loop_iteration" reliant:"-"`
+	// RunID is the Temporal run that asks, as it was before any reset
+	// (stepQuestionID). Empty from workflow code that predates the field.
+	RunID string `json:"run_id,omitempty" reliant:"-"`
+	// Position names the asking node's execution within that run
+	// (runtime.askPosition). Empty where RunID is, and for an ask_user call.
+	Position      string `json:"position,omitempty" reliant:"-"`
+	ThreadID      string `json:"thread_id" reliant:"-"`
+	StepID        string `json:"step_id" reliant:"-"`
+	LoopNodeID    string `json:"loop_node_id,omitempty" reliant:"-"`
+	LoopIteration int    `json:"loop_iteration" reliant:"-"`
 	// NodePath is the fully-qualified dotted graph position of the
 	// ask_question node. Observability only; never persisted (the questions
 	// row keys on LoopNodeID, which is loop-scoped identity).
@@ -114,10 +121,9 @@ func (a *QuestionCreateActivity) Category() schema.ActivityCategory {
 	return schema.CategoryAgentic
 }
 
-// Execute creates the question record. If a question already exists for this
-// workflow+step+iteration (idempotency), it returns the existing one. If the
-// existing question is already resolved, AlreadyResolved=true is returned so
-// the workflow can skip signal waiting.
+// Execute creates the question record, or returns the one this request already
+// has (find). If that one is resolved, AlreadyResolved=true is returned so the
+// workflow can skip signal waiting.
 func (a *QuestionCreateActivity) Execute(ctx context.Context, input QuestionCreateInput) (QuestionCreateOutput, error) {
 	logger := activity.GetLogger(ctx)
 
@@ -127,49 +133,17 @@ func (a *QuestionCreateActivity) Execute(ctx context.Context, input QuestionCrea
 		"stepID", input.StepID,
 		"loopIteration", input.LoopIteration)
 
-	// IDEMPOTENCY: Check if we already created a question for this workflow+step+iteration.
-	existingQuestions, err := a.questions.ListQuestionsByWorkflowStepIteration(ctx, input.WorkflowID, input.StepID, input.LoopIteration)
-	if err == nil && len(existingQuestions) > 0 {
-		// If tool_call_id is set, find the matching question
-		var match *db.Question
-		if input.ToolCallID != "" {
-			for _, q := range existingQuestions {
-				if containsToolCallID(q.Metadata, input.ToolCallID) {
-					match = q
-					break
-				}
-			}
-		} else {
-			match = existingQuestions[0]
-		}
-
-		if match != nil {
-			logger.Debug("[QuestionCreate] Found existing question",
-				"questionID", match.ID,
-				"status", match.Status)
-
-			if match.Status == db.QuestionStatusResolved {
-				responseData := ""
-				if match.ResponseData != nil {
-					responseData = *match.ResponseData
-				}
-				return QuestionCreateOutput{
-					QuestionID:      match.ID,
-					AlreadyResolved: true,
-					ResponseData:    responseData,
-				}, nil
-			}
-
-			// Still pending — return question ID so workflow waits on signal
-			return QuestionCreateOutput{
-				QuestionID:      match.ID,
-				AlreadyResolved: false,
-			}, nil
-		}
+	questionID := questionCreateID(ctx, input)
+	existing, err := a.find(ctx, questionID, input)
+	if err != nil {
+		return QuestionCreateOutput{}, err
 	}
-
-	// Generate question ID and create record
-	questionID := uuid.New().String()
+	if existing != nil {
+		logger.Debug("[QuestionCreate] Found existing question",
+			"questionID", existing.ID,
+			"status", existing.Status)
+		return questionCreateOutput(existing), nil
+	}
 
 	// Resolve temporal workflow ID: use provided value, fall back to WorkflowID
 	temporalWorkflowID := input.TemporalWorkflowID
@@ -213,9 +187,9 @@ func (a *QuestionCreateActivity) Execute(ctx context.Context, input QuestionCrea
 	// update counters aborts the others with 40001. The correctness argument
 	// is the same lock-based one (counter row locks, an idempotent unread
 	// UPDATE that skips a chat already unread, EmitBlocked's count after its
-	// advisory lock on the chat's run events). The idempotency read was
-	// already outside the transaction, so the level
-	// never protected it.
+	// advisory lock on the chat's run events). The idempotency read is
+	// outside the transaction, so the level never protected it: the primary
+	// key does.
 	err = a.repo.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		if err := a.writer.CreateQuestion(txCtx, question); err != nil {
 			return fmt.Errorf("failed to create question: %w", err)
@@ -259,6 +233,17 @@ func (a *QuestionCreateActivity) Execute(ctx context.Context, input QuestionCrea
 		return nil
 	})
 	if err != nil {
+		// An attempt that timed out can still commit its question after the
+		// lookup above. That one is announced already, and the run waits on it.
+		if orm.IsUniqueViolation(err) {
+			winner, ferr := a.questions.GetQuestion(ctx, questionID)
+			if ferr != nil {
+				return QuestionCreateOutput{}, fmt.Errorf("failed to read the question another attempt asked: %w", ferr)
+			}
+			if winner != nil {
+				return questionCreateOutput(winner), nil
+			}
+		}
 		return QuestionCreateOutput{}, err
 	}
 
@@ -270,6 +255,97 @@ func (a *QuestionCreateActivity) Execute(ctx context.Context, input QuestionCrea
 		QuestionID:      questionID,
 		AlreadyResolved: false,
 	}, nil
+}
+
+// find is the question this very request already has, or nil. An answer counts
+// for the run it was given to and no other: the runs of a chat share its
+// workflow id, so a step's answered question may be an earlier run's.
+//
+//   - The question under this request's own id, whatever its status.
+//   - A question this request durably adopted, whatever its status.
+//   - An ask_user call's question by its tool call, which a continued run
+//     carries with it.
+//   - A step's same question still waiting for its answer, which a run that
+//     ended abruptly, or a worker of the previous release, left behind. Nobody
+//     has answered it, and the answer reaches the run that now waits on it.
+//
+// A failed lookup says nothing about whether there is one: it is returned, and
+// the activity is retried.
+func (a *QuestionCreateActivity) find(ctx context.Context, id string, input QuestionCreateInput) (*db.Question, error) {
+	own, err := a.questions.GetQuestion(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("failed to look up the question: %w", err)
+	}
+	if own != nil {
+		return own, nil
+	}
+	adopted, err := a.questions.GetQuestionForRequest(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("failed to look up the adopted question: %w", err)
+	}
+	if adopted != nil {
+		return adopted, nil
+	}
+	if input.ToolCallID != "" {
+		asked, err := a.questions.ListQuestionsByWorkflowStepIteration(ctx, input.WorkflowID, input.StepID, input.LoopIteration)
+		if err != nil {
+			return nil, fmt.Errorf("failed to look up the tool call's question: %w", err)
+		}
+		for _, q := range asked {
+			if containsToolCallID(q.Metadata, input.ToolCallID) {
+				return a.questions.BindQuestionRequest(ctx, id, q.ID)
+			}
+		}
+		return nil, nil
+	}
+	pending, err := a.questions.ListPendingQuestionsByWorkflowStepIteration(ctx, input.WorkflowID, input.StepID, input.LoopIteration)
+	if err != nil {
+		return nil, fmt.Errorf("failed to look up the step's pending question: %w", err)
+	}
+	for _, q := range pending {
+		if !q.Async && q.ToolCallID == nil && q.ThreadID == input.ThreadID &&
+			derefString(q.LoopNodeID) == input.LoopNodeID && derefString(q.Metadata) == derefString(input.Metadata) {
+			return a.questions.BindQuestionRequest(ctx, id, q.ID)
+		}
+	}
+	return nil, nil
+}
+
+// questionCreateID is the id of the question input asks: the same on every
+// attempt. An ask_user call is known by its tool call, in whichever run; a
+// step's question by the run and the place in it that ask.
+func questionCreateID(ctx context.Context, input QuestionCreateInput) string {
+	if input.ToolCallID != "" {
+		return questionID("tool call", input.WorkflowID, input.StepID, strconv.Itoa(input.LoopIteration), input.ToolCallID)
+	}
+	return stepQuestionID(ctx, input.RunID, input.Position, input.WorkflowID, input.StepID, input.LoopIteration, derefString(input.Metadata))
+}
+
+// stepQuestionID is the id of the question an ask_question node asks at
+// position in runID, the run's id from before any reset: a run that is reset
+// and replayed finds its own question, and its answer. The text is part of it,
+// because the replayed run may have something else to ask there. Workflow code
+// that sends neither is known by the running activity.
+func stepQuestionID(ctx context.Context, runID, position, workflowID, stepID string, iteration int, metadata string) string {
+	info := activity.GetInfo(ctx)
+	if runID == "" {
+		runID = info.WorkflowExecution.RunID
+	}
+	if position == "" {
+		position = "activity " + info.ActivityID
+	}
+	return questionID("step", workflowID, runID, position, stepID, strconv.Itoa(iteration), metadata)
+}
+
+func questionID(parts ...string) string {
+	return uuid.NewSHA1(uuid.NameSpaceOID, []byte(fmt.Sprintf("question %q", parts))).String()
+}
+
+func questionCreateOutput(q *db.Question) QuestionCreateOutput {
+	if q.Status != db.QuestionStatusResolved {
+		return QuestionCreateOutput{QuestionID: q.ID}
+	}
+	return QuestionCreateOutput{QuestionID: q.ID, AlreadyResolved: true, ResponseData: derefString(q.ResponseData)}
 }
 
 // ============================================================================
