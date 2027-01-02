@@ -1,0 +1,151 @@
+### failures: none of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/8a497c0b4226.20270102T021808Z/static.log /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-8a497c0b4226.20270102T023503Z.static.i64dZA/docs.log names a failing test (its last bytes follow)
+### /home/workspace/.cache/main-gate/reliant/rl-gate/logs/8a497c0b4226.20270102T021808Z/static.log: its last bytes
+release-gate: 8a497c0b4 fix(worktreereclaim): an empty ignored directory no longer keeps a finished worktree on di
+release-gate: private checkout /home/workspace/.cache/main-gate/reliant/rl-gate/static/snap, logs /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-8a497c0b4226.20270102T023503Z.static.i64dZA (queued 0s for a heavy slot)
+release-gate: quarantined (go test -skip): ^(TestBackgroundHandOffTakesRegisteredStartsAndStopsTheOthers|TestSandbox_ACommandCrossesASwap|TestSandbox_InitDiesWithTheProcessThatStartedIt|TestSandbox_NoDescriptorLeaksAcrossASwap)$
+release-gate: steps record into /home/workspace/.cache/main-gate/reliant/rl-gate/static/snap/.forge/tests/runs/01MBA409P6NAJPRYJ8Z36QHWEH
+release-gate: [02:35:04Z] npm ...
+release-gate: npm PASS in 0s
+release-gate: [02:35:04Z] generate ...
+release-gate: generate PASS in 582s
+release-gate: [02:44:46Z] docs ...
+release-gate: docs FAIL (rc 201; /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-8a497c0b4226.20270102T023503Z.static.i64dZA/docs.log) in 72s
+release-gate: [02:45:58Z] build ...
+release-gate: build PASS in 70s
+release-gate: [02:47:08Z] webbuild ...
+release-gate: webbuild PASS in 520s
+release-gate: [02:55:48Z] vet ...
+release-gate: vet PASS in 44s
+
+### release-gate: 8a497c0b4 FAILED
+
+| step | result | seconds |
+|---|---|---|
+| npm | PASS | 0 |
+| generate | PASS | 582 |
+| docs | FAIL | 72 |
+| build | PASS | 70 |
+| webbuild | PASS | 520 |
+| vet | PASS | 44 |
+
+quarantined (go test -skip): ^(TestBackgroundHandOffTakesRegisteredStartsAndStopsTheOthers|TestSandbox_ACommandCrossesASwap|TestSandbox_InitDiesWithTheProcessThatStartedIt|TestSandbox_NoDescriptorLeaksAcrossASwap)$
+
+wall: 1290s after 0s queued for a heavy slot; forge v1.70.1-0.20270101085608-ae2e449d96a9
+release-gate: part record /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/8a497c0b42267deb6dd8923930c25eabccb1c7ef.part-static.json (not a release record: `scripts/release-gate.sh assemble` composes the parts)
+
+### /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-8a497c0b4226.20270102T023503Z.static.i64dZA/docs.log: its last bytes
+[32mtask: [generate:docs:check] ./scripts/check-docs-generate.sh 
+[0m==> regenerating the docs: task generate:docs
+[32mtask: [generate:docs:schema] env GOWORK=off GOTOOLCHAIN=go1.27.5 go run ./tools/docgen/schema/... generated/docs-source/reference/workflow-schema.md
+[0mGenerated workflow schema: generated/docs-source/reference/workflow-schema.md (8 types)
+[32mtask: [generate:docs:scenario-schema] env GOWORK=off GOTOOLCHAIN=go1.27.5 go run ./tools/docgen/scenarios/... internal/workflow/scenario generated/docs-source/reference/scenario-schema.md
+[0mGenerated scenario schema: generated/docs-source/reference/scenario-schema.md (4 types)
+[32mtask: [generate:docs:refcheck] env GOWORK=off GOTOOLCHAIN=go1.27.5 go run ./tools/docgen/refcheck/...
+[0mReference data validated: 17 node types, 15 input types, 24 shared types
+
+Node types: [action approval ask_question call_llm compact compute create_worktree execute_tools git_publish invoke_tool join loop review router run save_message workflow]
+Input types: [any array attachments boolean enum group integer integration message model number object preset string tools]
+
+Reference package populated from proto descriptors. No code generation needed.
+[32mtask: [generate:docs:cel-reference] env GOWORK=off GOTOOLCHAIN=go1.27.5 go run ./tools/docgen/celref/...
+[0mCEL reference validated: 10 namespaces, 44 functions, 4 helper types
+
+Namespaces:
+  failure: What failed, inside a workflow's on_failure and finally handlers only (failure.node_id, failure.node_path, failure.error, failure.error_code, failure.attempt; in finally every key is empty unless run.status is 'failed'). Undeclared everywhere else (dynamic) (0 fields)
+  inputs: Workflow input values passed at invocation (dynamic) (0 fields)
+  iter: Loop iteration context (iteration count, first/last flags) (1 fields)
+  nodes: Output from completed nodes (nodes.<id>.<field>) (dynamic) (0 fields)
+  output: Current activity output (for save_message context) (dynamic) (0 fields)
+  outputs: Loop iteration outputs for while condition evaluation (dynamic) (0 fields)
+  previous: What the activation's previous run saved with the workflow's carry: (previous.carry.<key>, previous.run_id, previous.status, previous.finished_at, previous.revision). Declared only in a workflow that declares carry; every field may be absent (a first run, a reset, a chat run), so guard reads: previous.?carry.?key.orValue(...) (dynamic) (0 fields)
+  run: How the run ended, inside a workflow's finally handler only (run.status: 'completed', 'failed' or 'cancelled'). Undeclared everywhere else (dynamic) (0 fields)
+  trigger: The event that started this run, fixed at launch (trigger.kind, trigger.name, trigger.scheduled_for, trigger.payload.<x>, trigger.sender.{kind,id,display_name,verified}, trigger.origin.{caused_by_reliant,confidence,run_id,workflow,trigger_name,same_workflow,actor,lineage_depth}). When an automation, Run now, or CLI run loads its recorded project snapshot, its run can read optional trigger.launch_definition.{source,path,content_hash} for the root workflow; content_hash is hex SHA-256 of its original bytes. It is absent in filters, ordinary chat starts, later chat runs and old histories. Interactive chats have kind chat.start. A trigger's filter, inputs and prompt can also read trigger.activation.params.<input>, trigger.activation.id and trigger.activation.owner.{user_id,github_id}; nodes cannot (dynamic) (0 fields)
+  workflow: Workflow execution context (id, name, path, etc.) (9 fields)
+
+Functions:
+  parseJson: Parse a JSON string into a dynamic value
+  toJson: Serialize a value to a JSON string
+  untrustedText: Text an outside party can write (an error message, an alert label, a webhook body) as one plain line: control and invisible characters dropped, backticks neutralized, at most 400 runes (or the given length). Use it on every such value before it goes into a prompt
+  untrustedJson: Outside data as compact JSON that is safe to quote in a prompt: every string treated as untrustedText, keys sorted, lists and nesting bounded, and <, > and & escaped so a value cannot close the tag it sits in
+  untrustedMarkdown: A multi-line document (a runbook page, a README) kept as markdown so it can be quoted in a prompt between tags: lines, backticks and code fences kept, control and invisible characters dropped, angle brackets neutralized so it cannot spell a tag or close the one it sits in, at most 8000 runes (or the given length)
+  untrustedPage: A page an agent wrote for other agents to read, with the telemetry it quotes made inert: the body of each ```telemetry block cleaned like untrustedMarkdown and cut at 2000 runes (or the given length), control and invisible characters dropped everywhere else, an unclosed block closed
+  untrustedLeaks: Where a document an agent wrote repeats outside text outside its ```telemetry fences: every run of five words of the quotes (or a whole quote of three or four) found in the document's own words and not already in the base document it revises. Empty when telemetry stayed quoted
+  redactPersonal: Text without the personal data and credentials it holds: each email address, IP address, phone number, password, token and key replaced by [email], [ip], [phone] or [credential], and the rest kept, ids, commits, versions, times and code included. Takes a string, or a map or list: every string in it is treated so, and every value under a key such as password is replaced. With a second string, the text the first is a revision of, lines already in it are kept. Use it on text from production (an error message, an alert's labels, what an agent wrote about them) before sending it to an issue tracker or a chat. Give it the whole text and cut after. It matches shapes: it cannot find a person's name or a customer described in words
+  redactCredentials: redactPersonal for credentials only: email addresses, IP addresses and phone numbers are kept. Use it on a document that must keep its contacts
+  coalesce: Return first non-null/non-empty argument
+  getOrDefault: Safely access a map key with a fallback default value
+  merge: Shallow-merge two maps; keys in the second map win (e.g. pin one setting on a model value)
+  now: Return current time as RFC3339 string
+  parseDuration: Parse a Go duration string and return seconds as a number
+  spawn: Generate a spawn directive for a child workflow with presets
+  trimPrefix: Remove prefix from string
+  trimSuffix: Remove suffix from string
+  replace: Replace all occurrences of old with new
+  split: Split string by separator
+  join: Join list elements with separator
+  format: Format a string with positional arguments
+  lowerAscii: Lower-case the ASCII letters of a string (also upperAscii, trim, indexOf, substring, padLeft, padRight)
+  matches: True when the string matches the RE2 regular expression anywhere; anchor with ^ and $ to validate a whole value
+  regex.extract: The first match (or its one capture group), or optional.none() when there is none
+  regex.extractAll: Every match of the regex
+  regex.replace: Replace every match; \1 refers to a capture group
+  sort: Sort a list of numbers, strings, timestamps or durations
+  sortBy: Sort a list by a key computed per element (stable)
+  distinct: Remove duplicates, keeping the first of each
+  flatten: Flatten a list of lists one level
+  slice: The elements from start up to (not including) end
+  lists.range: [0, 1, ..., n-1], at most 100000 long
+  sets.contains: True when the first list contains every element of the second
+  sets.intersects: True when the lists share at least one element
+  sets.equivalent: True when both lists hold the same elements, ignoring order and repeats
+  math.greatest: The largest of the arguments or list elements
+  math.least: The smallest of the arguments or list elements
+  math.abs: Absolute value (also math.ceil, math.floor, math.round, math.sign)
+  base64.encode: Base64-encode bytes
+  base64.decode: Decode base64 to bytes; wrap in string() for text
+  cel.bind: Name an intermediate value once and use it in body
+  json.decode: Parse JSON without failing: optional.none() when the text is empty or not exactly one JSON value. Integers stay integers. Use parseJson when bad input should fail the step
+  timestamp: Parse an RFC3339 string (or epoch seconds); add a duration, subtract two timestamps for a duration, compare with < >
+  duration: Parse a duration such as '45m' or '90s'; timestamp + duration is a timestamp, and .getMinutes()/.getSeconds() read one
+
+Helper Types:
+  MessageOutput: Standardized output for activities that produce messages (4 fields)
+  ThinkingOutput: Extended thinking content from LLM (when thinking_level is set) (3 fields)
+  ToolCall: Tool invocation request from the LLM (4 fields)
+  ToolResult: Result from executing a tool call (5 fields)
+
+CEL reference populated from proto descriptors. No code generation needed.
+[32mtask: [generate:docs:cli] env GOWORK=off GOTOOLCHAIN=go1.27.5 go run ./tools/docgen/cli/... generated/docs-source/reference/cli.md
+[0mGenerated CLI reference: generated/docs-source/reference/cli.md (862 commands)
+[32mtask: [generate:docs:tools-ref] env GOWORK=off GOTOOLCHAIN=go1.27.5 go run ./tools/docgen/tools/... generated/docs-source/reference/tools.md
+[0mGenerated tool reference: generated/docs-source/reference/tools.md, (282 tools, 18 tags)
+[32mtask: [generate:docs:shortcuts] env GOWORK=off GOTOOLCHAIN=go1.27.5 go run ./tools/docgen/shortcuts/... config/shortcuts.yaml frontends/web/src/store/shortcutsData.generated.ts generated/docs-source/settings/keyboard-shortcuts.generated.md
+[0mGenerated shortcuts: frontends/web/src/store/shortcutsData.generated.ts (69 shortcuts), generated/docs-source/settings/keyboard-shortcuts.generated.md
+[32mtask: [generate:docs:nodes] env GOWORK=off GOTOOLCHAIN=go1.27.5 go run ./tools/docgen/nodes/... generated/docs-source/reference/nodes.md
+[0mGenerated node types reference: generated/docs-source/reference/nodes.md (17 node types)
+[32mtask: [generate:docs:types] env GOWORK=off GOTOOLCHAIN=go1.27.5 go run ./tools/docgen/types/... generated/docs-source/reference/types.md
+[0mGenerated types reference: generated/docs-source/reference/types.md (10 types)
+[32mtask: [generate:docs:models] env GOWORK=off GOTOOLCHAIN=go1.27.5 go run ./tools/docgen/models/... generated/docs-source/reference/models.md
+[0mGenerated models reference: generated/docs-source/reference/models.md (69 models)
+[32mtask: [generate:docs:presets] env GOWORK=off GOTOOLCHAIN=go1.27.5 go run ./tools/docgen/presets/... generated/docs-source/workflows/presets-reference.generated.md
+[0mGenerated preset reference: generated/docs-source/workflows/presets-reference.generated.md (15 presets)
+[32mtask: [generate:docs:workflow-builder-skill] env GOWORK=off GOTOOLCHAIN=go1.27.5 go run ./tools/docgen/assembler/... generated/docs-source/reference internal/skills/catalog/builtin/workflow-builder/SKILL.md
+[0mGenerated workflow-builder skill: internal/skills/catalog/builtin/workflow-builder/SKILL.md (~31555 tokens)
+[32mtask: [generate:docs:changelog] env GOWORK=off GOTOOLCHAIN=go1.27.5 go run ./tools/docgen/changelog/... docs/data/releases docs/changelog.mdx
+[0mGenerated changelog: docs/changelog.mdx (149 releases)
+[32mtask: [generate:docs:mintlify-reference] python3 scripts/generate-mintlify-reference.py
+[0mGenerated docs/reference/types.mdx
+Generated docs/reference/scenario-schema.mdx
+Generated docs/reference/nodes.mdx
+Generated docs/reference/tools.mdx
+Generated docs/reference/models.mdx
+Generated docs/reference/cli.mdx
+Generated docs/reference/workflow-schema.mdx
+The docs generators changed 2 file(s):
+  docs/reference/tools.mdx
+  generated/docs-source/reference/tools.md
+error: generated docs are out of date
+Commit what they wrote (now in your tree), in the change that caused it. If a file above is one you edited by hand, regeneration reverted your edit: put the text in its generator's source (tools/docgen/..., or the input it reads) and run task generate:docs:check again.
+[31mtask: Failed to run task "generate:docs:check": exit status 1
+[0mforge test capture: lane docs: bash exited with status 201 (recorded in /home/workspace/.cache/main-gate/reliant/rl-gate/static/snap/.forge/tests/runs/01MBA409P6NAJPRYJ8Z36QHWEH/docs)
+
