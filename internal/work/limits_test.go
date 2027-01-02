@@ -196,6 +196,50 @@ func TestClosedGoalsDoNotCount(t *testing.T) {
 	refused(t, agent, add())
 }
 
+func TestReopeningGoalsRespectsThePeopleLimit(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	goal, err := w.svc.CreateGoal(w.ctx, ann, work.CreateGoalInput{Title: "to reopen"})
+	require.NoError(t, err)
+	closed, err := w.svc.UpdateGoal(w.ctx, ann, work.UpdateGoalInput{
+		GoalID: goal.ID, ExpectedVersion: goal.Version, Closed: ptr(true),
+	})
+	require.NoError(t, err)
+	w.exec(`INSERT INTO work_goals (id, org_id, title, created_by_kind, created_by_user_id)
+		SELECT 'g-' || n, $1, 'goal ' || n, 'person', $2 FROM generate_series(1, $3::int) n`,
+		acme, alice, work.PeopleHeadroom*work.MaxOpenGoals)
+
+	reopen := work.UpdateGoalInput{GoalID: goal.ID, ExpectedVersion: closed.Version, Closed: ptr(false)}
+	_, err = w.svc.UpdateGoal(w.ctx, ann, reopen)
+	refused(t, ann, err)
+	unchanged, err := w.svc.GetGoal(w.ctx, ann, goal.ID)
+	require.NoError(t, err)
+	assert.NotNil(t, unchanged.Goal.ClosedAt)
+	assert.Equal(t, closed.Version, unchanged.Goal.Version)
+
+	// Updating or explicitly keeping an already-open goal open needs no room.
+	open, err := w.svc.GetGoal(w.ctx, ann, "g-1")
+	require.NoError(t, err)
+	updated, err := w.svc.UpdateGoal(w.ctx, ann, work.UpdateGoalInput{
+		GoalID: open.Goal.ID, ExpectedVersion: open.Goal.Version, Title: ptr("still open"),
+	})
+	require.NoError(t, err)
+	noOp, err := w.svc.UpdateGoal(w.ctx, ann, work.UpdateGoalInput{
+		GoalID: updated.ID, ExpectedVersion: updated.Version, Closed: ptr(false),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, updated.Version, noOp.Version)
+	_, err = w.svc.UpdateGoal(w.ctx, ann, work.UpdateGoalInput{
+		GoalID: updated.ID, ExpectedVersion: updated.Version, Closed: ptr(true),
+	})
+	require.NoError(t, err)
+
+	reopened, err := w.svc.UpdateGoal(w.ctx, ann, reopen)
+	require.NoError(t, err)
+	assert.Nil(t, reopened.ClosedAt)
+	assert.Equal(t, closed.Version+1, reopened.Version)
+}
+
 func TestAgentCommentsAreLimited(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)

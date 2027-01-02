@@ -405,6 +405,11 @@ func (s *service) UpdateGoal(ctx context.Context, actor Actor, in UpdateGoalInpu
 			set("parent_goal_id", store.WorkGoalFieldParentGoalID, true, func() { r.ParentGoalID = nullable(*in.ParentGoalID) })
 		}
 		if in.Closed != nil {
+			if !*in.Closed && r.ClosedAt != nil {
+				if err := s.roomForGoal(ctx, actor); err != nil {
+					return err
+				}
+			}
 			set("closed", store.WorkGoalFieldClosedAt, *in.Closed != (r.ClosedAt != nil), func() {
 				r.ClosedAt = nil
 				if *in.Closed {

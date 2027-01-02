@@ -3308,9 +3308,10 @@ func (g *Graph) newPush() (*push.Service, error) {
 // newSvcWork constructs the work handler (internal/handlers/work).
 func (g *Graph) newSvcWork() (*svcWork.Service, error) {
 	return svcWork.New(svcWork.Deps{
-		Logger: g.Log,
-		Config: g.Cfg,
-		Domain: g.WorkDomain().Service,
+		Logger:        g.Log,
+		Config:        g.Cfg,
+		Domain:        g.WorkDomain().Service,
+		Notifications: g.ApiServerConfig.GetNotifications(),
 	})
 }
 
