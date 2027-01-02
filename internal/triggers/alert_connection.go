@@ -23,13 +23,25 @@ import (
 // recorded as failed, and only an attempt that succeeds clears it.
 
 // What the owner reads. A failed attempt may have left the connection the
-// automation had, so none of them says that no alert arrives. An error's own
-// text goes only to the log.
+// automation had, so none of those says that no alert arrives; the two for a
+// project that cannot be connected do, because its receiver is removed. An
+// error's own text goes only to the log.
 const (
 	alertsNotConnected = "Alerts may not be arriving: this automation could not be connected to your organization's alerts. Reliant keeps trying."
 	alertsNoOrg        = "Alerts may not be arriving: your account belongs to no organization. Reliant connects them once you join or create one."
 	alertsUnsupported  = "Alerts may not be arriving: this deployment cannot deliver alerts to automations."
+
+	alertsNoScope unconnectableError = "No alerts yet: this project has no app or repository. Reliant connects them once it has one."
+	// The control plane stores at most maxAlertScopeValues of each.
+	alertsScopeTooLarge unconnectableError = "No alerts: this project has more than 50 apps or more than 50 repositories, more than an automation can receive alerts for."
 )
+
+// unconnectableError is why a project's scope cannot be sent, as the sentence
+// its automation's owner reads. Nothing is wrong with the control plane, and the
+// automation stays on.
+type unconnectableError string
+
+func (u unconnectableError) Error() string { return string(u) }
 
 // AlertConnectionInboxAfter is how long a connection must have failed before
 // its owner's Inbox lists it: most failures are over at the next sweep.
@@ -42,9 +54,12 @@ const alertConnectionRecordBudget = 5 * time.Second
 // alertConnectionFailure is the sentence for a failed attempt, "" for none.
 func alertConnectionFailure(err error) string {
 	var refused *controlplane.AutopilotError
+	var why unconnectableError
 	switch {
 	case err == nil:
 		return ""
+	case errors.As(err, &why):
+		return string(why)
 	case errors.As(err, &refused) && refused.Reason == controlplane.ReasonAutopilotNoOrg:
 		return alertsNoOrg
 	case errors.Is(err, controlplane.ErrAutopilotUnsupported):
@@ -55,11 +70,23 @@ func alertConnectionFailure(err error) string {
 }
 
 // Provision connects t to its organization's alerts (connect) and records how
-// that went. A failure to record it changes nothing about the connection and is
-// only logged.
+// that went. A project that cannot be connected is no error: the automation may
+// be turned on, and its connection says why nothing arrives yet.
 func (a *Alerting) Provision(ctx context.Context, t *core.Trigger, keepPrevious bool) error {
+	err := a.recordAttempt(ctx, t, func() error { return a.connect(ctx, t, keepPrevious) })
+	var why unconnectableError
+	if errors.As(err, &why) {
+		return nil
+	}
+	return err
+}
+
+// recordAttempt runs one attempt to connect t, records its result and returns
+// its error. A failure to record it changes nothing about the connection and is
+// only logged.
+func (a *Alerting) recordAttempt(ctx context.Context, t *core.Trigger, attempt func() error) error {
 	started, clockErr := a.store.AlertConnectionClock(ctx)
-	err := a.connect(ctx, t, keepPrevious)
+	err := attempt()
 	if clockErr != nil {
 		logging.WarnContext(ctx, "could not record a trigger's alert connection", "trigger_id", t.ID, "error", clockErr)
 		return err

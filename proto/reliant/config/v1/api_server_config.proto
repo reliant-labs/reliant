@@ -529,6 +529,9 @@ message ApiServerConfig {
   // Inbox notifications outside the app, which this server sends.
   NotificationsConfig notifications = 119;
 
+  // 122: 120 is claimed by a parallel branch.
+  ChatFollowConfig chat_follow = 122;
+
   // Run-start limits of service-account keys (internal/runlimit,
   // dev-docs/design/reliant-engine.md §8.3): how many runs one key, and one
   // org's keys together, may start per minute and have pending or active at
@@ -600,6 +603,22 @@ message ApiServerConfig {
     },
     (buf.validate.field).repeated.items.string.pattern = "^[a-z][a-z0-9-]{0,62}=[A-Za-z0-9_-]{1,64}$"
   ];
+}
+
+// ChatFollowConfig gates chats that follow their project
+// (chats.visibility = 'project'). The rules every config here follows are in
+// config.proto's header.
+message ChatFollowConfig {
+  // Lets a person start a chat that follows its project, or set one to. Off by
+  // default. Turn it on only once this release is on every server AND is the
+  // oldest one a rollback would return to: once it has been on, never run an
+  // older release, which moves, merges and re-shares chats without making them
+  // private. To go lower, first switch off and set every 'project' row
+  // private. Making chats private never depends on it.
+  bool enabled = 1 [(forge.v1.config) = {
+    env_var: "RELIANT_CHAT_FOLLOW_ENABLED"
+    description: "Let people start or set chats that follow their project's sharing"
+  }];
 }
 
 // ChatCollaborationConfig gates chat collaboration (control-plane

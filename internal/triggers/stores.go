@@ -97,6 +97,16 @@ func (s AdmissionStores) AdmitTriggerEvent(ctx context.Context, ev *core.Trigger
 type TriggerStores struct {
 	triggers    store.TriggerExtStore
 	connections store.ConnectionExtStore
+	appLinks    store.ProjectHostedAppLinkExtStore
+}
+
+func (s TriggerStores) ListProjectHostedAppLinks(ctx context.Context, projectIDs []string) ([]core.ProjectHostedAppLink, error) {
+	return s.appLinks.ListProjectHostedAppLinks(ctx, projectIDs)
+}
+
+// OrgAppProject is the project of the org that holds the app, "" for none.
+func (s TriggerStores) OrgAppProject(ctx context.Context, orgID, appName string) (string, error) {
+	return s.appLinks.OrgAppProject(ctx, orgID, appName)
 }
 
 func (s TriggerStores) UpgradeTriggerActivation(ctx context.Context, id, from string, up core.TriggerUpgrade) (bool, error) {
@@ -186,10 +196,11 @@ func NewStoresPublishing(repo orm.Context, pub core.UpdatePublisher) Stores {
 		},
 		ReceiptStores:   ReceiptStores{deliveries: store.NewTriggerDeliveryExtStore(repo)},
 		AdmissionStores: AdmissionStores{events: store.NewTriggerEventExtStore(repo)},
-		TriggerStores:   TriggerStores{triggers: store.NewTriggerExtStore(repo), connections: store.NewConnectionExtStore(repo)},
-		Reads:           rowreads.New(repo),
-		Workflows:       rowreads.WorkflowsPublishing(repo, pub),
-		inbox:           chatupdates.NewFromORM(repo, repo, pub),
+		TriggerStores: TriggerStores{triggers: store.NewTriggerExtStore(repo), connections: store.NewConnectionExtStore(repo),
+			appLinks: store.NewProjectHostedAppLinkExtStore(repo)},
+		Reads:     rowreads.New(repo),
+		Workflows: rowreads.WorkflowsPublishing(repo, pub),
+		inbox:     chatupdates.NewFromORM(repo, repo, pub),
 	}
 }
 

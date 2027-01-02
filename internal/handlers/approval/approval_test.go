@@ -13,6 +13,7 @@ import (
 	"go.temporal.io/sdk/client"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
+
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/auth"
@@ -54,7 +55,7 @@ func setupTestApprovalService(t *testing.T) (*Service, *db.TestDB) {
 
 	repo := db.NewTestRepo(t)
 	// These tests resolve approvals no run waits on, in a chat that is not held.
-	service := NewTestApproval(t, WithApprovalDeps(Deps{Repo: rowreads.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Signals: &MockSignaler{RefuseWhileHeldFunc: func(context.Context, string) error { return nil }}}))
+	service := NewTestApproval(t, WithApprovalDeps(Deps{Repo: rowreads.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Deliveries: store.NewApprovalDecisionDeliveryExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Signals: &MockSignaler{RefuseWhileHeldFunc: func(context.Context, string) error { return nil }}}))
 	return service, repo
 }
 
@@ -66,7 +67,7 @@ func setupTestApprovalServiceWithMockClient(t *testing.T) (*Service, *db.TestDB,
 	repo := db.NewTestRepo(t)
 	mockClient := &mockTemporalSignalClient{}
 	pauseService := workflowpkg.NewPauseService(workflowpkg.PauseServiceDeps{Temporal: mockClient, Store: rowreads.WithRepo(repo), Workflows: store.NewWorkflowExtStore(repo.ORM())})
-	service := NewTestApproval(t, WithApprovalDeps(Deps{Repo: rowreads.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Signals: pauseService}))
+	service := NewTestApproval(t, WithApprovalDeps(Deps{Repo: rowreads.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Deliveries: store.NewApprovalDecisionDeliveryExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Signals: pauseService}))
 	return service, repo, mockClient
 }
 

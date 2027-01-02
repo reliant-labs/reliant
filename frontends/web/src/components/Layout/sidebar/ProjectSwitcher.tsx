@@ -38,6 +38,7 @@ import { ProjectMark } from "../ProjectMark";
 import { GroupEditor } from "../scope/GroupEditor";
 import { AllMark, GroupMark, TagMark } from "../scope/ScopeMarks";
 import { ScopeSwitcherPanel } from "../scope/ScopeSwitcher";
+import { useShareProjectDialog } from "../../Sharing/ProjectShareState";
 import { SIDEBAR_ORG_TRIGGER, SIDEBAR_PROJECT_TRIGGER, SidebarOrgLabel, SidebarOrgRow, SidebarProjectRow } from "./primitives";
 import { ShellBrandLogo, useShellBrandSpot } from "./shellBrand";
 
@@ -145,6 +146,8 @@ export function ProjectSwitcherRow({
   const word = inline ? undefined : KIND_WORD[kind];
 
   const unavailable = useObsReadOnly().unavailableReason;
+  // A row's Share: mounted outside the popover, which closes under the dialog.
+  const share = useShareProjectDialog();
   const control = (
     <>
       <Popover
@@ -205,12 +208,17 @@ export function ProjectSwitcherRow({
               onPicked={onPicked}
               inputRef={inputRef}
               addProjectFallbackFocus={() => triggerRef.current?.focus({ preventScroll: true })}
+              onShare={(project) => {
+                close();
+                share.openShare(project);
+              }}
             />
           </fieldset>
         )}
       </Popover>
       {/* The one group editor (its New group, pencil, and the breadcrumb's Edit group open it). */}
       <GroupEditor />
+      {share.dialog}
     </>
   );
   if (inline) return <div className="flex min-w-0 flex-1" data-testid="shell-switcher">{control}</div>;

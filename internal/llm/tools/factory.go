@@ -9,6 +9,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
 	"github.com/reliant-labs/reliant/internal/netguard"
 	"github.com/reliant-labs/reliant/internal/planning"
+	"github.com/reliant-labs/reliant/internal/projectfacts"
 	"github.com/reliant-labs/reliant/internal/secretexec"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -155,6 +156,11 @@ type ToolsOptions struct {
 	// manage_change. Optional: nil means they report they are unavailable
 	// here (self-hosted, or the daemon runtime).
 	ChangeController ChangeController
+	// StatusNoticeController lists and drafts an environment's status page
+	// notices as the user, for manage_status_notice. Optional: nil means the
+	// tool reports it is unavailable here (self-hosted, or the daemon
+	// runtime).
+	StatusNoticeController StatusNoticeController
 	// SecretLister lists the hosted secrets the run's owner may use, by
 	// name, for list_secrets. Optional: nil means the deployment has no
 	// control plane (self-hosted, or the daemon runtime), and the tool is
@@ -801,6 +807,10 @@ func (f *ToolsFactory) ManageChange() Tool {
 	return NewManageChangeTool(f.store(), f.opts.ChangeController)
 }
 
+func (f *ToolsFactory) ManageStatusNotice() Tool {
+	return NewManageStatusNoticeTool(f.store(), f.opts.StatusNoticeController)
+}
+
 func (f *ToolsFactory) RunWithSecrets() Tool {
 	var catalog SecretUseCatalog
 	if f.opts.SecretLister != nil {
@@ -811,8 +821,8 @@ func (f *ToolsFactory) RunWithSecrets() Tool {
 
 func (f *ToolsFactory) ListSecrets() Tool {
 	var projects secretProjects
-	if f.opts.Placement != nil {
-		projects = f.opts.Placement
+	if f.opts.Repo != nil {
+		projects = projectfacts.NewAppReads(f.opts.Repo)
 	}
 	return NewListSecretsTool(f.store(), projects, f.opts.SecretLister)
 }

@@ -2,7 +2,7 @@
 
 /**
  * Settings › Members › Shared, the person's own half: every project of theirs
- * in the org with Share / Stop sharing, every group they may edit with how
+ * in the org with its Share button, every group they may edit with how
  * much of it the org cannot see, and how to stop sharing a chat. Offered to
  * every member, since sharing what you own needs no role.
  *
@@ -96,10 +96,10 @@ function ProjectRow({ project, orgName, onShare }: { project: Project; orgName: 
         variant="outline"
         size="sm"
         onClick={() => onShare(project)}
-        aria-label={shared ? `Stop sharing ${project.name} with ${orgName}` : `Share ${project.name} with ${orgName}`}
+        aria-label={`Share ${project.name}`}
         data-testid={`your-project-share-${project.id}`}
       >
-        {shared ? "Stop sharing" : "Share"}
+        Share
       </Button>
     </li>
   );

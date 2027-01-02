@@ -56,7 +56,7 @@ import { ContinueInProjectDialog } from "./ContinueInProjectDialog";
 import { chatPlacementAction } from "./chatPlacementAction";
 import { useThreadNavigation } from "./useThreadNavigation";
 import { setChatThreadMode, useChatThreadMode } from "./thread-views/useChatThreadMode";
-import { ShareChatDialog } from "../Sharing/ShareChatDialog";
+import { ShareDialog } from "../Sharing/ShareDialog";
 import { ChatMembersPanel } from "../Sharing/ChatMembersPanel";
 import { useChatMembers } from "../../hooks/chat-member-queries";
 import { ChatAppTag } from "../Projects/ChatAppTag";
@@ -579,8 +579,8 @@ export function ChatHeader({
       {isContinueOpen && chatId && chat?.generalChat && !isViewer && (
         <ContinueInProjectDialog chatId={chatId} currentProjectId={currentProject?.id} open onClose={() => setIsContinueOpen(false)} />
       )}
-      {canShare && chatId && (
-        <ShareChatDialog chatId={chatId} open={isShareOpen} onClose={() => setIsShareOpen(false)} />
+      {canShare && chatId && isShareOpen && (
+        <ShareDialog target={{ type: "chat", chatId }} onClose={() => setIsShareOpen(false)} />
       )}
       {showMembers && chatId && chat?.orgId && (
         <ChatMembersPanel

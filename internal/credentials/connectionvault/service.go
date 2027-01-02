@@ -72,6 +72,18 @@ func (s *service) GetOwnedConnection(ctx context.Context, owner core.ConnectionO
 	return store.GetOwnedConnection(ctx, s.deps.DB, owner, id)
 }
 
+// GetLiveConnection returns the live connection with this id whoever owns it.
+// It judges nobody: the caller holds the answer against the row's own owner.
+func (s *service) GetLiveConnection(ctx context.Context, id string) (*core.Connection, error) {
+	return store.GetLiveConnection(ctx, s.deps.DB, id)
+}
+
+// OwnedConnectionExists reports whether owner has, or had, a connection with
+// this id.
+func (s *service) OwnedConnectionExists(ctx context.Context, owner core.ConnectionOwner, id string) (bool, error) {
+	return store.OwnedConnectionExists(ctx, s.deps.DB, owner, id)
+}
+
 // ListOwnedConnections returns owner's live connections.
 func (s *service) ListOwnedConnections(ctx context.Context, owner core.ConnectionOwner, integrationID string) ([]*core.Connection, error) {
 	return store.ListOwnedConnections(ctx, s.deps.DB, owner, integrationID)
@@ -269,12 +281,27 @@ func (s *service) PruneConnectionEvents(ctx context.Context, before time.Time) (
 	return store.PruneConnectionEvents(ctx, s.deps.DB, before)
 }
 
+// EraseUserConnectionEvents takes a person whose account was deleted out of the
+// audit trail and returns how many rows changed: the rows of connections that
+// went with the account go, and an organization's stay without the person. It
+// runs after the purge committed, in batches of their own, and can be repeated.
+func (s *service) EraseUserConnectionEvents(ctx context.Context, userID string) (int64, error) {
+	return store.EraseUserConnectionEvents(ctx, s.deps.DB, userID)
+}
+
+// EraseDeletedUsersConnectionEvents does the same for every account deleted
+// lately that still has rows.
+func (s *service) EraseDeletedUsersConnectionEvents(ctx context.Context) (int64, error) {
+	return store.EraseDeletedUsersConnectionEvents(ctx, s.deps.DB)
+}
+
 var errEmptyUserID = errors.New("user id cannot be empty")
 
-// PurgeUser deletes the person's OAuth flows, audit events and personal connections (their secrets
-// cascade) and returns how many rows went, for the account purge. An org's connections, whose
-// user_id is only the admin who made them, are the org's and stay. It joins the transaction ctx
-// carries, so the purge stays all-or-nothing.
+// PurgeUser deletes the person's OAuth flows and personal connections (their secrets cascade) and
+// returns how many rows went, for the account purge. An org's connections, whose user_id is only
+// the admin who made them, are the org's and stay. It joins the transaction ctx carries, so the
+// purge stays all-or-nothing. The audit events follow once that committed
+// (EraseUserConnectionEvents): their number is not bounded, and they must not fail the deletion.
 func (s *service) PurgeUser(ctx context.Context, userID string) (int64, error) {
 	if userID == "" {
 		return 0, errEmptyUserID
@@ -285,7 +312,6 @@ func (s *service) PurgeUser(ctx context.Context, userID string) (int64, error) {
 		del  func(context.Context, orm.Context, string) (int64, error)
 	}{
 		{"oauth flows", store.DeleteUserOAuthFlows},
-		{"connection events", store.DeleteUserConnectionEvents},
 		{"connections", store.DeleteUserConnections},
 	} {
 		n, err := step.del(ctx, s.deps.DB, userID)

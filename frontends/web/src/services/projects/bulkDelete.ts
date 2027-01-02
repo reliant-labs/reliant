@@ -6,7 +6,8 @@
  * results in words. Pure: no React, no RPCs.
  *
  *   a project row   your own project: DeleteProject schedules it, restorable
- *                   for 7 days (`reliant project restore`). A project shared
+ *                   for 7 days (Recently deleted on the Projects page, or
+ *                   `reliant project restore`). A project shared
  *                   with you is its owner's to delete (an org admin's only
  *                   once the owner left the org, which the list cannot tell),
  *                   so it can be hidden in bulk but not deleted.
@@ -32,6 +33,9 @@ import { hasErrorReason } from "@/lib/errorReasons";
 import { APP_DELETION_GRACE_DAYS, DELETE_APP_NEEDS_ADMIN, appDeletionRefusalOf, type AppDeletionRefusal } from "@/services/forge/appDeletion";
 
 import { appRowKey, type CatalogRow, type ListedRow } from "./catalog";
+import { PROJECT_RESTORE_DAYS } from "./restore";
+
+export { PROJECT_RESTORE_DAYS };
 
 /** DeleteProject calls in flight at once. */
 export const PROJECT_DELETE_CONCURRENCY = 4;
@@ -41,9 +45,6 @@ export const APP_DELETE_CONCURRENCY = 4;
 
 /** The most apps one batch step-up may list (control-plane appbatchstepup.MaxApps). */
 export const APP_BATCH_MAX = 100;
-
-/** How long a deleted project can be restored (reliant core.ProjectDeleteWindow). */
-export const PROJECT_RESTORE_DAYS = 7;
 
 export const SHARED_PROJECT_NOT_DELETABLE = "Shared with you: only its owner can delete it.";
 export const SAMPLE_APP_NOT_DELETABLE = "The tour's sample app can't be deleted.";
@@ -216,7 +217,7 @@ export function restoreNote(projects: number, apps: number): string[] {
   const lines: string[] = [];
   if (projects > 0) {
     lines.push(
-      `${projects === 1 ? "The project leaves" : "The projects leave"} every list now and ${projects === 1 ? "is" : "are"} purged after ${PROJECT_RESTORE_DAYS} days. Until then, restore one with \`reliant project restore <name>\`. Nothing on your machines is deleted.`,
+      `${projects === 1 ? "The project and its" : "The projects and their"} chats and automations leave every list now, and are deleted for good after ${PROJECT_RESTORE_DAYS} days. Until then, restore ${projects === 1 ? "it" : "one"} from Recently deleted on the Projects page. Nothing on your machines is deleted.`,
     );
   }
   if (apps > 0) {

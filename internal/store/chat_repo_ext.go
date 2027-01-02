@@ -43,6 +43,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/reliant-labs/forge/pkg/crud"
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/uptrace/bun"
@@ -163,8 +165,18 @@ func ListWorktreeIDsWithRunningChat(ctx context.Context, db orm.Context, worktre
 // State is IDLE (the column DEFAULT).
 func InsertChat(ctx context.Context, db orm.Context, chat *core.Chat) error {
 	return withChatWorktreeAdmission(ctx, db, chat.ID, chat.WorktreeID, func(ctx context.Context) error {
-		if err := CreateChat(ctx, db, chatToRow(chat)); err != nil {
+		row := chatToRow(chat)
+		if err := CreateChat(ctx, db, row); err != nil {
 			return fmt.Errorf("failed to create chat: %w", recoveryAdmissionError(err))
+		}
+		// A chat born shared is recorded as every share is.
+		if row.Visibility != nil && row.OrgID != nil {
+			if err := CreateShareEvent(ctx, db, &ShareEvent{
+				ID: uuid.NewString(), OrgID: *row.OrgID, ResourceKind: string(core.ShareKindChat), ResourceID: chat.ID,
+				OwnerUserID: chat.UserID, ActorUserID: chat.UserID, Action: string(core.ShareActionShare), CreatedAt: time.Now().UTC(),
+			}); err != nil {
+				return fmt.Errorf("failed to record the chat's share: %w", err)
+			}
 		}
 		return StartChatInboxNote(ctx, db, chat.ID)
 	})
@@ -457,6 +469,10 @@ UPDATE chats SET
     active_daemon_id = ?2,
     no_machine = no_machine AND ?2::text IS NULL,
     org_id = COALESCE(org_id, ?7::text, (SELECT p.org_id FROM projects p WHERE p.id = ?0)),
+    -- A chat that followed the old project does not follow the new one: in
+    -- the same UPDATE, so the org feed never sees it as the new project's.
+    visibility = NULLIF(visibility, 'project'),
+    shared_at = CASE WHEN visibility = 'project' THEN NULL ELSE shared_at END,
     updated_at = NOW()
 WHERE id = ?3
   AND project_id = ?4
@@ -488,6 +504,11 @@ func MoveChatToProject(ctx context.Context, db orm.Context, m ChatMove) (moved b
 		// The statement below re-decides the org IS NOT DISTINCT FROM under
 		// the owner's org lock, which is taken before the chat's row lock
 		// (org_lock.go) by the caller's transaction (db.MoveChatToProject).
+		// Read under the chat's row lock, which the admission above holds.
+		followed, err := followingChat(ctx, db, m.ChatID)
+		if err != nil {
+			return err
+		}
 		var ids []string
 		if err := db.Bun().NewRaw(moveChatToProjectSQL,
 			m.ToProjectID, m.WorktreeID, m.DaemonID, m.ChatID, m.FromProjectID,
@@ -499,6 +520,14 @@ func MoveChatToProject(ctx context.Context, db orm.Context, m ChatMove) (moved b
 			return nil
 		}
 		moved = true
+		if followed != nil {
+			if err := CreateShareEvent(ctx, db, &ShareEvent{
+				ID: uuid.NewString(), OrgID: followed.OrgID, ResourceKind: string(core.ShareKindChat), ResourceID: m.ChatID,
+				OwnerUserID: followed.UserID, ActorUserID: m.UserID, Action: string(core.ShareActionUnshare), CreatedAt: time.Now().UTC(),
+			}); err != nil {
+				return fmt.Errorf("share: recording the moved chat made private: %w", err)
+			}
+		}
 		if _, err := db.Bun().NewRaw(moveChatPlansSQL, m.ToProjectID, m.FromProjectID, m.ChatID).Exec(ctx); err != nil {
 			return fmt.Errorf("failed to move the chat's plans: %w", err)
 		}
@@ -948,6 +977,39 @@ func GetChatRow(ctx context.Context, db orm.Context, id string) (*core.ChatRow, 
 	if err != nil {
 		return nil, fmt.Errorf("failed to get chat: %w", err)
 	}
+	project, err := readChatProject(ctx, db, row.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	return chatRowToCore(row, project), nil
+}
+
+// ListChatRowsByID is GetChatRow for each of ids that exists, by id, in two
+// statements.
+func ListChatRowsByID(ctx context.Context, db orm.Context, ids []string) (map[string]*core.ChatRow, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := ListChat(ctx, db, orm.WhereIn(ChatFieldID, ids))
+	if err != nil {
+		return nil, fmt.Errorf("failed to list chats: %w", err)
+	}
+	projectIDs := make([]string, 0, len(rows))
+	for _, row := range rows {
+		projectIDs = append(projectIDs, row.ProjectID)
+	}
+	projects, err := readChatProjects(ctx, db, projectIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]*core.ChatRow, len(rows))
+	for _, row := range rows {
+		out[row.ID] = chatRowToCore(row, projects[row.ProjectID])
+	}
+	return out, nil
+}
+
+func chatRowToCore(row *Chat, project chatProject) *core.ChatRow {
 	out := &core.ChatRow{
 		GeneralChat:    row.GeneralChat,
 		ID:             row.ID,
@@ -977,12 +1039,8 @@ func GetChatRow(ctx context.Context, db orm.Context, id string) (*core.ChatRow, 
 	if hasEndUser(out.EndUserID) {
 		out.NoMachine, out.ActiveDaemonID = true, nil
 	}
-	project, err := readChatProject(ctx, db, out.ProjectID)
-	if err != nil {
-		return nil, err
-	}
 	out.ProjectDeleted, out.ProjectVisibility, out.ProjectOrgID = project.deleted, project.visibility, project.orgID
-	return out, nil
+	return out
 }
 
 // GetChatRowWithUserCheck is GetChatRow for userID's chat only: any
@@ -1043,6 +1101,10 @@ func chatToRow(chat *core.Chat) *Chat {
 		GeneralChat:    chat.GeneralChat,
 		// Insert only, like app_name: whether a call started the chat.
 		PhoneChat: chat.PhoneChat,
+		// Insert only: a new chat may follow its project
+		// (authz.NewChatVisibility). Changing it later is the share rpcs'.
+		Visibility: visibilityColumn(chat.Visibility),
+		SharedAt:   chat.SharedAt,
 		// Insert only: set on a branch, from what it was branched from.
 		HistoryUnattended: chat.HistoryUnattended,
 		// Insert only, like app_name: the Engine end user the chat was
@@ -1057,6 +1119,15 @@ func chatToRow(chat *core.Chat) *Chat {
 		row.NoMachine, row.ActiveDaemonID, row.MachinePoolID = true, nil, nil
 	}
 	return row
+}
+
+// visibilityColumn is v as stored: private is NULL.
+func visibilityColumn(v core.Visibility) *string {
+	if v == core.VisibilityPrivate {
+		return nil
+	}
+	s := string(v)
+	return &s
 }
 
 // hasEndUser reports whether a chat was started for an Engine end user: any

@@ -55,6 +55,10 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
     </a>
   ),
 }));
+vi.mock("@/hooks/project-queries", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/project-queries")>()),
+  useDeletedProjects: () => ({ projects: [], failed: false, refetch: vi.fn() }),
+}));
 vi.mock("@/hooks/project-catalog-queries", () => ({
   useProjectCatalog: () => ({ catalog: state.catalog, isLoading: state.isLoading, error: state.error, refetch: state.refetch }),
 }));
@@ -71,11 +75,11 @@ vi.mock("@/hooks/sidebar-project-queries", () => ({
 }));
 // Bulk selection's role check (ProjectsPage.bulk.test.tsx covers what it changes).
 vi.mock("../../Forge/orgAuthority", () => ({ useOrgAuthority: () => "admin" }));
-// Sharing goes through the control plane; the share dialog has its own tests (ShareProjectDialog.test.tsx).
+// Sharing goes through the control plane; the share dialog has its own tests (ShareDialog.test.tsx).
 vi.mock("@/services/controlPlane/config", () => ({ hasControlPlane: true }));
-vi.mock("../../Sharing/ShareProjectDialog", () => ({
-  ShareProjectDialog: ({ project }: { project: { id: string; visibility?: string } }) => (
-    <div data-testid="share-project-dialog" data-project={project.id} data-visibility={project.visibility ?? "private"} />
+vi.mock("../../Sharing/ShareDialog", () => ({
+  ShareDialog: ({ target }: { target: { project: { id: string; visibility?: string } } }) => (
+    <div data-testid="share-dialog" data-project={target.project.id} data-visibility={target.project.visibility ?? "private"} />
   ),
 }));
 // The org's name for a row's share state (useShareProjectDialog).
@@ -265,7 +269,7 @@ describe("the Projects page", () => {
     expect(state.setHidden).toHaveBeenCalledWith("app:ledger", true);
   });
 
-  it("says whether each of your projects is private or shared, and shares it from the row; a shared-with-you row offers nothing", () => {
+  it("says whether each of your projects is private or shared, with Share on the row; a shared-with-you row offers nothing", () => {
     state.catalog = catalogFromResponse({
       orgId: "acme",
       hostedAppsState: HostedAppsState.OK,
@@ -280,15 +284,18 @@ describe("the Projects page", () => {
     const rowOf = (key: string) => screen.getAllByTestId("projects-row").find((r) => r.getAttribute("data-row-key") === key)!;
     const shop = within(rowOf("shop")).getByTestId("projects-row-share-state");
     expect(shop).toHaveTextContent("Private·Share");
-    expect(within(rowOf("docs")).getByTestId("projects-row-share-state")).toHaveTextContent("Shared with Acme");
+    expect(within(rowOf("docs")).getByTestId("projects-row-share-state")).toHaveTextContent("Shared with Acme·Share");
     expect(within(rowOf("team-api")).queryByTestId("projects-row-share-state")).toBeNull();
 
     fireEvent.click(shop);
-    expect(screen.getByTestId("share-project-dialog")).toHaveAttribute("data-project", "shop");
+    expect(screen.getByTestId("share-dialog")).toHaveAttribute("data-project", "shop");
+    // A shared project's row shares too: the same button, the same dialog.
+    fireEvent.click(within(rowOf("docs")).getByRole("button", { name: /^Share docs/ }));
+    expect(screen.getByTestId("share-dialog")).toHaveAttribute("data-project", "docs");
 
     // The row menu says it too, and a viewer's row menu has no share item.
     fireEvent.click(within(rowOf("docs")).getByTestId("projects-row-menu"));
-    expect(screen.getByTestId("projects-row-share")).toHaveTextContent("Stop sharing…");
+    expect(screen.getByTestId("projects-row-share")).toHaveTextContent(/^Share…$/);
     fireEvent.click(within(rowOf("team-api")).getByTestId("projects-row-menu"));
     expect(screen.queryByTestId("projects-row-share")).toBeNull();
   });

@@ -745,6 +745,7 @@
         "SecretExecResolver",
         "SecretLister",
         "Sessions",
+        "StatusNoticeController",
         "StoredConfigProvider",
         "StreamingHub",
         "SyncingChecks",
@@ -11830,6 +11831,11 @@
               "ProtoType": "[]message",
               "IsOptional": false,
               "MessageType": "reliant.v1.ChatProject"
+            },
+            {
+              "Name": "became_private",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "BranchChatRequest": [
@@ -13106,6 +13112,11 @@
               "Name": "least_busy_machine",
               "ProtoType": "bool",
               "IsOptional": false
+            },
+            {
+              "Name": "start_access",
+              "ProtoType": "enum",
+              "IsOptional": false
             }
           ],
           "StartChatResponse": [
@@ -13353,6 +13364,10 @@
               "kind": "message",
               "type_name": "reliant.v1.ChatProject",
               "repeated": true
+            },
+            {
+              "name": "became_private",
+              "kind": "bool"
             }
           ],
           "reliant.v1.Attachment": [
@@ -15331,6 +15346,11 @@
             {
               "name": "least_busy_machine",
               "kind": "bool"
+            },
+            {
+              "name": "start_access",
+              "kind": "enum",
+              "type_name": "reliant.v1.ChatStartAccess"
             }
           ],
           "reliant.v1.StartChatResponse": [
@@ -15890,6 +15910,11 @@
             "CHAT_ORIGIN_BUILDER_TEST",
             "CHAT_ORIGIN_CLI"
           ],
+          "reliant.v1.ChatStartAccess": [
+            "CHAT_START_ACCESS_UNSPECIFIED",
+            "CHAT_START_ACCESS_PRIVATE",
+            "CHAT_START_ACCESS_FOLLOW_PROJECT"
+          ],
           "reliant.v1.ChatState": [
             "CHAT_STATE_UNSPECIFIED",
             "CHAT_STATE_IDLE",
@@ -16046,6 +16071,11 @@
             5,
             6
           ],
+          "reliant.v1.ChatStartAccess": [
+            0,
+            1,
+            2
+          ],
           "reliant.v1.ChatState": [
             0,
             2,
@@ -16181,6 +16211,10 @@
           "reliant.v1.ChatOrigin": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "ChatOrigin"
+          },
+          "reliant.v1.ChatStartAccess": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "ChatStartAccess"
           },
           "reliant.v1.ChatState": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -18224,6 +18258,22 @@
             {
               "name": "reason",
               "kind": "string"
+            },
+            {
+              "name": "chat_id",
+              "kind": "string"
+            },
+            {
+              "name": "chat_title",
+              "kind": "string"
+            },
+            {
+              "name": "chat_hidden",
+              "kind": "bool"
+            },
+            {
+              "name": "person_deleted",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ConnectionGrant": [
@@ -62970,6 +63020,10 @@
             {
               "name": "system_general_chat",
               "kind": "bool"
+            },
+            {
+              "name": "new_chats_can_follow",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ProjectGroup": [
@@ -66711,6 +66765,10 @@
             },
             {
               "name": "system_general_chat",
+              "kind": "bool"
+            },
+            {
+              "name": "new_chats_can_follow",
               "kind": "bool"
             }
           ],
@@ -77208,6 +77266,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.SharingService/ListChatsGrantedToMe",
+          "name": "ListChatsGrantedToMe",
+          "input": "reliant.v1.ListChatsGrantedToMeRequest",
+          "output": "reliant.v1.ListChatsGrantedToMeResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.SharingService/ListSharedChats",
           "name": "ListSharedChats",
           "input": "reliant.v1.ListSharedChatsRequest",
@@ -77242,6 +77310,16 @@
           "name": "RemoveChatMember",
           "input": "reliant.v1.RemoveChatMemberRequest",
           "output": "reliant.v1.RemoveChatMemberResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.SharingService/SetChatAccess",
+          "name": "SetChatAccess",
+          "input": "reliant.v1.SetChatAccessRequest",
+          "output": "reliant.v1.SetChatAccessResponse",
           "client_streaming": false,
           "server_streaming": false,
           "idempotency": "UNKNOWN",
@@ -77316,7 +77394,29 @@
               "TargetKind": "chat",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "SetChatVisibility shares a chat with its organization (ORG) or makes it\nprivate again (PRIVATE).\n\nOnly the owner may share, as a person, and only a chat that belongs to an\norg (FAILED_PRECONDITION otherwise). The owner may make it private with any\ncredential that can change the chat. An admin or owner of the chat's org\n(asked of control-plane fresh, as a person) may make a member's shared\nchat private, never share it (PERMISSION_DENIED). Anyone who cannot read\nit is NOT_FOUND. Each change records one share event; setting what is\nalready set changes nothing (changed = false)."
+            "Description": "SetChatVisibility shares a chat with its organization (ORG) or makes it\nprivate again (PRIVATE).\n\nOnly the owner may share, as a person, and only a chat that belongs to an\norg (FAILED_PRECONDITION otherwise). The owner may make it private with any\ncredential that can change the chat. An admin or owner of the chat's org\n(asked of control-plane fresh, as a person) may make a member's shared\nchat private, never share it (PERMISSION_DENIED). Anyone who cannot read\nit is NOT_FOUND. Each change records one share event; setting what is\nalready set changes nothing (changed = false).\n\nOn a chat that follows its project, ORG shares the chat itself and\nPRIVATE stops it following, whether or not the project is shared now.\n\nDeprecated: use SetChatAccess. It keeps working."
+          },
+          {
+            "Name": "SetChatAccess",
+            "InputType": "SetChatAccessRequest",
+            "OutputType": "SetChatAccessResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.SetChatAccessRequest",
+            "OutputTypeFQ": "reliant.v1.SetChatAccessResponse",
+            "InputProtoFile": "reliant/v1/sharing.proto",
+            "OutputProtoFile": "reliant/v1/sharing.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "None": "share_events records one row per chat changed; a declaration cannot name a list of targets"
+            },
+            "Description": "SetChatAccess makes up to 50 chats private (PRIVATE) or the same as their\nproject (FOLLOW_PROJECT), all or none.\n\nThe rules are SetChatVisibility's: only the owner shares, as a person; an\nadmin or owner of the chat's org may only make a member's chat private.\nFOLLOW_PROJECT needs the deployment to allow it and every project of each\nchat, its own and the attached ones, to be shared with the chat's\norganization (FAILED_PRECONDITION otherwise). PRIVATE is always allowed.\nEach chat changed records one share event.\n\nA following chat becomes private when its project, or one attached to it,\nstops being shared, when it moves or its project is merged into or from a\nprivate one, and when a private project is attached to it."
           },
           {
             "Name": "SetProjectVisibility",
@@ -77387,6 +77487,29 @@
               "None": "reads only: lists what others shared"
             },
             "Description": "ListSharedProjects lists the projects other members shared with an\norganization the caller is a live member of, most recently active first,\neach with viewer_access set and without path."
+          },
+          {
+            "Name": "ListChatsGrantedToMe",
+            "InputType": "ListChatsGrantedToMeRequest",
+            "OutputType": "ListChatsGrantedToMeResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListChatsGrantedToMeRequest",
+            "OutputTypeFQ": "reliant.v1.ListChatsGrantedToMeResponse",
+            "InputProtoFile": "reliant/v1/sharing.proto",
+            "OutputProtoFile": "reliant/v1/sharing.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "reads only: lists chats the caller was invited to"
+            },
+            "Description": "ListChatsGrantedToMe lists the chats the caller was invited to (holds a\ngrant on, at any level) in an organization they are a live member of, most\nrecently active first: the \"Shared with you\" list. Never the caller's own\nand never an archived one. A chat also shared with the whole organization\nis listed here too, at the level of the grant. Each carries viewer_access\nand access_level, and leaves out what is the owner's alone (see\nChat.viewer_access). Empty while chat collaboration is off\n(chat_collaboration.enabled)."
           },
           {
             "Name": "SetWorkflowDraftSharing",
@@ -77552,6 +77675,31 @@
               "IsOptional": false
             }
           ],
+          "ListChatsGrantedToMeRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "limit",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "offset",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
+          "ListChatsGrantedToMeResponse": [
+            {
+              "Name": "chats",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.Chat"
+            }
+          ],
           "ListSharedChatsRequest": [
             {
               "Name": "org_id",
@@ -77658,6 +77806,31 @@
             {
               "Name": "changed",
               "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "SetChatAccessRequest": [
+            {
+              "Name": "chat_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "access",
+              "ProtoType": "enum",
+              "IsOptional": false
+            }
+          ],
+          "SetChatAccessResponse": [
+            {
+              "Name": "chats",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.Chat"
+            },
+            {
+              "Name": "changed_chat_ids",
+              "ProtoType": "[]string",
               "IsOptional": false
             }
           ],
@@ -78059,6 +78232,36 @@
               "kind": "bool"
             }
           ],
+          "reliant.v1.ListChatsGrantedToMeRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "limit",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "100"
+              }
+            },
+            {
+              "name": "offset",
+              "kind": "int32",
+              "validate": {
+                "gte": "0"
+              }
+            }
+          ],
+          "reliant.v1.ListChatsGrantedToMeResponse": [
+            {
+              "name": "chats",
+              "kind": "message",
+              "type_name": "reliant.v1.Chat",
+              "repeated": true
+            }
+          ],
           "reliant.v1.ListSharedChatsRequest": [
             {
               "name": "org_id",
@@ -78272,6 +78475,10 @@
             {
               "name": "system_general_chat",
               "kind": "bool"
+            },
+            {
+              "name": "new_chats_can_follow",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ProviderPolicy": [
@@ -78311,6 +78518,31 @@
             {
               "name": "changed",
               "kind": "bool"
+            }
+          ],
+          "reliant.v1.SetChatAccessRequest": [
+            {
+              "name": "chat_ids",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "access",
+              "kind": "enum",
+              "type_name": "reliant.v1.ChatAccess"
+            }
+          ],
+          "reliant.v1.SetChatAccessResponse": [
+            {
+              "name": "chats",
+              "kind": "message",
+              "type_name": "reliant.v1.Chat",
+              "repeated": true
+            },
+            {
+              "name": "changed_chat_ids",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.SetChatMemberRequest": [
@@ -78517,6 +78749,8 @@
           "reliant.v1.ChatSelection": "reliant/v1/chat.proto",
           "reliant.v1.ListChatMembersRequest": "reliant/v1/sharing.proto",
           "reliant.v1.ListChatMembersResponse": "reliant/v1/sharing.proto",
+          "reliant.v1.ListChatsGrantedToMeRequest": "reliant/v1/sharing.proto",
+          "reliant.v1.ListChatsGrantedToMeResponse": "reliant/v1/sharing.proto",
           "reliant.v1.ListSharedChatsRequest": "reliant/v1/sharing.proto",
           "reliant.v1.ListSharedChatsResponse": "reliant/v1/sharing.proto",
           "reliant.v1.ListSharedProjectsRequest": "reliant/v1/sharing.proto",
@@ -78527,6 +78761,8 @@
           "reliant.v1.ProviderPolicy": "reliant/v1/chat.proto",
           "reliant.v1.RemoveChatMemberRequest": "reliant/v1/sharing.proto",
           "reliant.v1.RemoveChatMemberResponse": "reliant/v1/sharing.proto",
+          "reliant.v1.SetChatAccessRequest": "reliant/v1/sharing.proto",
+          "reliant.v1.SetChatAccessResponse": "reliant/v1/sharing.proto",
           "reliant.v1.SetChatMemberRequest": "reliant/v1/sharing.proto",
           "reliant.v1.SetChatMemberResponse": "reliant/v1/sharing.proto",
           "reliant.v1.SetChatVisibilityRequest": "reliant/v1/sharing.proto",
@@ -78539,6 +78775,11 @@
           "reliant.v1.WorktreeSummary": "reliant/v1/worktree.proto"
         },
         "Enums": {
+          "reliant.v1.ChatAccess": [
+            "CHAT_ACCESS_UNSPECIFIED",
+            "CHAT_ACCESS_PRIVATE",
+            "CHAT_ACCESS_FOLLOW_PROJECT"
+          ],
           "reliant.v1.ChatAccessLevel": [
             "CHAT_ACCESS_LEVEL_UNSPECIFIED",
             "CHAT_ACCESS_LEVEL_VIEW",
@@ -78624,6 +78865,11 @@
           ]
         },
         "EnumNumbers": {
+          "reliant.v1.ChatAccess": [
+            0,
+            1,
+            2
+          ],
           "reliant.v1.ChatAccessLevel": [
             0,
             1,
@@ -78709,6 +78955,10 @@
           ]
         },
         "EnumGoRefs": {
+          "reliant.v1.ChatAccess": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "ChatAccess"
+          },
           "reliant.v1.ChatAccessLevel": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "ChatAccessLevel"
@@ -104590,6 +104840,18 @@
       "implementation_candidates": []
     },
     {
+      "id": "StatusNoticeController",
+      "name": "StatusNoticeController",
+      "kind": "provider",
+      "type": "github.com/reliant-labs/reliant/internal/llm/tools.StatusNoticeController",
+      "source": {
+        "path": "internal/app/providers_worker.go",
+        "symbol": "NewStatusNoticeController"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "StoredConfigProvider",
       "name": "StoredConfigProvider",
       "kind": "provider",
@@ -105910,6 +106172,17 @@
     },
     {
       "consumer": "Approval",
+      "field": "Deliveries",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/approval.DecisionDeliveries",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Approval",
       "field": "Grants",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/approval.CapabilityGrants",
       "methods": [],
@@ -106319,6 +106592,17 @@
       "candidates": [],
       "providers": [
         "TemporalClient"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
+      "field": "Follow",
+      "interface": "github.com/reliant-labs/reliant/internal/launch.ProjectFollowLocks",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -106766,6 +107050,17 @@
       "consumer": "Chatprlinks",
       "field": "Store",
       "interface": "github.com/reliant-labs/reliant/internal/chatprlinks.Store",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Connection",
+      "field": "Chats",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/connection.Chats",
       "methods": [],
       "candidates": [],
       "providers": [
@@ -111541,6 +111836,19 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "StatusNoticeController",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "StoredConfigProvider",
       "field": "DB",
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
@@ -113926,6 +114234,19 @@
       ],
       "providers": [
         "SecretLister"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkerToolsFactory",
+      "field": "StatusNoticeController",
+      "interface": "github.com/reliant-labs/reliant/internal/llm/tools.StatusNoticeController",
+      "methods": [],
+      "candidates": [
+        "StatusNoticeController"
+      ],
+      "providers": [
+        "StatusNoticeController"
       ],
       "resolution": "composition_expression"
     },

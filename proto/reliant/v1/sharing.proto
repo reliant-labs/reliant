@@ -44,7 +44,13 @@ service SharingService {
   // chat private, never share it (PERMISSION_DENIED). Anyone who cannot read
   // it is NOT_FOUND. Each change records one share event; setting what is
   // already set changes nothing (changed = false).
+  //
+  // On a chat that follows its project, ORG shares the chat itself and
+  // PRIVATE stops it following, whether or not the project is shared now.
+  //
+  // Deprecated: use SetChatAccess. It keeps working.
   rpc SetChatVisibility(SetChatVisibilityRequest) returns (SetChatVisibilityResponse) {
+    option deprecated = true;
     option (forge.v1.method) = {
       activity: {
         verb: "set_visibility"
@@ -55,6 +61,25 @@ service SharingService {
         }
         detail: ["visibility"]
       }
+    };
+  }
+
+  // SetChatAccess makes up to 50 chats private (PRIVATE) or the same as their
+  // project (FOLLOW_PROJECT), all or none.
+  //
+  // The rules are SetChatVisibility's: only the owner shares, as a person; an
+  // admin or owner of the chat's org may only make a member's chat private.
+  // FOLLOW_PROJECT needs the deployment to allow it and every project of each
+  // chat, its own and the attached ones, to be shared with the chat's
+  // organization (FAILED_PRECONDITION otherwise). PRIVATE is always allowed.
+  // Each chat changed records one share event.
+  //
+  // A following chat becomes private when its project, or one attached to it,
+  // stops being shared, when it moves or its project is merged into or from a
+  // private one, and when a private project is attached to it.
+  rpc SetChatAccess(SetChatAccessRequest) returns (SetChatAccessResponse) {
+    option (forge.v1.method) = {
+      activity: {none: "share_events records one row per chat changed; a declaration cannot name a list of targets"}
     };
   }
 
@@ -94,6 +119,21 @@ service SharingService {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {
       activity: {none: "reads only: lists what others shared"}
+    };
+  }
+
+  // ListChatsGrantedToMe lists the chats the caller was invited to (holds a
+  // grant on, at any level) in an organization they are a live member of, most
+  // recently active first: the "Shared with you" list. Never the caller's own
+  // and never an archived one. A chat also shared with the whole organization
+  // is listed here too, at the level of the grant. Each carries viewer_access
+  // and access_level, and leaves out what is the owner's alone (see
+  // Chat.viewer_access). Empty while chat collaboration is off
+  // (chat_collaboration.enabled).
+  rpc ListChatsGrantedToMe(ListChatsGrantedToMeRequest) returns (ListChatsGrantedToMeResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      activity: {none: "reads only: lists chats the caller was invited to"}
     };
   }
 
@@ -235,6 +275,40 @@ message SetChatVisibilityResponse {
   bool changed = 2;
 }
 
+// ChatAccess is who reads a chat besides its owner.
+enum ChatAccess {
+  CHAT_ACCESS_UNSPECIFIED = 0;
+  // Only its owner.
+  CHAT_ACCESS_PRIVATE = 1;
+  // The same as its project (Chat.follows_project).
+  CHAT_ACCESS_FOLLOW_PROJECT = 2;
+}
+
+message SetChatAccessRequest {
+  repeated string chat_ids = 1 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 50
+    items: {
+      string: {min_len: 1}
+    }
+  }];
+  // PRIVATE or FOLLOW_PROJECT.
+  ChatAccess access = 2 [(buf.validate.field).enum = {
+    in: [
+      1,
+      2
+    ]
+  }];
+}
+
+message SetChatAccessResponse {
+  // Each chat as the caller now reads it; one they read no longer (an admin
+  // who made it private) is left out.
+  repeated Chat chats = 1;
+  // The ids whose stored access changed.
+  repeated string changed_chat_ids = 2;
+}
+
 message SetProjectVisibilityRequest {
   string project_id = 1 [(buf.validate.field).string.min_len = 1];
   // ORG or PRIVATE.
@@ -305,6 +379,22 @@ message ListSharedProjectsRequest {
 
 message ListSharedProjectsResponse {
   repeated Project projects = 1;
+}
+
+message ListChatsGrantedToMeRequest {
+  // The organization whose chats to list: one the caller is a live member of
+  // (PERMISSION_DENIED otherwise). Unset: the caller's default organization.
+  optional string org_id = 1;
+  // At most this many (default and cap 100).
+  int32 limit = 2 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 100
+  }];
+  int32 offset = 3 [(buf.validate.field).int32.gte = 0];
+}
+
+message ListChatsGrantedToMeResponse {
+  repeated Chat chats = 1;
 }
 
 // SharedWorkflowDraft is a saved workflow as sharing answers it: what a

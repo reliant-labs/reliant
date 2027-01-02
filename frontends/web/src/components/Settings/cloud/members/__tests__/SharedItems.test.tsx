@@ -128,8 +128,10 @@ describe("Settings › Members › Shared", () => {
   it("gives a plain member their own projects, and nobody else's shares", async () => {
     const { calls } = setup("member");
     await openShared();
-    await userEvent.click(await screen.findByRole("button", { name: "Share reliant with Acme" }));
-    await userEvent.click(within(await screen.findByRole("dialog")).getByTestId("share-project-confirm"));
+    await userEvent.click(await screen.findByRole("button", { name: "Share reliant" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("radio", { name: /Everyone in Acme/ }));
+    await userEvent.click(within(dialog).getByTestId("share-project-confirm"));
     await waitFor(() =>
       expect(calls.setProject).toHaveBeenCalledWith(expect.objectContaining({ projectId: "own-private", visibility: ResourceVisibility.ORG })),
     );
@@ -147,15 +149,17 @@ describe("Settings › Members › Shared", () => {
     expect(within(mine).getByTestId("your-project-row-own-shared")).toHaveTextContent("Shared with Acme");
     expect(within(mine).queryByTestId("your-project-row-elsewhere")).toBeNull();
 
-    await userEvent.click(within(privateRow).getByRole("button", { name: "Share reliant with Acme" }));
+    await userEvent.click(within(privateRow).getByRole("button", { name: "Share reliant" }));
     let dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("radio", { name: /Everyone in Acme/ }));
     expect(dialog).toHaveTextContent("Members cannot see");
     expect(calls.setProject).not.toHaveBeenCalled();
     await userEvent.click(within(dialog).getByTestId("share-project-confirm"));
     await waitFor(() => expect(privateRow).toHaveTextContent("Shared with Acme"));
 
-    await userEvent.click(within(mine).getByRole("button", { name: "Stop sharing forge with Acme" }));
+    await userEvent.click(within(mine).getByRole("button", { name: "Share forge" }));
     dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("radio", { name: /Only you/ }));
     await userEvent.click(within(dialog).getByTestId("share-project-confirm"));
     await waitFor(() =>
       expect(calls.setProject).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: "own-shared", visibility: ResourceVisibility.PRIVATE })),

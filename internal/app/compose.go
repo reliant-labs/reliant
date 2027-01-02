@@ -45,6 +45,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/notify/pushchannel"
 	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
 	"github.com/reliant-labs/reliant/internal/projectappdelete"
+	"github.com/reliant-labs/reliant/internal/projectfacts"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/retention"
 	"github.com/reliant-labs/reliant/internal/runlog"
@@ -692,35 +693,36 @@ func (g *Graph) newWorkerTrigger() (*WorkerTrigger, error) {
 
 func (g *Graph) newWorkerToolsFactory() (*WorkerToolsFactory, error) {
 	return NewWorkerToolsFactory(WorkerToolsFactoryDeps{
-		CatalogPins:        g.WorkflowCatalogpin(),
-		Updates:            chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
-		ConnectionVault:    g.CredentialsConnectionvault(),
-		Network:            g.ServerProcessConfig.GetNetwork(),
-		Integrations:       g.ServerProcessConfig.GetIntegrations(),
-		Temporal:           g.TemporalClient(),
-		AgentRuns:          g.AgentRuns(),
-		Triggers:           g.WorkerTrigger(),
-		Credentials:        g.WorkerIntegrationCredentials(),
-		WriteLedger:        g.IntegrationsWriteledger(),
-		CatalogSearch:      g.WorkerCatalogSearch(),
-		Router:             g.WorkerDaemonRouter(),
-		DB:                 g.ORM(),
-		Membership:         g.OrgResolver(),
-		Logger:             g.Log,
-		Config:             g.Cfg,
-		Backoff:            g.Providerbackoff(),
-		ChangeController:   g.ChangeController(),
-		MachineController:  g.MachineController(),
-		WorkflowDrafts:     g.Workflowdrafts(),
-		GTM:                g.WorkerGtmDomain(),
-		Memory:             g.Memory(),
-		SecretLister:       g.SecretLister(),
-		SecretExecResolver: g.SecretExecResolver(),
-		ControlPlane:       g.ServerProcessConfig.GetControlPlane(),
-		Publisher:          g.UpdatePublisher(),
-		WaitGitHub:         g.WaitReader(),
-		WaitLimits:         WaitLimits(g.WorkerConfig),
-		Work:               g.WorkDomain(),
+		CatalogPins:            g.WorkflowCatalogpin(),
+		Updates:                chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
+		ConnectionVault:        g.CredentialsConnectionvault(),
+		Network:                g.ServerProcessConfig.GetNetwork(),
+		Integrations:           g.ServerProcessConfig.GetIntegrations(),
+		Temporal:               g.TemporalClient(),
+		AgentRuns:              g.AgentRuns(),
+		Triggers:               g.WorkerTrigger(),
+		Credentials:            g.WorkerIntegrationCredentials(),
+		WriteLedger:            g.IntegrationsWriteledger(),
+		CatalogSearch:          g.WorkerCatalogSearch(),
+		Router:                 g.WorkerDaemonRouter(),
+		DB:                     g.ORM(),
+		Membership:             g.OrgResolver(),
+		Logger:                 g.Log,
+		Config:                 g.Cfg,
+		Backoff:                g.Providerbackoff(),
+		ChangeController:       g.ChangeController(),
+		StatusNoticeController: g.StatusNoticeController(),
+		MachineController:      g.MachineController(),
+		WorkflowDrafts:         g.Workflowdrafts(),
+		GTM:                    g.WorkerGtmDomain(),
+		Memory:                 g.Memory(),
+		SecretLister:           g.SecretLister(),
+		SecretExecResolver:     g.SecretExecResolver(),
+		ControlPlane:           g.ServerProcessConfig.GetControlPlane(),
+		Publisher:              g.UpdatePublisher(),
+		WaitGitHub:             g.WaitReader(),
+		WaitLimits:             WaitLimits(g.WorkerConfig),
+		Work:                   g.WorkDomain(),
 	})
 }
 
@@ -1297,6 +1299,7 @@ func (g *Graph) newWorkflowReconciler() (*WorkflowReconciler, error) {
 		Locks:       g.Locks(),
 		Publisher:   g.UpdatePublisher(),
 		Answers:     g.Question(),
+		Decisions:   g.Approval(),
 		PRLinks:     g.Chatprlinks(),
 	})
 }
@@ -1453,10 +1456,11 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 // reliant has no platform account to delete.
 func (g *Graph) newAccount() (*account.Service, error) {
 	purger, err := accountpurge.New(accountpurge.Deps{
-		DB:          g.ORM(),
-		Automation:  g.CredentialsAutomationtokens(),
-		Accounts:    g.CredentialsProvideraccounts(),
-		Connections: g.CredentialsConnectionvault(),
+		DB:                g.ORM(),
+		Automation:        g.CredentialsAutomationtokens(),
+		Accounts:          g.CredentialsProvideraccounts(),
+		Connections:       g.CredentialsConnectionvault(),
+		ConnectionHistory: g.CredentialsConnectionvault(),
 	})
 	if err != nil {
 		return nil, err
@@ -1487,6 +1491,7 @@ func (g *Graph) newApproval() (*approval.Service, error) {
 		ApprovalWrites: g.Approvalwrite(),
 		Chats:          store.NewChatExtStore(g.ORM()),
 		Signals:        g.PauseService(),
+		Deliveries:     store.NewApprovalDecisionDeliveryExtStore(g.ORM()),
 		Connections:    g.APIConnections().Service,
 		Grants:         capabilityGrants,
 		Deciders:       store.NewWorkflowExtStore(g.ORM()),
@@ -1528,6 +1533,7 @@ func (g *Graph) newConnection() (*connection.Service, error) {
 		Logger:        g.Log,
 		Config:        g.Cfg,
 		Connections:   g.APIConnections().Service,
+		Chats:         store.NewChatExtStore(g.ORM()),
 		OrgGitHubApps: nil, // optional — no provider
 		Grants:        nil, // optional — no provider
 		Gate:          g.FeatureGate(),
@@ -1630,6 +1636,9 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		Collaboration: g.ApiServerConfig.GetChatCollaboration(),
 		Members:       g.OrgResolver(),
 		PRLinks:       g.Chatprlinks(),
+		// A start may follow its project only with chat_follow.enabled.
+		ChatFollow: g.ApiServerConfig.GetChatFollow(),
+		Follow:     store.NewShareEventExtStore(g.ORM()),
 	})
 }
 
@@ -1982,6 +1991,8 @@ func (g *Graph) newProject() (*project.Service, error) {
 		// resumes them, and a purge removes them.
 		Schedules: g.ScheduleSyncer(),
 		Now:       nil, // optional — no provider
+		// Project.new_chats_can_follow.
+		ChatFollow: g.ApiServerConfig.GetChatFollow(),
 	})
 }
 
@@ -2284,6 +2295,8 @@ func (g *Graph) newSharing() (*sharing.Service, error) {
 		Orgs:           g.OrgResolver(),
 		// SetChatMember grants only with chat_collaboration.enabled.
 		Collaboration: g.ApiServerConfig.GetChatCollaboration(),
+		// SetChatAccess sets a chat to follow only with chat_follow.enabled.
+		ChatFollow: g.ApiServerConfig.GetChatFollow(),
 	})
 }
 
@@ -2583,6 +2596,14 @@ func (g *Graph) newConnectorGrants() (connectorgrant.Store, error) {
 // newChangeController constructs the ChangeController provider (NewChangeController, internal/app/providers_worker.go).
 func (g *Graph) newChangeController() (tools.ChangeController, error) {
 	return NewChangeController(ChangeControllerDeps{
+		DB:           g.ORM(),
+		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
+	}), nil
+}
+
+// newStatusNoticeController constructs the StatusNoticeController provider (NewStatusNoticeController, internal/app/providers_worker.go).
+func (g *Graph) newStatusNoticeController() (tools.StatusNoticeController, error) {
+	return NewStatusNoticeController(StatusNoticeControllerDeps{
 		DB:           g.ORM(),
 		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
 	}), nil
@@ -3225,7 +3246,7 @@ func (g *Graph) newLightTool() (*light_tool.Service, error) {
 		Logger:        g.Log,
 		Config:        g.Cfg,
 		Chats:         store.NewChatExtStore(g.ORM()),
-		Rows:          rowreads.Of(g.ORM()),
+		Rows:          projectfacts.NewAppReads(g.ORM()),
 		AmbientMemory: rowreads.Of(g.ORM()),
 		Projects:      g.Projectaccess(),
 		Orgs:          g.OrgResolver(),

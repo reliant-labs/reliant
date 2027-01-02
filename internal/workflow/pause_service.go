@@ -9,6 +9,7 @@ import (
 	"time"
 
 	enums "go.temporal.io/api/enums/v1"
+	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/sdk/client"
 
 	"github.com/reliant-labs/reliant/internal/auth"
@@ -451,6 +452,23 @@ func (ps *PauseService) SignalWithRecovery(ctx context.Context, workflowID, sign
 		return fmt.Errorf("failed to send signal %s after reset: %w", signalName, err)
 	}
 	return nil
+}
+
+// SignalOpenRun sends signalName to workflowID's run if it is still open, and
+// reports whether it was. Unlike SignalWithRecovery it never resets a run that
+// has ended, and it asks nothing about a hold: it is for a decision saved
+// earlier, which the run reads at the wait it is in. A run that is paused stays
+// paused.
+func (ps *PauseService) SignalOpenRun(ctx context.Context, workflowID, signalName string, signalData interface{}) (bool, error) {
+	err := ps.temporalClient.SignalWorkflow(ctx, workflowID, "", signalName, signalData)
+	var gone *serviceerror.NotFound
+	if errors.As(err, &gone) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("failed to send signal %s: %w", signalName, err)
+	}
+	return true, nil
 }
 
 // signalRun delivers inputUpdate, when there is one, and then signalName to

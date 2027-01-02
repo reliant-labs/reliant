@@ -47,7 +47,12 @@ func (s *Service) UpdateProjectGroup(
 	if err != nil {
 		return nil, err
 	}
-	editDenial := authz.ProjectGroupEditDenial(ctx, userID, decided, len(members) > 0)
+	// Members alone need no edit right with folder_rules, but a folder seen
+	// only through a name takes no change at all.
+	if !authz.CanSeeProjectGroup(ctx, userID, decided, readsToChange(members)) {
+		return nil, errNamedOnly()
+	}
+	editDenial := authz.ProjectGroupEditDenial(ctx, userID, decided, readsToChange(members))
 	if editDenial != nil && (!msg.GetFolderRules() || needsEditRight(msg)) {
 		return nil, refusal(ctx, editDenial)
 	}
@@ -102,6 +107,9 @@ func (s *Service) UpdateProjectGroup(
 		}
 		if !authz.CanSeeProjectGroup(ctx, userID, g, len(seen) > 0) {
 			return svcerr.NotFound("project group")
+		}
+		if !authz.CanSeeProjectGroup(ctx, userID, g, readsToChange(seen)) {
+			return errNamedOnly()
 		}
 		if g.CreatedBy != decided.CreatedBy || orgOf(g.OrgID) != orgOf(decided.OrgID) ||
 			authz.ProjectGroupVisibility(g) != authz.ProjectGroupVisibility(decided) {
@@ -168,6 +176,12 @@ func (s *Service) UpdateProjectGroup(
 		Group:            groupProto(ctx, userID, updated, members),
 		SharedProjectIds: nonNil(shared),
 	}), nil
+}
+
+// errNamedOnly refuses a change to a folder the caller sees only because they
+// were named on a project in it.
+func errNamedOnly() error {
+	return svcerr.PermissionDenied("being named on a project in this folder lets you see it, not change it")
 }
 
 // errMembersMoved: the group gained a member after the projects to lock were

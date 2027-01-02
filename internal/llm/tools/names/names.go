@@ -293,6 +293,8 @@ const (
 	ToolSaveWorkGoal    = "save_work_goal"
 	ToolClaimWorkTask   = "claim_work_task"
 	ToolFinishWorkClaim = "finish_work_claim"
+	// An environment's status page: list it and draft notices.
+	ToolManageStatusNotice = "manage_status_notice"
 )
 
 // AllToolNames returns all known tool names for validation.
@@ -303,6 +305,7 @@ var AllToolNames = []string{
 	ToolProposeConnection, ToolRequestCredential,
 	ToolRunWithSecrets,
 	ToolListChanges, ToolGetChange, ToolManageChange, ToolChangeResults, ToolStopChangeArm,
+	ToolManageStatusNotice,
 	// GTM (feature-gated)
 	ToolListGtmStrategies, ToolSaveGtmStrategy, ToolListGtmStrategyLibrary,
 	ToolListGtmCampaigns, ToolSaveGtmCampaign, ToolListGtmCalendar, ToolSaveGtmItem,
