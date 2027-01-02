@@ -249,6 +249,37 @@ closed. It is not Changes, which decides what a page shows and has no authority 
 - A surface that knows no caller (the tool reference, workflow validation) names the work
   tools, because the feature is Public. Who may run them is still asked per caller.
 
+### Post-release verification and rollback
+
+After the production release, the release operator must complete this checklist and record
+its results against the release. Local tests are not evidence of live enablement.
+
+1. Verify that all live API and worker replicas run the intended release, have
+   `RELIANT_WORK_ALL_ORGS` unset (default true) or true, and have completed their rollout.
+   Check deployment readiness, restarts, API errors and worker failures against the
+   pre-release baseline; a partial rollout or a new sustained error increase fails the check.
+2. Sign in as an ordinary live member of an organization that previously had no `work`
+   entitlement (no staff grant or new entitlement). Reload the web app, select that org,
+   and verify Tasks appears and its board loads. Confirm `WorkService.GetWorkAccess`
+   reports `enabled=true` and `WorkService.ListWorkLanes` succeeds for the same org.
+3. In that org, run `list_work` through an agent on the deployed worker. It must succeed
+   (an empty result is valid), not merely appear in the tool reference. Compare its org
+   context with the browser and RPC checks; missing tools, access denials, execution errors
+   or disagreement between API and worker fail verification.
+4. With a separate authenticated user who is not a member of that org, attempt the same
+   org's `WorkService.ListWorkLanes` and `list_work` operation using that user's own
+   credentials. Both must refuse access and return no org data. Tasks must not become
+   accessible through a direct page URL either. `GetWorkAccess`, if queried, must not
+   report enabled for this non-member. Any cross-org disclosure fails verification.
+
+If any check fails, stop the rollout and redeploy with `RELIANT_WORK_ALL_ORGS=false`
+for **both API and worker**; this is read at process start, so updating configuration alone
+is not rollback. Verify all replicas have rolled over and are healthy, then repeat the
+browser, RPC and worker-tool checks: the previously unentitled org must lose Tasks access,
+an already entitled org must retain it, and the non-member must still be refused. This
+restores entitlement-only access without deleting Tasks data. Record the failure and
+rollback results before attempting enablement again.
+
 ## Storage
 
 All tables carry `org_id` and use same-org composite foreign keys, as `gtm_*` does. The one
