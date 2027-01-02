@@ -218,8 +218,10 @@ func TestProjectPurgeByFolder_ADeletedProjectAtTheFolderIsRefused(t *testing.T) 
 	dir := t.TempDir()
 	client := &purgeFolderClient{
 		fakeDeleteClient: &fakeDeleteClient{
-			projects:  []*reliantv1.Project{{Id: "p-live", Name: "live", Path: "/elsewhere"}},
-			scheduled: []*reliantv1.Project{{Id: "p-gone", Name: "gone", Path: dir}},
+			projects: []*reliantv1.Project{{Id: "p-live", Name: "live", Path: "/elsewhere"}},
+			// A server with a restore window: it lists what was deleted.
+			deleteAfter: "2027-01-09T10:00:00Z",
+			scheduled:   []*reliantv1.Project{{Id: "p-gone", Name: "gone", Path: dir}},
 		},
 		checkouts: []*reliantv1.ProjectDaemon{checkout("p-live", "this-machine", dir)},
 	}
