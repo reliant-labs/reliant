@@ -342,7 +342,8 @@ func TestDiscovery_AProjectsPathIsStillItsProject(t *testing.T) {
 			assert.NotNil(t, f.row(t, p))
 		})
 	}
-	t.Run("a checkout on record whose remote changed", func(t *testing.T) {
+	// Only a project the machine has no record of is judged by the remote.
+	t.Run("a project the machine already holds", func(t *testing.T) {
 		f := newOwnPathFixture(t)
 		p := f.project(t, shopRemote)
 		f.checkout(t, p, ownPath)
