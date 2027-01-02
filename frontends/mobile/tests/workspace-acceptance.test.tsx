@@ -140,7 +140,10 @@ jest.mock("../src/lib/chats", () => ({
 jest.mock("../src/components/new-chat", () => ({
   NewChat: function MockNewChat({ ref }: { ref: React.Ref<NewChatHandle> }) {
     const { useImperativeHandle } = jest.requireActual<typeof import("react")>("react");
-    useImperativeHandle(ref, () => ({ changeProject: (_id, accept) => accept?.() }));
+    useImperativeHandle(ref, () => ({
+      changeProject: (_id, accept) => accept?.(),
+      changeGroup: (_id, accept) => accept?.(),
+    }));
     const { useQueryClient } =
       jest.requireActual<typeof import("@tanstack/react-query")>("@tanstack/react-query");
     mockScopedClient = useQueryClient();

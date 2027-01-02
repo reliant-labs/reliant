@@ -14,8 +14,10 @@ describe("the chat list rules shared with native", () => {
       ABANDONED: WorktreeStatus.ABANDONED,
     });
     expect(CHAT_ACTIVITY).toEqual({
+      IDLE: ChatActivity.IDLE,
       AWAITING_INPUT: ChatActivity.AWAITING_INPUT,
       ERROR: ChatActivity.ERROR,
+      PAUSED: ChatActivity.PAUSED,
     });
   });
 });

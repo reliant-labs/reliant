@@ -7,6 +7,7 @@ import { AppState } from "react-native";
 import { CatalogService } from "../gen/reliant/v1/catalog_pb";
 import { ChatService } from "../gen/reliant/v1/chat_pb";
 import { InboxService } from "../gen/reliant/v1/inbox_pb";
+import { ProjectGroupService } from "../gen/reliant/v1/project_group_pb";
 import { ProjectService } from "../gen/reliant/v1/project_pb";
 import { PresetService } from "../gen/reliant/v1/preset_pb";
 import { RunService } from "../gen/reliant/v1/run_pb";
@@ -39,6 +40,7 @@ function openClient() {
 export const catalog = connectClient(CatalogService);
 export const chats = connectClient(ChatService);
 export const projects = connectClient(ProjectService);
+export const projectGroups = connectClient(ProjectGroupService);
 export const presets = connectClient(PresetService);
 export const runs = connectClient(RunService);
 export const settings = connectClient(SettingsService);
