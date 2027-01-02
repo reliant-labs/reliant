@@ -5219,6 +5219,27 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"manage_status_notice": {
+		Bindable: map[string]struct{}{
+			"action":            {},
+			"body":              {},
+			"component_ids":     {},
+			"ends_at":           {},
+			"environment":       {},
+			"expected_revision": {},
+			"impact":            {},
+			"incident_id":       {},
+			"include_past":      {},
+			"maintenance_id":    {},
+			"silence_alerts":    {},
+			"started_at":        {},
+			"starts_at":         {},
+			"status":            {},
+			"title":             {},
+			"update_id":         {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"mark_gtm_signals_digested": {
 		Bindable: map[string]struct{}{
 			"ids": {},
