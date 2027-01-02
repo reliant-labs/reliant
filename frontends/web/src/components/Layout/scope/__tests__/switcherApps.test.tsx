@@ -1,16 +1,16 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * THE SWITCHER LISTS PROJECTS, NEVER APPS, AND SHARES A GROUP (owner,
+ * THE SWITCHER LISTS PROJECTS, NEVER APPS, AND HAS SHARE (owner,
  * 2026-12-31: a colleague's switcher listed the org's hosted apps under
  * Projects, which read as private and deleted projects being shown to them):
  *
  *   - apps no project contains are never rows of it, browsing or searching,
  *     pinned or in view. One row counts those the Projects page lists and
  *     leads to them there, searched for what is typed;
- *   - a group the viewer may edit has a Share button on its row, which opens
- *     the group's share step and sends the editor's request;
- *   - a project shared with the org says so.
+ *   - each folder of an org has Share, and so does each of the viewer's own
+ *     projects: both open the Share dialog in the switcher's place. A project
+ *     shared with the org says so.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,7 +19,6 @@ import { defaultParseSearch } from "@tanstack/react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 
-import { ResourceVisibility } from "@/gen/reliant/v1/common_pb";
 import type { ScopeGroup } from "@/lib/projectGroups";
 import { projectsSearchSchema } from "@/routeSchemas";
 import type { AppOnlyCatalogRow, ProjectCatalog, ProjectCatalogRow } from "@/services/projects/catalog";
@@ -32,7 +31,6 @@ const state = vi.hoisted(() => ({
   catalog: undefined as ProjectCatalog | undefined,
   pinned: new Set<string>(),
   hidden: new Set<string>(),
-  update: vi.fn(),
   navigate: vi.fn(),
 }));
 vi.mock("@/services/controlPlane/config", () => ({ hasControlPlane: true }));
@@ -50,17 +48,25 @@ vi.mock("@/hooks/project-group-queries", () => ({
 vi.mock("@/hooks/useOrgs", () => ({ useActiveOrg: () => ({ active: { id: "org", name: "Acme" }, orgs: [{ id: "org", name: "Acme" }] }) }));
 vi.mock("@/hooks/project-group-service-hooks_gen", () => ({
   useCreateProjectGroup: () => ({ mutate: vi.fn(), isPending: false, error: null }),
-  useUpdateProjectGroup: () => ({ mutate: state.update, isPending: false, error: null }),
+  useUpdateProjectGroup: () => ({ mutate: vi.fn(), isPending: false, error: null }),
   useDeleteProjectGroup: () => ({ mutate: vi.fn(), isPending: false, error: null }),
+}));
+// The Share dialog has its own tests (Sharing/__tests__/ShareDialog.test.tsx): here, what opens it.
+vi.mock("../../../Sharing/ShareDialog", () => ({
+  ShareDialog: ({ target, onClose }: { target: { project?: { id: string }; group?: { id: string } }; onClose: () => void }) => (
+    <div data-testid="share-dialog" data-project={target.project?.id} data-folder={target.group?.id}>
+      <button type="button" onClick={onClose}>
+        close the dialog
+      </button>
+    </div>
+  ),
 }));
 vi.mock("@/hooks/sidebar-project-queries", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/sidebar-project-queries")>()),
   useSidebarProjectPrefs: () => ({ prefs: { filter: [], pinned: state.pinned, hidden: state.hidden, showUngrouped: false, defaultScope: "" }, writable: true, loadFailed: false }),
 }));
 
-const { ScopeSwitcherPanel } = await import("../ScopeSwitcher");
-const { GroupEditor } = await import("../GroupEditor");
-const { closeGroupEditor } = await import("../groupEditorStore");
+const { ScopeSwitcherPanel, ScopeSwitcherDialog } = await import("../ScopeSwitcher");
 const { useShellLastPick } = await import("../../sidebar/shellProject");
 
 const project = (id: string, fields: Partial<Project> = {}): ProjectCatalogRow => ({
@@ -94,7 +100,7 @@ function memberWorld() {
   state.catalog = { orgId: "org", hostedAppsState: "ok", rows: [notes, design, ...APPS] };
 }
 
-/** An owner's org: two private projects in an org group, a shared one, and a private group of their own. */
+/** An owner's org: two private projects and a shared one. */
 function ownerWorld() {
   const rows = [project("control-plane"), project("forge"), project("landing", { visibility: "org" })];
   state.admin = true;
@@ -103,6 +109,8 @@ function ownerWorld() {
 }
 
 const group = (fields: Partial<ScopeGroup> & Pick<ScopeGroup, "id" | "name">): ScopeGroup => ({
+  orgId: "org",
+  createdBy: "me",
   visibility: "org",
   membership: "explicit",
   tagRule: [],
@@ -139,13 +147,11 @@ beforeEach(() => {
   state.admin = false;
   state.pinned = new Set();
   state.hidden = new Set();
-  state.update.mockReset();
   state.navigate.mockReset();
   useShellLastPick.setState({ key: null });
 });
 afterEach(() => {
   cleanup();
-  closeGroupEditor();
 });
 
 const appRows = () => screen.queryAllByTestId(/^project-selector-row-app:/);
@@ -256,72 +262,67 @@ describe("apps no project contains", () => {
   });
 });
 
-describe("sharing a group from its row", () => {
+describe("a folder's row", () => {
   beforeEach(ownerWorld);
   const labs = group({ id: "labs", name: "Reliant Labs", memberIds: ["control-plane", "forge", "landing"] });
-  const switcherWithEditor = () =>
-    render(
-      <>
-        <ScopeSwitcherPanel pathname="/" onClose={() => {}} />
-        <GroupEditor />
-      </>,
-    );
 
-  it("says how many of the viewer's projects the org can't see, and shares them with the editor's request", () => {
+  it("has Share, in the Tab order, which opens the Share dialog in the switcher's place without picking the row", () => {
     state.groups = [labs];
-    switcherWithEditor();
-    expect(screen.getByTestId("scope-group-private-labs")).toHaveTextContent("2 projects private");
-    const share = screen.getByRole("button", { name: "Share Reliant Labs with Acme" });
-    // In the Tab order, unlike the pencil.
+    render(<ScopeSwitcherDialog open onClose={() => {}} pathname="/" />);
+    const share = screen.getByRole("button", { name: "Share Reliant Labs" });
     expect(share).not.toHaveAttribute("tabindex", "-1");
     fireEvent.click(share);
-    expect(screen.getByText("Share “Reliant Labs” with Acme")).toBeInTheDocument();
-    expect(screen.getByTestId("group-share-confirm")).toHaveTextContent("Share 2 projects");
-    fireEvent.click(screen.getByTestId("group-share-confirm"));
-    expect(state.update).toHaveBeenCalledOnce();
-    const [req] = state.update.mock.calls[0];
-    expect(req.groupId).toBe("labs");
-    expect(req.shareProjectIds).toEqual(["control-plane", "forge"]);
-    expect(req.keepPrivateProjectIds).toEqual([]);
-    expect(req.shareAddedProjects).toBe(true);
-    expect(req.visibility).toBeUndefined();
-    expect(req.members).toBeUndefined();
-    // The row was not picked underneath.
+    expect(screen.getByTestId("share-dialog")).toHaveAttribute("data-folder", "labs");
+    expect(screen.queryByTestId("scope-switcher")).toBeNull();
     expect(state.navigate).not.toHaveBeenCalled();
   });
 
-  it("opens with ⇧↵ on the group's row", () => {
+  it("opens it with ⇧↵ too", () => {
     state.groups = [labs];
-    switcherWithEditor();
-    fireEvent.keyDown(search(), { key: "ArrowDown" });
+    render(<ScopeSwitcherDialog open onClose={() => {}} pathname="/" />);
+    press("ArrowDown");
     expect(activeRow()).toBe("scope-group-labs");
     fireEvent.keyDown(search(), { key: "Enter", shiftKey: true });
-    expect(screen.getByTestId("group-share-prompt")).toBeInTheDocument();
+    expect(screen.getByTestId("share-dialog")).toHaveAttribute("data-folder", "labs");
   });
 
-  it("shares an admin's private group with nothing private in it, without turning on sharing later", () => {
-    state.groups = [group({ id: "web", name: "Web", visibility: "private", memberIds: ["landing"] })];
-    switcherWithEditor();
-    expect(screen.queryByTestId("scope-group-private-web")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Share Web with Acme" }));
-    expect(screen.getByTestId("group-share-reason")).toHaveTextContent("Everyone in Acme will see this group.");
-    expect(screen.queryByTestId("group-share-candidates")).toBeNull();
-    expect(screen.getByTestId("group-share-confirm")).toHaveTextContent("Share group");
-    fireEvent.click(screen.getByTestId("group-share-confirm"));
-    const [req] = state.update.mock.calls[0];
-    expect(req.visibility).toBe(ResourceVisibility.ORG);
-    expect(req.shareProjectIds).toEqual([]);
-    expect(req.shareAddedProjects).toBeUndefined();
+  it("offers the pencil to someone who can't rename it but has projects of their own, and to nobody with none", () => {
+    state.groups = [{ ...labs, canEdit: false }];
+    panel();
+    expect(screen.getByTestId("scope-group-edit-labs")).toBeInTheDocument();
+    cleanup();
+    state.own = [];
+    panel();
+    expect(screen.queryByTestId("scope-group-edit-labs")).toBeNull();
   });
 
-  it.each([
-    { why: "the viewer can't edit it", admin: true, fields: { canEdit: false } },
-    { why: "a member can't share a private group with the org", admin: false, fields: { visibility: "private" as const } },
-    { why: "everything of theirs in it is already shared", admin: true, fields: { memberIds: ["landing"] } },
-  ])("offers no Share when $why", ({ admin, fields }) => {
-    state.admin = admin;
-    state.groups = [{ ...labs, ...fields }];
-    switcherWithEditor();
+  it("has no Share where the folder belongs to no organization", () => {
+    state.groups = [{ ...labs, orgId: null }];
+    render(<ScopeSwitcherDialog open onClose={() => {}} pathname="/" />);
     expect(screen.queryByTestId("scope-group-share-labs")).toBeNull();
+  });
+});
+
+describe("sharing a project from its row", () => {
+  beforeEach(memberWorld);
+
+  it("opens the Share dialog in the switcher's place, and closing it closes the switcher", () => {
+    const onClose = vi.fn();
+    render(<ScopeSwitcherDialog open onClose={onClose} pathname="/" />);
+    // The viewer's own project has Share; a teammate's doesn't.
+    expect(screen.queryByTestId("scope-project-share-design")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Share notes" }));
+    expect(screen.getByTestId("share-dialog")).toHaveAttribute("data-project", "notes");
+    expect(screen.queryByTestId("scope-switcher")).toBeNull();
+    // The row was not picked underneath, and the overlay stays for the dialog.
+    expect(state.navigate).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "close the dialog" }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("offers no Share where its host opens no dialog", () => {
+    panel();
+    expect(screen.queryByTestId("scope-project-share-notes")).toBeNull();
   });
 });

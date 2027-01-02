@@ -26,8 +26,15 @@ func userEvent(kind, userID string) core.ConnectionEvent {
 	return core.ConnectionEvent{Kind: kind, UserID: userID, Actor: ActorUser(userID)}
 }
 
-func workerEvent(kind, userID string) core.ConnectionEvent {
-	return core.ConnectionEvent{Kind: kind, UserID: userID, Actor: ActorWorker}
+// workerEvent is what the worker did to conn by itself (renewing its token): on
+// a person's own connection that is theirs, and on an organization's nobody's,
+// not the admin's who once connected it.
+func workerEvent(kind string, conn *core.Connection) core.ConnectionEvent {
+	ev := core.ConnectionEvent{Kind: kind, Actor: ActorWorker}
+	if conn.OwnerKind != core.ConnectionOwnerOrg {
+		ev.UserID = conn.UserID
+	}
+	return ev
 }
 
 // eventLog is the append-only audit sink. Appending a "used" event must never
@@ -36,8 +43,11 @@ type eventLog interface {
 	AppendConnectionEvent(ctx context.Context, ev core.ConnectionEvent) error
 }
 
+// appendBestEffort outlives the caller's request, but not auditInsertTimeout.
 func appendBestEffort(ctx context.Context, log eventLog, ev core.ConnectionEvent) {
-	if err := log.AppendConnectionEvent(context.WithoutCancel(ctx), ev); err != nil {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditInsertTimeout)
+	defer cancel()
+	if err := log.AppendConnectionEvent(ctx, ev); err != nil {
 		slog.WarnContext(ctx, "connection audit event not recorded", "kind", ev.Kind, "connection_id", ev.ConnectionID, "error", err)
 	}
 }
@@ -53,6 +63,9 @@ func appendBestEffort(ctx context.Context, log eventLog, ev core.ConnectionEvent
 // themselves, an admin acting through a credential an agent can hold
 // included. A non-member is refused, and a membership lookup that cannot
 // answer is CodeUnavailable, never a wider view.
+//
+// A deleted connection of the org keeps its history for those who see all of
+// it; to anyone else, and for a personal connection, it is not found.
 func (s *Service) QueryEvents(ctx context.Context, userID, orgID string, f core.ConnectionEventFilter) ([]core.ConnectionEvent, error) {
 	if orgID == "" {
 		if _, err := s.store.GetConnection(ctx, userID, f.ConnectionID); err != nil {
@@ -63,8 +76,10 @@ func (s *Service) QueryEvents(ctx context.Context, userID, orgID string, f core.
 		if err := requireOrgMember(ctx, userID, orgID); err != nil {
 			return nil, err
 		}
-		if _, err := s.store.GetOwnedConnection(ctx, core.OrgConnectionOwner(orgID), f.ConnectionID); err != nil {
-			return nil, mapStoreErr(err)
+		owner := core.OrgConnectionOwner(orgID)
+		_, gone := s.store.GetOwnedConnection(ctx, owner, f.ConnectionID)
+		if gone != nil && !isNotFound(gone) {
+			return nil, mapStoreErr(gone)
 		}
 		f.UserID = userID
 		switch err := authz.RequireOrgAdmin(ctx, userID, orgID); {
@@ -72,6 +87,18 @@ func (s *Service) QueryEvents(ctx context.Context, userID, orgID string, f core.
 			f.UserID = ""
 		case errors.Is(err, authz.ErrMembershipUnavailable):
 			return nil, &Error{Code: CodeUnavailable, Message: "could not check your role in the organization; try again", Err: err}
+		}
+		if gone != nil {
+			existed := false
+			if f.UserID == "" {
+				var err error
+				if existed, err = s.store.OwnedConnectionExists(ctx, owner, f.ConnectionID); err != nil {
+					return nil, mapStoreErr(err)
+				}
+			}
+			if !existed {
+				return nil, mapStoreErr(gone)
+			}
 		}
 	}
 	evs, err := s.store.QueryConnectionEvents(ctx, f)

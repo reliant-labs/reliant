@@ -537,7 +537,7 @@ function MobileNewChatDraft({
   const groupChoices = groupRows.map(({ group: { id, name }, members, label }) => ({
     value: `${GROUP_CHOICE}${id}`,
     label: name,
-    description: ["Group", members.map((m) => m.name).join(", "), label.text].filter(Boolean).join(" · "),
+    description: ["Folder", members.map((m) => m.name).join(", "), label.text].filter(Boolean).join(" · "),
     disabled: label.blocked && id !== groupId,
   }));
   const pickScope = (value: string) => {
@@ -610,7 +610,7 @@ function MobileNewChatDraft({
       trackSendBlocked("project_not_on_machine");
       throw new Error(placementBlock);
     }
-    if (groupBlock || groupLoading) throw new Error(groupBlock ?? "The group is still loading");
+    if (groupBlock || groupLoading) throw new Error(groupBlock ?? "The folder is still loading");
     creatingRef.current = true;
     setIsCreating(true);
     setError("");
@@ -758,10 +758,10 @@ function MobileNewChatDraft({
           <div data-testid="mobile-new-chat-project">
           <MobileCardGroup>
             <MobileSelectRow
-              label={onGroup ? "Group" : "Project"}
+              label={onGroup ? "Folder" : "Project"}
               description={
                 onGroup
-                  ? groupChoices.find((choice) => choice.value === `${GROUP_CHOICE}${groupId}`)?.description.replace(/^Group · /, "")
+                  ? groupChoices.find((choice) => choice.value === `${GROUP_CHOICE}${groupId}`)?.description.replace(/^Folder · /, "")
                   : currentChoice?.description
               }
               value={onGroup ? (group ? `${GROUP_CHOICE}${group.id}` : "") : currentProject.id}

@@ -41,7 +41,8 @@ import (
 //
 // Within a run, a sub-agent's own budget lasts until it has finished: when its
 // loop runs again, for a message, after a passing error or because it is resumed
-// after a failure, it goes on with what is left of it.
+// after a failure, it goes on with what is left of it. One that has stopped takes
+// it along when the run continues as one that resumes stopped agents.
 
 // loopBudgetChangeID gates enforcing a loop's budget (workflow.GetVersion),
 // asked once when a loop that sets one starts: a run recorded by a worker that
@@ -52,6 +53,17 @@ const loopBudgetChangeID = "loop-budget"
 // on a used-up budget (workflow.GetVersion), asked only where it changes what
 // the run does: a history recorded before it replays as it was.
 const budgetHoldsForRestartsChangeID = "budget-holds-for-restarts"
+
+// stoppedAgentKeepsBudgetChangeID gates a run taking over the budgets its
+// predecessor's stopped sub-agents set themselves (workflow.GetVersion), asked
+// only where there are any (SpawnHandoff.OwnBudgets, and from then on
+// LoopBudgetState.ParentThread). A worker that predates the fields ignores them,
+// and the history it records replays as it was.
+const stoppedAgentKeepsBudgetChangeID = "stopped-agent-keeps-own-budget"
+
+func stoppedAgentKeepsBudget(ctx workflow.Context) bool {
+	return workflow.GetVersion(ctx, stoppedAgentKeepsBudgetChangeID, workflow.DefaultVersion, 1) != workflow.DefaultVersion
+}
 
 func budgetHoldsForRestarts(ctx workflow.Context) bool {
 	return workflow.GetVersion(ctx, budgetHoldsForRestartsChangeID, workflow.DefaultVersion, 1) != workflow.DefaultVersion
@@ -85,6 +97,10 @@ type LoopBudgetState struct {
 	// Spawn is the tool call of the sub-agent whose loop this is, "" for a loop
 	// of the run itself.
 	Spawn string `json:"spawn,omitempty"`
+	// ParentThread is the thread of the agent that started that sub-agent, for
+	// a budget that one took along when it was stopped. What this loop runs
+	// under is looked up from there where Parent names none of this run.
+	ParentThread string `json:"parent_thread,omitempty"`
 }
 
 // budgetMeter is one running loop's budget.
@@ -609,14 +625,48 @@ func (t *ChildWorkflowTracker) budgetHandoff() []LoopBudgetState {
 	return out
 }
 
-func (t *ChildWorkflowTracker) seedBudgets(states []LoopBudgetState) {
+func (t *ChildWorkflowTracker) seedBudgets(ctx workflow.Context, states []LoopBudgetState) {
 	for _, state := range states {
 		m := &budgetMeter{LoopBudgetState: state}
-		if state.Parent != "" {
+		switch {
+		case state.ParentThread != "" && stoppedAgentKeepsBudget(ctx):
+			m.parent = t.budgetScopeOfStopped(state)
+		case state.Parent != "":
 			m.parent = &budgetScope{find: func() *budgetMeter { return t.budgetNamed(state.Parent) }}
 		}
 		t.budgets = append(t.budgets, m)
 	}
+}
+
+// withOwnBudgets is handoffs, each with the budgets that stopped sub-agent set
+// itself. A run's own record of its agents stays as it is.
+func (t *ChildWorkflowTracker) withOwnBudgets(handoffs []SpawnHandoff) []SpawnHandoff {
+	out := slices.Clone(handoffs)
+	for i := range out {
+		for _, m := range t.spawnBudgets(out[i].ToolCallID) {
+			out[i].OwnBudgets = append(out[i].OwnBudgets, m.LoopBudgetState)
+		}
+	}
+	return out
+}
+
+// seedOwnBudgets restores the budgets the stopped sub-agent h set itself. What
+// it uses also counts where this run has it run.
+func (t *ChildWorkflowTracker) seedOwnBudgets(ctx workflow.Context, h SpawnHandoff) {
+	if len(h.OwnBudgets) == 0 || !stoppedAgentKeepsBudget(ctx) {
+		return
+	}
+	for _, state := range h.OwnBudgets {
+		state.ParentThread = h.ParentThread
+		t.budgets = append(t.budgets, &budgetMeter{LoopBudgetState: state, parent: t.budgetScopeOfStopped(state)})
+	}
+}
+
+// budgetScopeOfStopped is what a budget that a stopped sub-agent took along runs
+// under: the one it did before, else what is above its parent now. That is
+// looked up when the sub-agent runs again, and its parent is running then.
+func (t *ChildWorkflowTracker) budgetScopeOfStopped(state LoopBudgetState) *budgetScope {
+	return t.spawnBudgetScope(SpawnHandoff{Budget: state.Parent, ParentThread: state.ParentThread})
 }
 
 func (t *ChildWorkflowTracker) budgetNamed(key string) *budgetMeter {

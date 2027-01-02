@@ -54,6 +54,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/locks"
 	reliantconfig "github.com/reliant-labs/reliant/internal/projectconfig"
+	"github.com/reliant-labs/reliant/internal/projectfacts"
 	"github.com/reliant-labs/reliant/internal/secretlisting"
 	"github.com/reliant-labs/reliant/internal/workflowcarry"
 
@@ -788,7 +789,7 @@ func NewChangeController(d ChangeControllerDeps) tools.ChangeController {
 		return nil
 	}
 	return changetools.NewInstrumented(changetools.Deps{
-		Projects:     store.NewProjectExtStore(d.DB),
+		Projects:     projectfacts.NewAppReads(d.DB),
 		ControlPlane: d.ControlPlane,
 	})
 }

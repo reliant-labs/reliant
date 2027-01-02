@@ -55,7 +55,7 @@ vi.mock("../../../hooks/chat-member-queries", () => ({ useChatMembers: () => ({ 
 vi.mock("../NoMachine", () => ({ NoMachinePill: () => null }));
 vi.mock("../WorkspaceRecoveryMenuItems", () => ({ WorkspaceRecoveryMenuItems: () => null }));
 vi.mock("../MoveChatToProjectDialog", () => ({ MoveChatToProjectDialog: () => null }));
-vi.mock("../../Sharing/ShareChatDialog", () => ({ ShareChatDialog: () => null }));
+vi.mock("../../Sharing/ShareDialog", () => ({ ShareDialog: () => null }));
 
 const { ChatHeader } = await import("../ChatHeader");
 

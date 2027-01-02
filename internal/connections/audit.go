@@ -20,11 +20,13 @@ import (
 //     host and method and NEVER the path, query, headers or body (a path can
 //     carry a record id, a query string a person's data); the response status
 //     is filled in afterwards, best-effort, by Observe;
-//   - "denied" when a use is refused (a host the credential may not reach).
+//   - "denied" when a use is refused (a host the credential may not reach, or
+//     before there is a credential: refusals.go).
 //
 // What a "denied" row means: the CONNECTION'S OWN policy refused the use or the
-// request (its host list, its grants). A refusal by anything outside the
-// connection is not audited: the runner's start-host pin (a redirect or
+// request (its host list, its grants), or a member of the organization it
+// belongs to named it outside that organization. A refusal by anything outside
+// the connection is not audited: the runner's start-host pin (a redirect or
 // pagination link to a second host), checkURL (a scheme or a host outside the
 // integration's own list), and netguard's address check all refuse a request
 // before it reaches the credential, so the audit has no row for them. A host
@@ -133,8 +135,6 @@ func auditDenied(ctx context.Context, sink eventLog, connectionID string, ev cor
 	ev.Kind, ev.ConnectionID = core.ConnectionEventDenied, connectionID
 	ev.Outcome, ev.Reason = core.ConnectionOutcomeDenied, reason
 	ev.Host = auditHost(host)
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditInsertTimeout)
-	defer cancel()
 	appendBestEffort(ctx, sink, ev)
 }
 
@@ -167,6 +167,7 @@ func newResolvedAudit(sink auditSink, conn *core.Connection, use core.Connection
 		base: core.ConnectionEvent{
 			ConnectionID: conn.ID, UserID: use.UserID, RunID: use.RunID, NodeID: use.NodeID,
 			ToolCallID: use.ToolCallID, Actor: use.Actor, GrantID: use.GrantID, Principal: use.Principal,
+			ChatID: use.ChatID,
 		},
 	}
 }

@@ -606,7 +606,7 @@ export function NewChatView({
     if (groupBlock) {
       // More projects than a group chat takes is not something missing.
       if (groupProjects.length <= 11) trackSendBlocked(noMachine ? "no_machine" : "project_not_on_machine");
-      toast.error("Can't start this group chat here", { description: groupBlock });
+      toast.error("Can't start this folder chat here", { description: groupBlock });
       return;
     }
     if ((!content.trim() && !attachmentIds?.length) || isCreating) return;
@@ -960,7 +960,7 @@ export function NewChatView({
                 )}
 
                 {/* Workspaces are checkouts on a machine; a chat with no
-                    machine has none to pick, and a group chat runs in its
+                    machine has none to pick, and a folder chat runs in its
                     primary's main checkout, which the server picks. */}
                 {!noMachine && !onGroup && (
                 <>
