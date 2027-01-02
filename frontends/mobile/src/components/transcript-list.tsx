@@ -56,6 +56,7 @@ export function TranscriptList({
   older,
   empty,
   header,
+  onReplyToPart,
   onBranch,
   onOpenThread,
   onNavigationChange,
@@ -78,6 +79,8 @@ export function TranscriptList({
   header?: ReactElement;
   /** What branches from this row's message, if it can be branched from. */
   onBranch?: (row: TranscriptRow) => (() => void) | undefined;
+  /** What quotes part of this row’s message, if it can be answered. */
+  onReplyToPart?: (row: TranscriptRow) => (() => void) | undefined;
   onOpenThread?: OpenAgentThread;
   onNavigationChange?: (id: string, navigation: TranscriptNavigation | null) => void;
 }) {
@@ -339,6 +342,7 @@ export function TranscriptList({
                 time={time}
                 text={item.prose}
                 trailing={isYou}
+                onReplyToPart={onReplyToPart?.(item)}
                 onBranch={onBranch?.(item)}
               />
             ) : null}

@@ -2,6 +2,8 @@ import type { JsonValue } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { isLocalOnlyMessageId } from "@reliantlabs/sdk/client";
+import { withQuote } from "@reliantlabs/app-core/quote-reply";
+import { isFromAgent } from "@reliantlabs/app-core/transcript-message";
 import {
   useCallback,
   useEffect,
@@ -10,9 +12,10 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ComponentRef,
   type ReactNode,
 } from "react";
-import { StyleSheet, Text, TextInput, View } from "react-native";
+import { Keyboard, StyleSheet, Text, TextInput, View } from "react-native";
 import { ApprovalService } from "../gen/reliant/v1/approval_pb";
 import { ChatAccessLevel, ChatActivity, type Chat } from "../gen/reliant/v1/chat_pb";
 import { activityLabel } from "../lib/agent-history";
@@ -42,6 +45,7 @@ import { ComposerOptions, type ModelSelection } from "./composer-options";
 import { NativeIconButton } from "./native-icon";
 import { ActiveSpawnRoster } from "./spawn-activity";
 import { QueuedMessages } from "./queued-messages";
+import { ReplyToPartSheet } from "./reply-to-part-sheet";
 import {
   TranscriptList,
   type TranscriptListHandle,
@@ -150,6 +154,8 @@ function Transcript({
   const status = useSyncExternalStore(session.subscribe, session.getConnectionStatus);
   const error = useSyncExternalStore(session.subscribe, session.getError);
   const [text, setText] = useState("");
+  const composer = useRef<ComponentRef<typeof TextInput>>(null);
+  const [replyTo, setReplyTo] = useState<{ open: boolean; text: string }>();
   const list = useRef<TranscriptListHandle>(null);
   const [model, setModel] = useState<(ModelSelection & { workflow: string }) | null>(null);
   const [options, setOptions] = useState<{
@@ -451,15 +457,31 @@ function Transcript({
     }
   }
 
+  function addQuote(markdown: string) {
+    pendingSend.current = null;
+    setText(withQuote(text, markdown));
+  }
+  function focusComposer() {
+    composer.current?.focus();
+    composer.current?.setSelection?.(text.length, text.length);
+  }
+
+  // Streaming is keyed by thread, so compare the messages themselves.
+  const liveIds = useMemo(
+    () => new Set(Object.values(state.streaming).map(({ id }) => id)),
+    [state.streaming],
+  );
   // Only its owner can branch a chat, from a message the server holds.
   const canBranch = canConfigure && !current.generalChat;
-  const savedIds = useMemo(() => {
-    // Streaming is keyed by thread, so compare the messages themselves.
-    const live = new Set(Object.values(state.streaming).map(({ id }) => id));
-    return new Set(
-      state.messages.flatMap(({ id }) => (isLocalOnlyMessageId(id) || live.has(id) ? [] : [id])),
-    );
-  }, [state.messages, state.streaming]);
+  const savedIds = useMemo(
+    () =>
+      new Set(
+        state.messages.flatMap(({ id }) =>
+          isLocalOnlyMessageId(id) || liveIds.has(id) ? [] : [id],
+        ),
+      ),
+    [state.messages, liveIds],
+  );
   if (accessLost) {
     return (
       <View style={styles.conversation}>
@@ -509,6 +531,18 @@ function Transcript({
             <Text style={[styles.empty, { color: colors.quiet }]}>No messages yet.</Text>
           ) : undefined
         }
+        onReplyToPart={
+          // A draft being sent is cleared once it is, and its quote with it.
+          canWrite && !sending
+            ? (row) =>
+                isFromAgent(row) || liveIds.has(row.messageId)
+                  ? undefined
+                  : () => {
+                      Keyboard.dismiss();
+                      setReplyTo({ open: true, text: row.prose });
+                    }
+            : undefined
+        }
         onBranch={
           onBranch && canBranch
             ? ({ messageId }) =>
@@ -518,6 +552,15 @@ function Transcript({
         onOpenThread={onOpenThread}
         onNavigationChange={onTranscriptNavigationChange}
       />
+      {replyTo ? (
+        <ReplyToPartSheet
+          visible={replyTo.open}
+          text={replyTo.text}
+          onClose={() => setReplyTo({ ...replyTo, open: false })}
+          onReply={addQuote}
+          onReplied={focusComposer}
+        />
+      ) : null}
       {transcriptJumpControls}
       {!current.viewerAccess ? (
         <ChatActions
@@ -622,6 +665,7 @@ function Transcript({
                 }}
               >
                 <TextInput
+                  ref={composer}
                   accessibilityLabel="Message"
                   placeholder="Describe a task…"
                   placeholderTextColor={colors.quiet}
