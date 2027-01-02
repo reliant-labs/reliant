@@ -1,4 +1,4 @@
-package cmd
+package usercmd
 
 import (
 	"context"
@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn/cliconntest"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 )
@@ -57,7 +58,7 @@ func (f *triggerListFilter) ListTriggers(_ context.Context, r *connect.Request[r
 // project: an agent listing triggers from its scratch directory made the
 // directory a project in the owner's account (2026-12-15).
 func TestTriggerList_FindsTheFoldersProjectNeverCreatesOne(t *testing.T) {
-	isolateCLI(t)
+	cliconntest.Isolate(t)
 	root := t.TempDir()
 	repoDir, scratch := filepath.Join(root, "repo"), filepath.Join(root, "scratch")
 	for _, d := range []string{repoDir, scratch} {
@@ -70,15 +71,14 @@ func TestTriggerList_FindsTheFoldersProjectNeverCreatesOne(t *testing.T) {
 	mux.Handle(reliantv1connect.NewTriggerServiceHandler(triggers))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	loginFor(t, srv.URL, fakeLoginToken)
+	cliconntest.LoginFor(t, srv.URL, fakeLoginToken)
 	t.Setenv(cliconn.EnvServerURL, srv.URL)
-	h := &superviseHarness{server: srv}
 
 	t.Chdir(scratch)
-	_, stderr, err := h.run(t, "", "trigger", "list")
+	_, stderr, err := execute(t, "trigger", "list")
 	require.NoError(t, err, stderr)
 	t.Chdir(repoDir)
-	_, stderr, err = h.run(t, "", "trigger", "list")
+	_, stderr, err = execute(t, "trigger", "list")
 	require.NoError(t, err, stderr)
 
 	assert.Zero(t, projects.creates, "listing triggers created a project")
