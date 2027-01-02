@@ -3,6 +3,7 @@ package project_group
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -182,6 +183,13 @@ func (s *Service) memberList(ctx context.Context, userID, org string, ids []stri
 	return readable, nil
 }
 
+// readsToChange is authz's readsMember for a change to a folder: one of
+// members is read as the caller's own or as shared with the org. Being named
+// on a project shows the folder holding it and gives no say in it.
+func readsToChange(members []projectgroups.Member) bool {
+	return slices.ContainsFunc(members, func(m projectgroups.Member) bool { return !m.NamedOnly })
+}
+
 // resolveOne resolves one group's members for the caller.
 func (s *Service) resolveOne(ctx context.Context, userID string, g *core.ProjectGroup) ([]projectgroups.Member, error) {
 	resolved, err := s.deps.Members.Resolve(ctx, userID, []*core.ProjectGroup{g})
@@ -205,7 +213,7 @@ func groupProto(ctx context.Context, userID string, g *core.ProjectGroup, member
 		TagRule:          []string{}, //nolint:staticcheck // SA1019: a stored rule is still answered.
 		MemberProjectIds: make([]string, 0, len(members)),
 		MemberCount:      int32(len(members)),
-		CanEdit:          authz.ProjectGroupEditDenial(ctx, userID, g, len(members) > 0) == nil,
+		CanEdit:          authz.ProjectGroupEditDenial(ctx, userID, g, readsToChange(members)) == nil,
 		CreatedAt:        g.CreatedAt.UTC().Format(time.RFC3339),
 		UpdatedAt:        g.UpdatedAt.UTC().Format(time.RFC3339),
 

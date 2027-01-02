@@ -99,5 +99,5 @@ func liveProjectResource(p *core.Project) resource {
 	if p == nil {
 		return resource{}
 	}
-	return resource{present: true, ownerUserID: p.UserID, orgID: orgOf(p.OrgID), visibility: p.Visibility}
+	return resource{present: true, ownerUserID: p.UserID, orgID: orgOf(p.OrgID), visibility: p.Visibility, projectID: p.ID}
 }

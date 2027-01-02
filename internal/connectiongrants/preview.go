@@ -356,5 +356,5 @@ func (s *Service) mayReadCatalog(ctx context.Context, caller string, conn *core.
 		return false
 	}
 	access, err := authz.ReadProjectAccess(authz.WithViewerReads(ctx), caller, proj)
-	return err == nil && access != authz.AccessNone
+	return err == nil && readsProjectDefinitions(access, proj)
 }

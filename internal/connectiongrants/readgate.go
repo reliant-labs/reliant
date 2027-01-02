@@ -116,7 +116,15 @@ func (s *Service) gateProjectRoot(ctx context.Context, caller string, conn *core
 		return svcerr.NotFound("workflow")
 	}
 	access, derr := authz.ReadProjectAccess(authz.WithViewerReads(ctx), caller, proj)
-	return s.mayReadWorkflow(ctx, conn, p, proj.UserID, derr == nil && access != authz.AccessNone)
+	return s.mayReadWorkflow(ctx, conn, p, proj.UserID, derr == nil && readsProjectDefinitions(access, proj))
+}
+
+// readsProjectDefinitions reports whether access, a decided read of proj,
+// reaches what the project defines (its workflows and presets) for a
+// connection's purposes. Being named on the project is not enough: that reads
+// the project and the chats that follow it, and asks no connection for it.
+func readsProjectDefinitions(access authz.Access, proj *core.Project) bool {
+	return access != authz.AccessNone && !authz.ReadsProjectByGrantOnly(access, proj)
 }
 
 // sameOwner is whether something owned by userID in org belongs with conn: an
@@ -254,7 +262,7 @@ func (s *Service) gateProjectHint(ctx context.Context, a Access, conn *core.Conn
 		return err
 	}
 	access, derr := authz.ReadProjectAccess(authz.WithViewerReads(ctx), a.Caller, proj)
-	if derr != nil || access == authz.AccessNone || !s.sameOwner(ctx, conn, proj.OrgID, proj.UserID) {
+	if derr != nil || !readsProjectDefinitions(access, proj) || !s.sameOwner(ctx, conn, proj.OrgID, proj.UserID) {
 		return svcerr.NotFound("project")
 	}
 	return nil
