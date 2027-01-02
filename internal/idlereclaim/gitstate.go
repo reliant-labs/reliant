@@ -242,7 +242,9 @@ func removableWorktree(ctx context.Context, wt string, stripped map[string]bool)
 // which git records), q.InUse checks both paths once nothing can reach it by
 // its old name, and only then `git worktree remove` (never --force) deletes
 // it. git refuses a worktree that is dirty or locked, so a change made since
-// it was checked is not lost. A failed check or removal moves it back.
+// it was checked is not lost. A failed check or removal moves it back; the
+// older worktree reap, which locks worktrees while it runs, is kept out until
+// then, and a worktree of a repository it runs over waits for the next pass.
 func removeWorktree(ctx context.Context, wt string, q worktreereclaim.Quarantine) error {
 	if q.InUse == nil || q.Trash == "" {
 		return errors.New("no quarantine for the removal")
@@ -251,6 +253,11 @@ func removeWorktree(ctx context.Context, wt string, q worktreereclaim.Quarantine
 	if common == "" {
 		return fmt.Errorf("the repository of %s cannot be found", wt)
 	}
+	release, err := worktreereclaim.HoldReap(common)
+	if err != nil {
+		return err
+	}
+	defer release()
 	if err := os.MkdirAll(q.Trash, 0o700); err != nil {
 		return err
 	}
@@ -258,7 +265,7 @@ func removeWorktree(ctx context.Context, wt string, q worktreereclaim.Quarantine
 	if _, err := git(ctx, common, "worktree", "move", wt, parked); err != nil {
 		return err
 	}
-	err := q.InUse(ctx, []string{wt, parked})
+	err = q.InUse(ctx, []string{wt, parked})
 	if err == nil {
 		if _, err = git(ctx, common, "worktree", "remove", parked); err == nil {
 			return nil
