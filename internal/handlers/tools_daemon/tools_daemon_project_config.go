@@ -587,12 +587,17 @@ func (s *Service) ensureOwnedProjectForPath(ctx context.Context, conn *daemonCon
 			return nil, fmt.Errorf("failed to create discovered project %s: %w", path, lost.err)
 		}
 		project, err = s.deps.Projects.GetProjectByPathAndUserInScope(ctx, path, conn.userID, scope)
-		if err != nil {
+		remote := discoveredRemote(discovered)
+		otherCode := err == nil && holdsOtherCode(project, remote)
+		if err != nil || otherCode {
 			// Or the winner was another machine's discovery of the same
 			// repository at its own path, whose remote_url this create's
 			// collided with: this folder joins it, as it would have had the
 			// winner committed first.
-			project, err = s.joinLostRepositoryRace(ctx, conn, discoveredRemote(discovered), scope)
+			project, err = s.joinLostRepositoryRace(ctx, conn, remote, scope)
+		}
+		if otherCode && err == nil && project == nil {
+			return nil, errProjectPathOtherRepository
 		}
 		if err != nil || project == nil {
 			return nil, fmt.Errorf("failed to create discovered project %s: %w", path, lost.err)
@@ -661,6 +666,11 @@ func (e *lostProjectCreateError) Unwrap() error { return e.err }
 // project the machine has no checkout record of: the one created, or the
 // user's project found by its creation path that the machine has none of.
 //
+// A creation path match is not taken when the machine has no record of the
+// project and reports the folder as another repository's (holdsOtherCode): the
+// folder may still join the project of its own repository, and otherwise is
+// nobody's (errProjectPathOtherRepository).
+//
 // Every match, and the project created, is in the machine's org (scope; its
 // owner's default org's when the machine's org is not known): the same path
 // may be a project in each of the user's orgs, and a machine holds only its
@@ -691,20 +701,33 @@ func (s *Service) resolveProjectForPath(ctx context.Context, conn *daemonConnect
 		return nil, false, errProjectDetached
 	}
 
+	// The repository the folder is a checkout of, "" when the daemon did
+	// not say: a snapshot or delta, or a daemon older than
+	// DiscoveredProject.remote_url.
+	remote := discoveredRemote(discovered)
+
 	project, err := s.deps.Projects.GetProjectByPathAndUserInScope(ctx, path, conn.userID, scope)
 	if err == nil && project != nil && detached.project(project.ID) {
 		// Found by its creation path, but the user detached it from this
 		// machine (at another path, or this one).
 		return nil, false, errProjectDetached
 	}
+	// The path is taken by a project whose repository this folder is not:
+	// no project can be created here (UNIQUE (org, user_id, path)).
+	pathTaken := false
 	if err == nil {
 		held, err := s.machineHoldsProject(ctx, conn, project.ID)
 		if err != nil {
 			return nil, false, err
 		}
-		return project, !held, nil
-	}
-	if !isNotFoundErr(err) {
+		if held || !holdsOtherCode(project, remote) {
+			return project, !held, nil
+		}
+		logging.InfoContext(ctx, LOG_PREFIX_TOOLS_DAEMON+" A discovered folder at a project's path is a checkout of another repository; not taking it for the project's",
+			"projectID", project.ID, "daemonID", conn.daemonID, "projectPath", path,
+			"projectRemote", gitremote.Redacted(deref(project.RemoteURL)), "folderRemote", gitremote.Redacted(remote))
+		pathTaken = true
+	} else if !isNotFoundErr(err) {
 		return nil, false, err
 	}
 
@@ -727,7 +750,6 @@ func (s *Service) resolveProjectForPath(ctx context.Context, conn *daemonConnect
 	// so the SSH form one machine reports and the HTTPS form another does
 	// are one repository. A daemon older than DiscoveredProject.remote_url
 	// reports none, and its folder is resolved by path alone, as before.
-	remote := discoveredRemote(discovered)
 	var remoteClaimed bool
 	if remote != "" {
 		joined, claimed, err := s.repositoryProjectToJoin(ctx, conn, remote, scope, detached)
@@ -738,6 +760,9 @@ func (s *Service) resolveProjectForPath(ctx context.Context, conn *daemonConnect
 			return joined, true, nil
 		}
 		remoteClaimed = claimed
+	}
+	if pathTaken {
+		return nil, false, errProjectPathOtherRepository
 	}
 
 	// A folder whose project the user deleted stays theirs to recreate:
@@ -800,6 +825,19 @@ func (s *Service) resolveProjectForPath(ctx context.Context, conn *daemonConnect
 // one, nothing is recorded for it, and the config watcher still reporting it
 // is told to stop.
 var errProjectPathDismissed = fmt.Errorf("the project at this path was deleted: %w", errProjectDetached)
+
+// errProjectPathOtherRepository is resolveProjectForPath's answer for a
+// folder at a project's path that is a checkout of another repository, which
+// this machine has no project to join for. Quiet, like a detached one: nothing
+// is recorded for it and it is not watched.
+var errProjectPathOtherRepository = fmt.Errorf("the folder at this project's path is another repository: %w", errProjectDetached)
+
+// holdsOtherCode reports whether a folder whose origin is remote is definitely
+// not a checkout of project's repository. Only for a checkout not yet on
+// record: an existing one is never judged by its remote.
+func holdsOtherCode(project *db.Project, remote string) bool {
+	return project != nil && gitremote.DifferentRepository(deref(project.RemoteURL), remote)
+}
 
 // pathDismissed reports whether the connection's user deleted a project at
 // path in the org a project created for it would be in: the machine's, or
