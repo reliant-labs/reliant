@@ -56,7 +56,7 @@ func (w *linkWorld) version(app string) int {
 func TestAppAudienceIsMarkedBySharingAProject(t *testing.T) {
 	t.Parallel()
 	w := audienceWorld(t)
-	share := core.ShareChange{Kind: core.ShareResourceProject, ResourceID: "p", OrgID: linkOrg, OwnerUserID: linkOwner, ActorUserID: linkOwner, Action: core.ShareActionShare}
+	share := core.ShareChange{Kind: core.ShareKindProject, ResourceID: "p", OrgID: linkOrg, OwnerUserID: linkOwner, ActorUserID: linkOwner, Action: core.ShareActionShare}
 
 	changed, err := store.ApplyShareChange(context.Background(), w.env.ORM, share)
 	require.NoError(t, err)
@@ -205,7 +205,7 @@ func TestAppAudienceMarksConcurrentChangesWithoutDeadlock(t *testing.T) {
 }
 
 // A person removed while an app is being linked to the project: the removal's
-// mark waits for the link, so it sees the new app. Without that wait the app
+// mark waits for the link's, so it sees the new app. Without that wait the app
 // could be sent with the removed person still on it, and never marked again.
 func TestAppAudienceRemovalWaitsForALinkBeingWritten(t *testing.T) {
 	t.Parallel()
@@ -214,8 +214,9 @@ func TestAppAudienceRemovalWaitsForALinkBeingWritten(t *testing.T) {
 	link, err := w.env.SQL.BeginTx(ctx, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = link.Rollback() })
-	// What every writer of a link does first (lockAppLinkTarget).
-	_, err = link.Exec(`SELECT 1 FROM projects WHERE id = 'p' FOR SHARE`)
+	// The link's trigger is deferred to commit; fired at the insert here, it
+	// holds the transaction at the point of committing.
+	_, err = link.Exec(`SET CONSTRAINTS app_audience_link_added_or_removed IMMEDIATE`)
 	require.NoError(t, err)
 	_, err = link.Exec(`INSERT INTO project_hosted_apps (org_id, app_name, hosted_app_id, project_id, linked_by) VALUES ($1, 'cart', 'app-2', 'p', 'name')`, linkOrg)
 	require.NoError(t, err)

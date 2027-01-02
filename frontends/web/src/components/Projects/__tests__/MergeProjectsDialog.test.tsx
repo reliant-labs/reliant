@@ -16,7 +16,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { HostedAppsState, ProjectInstallState, ProjectMergeBlockerKind, ProjectSchema } from "@/gen/reliant/v1/project_pb";
+import { HostedAppsState, ProjectAppLink, ProjectInstallState, ProjectMergeBlockerKind, ProjectSchema } from "@/gen/reliant/v1/project_pb";
 import { setTransport } from "@/lib/connect";
 import { mockTransport, renderWithTransport } from "@/lib/test-utils";
 import { catalogFromResponse, type ProjectCatalogRow } from "@/services/projects/catalog";
@@ -47,7 +47,7 @@ function rows(ownedApps: string[] = []): [ProjectCatalogRow, ProjectCatalogRow] 
   const project = (id: string, machine: string) => ({
     project: create(ProjectSchema, { id, name: "shop", path: `/home/me/${id}`, remoteKey: "github.com/acme/shop", orgId: "org-1" }),
     repos: [],
-    apps: id === "p-laptop" ? ownedApps.map((name) => ({ name, owns: true })) : [],
+    apps: id === "p-laptop" ? ownedApps.map((name) => ({ name, repoId: "", subpath: "", link: ProjectAppLink.NOT_HOSTED, owns: true })) : [],
     checkouts: [{ daemonId: `d-${id}`, daemonName: machine, installState: ProjectInstallState.INSTALLED }],
   });
   const catalog = catalogFromResponse({

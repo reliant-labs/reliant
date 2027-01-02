@@ -153,7 +153,7 @@ func (w *world) link(app, appID, project string) {
 
 func (w *world) share(project string, on bool) {
 	w.t.Helper()
-	c := core.ShareChange{Kind: core.ShareResourceProject, ResourceID: project, OrgID: org, OwnerUserID: owner, ActorUserID: owner, Action: core.ShareActionUnshare}
+	c := core.ShareChange{Kind: core.ShareKindProject, ResourceID: project, OrgID: org, OwnerUserID: owner, ActorUserID: owner, Action: core.ShareActionUnshare}
 	if on {
 		c.Action = core.ShareActionShare
 	}
@@ -395,6 +395,7 @@ func TestAChangeIsDueAtOnce(t *testing.T) {
 	w.cp.fail = controlplane.ErrAppAudienceUnreachable
 	w.converge()
 	w.cp.fail = nil
+	w.exec(`UPDATE app_audience_outbox SET next_attempt_at = now() + interval '1 hour'`)
 	assert.Zero(t, w.converge().Attempted, "waiting for its retry")
 
 	w.share("p", true)

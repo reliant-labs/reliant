@@ -15,7 +15,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=85c4142fdd3ed811a9728a376e39d7939f80380682dc6ce28d0c985a439a901d
+// forge:hash=687d8dc27d34e992054abf9561576fc18486c3a673296dc4c00b786c6435095d
 
 // MockService is a test mock for the Service interface.
 //
@@ -68,6 +68,7 @@ type MockService struct {
 	ScheduleAppDeletionForProjectDeleteFunc func(context.Context, ProjectAppDeletionCall) (ProjectAppDeletionResult, error)
 	CancelAppDeletionForProjectRestoreFunc  func(context.Context, ProjectAppDeletionCall) (ProjectAppDeletionResult, error)
 	AdvanceAppPurgeForProjectPurgeFunc      func(context.Context, ProjectAppDeletionCall) (ProjectAppDeletionResult, error)
+	SetAppAudienceFunc                      func(context.Context, AppAudienceStatement) (AppAudienceOutcome, error)
 }
 
 // MintLLMKey records the call and delegates to MintLLMKeyFunc when set.
@@ -446,6 +447,15 @@ func (m *MockService) AdvanceAppPurgeForProjectPurge(ctx context.Context, call P
 		return m.AdvanceAppPurgeForProjectPurgeFunc(ctx, call)
 	}
 	return ProjectAppDeletionResult{}, contractkit.MockNotSet("MockService", "AdvanceAppPurgeForProjectPurge")
+}
+
+// SetAppAudience records the call and delegates to SetAppAudienceFunc when set.
+func (m *MockService) SetAppAudience(ctx context.Context, statement AppAudienceStatement) (AppAudienceOutcome, error) {
+	m.Recorder.Record("SetAppAudience", ctx, statement)
+	if m.SetAppAudienceFunc != nil {
+		return m.SetAppAudienceFunc(ctx, statement)
+	}
+	return "", contractkit.MockNotSet("MockService", "SetAppAudience")
 }
 
 // MockServiceMintLLMKeyCall is one recorded call of MockService.MintLLMKey, one
@@ -1347,6 +1357,26 @@ func (m *MockService) AdvanceAppPurgeForProjectPurgeCalls() []MockServiceAdvance
 		var r MockServiceAdvanceAppPurgeForProjectPurgeCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Call, _ = c.Args[1].(ProjectAppDeletionCall)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceSetAppAudienceCall is one recorded call of MockService.SetAppAudience, one
+// field per parameter.
+type MockServiceSetAppAudienceCall struct {
+	Ctx       context.Context
+	Statement AppAudienceStatement
+}
+
+// SetAppAudienceCalls returns every recorded SetAppAudience call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SetAppAudience").
+func (m *MockService) SetAppAudienceCalls() []MockServiceSetAppAudienceCall {
+	var out []MockServiceSetAppAudienceCall
+	for _, c := range m.Recorder.Calls("SetAppAudience") {
+		var r MockServiceSetAppAudienceCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Statement, _ = c.Args[1].(AppAudienceStatement)
 		out = append(out, r)
 	}
 	return out

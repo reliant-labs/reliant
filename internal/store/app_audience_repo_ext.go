@@ -152,30 +152,40 @@ func SettleGoneAppAudience(ctx context.Context, db orm.Context, orgID, appName s
 // first, and gives up to limit linked apps that have no row one. It heals a
 // copy the control plane lost or a change that was missed. It reports how many
 // it marked.
+//
+// One app per statement: a change of a project locks its apps' rows in name
+// order, and a statement holding two in another order could deadlock it.
 func RemarkAppAudience(ctx context.Context, db orm.Context, age time.Duration, limit int) (int64, error) {
-	stale, err := db.Bun().NewRaw(`SELECT app_audience_mark(org_id, app_name, NULL) FROM (
+	var marked int64
+	// markOne runs a statement that marks at most one app, until it marks
+	// none or limit are marked.
+	markOne := func(query string, args ...any) error {
+		for range limit {
+			res, err := db.Bun().NewRaw(query, args...).Exec(ctx)
+			if err != nil {
+				return fmt.Errorf("mark app audiences again: %w", err)
+			}
+			n, err := res.RowsAffected()
+			if err != nil {
+				return fmt.Errorf("mark app audiences again: %w", err)
+			}
+			if n == 0 {
+				return nil
+			}
+			marked += n
+		}
+		return nil
+	}
+	if err := markOne(`SELECT app_audience_mark(org_id, app_name, NULL) FROM (
 		SELECT org_id, app_name FROM app_audience_outbox
 		 WHERE marked_at < clock_timestamp() - ?0 * interval '1 millisecond'
-		 ORDER BY marked_at LIMIT ?1 FOR UPDATE SKIP LOCKED) stale`, age.Milliseconds(), orm.Arg(limit)).Exec(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("mark app audiences again: %w", err)
+		 ORDER BY marked_at LIMIT 1 FOR UPDATE SKIP LOCKED) stale`, age.Milliseconds()); err != nil {
+		return marked, err
 	}
-	marked, err := stale.RowsAffected()
-	if err != nil {
-		return 0, fmt.Errorf("mark app audiences again: %w", err)
-	}
-	unmarked, err := db.Bun().NewRaw(`SELECT app_audience_mark(org_id, app_name, hosted_app_id) FROM (
+	return marked, markOne(`SELECT app_audience_mark(org_id, app_name, hosted_app_id) FROM (
 		SELECT l.org_id, l.app_name, l.hosted_app_id FROM project_hosted_apps l
 		 WHERE NOT EXISTS (SELECT 1 FROM app_audience_outbox o WHERE o.org_id = l.org_id AND o.app_name = l.app_name)
-		 ORDER BY l.org_id, l.app_name LIMIT ?0) unmarked`, orm.Arg(limit)).Exec(ctx)
-	if err != nil {
-		return marked, fmt.Errorf("mark the linked apps with no row: %w", err)
-	}
-	added, err := unmarked.RowsAffected()
-	if err != nil {
-		return marked, fmt.Errorf("mark the linked apps with no row: %w", err)
-	}
-	return marked + added, nil
+		 ORDER BY l.org_id, l.app_name LIMIT 1) unmarked`)
 }
 
 // AppAudienceBacklog is how many apps are due and how long the oldest of them

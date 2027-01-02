@@ -19,12 +19,15 @@ package appaudience
 
 import (
 	"context"
-	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
 
 	"github.com/reliant-labs/reliant/internal/controlplane"
 )
+
+// BacklogMessage is the line ReportBacklog logs. The control plane's
+// AppAudienceUnsent alert matches it: do not reword it.
+const BacklogMessage = "app audience: unsent changes"
 
 // ControlPlane is the control plane's half (controlplane.Service is one).
 type ControlPlane interface {

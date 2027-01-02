@@ -176,9 +176,9 @@ export function MergeProjectsDialog({ source, target, onClose }: MergeProjectsDi
                     </li>
                   ))}
                 </ul>
-              ) : (
+              ) : apps.length === 0 ? (
                 <p className="text-ui text-muted-foreground">Nothing: {source.name} has no chats, workspaces or checkouts.</p>
-              )}
+              ) : null}
               {apps.length > 0 && (
                 <p className="mt-1.5 text-ui text-muted-foreground text-pretty" data-testid="merge-projects-apps">
                   {apps.length === 1 ? "Its app" : "Its apps"} {listOf(apps)} {apps.length === 1 ? "moves" : "move"} too. Project

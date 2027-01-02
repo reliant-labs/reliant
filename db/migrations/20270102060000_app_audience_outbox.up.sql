@@ -1,4 +1,4 @@
--- forge:backward-compatible — a new table the previous release never reads, and deferred triggers that only write to it at commit (removing a person from a project also locks that project's row then); what the previous release writes is marked, and stays unsent until a release with the sender runs.
+-- forge:backward-compatible — a new table the previous release never reads, and deferred triggers that only write to it at commit, under an advisory lock of their own per project; what the previous release writes is marked, and stays unsent until a release with the sender runs.
 
 -- Migration: app_audience_outbox
 -- Created: 2027-01-02T06:00:00Z
@@ -23,6 +23,12 @@
 -- Every trigger is deferred to commit: the outbox rows are then locked after
 -- every row the change itself locks, so a mark adds no lock order that a writer
 -- could invert.
+--
+-- The triggers of one project take that project's advisory lock before they
+-- mark, so two changes of it commit one after the other, and the second sees
+-- the first: otherwise a person removed while an app is linked to the project
+-- would not be seen by either, and the app could be sent with them still on it
+-- and never marked again.
 SET LOCAL lock_timeout = '5s';
 
 CREATE TABLE app_audience_outbox (
@@ -66,14 +72,20 @@ CREATE FUNCTION app_audience_mark(p_org text, p_app text, p_app_id text) RETURNS
     marked_at       = EXCLUDED.marked_at
 $$;
 
+-- app_audience_lock orders the marks of one project's changes until commit.
+CREATE FUNCTION app_audience_lock(p_project text) RETURNS void LANGUAGE sql AS $$
+  SELECT pg_advisory_xact_lock(hashtextextended('app-audience:' || p_project, 0))
+$$;
+
 -- app_audience_mark_project makes every app of a project due, in name order, so
 -- that two changes never lock two rows in opposite orders. Each statement of a
 -- plpgsql function reads afresh, so it sees a link committed while the change
--- waited for the project's row.
+-- waited for the lock.
 CREATE FUNCTION app_audience_mark_project(p_project text) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE
   l record;
 BEGIN
+  PERFORM app_audience_lock(p_project);
   FOR l IN SELECT org_id, app_name, hosted_app_id FROM project_hosted_apps
            WHERE project_id = p_project ORDER BY org_id, app_name LOOP
     PERFORM app_audience_mark(l.org_id, l.app_name, l.hosted_app_id);
@@ -98,26 +110,14 @@ CREATE CONSTRAINT TRIGGER app_audience_project_changed AFTER UPDATE ON projects
     OR OLD.org_id IS DISTINCT FROM NEW.org_id)
   EXECUTE FUNCTION app_audience_project_changed();
 
--- The people named on a project. The project's row is locked first, in the mode
--- a new link's FOR SHARE waits for: otherwise a removal and a link written at
--- the same time would not see each other, and the app could be sent with the
--- removed person still on it and never marked again.
+-- The people named on a project.
 CREATE FUNCTION app_audience_members_changed() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE
-  changed text;
 BEGIN
-  IF TG_OP = 'DELETE' THEN
-    changed := OLD.project_id;
-  ELSE
-    changed := NEW.project_id;
+  IF TG_OP <> 'INSERT' THEN
+    PERFORM app_audience_mark_project(OLD.project_id);
   END IF;
-  PERFORM 1 FROM projects WHERE id = changed FOR NO KEY UPDATE;
-  PERFORM app_audience_mark_project(changed);
-  IF TG_OP = 'UPDATE' THEN
-    IF OLD.project_id <> NEW.project_id THEN
-      PERFORM 1 FROM projects WHERE id = OLD.project_id FOR NO KEY UPDATE;
-      PERFORM app_audience_mark_project(OLD.project_id);
-    END IF;
+  IF TG_OP <> 'DELETE' THEN
+    PERFORM app_audience_mark_project(NEW.project_id);
   END IF;
   RETURN NULL;
 END $$;
@@ -129,15 +129,22 @@ CREATE CONSTRAINT TRIGGER app_audience_members_changed AFTER INSERT OR UPDATE OR
 -- An app's link: which project it names, the app id and who chose it. Not
 -- updated_at, which every link request touches.
 CREATE FUNCTION app_audience_link_changed() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE
-  names_project boolean := TG_OP = 'INSERT';
 BEGIN
   IF TG_OP = 'DELETE' THEN
+    -- Before the app's row: a stale link replaced by one to the same project
+    -- holds that row while it takes the project's lock again.
+    PERFORM app_audience_lock(OLD.project_id);
     PERFORM app_audience_mark(OLD.org_id, OLD.app_name, OLD.hosted_app_id);
     RETURN NULL;
   END IF;
+  -- A link that newly names a project must be seen by a change of that
+  -- project committing at the same time.
+  IF TG_OP = 'INSERT' THEN
+    PERFORM app_audience_lock(NEW.project_id);
+  ELSIF OLD.project_id IS DISTINCT FROM NEW.project_id THEN
+    PERFORM app_audience_lock(NEW.project_id);
+  END IF;
   IF TG_OP = 'UPDATE' THEN
-    names_project := OLD.project_id IS DISTINCT FROM NEW.project_id;
     IF (OLD.org_id, OLD.app_name) IS DISTINCT FROM (NEW.org_id, NEW.app_name) THEN
       PERFORM app_audience_mark(OLD.org_id, OLD.app_name, OLD.hosted_app_id);
       PERFORM app_audience_mark(NEW.org_id, NEW.app_name, NEW.hosted_app_id);
@@ -146,12 +153,6 @@ BEGIN
     END IF;
   ELSE
     PERFORM app_audience_mark(NEW.org_id, NEW.app_name, NEW.hosted_app_id);
-  END IF;
-  -- A link that newly names a project must be seen by a change of that
-  -- project's members committing at the same time. Every writer of a link locks
-  -- the project first; taken here too, for one that would not.
-  IF names_project THEN
-    PERFORM 1 FROM projects WHERE id = NEW.project_id FOR SHARE;
   END IF;
   RETURN NULL;
 END $$;

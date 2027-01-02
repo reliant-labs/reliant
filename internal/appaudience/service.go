@@ -28,10 +28,6 @@ const (
 	remarkBatch = 5
 )
 
-// BacklogMessage is the line ReportBacklog logs. The control plane's
-// AppAudienceUnsent alert matches it: do not reword it.
-const BacklogMessage = "app audience: unsent changes"
-
 type service struct {
 	db orm.Context
 	cp ControlPlane
