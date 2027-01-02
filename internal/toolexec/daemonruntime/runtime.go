@@ -601,6 +601,7 @@ func Start(ctx context.Context, opts StartOptions) error {
 	// then reclaimed, or only reported in dry-run (worktree_sweep.go). Mode
 	// on runs it even where the storage reaper is off.
 	client.diskWatcher.ConfigureWorktreeSweep(worktreeSweep(opts.WorktreeReclaim))
+	client.diskWatcher.ConfigureScratchReclaim(idleReclaimRemoves(opts.IdleReclaim, opts.StorageReaper.Enabled, runtime.GOOS))
 	client.reclaimMode = opts.WorktreeReclaim.Mode
 	// An Inbox approval (worktree.reclaim_approve) runs with the same roots,
 	// thresholds and mode.

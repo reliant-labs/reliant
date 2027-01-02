@@ -2158,9 +2158,14 @@ type ProjectAppDeletion struct {
 	// Why, in words, when it was kept, refused or is pending.
 	Message string `protobuf:"bytes,3,opt,name=message,proto3" json:"message,omitempty"`
 	// When the app is purged (RFC 3339), while its deletion stands.
-	PurgeAfter    *string `protobuf:"bytes,4,opt,name=purge_after,json=purgeAfter,proto3,oneof" json:"purge_after,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	PurgeAfter *string `protobuf:"bytes,4,opt,name=purge_after,json=purgeAfter,proto3,oneof" json:"purge_after,omitempty"`
+	// Set when the app stays and has moved to another project of the caller's:
+	// the one of theirs that has its code, otherwise a new private one. message
+	// says so too. Restoring the deleted project brings the app back.
+	HomeProjectId   string `protobuf:"bytes,5,opt,name=home_project_id,json=homeProjectId,proto3" json:"home_project_id,omitempty"`
+	HomeProjectName string `protobuf:"bytes,6,opt,name=home_project_name,json=homeProjectName,proto3" json:"home_project_name,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ProjectAppDeletion) Reset() {
@@ -2217,6 +2222,20 @@ func (x *ProjectAppDeletion) GetMessage() string {
 func (x *ProjectAppDeletion) GetPurgeAfter() string {
 	if x != nil && x.PurgeAfter != nil {
 		return *x.PurgeAfter
+	}
+	return ""
+}
+
+func (x *ProjectAppDeletion) GetHomeProjectId() string {
+	if x != nil {
+		return x.HomeProjectId
+	}
+	return ""
+}
+
+func (x *ProjectAppDeletion) GetHomeProjectName() string {
+	if x != nil {
+		return x.HomeProjectName
 	}
 	return ""
 }
@@ -8052,13 +8071,15 @@ const file_reliant_v1_project_proto_rawDesc = "" +
 	"\fdelete_after\x18\x03 \x01(\tH\x00R\vdeleteAfter\x88\x01\x01\x12L\n" +
 	"\x10machine_removals\x18\x04 \x03(\v2!.reliant.v1.ProjectMachineRemovalR\x0fmachineRemovals\x12C\n" +
 	"\rapp_deletions\x18\x05 \x03(\v2\x1e.reliant.v1.ProjectAppDeletionR\fappDeletionsB\x0f\n" +
-	"\r_delete_after\"\xb4\x01\n" +
+	"\r_delete_after\"\x88\x02\n" +
 	"\x12ProjectAppDeletion\x12\x10\n" +
 	"\x03app\x18\x01 \x01(\tR\x03app\x12<\n" +
 	"\x06status\x18\x02 \x01(\x0e2$.reliant.v1.ProjectAppDeletionStatusR\x06status\x12\x18\n" +
 	"\amessage\x18\x03 \x01(\tR\amessage\x12$\n" +
 	"\vpurge_after\x18\x04 \x01(\tH\x00R\n" +
-	"purgeAfter\x88\x01\x01B\x0e\n" +
+	"purgeAfter\x88\x01\x01\x12&\n" +
+	"\x0fhome_project_id\x18\x05 \x01(\tR\rhomeProjectId\x12*\n" +
+	"\x11home_project_name\x18\x06 \x01(\tR\x0fhomeProjectNameB\x0e\n" +
 	"\f_purge_after\"\xc6\x01\n" +
 	"\x15ProjectMachineRemoval\x12\x1b\n" +
 	"\tdaemon_id\x18\x01 \x01(\tR\bdaemonId\x12!\n" +

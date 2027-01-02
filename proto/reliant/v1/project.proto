@@ -936,6 +936,11 @@ message ProjectAppDeletion {
   string message = 3;
   // When the app is purged (RFC 3339), while its deletion stands.
   optional string purge_after = 4;
+  // Set when the app stays and has moved to another project of the caller's:
+  // the one of theirs that has its code, otherwise a new private one. message
+  // says so too. Restoring the deleted project brings the app back.
+  string home_project_id = 5;
+  string home_project_name = 6;
 }
 
 // ProjectMachineRemovalStatus is how removing a deleted project's checkout

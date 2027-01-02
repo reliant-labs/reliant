@@ -106,6 +106,8 @@ func (s *Service) DeleteProject(
 	if err != nil {
 		return nil, err
 	}
+	// What stays (a machine credential keeps every app) gets a home now.
+	s.rehomeKeptApps(ctx, project.ID, userID, apps)
 	resp.AppDeletions = apps
 	return connect.NewResponse(resp), nil
 }
