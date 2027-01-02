@@ -8,6 +8,8 @@
  * keep a menu from offering what it would refuse.
  */
 
+import { canShareChat as ownsOrgChat } from "@reliantlabs/app-core/chat-sharing";
+
 import { hasControlPlane } from "@/services/controlPlane/config";
 
 /** The org's name for `orgId`, else a generic one. */
@@ -26,7 +28,7 @@ export function sharingAvailable(): boolean {
  * plane to share through (SetChatVisibility).
  */
 export function canShareChat(chat: { orgId?: string; viewerAccess?: boolean } | null | undefined): boolean {
-  return sharingAvailable() && !!chat && !chat.viewerAccess && !!chat.orgId;
+  return sharingAvailable() && ownsOrgChat(chat);
 }
 
 /**

@@ -1,3 +1,5 @@
+import { Code, ConnectError } from "@connectrpc/connect";
+import { canShareChat, shareChatWords } from "@reliantlabs/app-core/chat-sharing";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Alert, Platform } from "react-native";
@@ -5,8 +7,11 @@ import { AccessibilityInfo, Alert, Platform } from "react-native";
 import type { MenuItem } from "../components/action-menu";
 import { useChatPlacement } from "../components/chat-placement";
 import { ChatState, WorkflowState, type Chat } from "../gen/reliant/v1/chat_pb";
+import { ResourceVisibility } from "../gen/reliant/v1/common_pb";
+import { PERSON_MODE } from "./auth/person";
 import { failure } from "./chat-failure";
-import { chats } from "./chats";
+import { chats, sharing } from "./chats";
+import { shareChatExport, writeChatExport } from "./export-chat";
 import { runControl } from "./run-controls";
 
 export type ChatNotice = {
@@ -179,6 +184,94 @@ export function useChatCommands({
     { orgId, isOpen, show, run, notify: setNotice },
     branchInPlace,
   );
+  const [sharingChat, setSharingChat] = useState<Chat>();
+  /** Share a chat with its organization, or make it private again, once its owner has confirmed. */
+  function setShared(chat: Chat, orgName: string, shared: boolean) {
+    setSharingChat(undefined);
+    // Never let a change to who can read a chat go unmade in silence.
+    if (busy.current.has(chat.id)) {
+      setNotice({
+        message: "Another change to this chat is still being saved. Try again in a moment.",
+        failed: true,
+      });
+      return;
+    }
+    const visibility = shared ? ResourceVisibility.ORG : ResourceVisibility.PRIVATE;
+    void run(chat.id, "Couldn’t change who can read this chat. Try again.", async () => {
+      setNotice({
+        message: shared ? `Sharing with ${orgName}…` : `Stopping sharing with ${orgName}…`,
+        pending: true,
+      });
+      let changed: Chat | undefined;
+      try {
+        ({ chat: changed } = await sharing.setChatVisibility({ chatId: chat.id, visibility }));
+      } catch (error) {
+        if (ConnectError.from(error).code === Code.FailedPrecondition) throw error;
+      }
+      if (changed?.visibility !== visibility) {
+        // A lost answer can hide a change that was made, so claim neither.
+        setNotice({
+          message: shared
+            ? "Couldn’t confirm that the chat is shared."
+            : `Couldn’t confirm that sharing stopped. Members of ${orgName} may still see this chat.`,
+          failed: true,
+          action: { label: "Check", onPress: () => setSharingChat(chat) },
+        });
+        return;
+      }
+      const { sharedAt } = changed;
+      const patch = (item: Chat) =>
+        item.id === chat.id ? { ...item, visibility, sharedAt } : item;
+      patchRecent((list) => list.map(patch));
+      client.setQueryData<Chat>(["chat-detail", chat.id], (current) => current && patch(current));
+      setNotice({ message: shareChatWords(orgName, !shared).done });
+    });
+  }
+
+  const compact = (chatId: string) =>
+    run(chatId, "Couldn’t compact the conversation. Try again.", async () => {
+      setNotice({ message: "Starting to compact…", pending: true });
+      // An empty thread is the main one.
+      await chats.compactChat({ chatId, threadId: "" });
+      setNotice({ message: "Compacting conversation…" });
+    });
+
+  // Only reads the chat, so it does not hold up changes to it.
+  const exporting = useRef<{ notice: ChatNotice; stop: AbortController }>(undefined);
+  useEffect(() => () => exporting.current?.stop.abort(), []);
+  async function exportChat(chat: Chat) {
+    if (exporting.current && !exporting.current.stop.signal.aborted) {
+      setNotice(exporting.current.notice);
+      return;
+    }
+    const stop = new AbortController();
+    const pending: ChatNotice = {
+      message: `Exporting “${chat.title || "Untitled chat"}”. A long chat can take a while.`,
+      pending: true,
+      action: { label: "Cancel", onPress: () => stop.abort() },
+    };
+    const job = { notice: pending, stop };
+    exporting.current = job;
+    setNotice(pending);
+    try {
+      const file = await writeChatExport(chat, stop.signal);
+      setNotice((current) => (current === pending ? undefined : current));
+      // The share sheet is the person's to close; the export itself is done.
+      if (exporting.current === job) exporting.current = undefined;
+      await shareChatExport(file);
+    } catch (error) {
+      if (stop.signal.aborted) return;
+      setNotice({
+        message: failure(
+          error,
+          "Couldn’t export the whole conversation, so nothing was exported. Try again.",
+        ),
+        failed: true,
+      });
+    } finally {
+      if (exporting.current === job) exporting.current = undefined;
+    }
+  }
 
   /** The changes its owner can make to a chat as it is now. */
   function manageItems(chat: Chat): MenuItem[] {
@@ -192,6 +285,29 @@ export function useChatCommands({
         { label: "Delete permanently", icon: "trash", danger: true, onPress: () => remove(chat) },
       ];
     return [
+      // Sharing goes through the control plane, which only a signed-in person reaches.
+      ...(PERSON_MODE && canShareChat(chat)
+        ? [
+            {
+              label:
+                chat.visibility === ResourceVisibility.ORG
+                  ? "Stop sharing"
+                  : "Share with organization",
+              icon: "building.2" as const,
+              onPress: () => setSharingChat(chat),
+            },
+          ]
+        : []),
+      // React Native shares a file on iOS only.
+      ...(Platform.OS === "ios"
+        ? [
+            {
+              label: "Export chat",
+              icon: "square.and.arrow.down" as const,
+              onPress: () => void exportChat(chat),
+            },
+          ]
+        : []),
       ...(chat.unread
         ? []
         : [
@@ -212,5 +328,9 @@ export function useChatCommands({
     branch: placement.branch,
     /** The sheets these commands open. */
     sheets: placement.element,
+    compact,
+    sharingChat,
+    closeSharing: () => setSharingChat(undefined),
+    setShared,
   };
 }

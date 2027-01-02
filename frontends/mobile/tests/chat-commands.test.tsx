@@ -114,12 +114,21 @@ afterEach(async () => {
 });
 
 describe("the menu", () => {
-  it("offers mark unread, move and archive for an active chat", () => {
-    expect(labels(chat())).toEqual(["Mark unread", "Move to project…", "Archive chat"]);
+  it("offers export, mark unread, move and archive for an active chat", () => {
+    expect(labels(chat())).toEqual([
+      "Export chat",
+      "Mark unread",
+      "Move to project…",
+      "Archive chat",
+    ]);
   });
 
   it("offers no mark unread on a chat already unread", () => {
-    expect(labels(chat({ unread: true }))).toEqual(["Move to project…", "Archive chat"]);
+    expect(labels(chat({ unread: true }))).toEqual([
+      "Export chat",
+      "Move to project…",
+      "Archive chat",
+    ]);
   });
 
   it("offers restore and delete for an archived chat, delete marked dangerous", () => {

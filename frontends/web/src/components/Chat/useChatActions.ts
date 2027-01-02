@@ -16,6 +16,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Code, ConnectError } from "@connectrpc/connect";
+import { chatExportFileName, chatMarkdown, missingToolBodies } from "@reliantlabs/app-core/chat-markdown";
 import { useArchiveChat, useChat, useRenameChat, useUnarchiveChat } from "../../hooks/chat-queries";
 import { useMessages } from "../../hooks/message-queries";
 import { fetchFullToolBodies } from "../../hooks/tool-result-queries";
@@ -25,7 +26,6 @@ import { useTerminalStore } from "../../store/terminalStore";
 import { useCapability } from "../../lib/surfaceContext";
 import { toast } from "../../lib/toast-manager";
 import { logger } from "../../lib/logger";
-import { ContentBlockType, MessageRole } from "../../gen/reliant/v1/chat_pb";
 import type { Message } from "../../api/client";
 
 export interface ChatActions {
@@ -225,11 +225,12 @@ export async function exportChatWithFeedback(
 ): Promise<void> {
   try {
     const transcript = messages ?? (await chatActions.listMessages(chatId)).messages;
-    const markdown = await buildChatMarkdown(chatId, title, workspaceName, transcript);
+    const toolBodies = await fetchFullToolBodies(chatId, missingToolBodies(transcript));
+    const markdown = chatMarkdown({ title, workspaceName, messages: transcript, ...toolBodies });
     const url = URL.createObjectURL(new Blob([markdown], { type: "text/markdown" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = `${title?.replace(/[^a-z0-9]/gi, "_") || "chat"}_${new Date().toISOString().split("T")[0]}.md`;
+    link.download = chatExportFileName(title);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -238,73 +239,4 @@ export async function exportChatWithFeedback(
     logger.error("Failed to export chat:", err);
     void toast.error(err);
   }
-}
-
-async function buildChatMarkdown(
-  chatId: string,
-  title: string | undefined,
-  workspaceName: string | null,
-  messages: Message[],
-): Promise<string> {
-  // A stub read holds finished calls' inputs as skeletons and their results
-  // as stubs (body_elided), and large results are previews (truncated): the
-  // export gets them whole, in one batch. Elided thinking stays out, as it is
-  // out of the UI.
-  const elidedBlockIds: string[] = [];
-  const truncatedCallIds: string[] = [];
-  for (const message of messages) {
-    for (const block of message.contentBlocks || []) {
-      if (block.type !== ContentBlockType.TOOL_CALL && block.type !== ContentBlockType.TOOL_RESULT) continue;
-      if (block.bodyElided) {
-        if (!block.id) throw new Error("A tool call's details were left out and cannot be read");
-        elidedBlockIds.push(block.id);
-      } else if (block.type === ContentBlockType.TOOL_RESULT && block.truncated && block.toolCallId) {
-        truncatedCallIds.push(block.toolCallId);
-      }
-    }
-  }
-  const { bodies, fullResults } = await fetchFullToolBodies(chatId, { elidedBlockIds, truncatedCallIds });
-
-  let markdown = `# ${title || "Chat Export"}\n\n`;
-  markdown += `Exported: ${new Date().toLocaleString()}\n`;
-  if (workspaceName) {
-    markdown += `Workspace: ${workspaceName}\n`;
-  }
-  markdown += `\n---\n\n`;
-
-  for (const message of messages) {
-    const role = message.sender
-      ? `Message from ${message.sender.title || "another agent"}`
-      : message.role === MessageRole.USER ? "User" : "Assistant";
-    const timestamp = new Date(message.createdAt || "").toLocaleString();
-    markdown += `## ${role} - ${timestamp}\n\n`;
-
-    for (const block of message.contentBlocks || []) {
-      if (block.type === ContentBlockType.TEXT && block.content) {
-        markdown += `${block.content}\n\n`;
-      } else if (block.type === ContentBlockType.TOOL_CALL) {
-        markdown += `**Tool Call:** ${block.toolName}\n\n`;
-        const input = block.bodyElided && block.id ? bodies[block.id]?.input : block.input;
-        if (input) {
-          try {
-            const parsed = JSON.parse(input);
-            markdown += `\`\`\`json\n${JSON.stringify(parsed, null, 2)}\n\`\`\`\n\n`;
-          } catch {
-            markdown += `\`\`\`\n${input}\n\`\`\`\n\n`;
-          }
-        }
-      } else if (block.type === ContentBlockType.TOOL_RESULT) {
-        markdown += `**Tool Result:** ${block.toolName || "Unknown"}\n\n`;
-        const content = block.bodyElided && block.id
-          ? bodies[block.id]?.content
-          : (block.toolCallId && fullResults.get(block.toolCallId)) || block.content;
-        if (content) {
-          markdown += `${content}\n\n`;
-        }
-      }
-    }
-
-    markdown += `---\n\n`;
-  }
-  return markdown;
 }

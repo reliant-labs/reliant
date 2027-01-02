@@ -66,6 +66,7 @@ export function ChatHeader({
   onRenamed,
   manage,
   contextUsage,
+  onCompact,
   session,
   trailingClearance = 0,
 }: {
@@ -76,9 +77,11 @@ export function ChatHeader({
   sidebarVisible?: boolean;
   readOnly?: boolean;
   onRenamed?: (chat: Chat) => void;
-  /** What the owner can do to the chat: mark unread and archive, or restore and delete. */
+  /** What the owner can do to the chat: share, export and archive, or restore and delete. */
   manage?: readonly MenuItem[];
   contextUsage?: { used: number; limit: number } | null;
+  /** Offered to the owner beside the context figure, once there is context to compact. */
+  onCompact?: () => void;
   session?: ReturnType<typeof openConversation>;
   trailingClearance?: number;
 }) {
@@ -235,6 +238,17 @@ export function ChatHeader({
                     </View>
                   </View>
                 ) : null}
+                {owner && onCompact && contextDetail && contextUsage?.used
+                  ? row(
+                      "arrow.down.right.and.arrow.up.left",
+                      "Compact context",
+                      () => choose(onCompact),
+                      {
+                        detail:
+                          "The agent continues from a summary of the conversation so far, which frees up context. Your messages stay in the chat.",
+                      },
+                    )
+                  : null}
               </View>
             ) : null}
             {session && !readOnly && !chat.viewerAccess

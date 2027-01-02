@@ -48,6 +48,8 @@ const fallback: Partial<Record<SFSymbol, string>> = {
   doc: "▤",
   trash: "×",
   archivebox: "▤",
+  "square.and.arrow.down": "↓",
+  "arrow.down.right.and.arrow.up.left": "⇲",
 };
 
 // Android draws Material Symbols, to match the Material tab bar beside them.
@@ -121,6 +123,8 @@ const material: Partial<Record<SFSymbol, AndroidSymbol>> = {
   archivebox: "archive",
   "envelope.badge": "mark_email_unread",
   "arrow.triangle.branch": "call_split",
+  "square.and.arrow.down": "download",
+  "arrow.down.right.and.arrow.up.left": "compress",
 };
 
 export function NativeIcon({
