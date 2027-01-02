@@ -289,6 +289,13 @@ type harnessConfig struct {
 	mcpBinder    toolexec.MCPContextBinder
 	toolsOptions []func(*tools.ToolsOptions)
 	daemonClient daemon.Client
+	onActivity   func(ctx context.Context, in *interceptor.ExecuteActivityInput)
+}
+
+// WithActivityHook runs hook at the start of every activity the story's worker
+// executes, before the activity does anything.
+func WithActivityHook(hook func(ctx context.Context, in *interceptor.ExecuteActivityInput)) HarnessOption {
+	return func(cfg *harnessConfig) { cfg.onActivity = hook }
 }
 
 // WithDaemonClient swaps the daemon client the default in-process tool
@@ -449,7 +456,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		TriggerLauncher: triggerLauncher,
 		CatalogPins:     pins,
 		// Counts the story's progress for its waits (waitClock).
-		WorkflowInterceptors: []interceptor.WorkerInterceptor{&progressInterceptor{n: progress}},
+		WorkflowInterceptors: []interceptor.WorkerInterceptor{&progressInterceptor{n: progress, onStart: cfg.onActivity}},
 	})
 	require.NoError(t, err, "create story worker")
 	workerRun := make(chan error, 1)
@@ -756,23 +763,28 @@ const (
 // progressInterceptor counts a story worker's activity starts and finishes.
 type progressInterceptor struct {
 	interceptor.WorkerInterceptorBase
-	n *atomic.Int64
+	n       *atomic.Int64
+	onStart func(ctx context.Context, in *interceptor.ExecuteActivityInput)
 }
 
 func (p *progressInterceptor) InterceptActivity(_ context.Context, next interceptor.ActivityInboundInterceptor) interceptor.ActivityInboundInterceptor {
-	i := &progressActivityInbound{n: p.n}
+	i := &progressActivityInbound{n: p.n, onStart: p.onStart}
 	i.Next = next
 	return i
 }
 
 type progressActivityInbound struct {
 	interceptor.ActivityInboundInterceptorBase
-	n *atomic.Int64
+	n       *atomic.Int64
+	onStart func(ctx context.Context, in *interceptor.ExecuteActivityInput)
 }
 
 func (a *progressActivityInbound) ExecuteActivity(ctx context.Context, in *interceptor.ExecuteActivityInput) (interface{}, error) {
 	a.n.Add(1)
 	defer a.n.Add(1)
+	if a.onStart != nil {
+		a.onStart(ctx, in)
+	}
 	return a.Next.ExecuteActivity(ctx, in)
 }
 

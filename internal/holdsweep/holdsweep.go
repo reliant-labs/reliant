@@ -169,19 +169,26 @@ func (s *Sweeper) Pass(ctx context.Context) error {
 	}
 	defer release()
 	if s.deps.Mode == Count {
+		start := time.Now()
 		n, err := s.deps.Store.CountProjectChatsToHold(ctx)
 		if err != nil {
 			return err
 		}
+		took := time.Since(start)
+		held, heldTook, err := s.heldLive(ctx)
+		if err != nil {
+			return err
+		}
 		logging.InfoContext(ctx, "chat holds: counted only, nothing was held", "reason", core.ChatHoldProjectDeleted,
-			"chats", n.Chats, "live", n.Live, "paused", n.Paused, "queued", n.Queued, "onPool", n.OnPool)
+			"chats", n.Chats, "live", n.Live, "paused", n.Paused, "queued", n.Queued, "onPool", n.OnPool,
+			"took", took, "held", len(held), "heldTook", heldTook)
 		return nil
 	}
 
 	if err := s.deps.Store.EndHoldsOfLiveProjects(ctx); err != nil {
 		return err
 	}
-	held, err := s.deps.Chats.ListHeldLiveChats(ctx, "")
+	held, heldTook, err := s.heldLive(ctx)
 	if err != nil {
 		return err
 	}
@@ -196,11 +203,21 @@ func (s *Sweeper) Pass(ctx context.Context) error {
 	s.deps.Overdue(overdue)
 	failed := each(ctx, held, func(c core.HeldLiveChat) string { return c.ChatID }, s.seeTo)
 
+	start := time.Now()
 	toHold, err := s.deps.Store.ListProjectChatsToHold(ctx)
 	if err != nil {
 		return errors.Join(failed, err)
 	}
+	logging.InfoContext(ctx, "chat holds: pass", "held", len(held), "heldTook", heldTook, "toHold", len(toHold), "toHoldTook", time.Since(start))
 	return errors.Join(failed, each(ctx, toHold, func(id string) string { return id }, s.hold))
+}
+
+// heldLive lists every held chat that still runs, and how long that took. With
+// many holds the database reads all chats for it.
+func (s *Sweeper) heldLive(ctx context.Context) ([]core.HeldLiveChat, time.Duration, error) {
+	start := time.Now()
+	held, err := s.deps.Chats.ListHeldLiveChats(ctx, "")
+	return held, time.Since(start), err
 }
 
 // each does one thing with every chat, several at once, and returns how many

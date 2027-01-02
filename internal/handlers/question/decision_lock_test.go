@@ -8,6 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/client"
 
+	"github.com/reliant-labs/forge/pkg/svcerr"
+
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/endusers"
@@ -101,5 +103,51 @@ func TestEveryAnswer_TakesTheChatsLockOnce(t *testing.T) {
 		_, _, err = f.svc.AnswerAsEndUser(endUserSession(t, "svc-acme", user.ID), "q", styleAnswer)
 		require.NoError(t, err)
 		require.Equal(t, 1, watch.saves)
+	})
+}
+
+// beforeAnswerLock is the question service with a hook that runs once, before a
+// question's own lock is taken.
+type beforeAnswerLock struct {
+	Resolver
+	hook func()
+}
+
+func (r *beforeAnswerLock) LockAsyncAnswer(ctx context.Context, id string) (func(), error) {
+	if hook := r.hook; hook != nil {
+		r.hook = nil
+		hook()
+	}
+	return r.Resolver.LockAsyncAnswer(ctx, id)
+}
+
+// An answer that has to be saved again lets go of every lock first: the
+// question's own, which it took in between, and the chat's.
+func TestAnswerSavedAgain_HoldsNoLock(t *testing.T) {
+	t.Run("after an older server's claim", func(t *testing.T) {
+		f, watch := newLockFixture(t)
+		f.askNodeContinue(t, "q", "k")
+		approve := approveAnswer
+		token, err := f.svc.deps.Resolver.ClaimAsyncAnswer(context.Background(), "q", "test-user", &approve)
+		require.NoError(t, err)
+		require.NotEmpty(t, token)
+		require.NoError(t, f.answer(t, "q", fixAnswer))
+		require.Equal(t, 2, watch.saves, "refused by the claim, and once it is released")
+		require.Equal(t, fixAnswer, *f.status(t, "q").ResponseData)
+		require.Len(t, f.messages.mainSends, 1)
+	})
+	t.Run("after another attempt's send was refused", func(t *testing.T) {
+		f, watch := newLockFixture(t)
+		f.askNodeContinue(t, "q", "k")
+		f.svc.deps.Resolver = &beforeAnswerLock{Resolver: f.svc.deps.Resolver, hook: func() {
+			f.messages.mainErr = svcerr.FailedPrecondition("the chat cannot take a message")
+			require.Error(t, f.answer(t, "q", fixAnswer), "the same answer again: refused, and the question is open again")
+			f.messages.mainErr = nil
+		}}
+		require.NoError(t, f.answer(t, "q", fixAnswer))
+		require.Equal(t, 2, watch.saves, "the answer, and once it is open again; its repeat is only sent")
+		require.Equal(t, fixAnswer, *f.status(t, "q").ResponseData)
+		require.Len(t, f.messages.mainSends, 2)
+		require.False(t, f.owed(t, "q"))
 	})
 }
