@@ -196,8 +196,9 @@ func newMachineCmd() *cobra.Command {
 
 A machine is billed while it runs. start wakes a suspended machine; stop
 suspends a running one; resize changes a SUSPENDED machine's size (s1, s2,
-m, l, xl, 2xl, 3xl), which takes effect when it next starts. To resize a
-running machine: stop, resize, start.
+m, l, xl, 2xl, 3xl), which takes effect when it next starts. A failed machine
+that was never created starts right away. To resize a running machine: stop,
+resize, start.
 
 create, delete, rename and grow-disk are refused to every CLI login and access
 token: do those in the web app, Settings -> Machines.
@@ -335,8 +336,9 @@ func newMachineResizeCmd() *cobra.Command {
 		Use:   "resize <name|id> <s1|s2|m|l|xl|2xl|3xl>",
 		Short: "Change a suspended machine's size",
 		Long: `Change a SUSPENDED machine's size; it takes effect when the machine next
-starts. A running machine is refused: stop it first. Disks only grow, so a
-downsize keeps the larger disk.`,
+starts. A failed machine that was never created starts right away. A running
+machine is refused: stop it first. Disks only grow, so a downsize keeps the
+larger disk.`,
 		Args:    cobra.ExactArgs(2),
 		PreRunE: refuseMachineFromAgentShell,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -352,13 +354,21 @@ downsize keeps the larger disk.`,
 			if err != nil {
 				return err
 			}
-			if _, err := client.ResizeDaemon(cmd.Context(), connect.NewRequest(&daemonv1.ResizeDaemonRequest{DaemonId: d.GetId(), Size: size})); err != nil {
+			resp, err := client.ResizeDaemon(cmd.Context(), connect.NewRequest(&daemonv1.ResizeDaemonRequest{DaemonId: d.GetId(), Size: size}))
+			if err != nil {
 				if connect.CodeOf(err) == connect.CodeFailedPrecondition {
 					return fmt.Errorf("%w\n  hint: stop it first: reliant machine stop %s", err, d.GetName())
 				}
 				return explainMachineErr(err)
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s (%s) is now %s; it takes effect when it next starts.\n", d.GetName(), d.GetId(), args[1])
+			next := "; it takes effect when it next starts."
+			switch resp.Msg.GetDaemon().GetStatus() {
+			case controlplanev1.DaemonStatus_DAEMON_STATUS_PENDING:
+				next = " and is starting now."
+			case controlplanev1.DaemonStatus_DAEMON_STATUS_FAILED:
+				next = ". Saved, but the machine didn't start."
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s (%s) is now %s%s\n", d.GetName(), d.GetId(), args[1], next)
 			return err
 		},
 	}
