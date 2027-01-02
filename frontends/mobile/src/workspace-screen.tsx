@@ -359,8 +359,8 @@ function Organizations({
       route={activeRoute}
       navigate={navigate}
       replace={replace}
-      retireRoute={() => {
-        if (route?.startsWith("chat:")) setRetiredRoute(route);
+      retireRoute={(open) => {
+        if (open?.startsWith("chat:")) setRetiredRoute(open);
       }}
       restore={transition.restore}
     />
@@ -421,7 +421,7 @@ function Agents({
   navigate?: (path: RoutePath) => void;
   replace?: (path: "/") => void;
   /** Leave the open chat's address without navigating to Agents. */
-  retireRoute: () => void;
+  retireRoute: (open: Route | null) => void;
   restore: boolean;
 }) {
   const { width, height } = useWindowDimensions();
@@ -824,6 +824,10 @@ function Agents({
       chatId: screen === "conversation" ? selected?.id : undefined,
       visible: agentsVisible,
     };
+    // Another organization's workspace may be showing once this one is gone.
+    return () => {
+      onScreen.current = { visible: false };
+    };
   }, [screen, selected?.id, agentsVisible]);
   const commands = useChatCommands({
     isOpen: (chatId) => onScreen.current.visible && onScreen.current.chatId === chatId,
@@ -833,7 +837,7 @@ function Agents({
         else {
           // Navigating now would pull the person over to Agents.
           setScreen("new");
-          retireRoute();
+          retireRoute(routeState.current.route);
         }
       }
       if (!gone) return;
