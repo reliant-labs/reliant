@@ -7,6 +7,9 @@ package stories
 import (
 	"context"
 	"fmt"
+	"io"
+	"log/slog"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -16,7 +19,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/activity"
+	temporalclient "go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/interceptor"
+	tlog "go.temporal.io/sdk/log"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
@@ -284,6 +292,63 @@ func TestStory17_StoppedBeforeItStarted(t *testing.T) {
 		assert.Len(t, h.LLM.StreamCalls(), 1)
 		assert.Equal(t, 1, h.startUpdates(chatID))
 	})
+}
+
+// noHistoryClient is a Temporal client that reaches everything but the
+// histories of runs; reads counts the tries.
+func noHistoryClient(t *testing.T, reads *atomic.Int64) temporalclient.Client {
+	t.Helper()
+	requireStack(t)
+	c, err := temporalclient.Dial(temporalclient.Options{
+		HostPort: temporalDev.hostPort, Namespace: temporalNamespace, DataConverter: temporal.NewFlexibleDataConverter(),
+		Logger: tlog.NewStructuredLogger(slog.New(slog.NewTextHandler(io.Discard, nil))),
+		ConnectionOptions: temporalclient.ConnectionOptions{DialOptions: []grpc.DialOption{grpc.WithChainUnaryInterceptor(
+			func(ctx context.Context, method string, req, reply any, cc *grpc.ClientConn, invoke grpc.UnaryInvoker, opts ...grpc.CallOption) error {
+				if strings.HasSuffix(method, "/GetWorkflowExecutionHistory") {
+					reads.Add(1)
+					return status.Error(codes.Unavailable, "unreachable")
+				}
+				return invoke(ctx, method, req, reply, cc, opts...)
+			})}},
+	})
+	require.NoError(t, err)
+	t.Cleanup(c.Close)
+	return c
+}
+
+// A start report that never learns whether its run was stopped leaves the row
+// paused. One resume gets the run going, whether it was paused or not.
+func TestStory17_ResumedWhenItsHistoryCouldNotBeRead(t *testing.T) {
+	t.Parallel()
+	for name, paused := range map[string]bool{
+		"paused":                           true,
+		"over the pause of an earlier run": false,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var reads atomic.Int64
+			gate := newStartedGate()
+			h := newHarness(t, NewScriptedLLM(Turn{Text: "Here is the answer."}), WithWorkerInterceptor(gate), WithWorkerClient(noHistoryClient(t, &reads)))
+			created := h.StartChat("builtin://agent", "Answer this", map[string]any{"mode": "auto"})
+			chatID, workflowID := created.Chat.Id, created.WorkflowId
+			gate.waitReached(h)
+			if paused {
+				h.pauseChat(chatID)
+			} else {
+				require.NoError(t, store.UpdateWorkflowStatus(h.Ctx, h.Stack.Repo.ORM(), workflowID, db.Paused()))
+			}
+			close(gate.open)
+			h.eventually("the start to be reported", func() (bool, string) { return h.startUpdates(chatID) == 1, "not yet" })
+			require.Equal(t, db.Paused(), h.run(workflowID).Status)
+			require.GreaterOrEqual(t, reads.Load(), int64(3))
+			require.Empty(t, h.LLM.StreamCalls())
+
+			h.resumeChat(chatID)
+			h.WaitTemporalWorkflowDone(workflowID)
+			h.WaitWorkflowStatus(workflowID, db.Completed())
+			assert.Len(t, h.LLM.StreamCalls(), 1)
+		})
+	}
 }
 
 // staysPausedUntilOneResume checks that the run and its row are both paused with

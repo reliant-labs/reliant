@@ -290,12 +290,19 @@ type harnessConfig struct {
 	toolsOptions []func(*tools.ToolsOptions)
 	daemonClient daemon.Client
 	interceptors []interceptor.WorkerInterceptor
+	workerClient temporalclient.Client
 }
 
 // WithWorkerInterceptor adds an interceptor to the story's worker, for a story
 // that must hold one of its activities back.
 func WithWorkerInterceptor(i interceptor.WorkerInterceptor) HarnessOption {
 	return func(cfg *harnessConfig) { cfg.interceptors = append(cfg.interceptors, i) }
+}
+
+// WithWorkerClient gives the story's worker a Temporal client of its own, for a
+// story in which the worker cannot read something. It must come from a Dial.
+func WithWorkerClient(c temporalclient.Client) HarnessOption {
+	return func(cfg *harnessConfig) { cfg.workerClient = c }
 }
 
 // WithDaemonClient swaps the daemon client the default in-process tool
@@ -438,12 +445,16 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 	pause := workflow.NewPauseService(workflow.PauseServiceDeps{Temporal: s.Temporal, Store: rowreads.WithRepo(s.Repo), Workflows: store.NewWorkflowExtStore(s.Repo.ORM())})
 	triggerLauncher := launch.New(launch.Deps{Store: catalogpin.WithRepo(s.Repo, pins), Locks: locks.NewFromORM(s.Repo.ORM()), Messages: messagewrite.Over(s.Repo), Chats: store.NewChatsWithActivityExtStore(s.Repo.ORM()), Workflows: store.NewWorkflowExtStore(s.Repo.ORM()), Worktrees: store.NewWorktreeExtStore(s.Repo.ORM()), Installs: daemonplacement.NewRecords(s.Repo.ORM()), ProjectRows: store.NewProjectExtStore(s.Repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(s.Repo.ORM()), Projects: projectaccess.NewFromORM(s.Repo.ORM()), Selections: store.NewChatSelectionExtStore(s.Repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(s.Repo), Chats: chataccess.NewFromORM(s.Repo.ORM()), Messages: store.NewMessageExtStore(s.Repo.ORM()), Senders: store.NewThreadExtStore(s.Repo.ORM())}), Temporal: s.Temporal, Runs: runs.New(runs.Deps{Repo: rowreads.WithRepo(s.Repo), Locks: locks.NewFromORM(s.Repo.ORM()), Resolver: questions.NewFromRepo(s.Repo), Chats: store.NewChatsWithActivityExtStore(s.Repo.ORM()), Workflows: store.NewWorkflowExtStore(s.Repo.ORM()), Questions: store.NewQuestionExtStore(s.Repo.ORM()), Temporal: s.Temporal, Pause: pause}), TaskQueue: launch.TaskQueue(taskQueue)})
 
+	workerClient := cfg.workerClient
+	if workerClient == nil {
+		workerClient = shared.Temporal
+	}
 	progress := &atomic.Int64{}
 	temporalWorker, _, err := workersetup.NewWorker(&workersetup.Config{
 		// The SDK worker requires the concrete Dial client, not a wrapper.
 		// Its own queue is isolated by TaskQueueSuffix below; handler starts
 		// and the injected trigger launcher use the story-routed client.
-		TemporalClient:  shared.Temporal,
+		TemporalClient:  workerClient,
 		Database:        s.Repo.ORM(),
 		StreamingHub:    hub,
 		ToolsFactory:    toolsFactory,

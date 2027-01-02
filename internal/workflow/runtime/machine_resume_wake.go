@@ -182,13 +182,11 @@ func (w *machineResumeWaker) beforeMachineStep(callerCtx, actCtx workflow.Contex
 		return
 	}
 	if workflow.Now(callerCtx).Sub(t.lastMachineStep) < machineResumeWakeAfter {
-		// Nothing branches on the version: only a check newer than it says
-		// that the machine was never up. It is recorded so the runs an older
-		// release cannot go on with can be listed before a rollback.
-		if !t.neverUp {
+		// A run has neverUp without the marker when a newer worker answered
+		// its check and an older one then took this step: no wake, as recorded.
+		if !t.neverUp || workflow.GetVersion(callerCtx, firstWakeAfterPauseChangeID, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
 			return
 		}
-		workflow.GetVersion(callerCtx, firstWakeAfterPauseChangeID, workflow.DefaultVersion, 1)
 	}
 	if workflow.GetVersion(callerCtx, machineResumeWakeChangeID, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
 		return

@@ -223,6 +223,36 @@ func (s *MachineResumeWakeSuite) TestHeldRunWakesItsMachineOnResume() {
 		"the wake runs after the resumed LLM call and before its tool batch")
 }
 
+// A run that was paused for its whole wait for the machine goes on without it.
+// Resumed, its first tool call finds the machine awake, however soon it comes.
+func (s *MachineResumeWakeSuite) TestRunPausedForItsWholeWaitWakesItsMachine() {
+	e, m, input := s.setup("chat-wake-never-up")
+	m.asleep = true
+	checks := 0
+	e.env.OnActivity("PreflightDaemonCheck", mock.Anything, mock.Anything).
+		Return(func(context.Context, map[string]interface{}) (map[string]interface{}, error) {
+			checks++
+			if checks == 1 {
+				return map[string]interface{}{"waiting": true}, nil
+			}
+			return map[string]interface{}{"without_machine": true}, nil
+		})
+	e.parentTurn = func(turn int) ([]map[string]interface{}, error) {
+		if turn <= 2 {
+			return []map[string]interface{}{shellCall(fmt.Sprintf("tc%d", turn))}, nil
+		}
+		return nil, nil
+	}
+
+	e.env.ExecuteWorkflow(DynamicWorkflow, input)
+
+	s.Require().True(e.env.IsWorkflowCompleted())
+	s.Require().NoError(e.env.GetWorkflowError())
+	s.Equal(2, checks)
+	s.Equal([]string{"ok", "ok"}, m.toolRuns)
+	s.Equal(1, m.wakeChecks, "only the first step checks")
+}
+
 // A run that never leaves its machine idle does no wake at all: back-to-back
 // turns cost no activity, so the common case pays nothing.
 func (s *MachineResumeWakeSuite) TestBusyRunNeverChecks() {

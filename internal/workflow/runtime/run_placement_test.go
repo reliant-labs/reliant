@@ -326,14 +326,14 @@ func TestDynamicWorkflow_PlacementDoesNotCountPausedTime(t *testing.T) {
 	waiting := machinepool.PlaceRunOutput{Waiting: true, Reason: "waiting: every member is busy"}
 	paused := waiting
 	paused.Paused = true
-	run := func(t *testing.T, marked bool, place func(waited time.Duration) machinepool.PlaceRunOutput) (*placementRecorder, time.Duration, error) {
+	run := func(t *testing.T, marked bool, version workflow.Version, place func(waited time.Duration) machinepool.PlaceRunOutput) (*placementRecorder, time.Duration, error) {
 		env := (&temporaltest.WorkflowTestSuite{}).NewTestWorkflowEnvironment()
 		start := env.Now()
 		asked := false
 		env.OnGetVersion(pausedPlacementWaitChangeID, workflow.DefaultVersion, workflow.Version(1)).
 			Return(func(string, workflow.Version, workflow.Version) workflow.Version {
 				asked = true
-				return 1
+				return version
 			}).Maybe()
 		rec := setupPlacementEnv(t, env,
 			placementWorkflow(t, placementSeqYAML, map[string]*reliantv1.DaemonSelectorProto{"": {Pool: "builders"}}),
@@ -348,7 +348,7 @@ func TestDynamicWorkflow_PlacementDoesNotCountPausedTime(t *testing.T) {
 
 	t.Run("paused for three days, then placed", func(t *testing.T) {
 		t.Parallel()
-		_, _, err := run(t, true, func(waited time.Duration) machinepool.PlaceRunOutput {
+		_, _, err := run(t, true, 1, func(waited time.Duration) machinepool.PlaceRunOutput {
 			if waited < 3*day {
 				return paused
 			}
@@ -358,7 +358,7 @@ func TestDynamicWorkflow_PlacementDoesNotCountPausedTime(t *testing.T) {
 	})
 	t.Run("paused for an hour, then placed", func(t *testing.T) {
 		t.Parallel()
-		_, _, err := run(t, false, func(waited time.Duration) machinepool.PlaceRunOutput {
+		_, _, err := run(t, false, 1, func(waited time.Duration) machinepool.PlaceRunOutput {
 			if waited < time.Hour {
 				return paused
 			}
@@ -368,7 +368,7 @@ func TestDynamicWorkflow_PlacementDoesNotCountPausedTime(t *testing.T) {
 	})
 	t.Run("paused for two days, then a day of waiting", func(t *testing.T) {
 		t.Parallel()
-		_, took, err := run(t, true, func(waited time.Duration) machinepool.PlaceRunOutput {
+		_, took, err := run(t, true, 1, func(waited time.Duration) machinepool.PlaceRunOutput {
 			if waited < 2*day {
 				return paused
 			}
@@ -379,10 +379,17 @@ func TestDynamicWorkflow_PlacementDoesNotCountPausedTime(t *testing.T) {
 	})
 	t.Run("paused for good", func(t *testing.T) {
 		t.Parallel()
-		rec, took, err := run(t, true, func(time.Duration) machinepool.PlaceRunOutput { return paused })
+		rec, took, err := run(t, true, 1, func(time.Duration) machinepool.PlaceRunOutput { return paused })
 		require.ErrorContains(t, err, "this run was paused for 7 days")
 		assert.InDelta(t, (7 * day).Hours(), took.Hours(), 0.5)
 		assert.Less(t, len(rec.asks), 2100)
+	})
+	// A newer worker answered the asks, an older one ended the run on them.
+	t.Run("paused, on a history without the marker", func(t *testing.T) {
+		t.Parallel()
+		_, took, err := run(t, true, workflow.DefaultVersion, func(time.Duration) machinepool.PlaceRunOutput { return paused })
+		require.ErrorContains(t, err, "every member is busy")
+		assert.InDelta(t, day.Hours(), took.Hours(), 0.5)
 	})
 }
 

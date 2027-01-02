@@ -140,17 +140,15 @@ func askPlacement(ctx workflow.Context, chatID, workflowID, scope string, ds *Da
 		}
 		asked := workflow.Now(ctx)
 		if asked.Sub(start) >= placeRunWaitCap {
+			// Only its pause keeps a run waiting past the cap. One that gets
+			// here without the marker was ended by an older worker.
+			if (!out.Paused && asked.Sub(start)-pausedFor >= placeRunWaitCap) ||
+				workflow.GetVersion(ctx, pausedPlacementWaitChangeID, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
+				return nil, fmt.Errorf("no machine could take this run within %s: %s", placeRunWaitCap, out.Reason)
+			}
 			if out.Paused && pausedFor >= placeRunPausedCap {
 				return nil, fmt.Errorf("this run was paused for %d days before a machine could take it; send a message to start it again", int(placeRunPausedCap/(24*time.Hour)))
 			}
-			if !out.Paused && asked.Sub(start)-pausedFor >= placeRunWaitCap {
-				return nil, fmt.Errorf("no machine could take this run within %s: %s", placeRunWaitCap, out.Reason)
-			}
-			// Only its pause keeps this run waiting. Nothing branches on the
-			// version: a history recorded before Paused never gets here. It is
-			// recorded so the runs an older release would end here can be
-			// listed before a rollback.
-			workflow.GetVersion(ctx, pausedPlacementWaitChangeID, workflow.DefaultVersion, 1)
 		}
 		logger.Info("[Workflow Runtime] Waiting for a machine to place on",
 			"scope", scope, "pool", ds.Pool, "reason", out.Reason, "recheck", wait)
