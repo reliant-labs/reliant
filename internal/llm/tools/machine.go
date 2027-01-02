@@ -128,6 +128,8 @@ var serverSafeTools = map[string]struct{}{
 	ToolRequestCredential: {},
 	// Forge Changes live in the control plane, reached as the user.
 	ToolListChanges: {}, ToolGetChange: {}, ToolManageChange: {}, ToolChangeResults: {}, ToolStopChangeArm: {},
+	// Status pages live in the control plane, reached as the user.
+	ToolManageStatusNotice: {},
 	// Hosted secret names come from the control plane, as the user; the
 	// default project is the forge.yaml name the machine already reported.
 	ToolListSecrets: {},

@@ -55,6 +55,8 @@ var rootDepsOnlySomeRoots = map[string]string{
 	"chat.Collaboration":           "api-only: a chat member's send or answer (chat collaboration C3a) reaches only the api-server's chat service; the worker's (NewWorkerChat) acts as the calling chat's owner, so with no gate it admits the owner alone",
 	"chat.Members":                 "api-only: the display names a member's message and a refusal carry (chat collaboration C3a); the worker's chat service never sends as a member",
 	"chat.PRLinks":                 "api-only: only the ListChatPullRequests rpc reads it, and only the api-server serves it; the worker's shell commands write links through workersetup.Config.ShellPRLinks",
+	"chat.ChatFollow":              "api-only: only a person's StartChat may follow its project (authz.NewChatVisibility), and only the api-server serves it; without the switch the worker's chat service (NewWorkerChat) starts private chats",
+	"chat.Follow":                  "api-only: the project locks that same decision needs (chat.ChatFollow); without them the worker's chat service starts private chats",
 	"gtmsvc.Analytics":             "worker-only: product analytics is read by the agent's read_product_analytics tool; no GtmService rpc reads it (providers_gtm.go)",
 	"gtmsvc.Attachments":           "worker-only: only attach_gtm_asset copies a chat attachment, behind GTM_ATTACH_FROM_CHAT_ENABLED; no GtmService rpc reads one (providers_gtm.go)",
 	"gtmsvc.Email":                 "worker-only: only send_gtm_email sends, through the worker's integration credentials; no GtmService rpc sends (providers_gtm.go)",
