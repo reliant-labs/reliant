@@ -117,7 +117,7 @@ withhold ToolsDaemonService       # daemon-facing wiring
 withhold UsageService             # not part of the first public surface
 withhold WaitService              # waits are created by agents; an SDK client comes with a CreateWait
 withhold MemoryService            # the Memory page's and voice's (a person's memory); agents use their tools
-withhold WorkService              # tasks and goals, shipped dark per org entitlement
+withhold WorkService              # tasks and goals: the app's and the agents'; not part of the first public surface
 withhold WorkflowService          # authoring; read-only workflow verbs come later
 withhold WorktreeService          # not part of the first public surface
 withhold WorktreeReclaimService   # manages the caller's own machine (like CleanupStorage)

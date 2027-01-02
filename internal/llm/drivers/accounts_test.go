@@ -3,9 +3,11 @@ package drivers
 
 import (
 	"context"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -315,4 +317,167 @@ func TestRefreshMergeKeepsTheAccountWithTheRealIdentity(t *testing.T) {
 	got, err := db.TestAccounts(t, repo).GetProviderAccountWithSecrets(ctx, user, real.ID)
 	require.NoError(t, err)
 	assert.Equal(t, "new-refresh", got.Secrets.Refresh, "and it carries the fresh lineage")
+}
+
+// flakyAccounts is the real account store with saves that fail while down is set.
+type flakyAccounts struct {
+	AccountTokenStore
+	down atomic.Bool
+	// onSaved runs after a save that wrote, before the coordinator hears of it.
+	onSaved func()
+}
+
+func (s *flakyAccounts) CompareAndSwapAccountTokens(ctx context.Context, userID, accountID, expected string, next core.AccountTokens) (bool, error) {
+	if s.down.Load() {
+		return false, errStoreDown
+	}
+	swapped, err := s.AccountTokenStore.CompareAndSwapAccountTokens(ctx, userID, accountID, expected, next)
+	if swapped && s.onSaved != nil {
+		s.onSaved()
+	}
+	return swapped, err
+}
+
+// addExpired stores a Claude account under identity whose access token a1 has expired; its
+// refresh token is r1.
+func addExpired(t *testing.T, repo *db.TestDB, user, identity string) core.ProviderAccount {
+	t.Helper()
+	a, _, err := db.TestAccounts(t, repo).UpsertProviderAccount(context.Background(), core.AccountUpsert{
+		UserID: user, Provider: "claude", AuthKind: core.AuthKindOAuth, IdentityKey: identity,
+		Secrets: core.AccountSecrets{Secret: "a1", Refresh: "r1"}, ExpiresAt: time.Now().Add(-time.Hour),
+	})
+	require.NoError(t, err)
+	return a
+}
+
+var heldExpired = llm.OAuthTokens{AccessToken: "a1", RefreshToken: "r1"}
+
+// rotateToAlice is an exchange whose response states the identity addClaude gives "alice".
+func rotateToAlice(string) (core.AccountTokens, error) {
+	return core.AccountTokens{
+		Secret: "a2", Refresh: "r2", ExpiresAt: time.Now().Add(time.Hour),
+		IdentityKey: core.ClaudeIdentityKey("alice", "org-alice"), ExternalAccountID: "alice", OrganizationID: "org-alice",
+	}, nil
+}
+
+func waitForSaver(t *testing.T, a *accountState) {
+	t.Helper()
+	testkit.Eventually(t, "the saver ends", func() bool { return !a.saving.Load() })
+	require.Nil(t, a.unsaved.Load())
+}
+
+// A placeholder's rotation is saved late, after the person signed in to the same upstream account
+// anew. The tokens of that newer sign-in stay.
+func TestLateSaveDoesNotOverwriteANewerSignIn(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	const user = "late-save-sign-in"
+	accounts := db.TestAccounts(t, repo)
+	placeholder := addExpired(t, repo, user, core.PlaceholderIdentityKey("copied-row"))
+	store := &flakyAccounts{AccountTokenStore: accounts}
+	store.down.Store(true)
+	state := newAccountState()
+
+	_, err := refreshAndPersistAccount(ctx, state, store, user, placeholder.ID, heldExpired, rotateToAlice)
+	require.NoError(t, err)
+	signedIn := addClaude(t, repo, user, "alice")
+	store.down.Store(false)
+	waitForSaver(t, state)
+
+	got, err := accounts.GetProviderAccountWithSecrets(ctx, user, signedIn.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "refresh-alice", got.Secrets.Refresh, "the newer sign-in keeps its tokens")
+	got, err = accounts.GetProviderAccountWithSecrets(ctx, user, placeholder.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "r2", got.Secrets.Refresh, "the late save reached its own account")
+}
+
+// A placeholder is removed just as its late save lands: nothing recreates it.
+func TestLateSaveDoesNotBringBackARemovedAccount(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	const user = "late-save-removed"
+	accounts := db.TestAccounts(t, repo)
+	placeholder := addExpired(t, repo, user, core.PlaceholderIdentityKey("copied-row"))
+	var removed atomic.Bool
+	store := &flakyAccounts{AccountTokenStore: accounts, onSaved: func() {
+		assert.NoError(t, accounts.DeleteProviderAccount(ctx, user, placeholder.ID))
+		removed.Store(true)
+	}}
+	store.down.Store(true)
+	state := newAccountState()
+
+	_, err := refreshAndPersistAccount(ctx, state, store, user, placeholder.ID, heldExpired, rotateToAlice)
+	require.NoError(t, err)
+	store.down.Store(false)
+	waitForSaver(t, state)
+
+	require.True(t, removed.Load())
+	all, err := accounts.ListProviderAccounts(ctx, user)
+	require.NoError(t, err)
+	assert.Empty(t, all)
+}
+
+// A saved exchange clears the needs-sign-in mark: the provider has just accepted the sign-in.
+func TestSavedExchangeClearsTheNeedsSignInMark(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	const user = "marked-then-refreshed"
+	accounts := db.TestAccounts(t, repo)
+	a := addExpired(t, repo, user, core.ClaudeIdentityKey("acct", "org"))
+	reason := "rejected"
+	_, err := accounts.PatchProviderAccount(ctx, user, a.ID, core.AccountPatch{NeedsReauth: &reason})
+	require.NoError(t, err)
+
+	_, err = CoordinatedAccountRefresh(ctx, accounts, user, a.ID, heldExpired, rotateTo("a2", "r2"))
+	require.NoError(t, err)
+
+	got, err := accounts.GetProviderAccountWithSecrets(ctx, user, a.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "r2", got.Secrets.Refresh)
+	assert.Nil(t, got.NeedsReauthAt)
+	assert.Empty(t, got.NeedsReauthReason)
+}
+
+// Two processes share the store. One cannot save its rotation, so the other presents the used
+// token, is rejected and marks the account. The first one's late save lifts the mark, and the
+// other takes over its tokens without an exchange.
+func TestTwoCoordinatorsRecoverFromAnUnsavedRotation(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	const user = "two-coordinators"
+	accounts := db.TestAccounts(t, repo)
+	acct := addExpired(t, repo, user, core.ClaudeIdentityKey("acct", "org"))
+	store := &flakyAccounts{AccountTokenStore: accounts}
+	store.down.Store(true)
+	first, second := newAccountState(), newAccountState()
+
+	_, err := refreshAndPersistAccount(ctx, first, store, user, acct.ID, heldExpired, rotateTo("a2", "r2"))
+	require.NoError(t, err)
+	_, err = refreshAndPersistAccount(ctx, second, accounts, user, acct.ID, heldExpired, func(rt string) (core.AccountTokens, error) {
+		assert.Equal(t, "r1", rt)
+		return core.AccountTokens{}, &llm.RefreshRejectedError{Message: "claude session expired: please reconnect Claude"}
+	})
+	require.ErrorIs(t, err, llm.ErrRefreshRejected)
+	got, err := accounts.GetProviderAccountWithSecrets(ctx, user, acct.ID)
+	require.NoError(t, err)
+	require.NotNil(t, got.NeedsReauthAt, "marked while the rotation is unsaved")
+
+	store.down.Store(false)
+	waitForSaver(t, first)
+	got, err = accounts.GetProviderAccountWithSecrets(ctx, user, acct.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "r2", got.Secrets.Refresh)
+	assert.Nil(t, got.NeedsReauthAt, "the save lifts the mark")
+
+	tokens, err := refreshAndPersistAccount(ctx, second, accounts, user, acct.ID, heldExpired, func(string) (core.AccountTokens, error) {
+		t.Error("the other process's tokens are live: no exchange")
+		return core.AccountTokens{}, errStoreDown
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "a2", tokens.AccessToken)
 }

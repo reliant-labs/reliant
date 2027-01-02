@@ -17,7 +17,7 @@ An approval is a workflow node, so you can test every branch with scenarios befo
 
 <Steps>
   <Step title="Gate the change on an approval node">
-    The first agent runs in `plan` mode, where it has only read-only tools. The `approve` node holds the run until someone decides. Only the `approved` edge reaches the agent that edits files.
+    The first agent runs in `plan` mode: it has reading, search and planning tools plus the shell, and a prompt that tells it to plan. That is guidance, not containment, because the shell can still write files. The `approve` node holds the run until someone decides. Only the `approved` edge reaches the agent that edits files.
 
     ```yaml .reliant/workflows/propose-then-apply.yaml
     name: propose-then-apply

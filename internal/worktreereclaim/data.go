@@ -216,7 +216,9 @@ func (d *dataWalk) visit(rel string) {
 		d.unchecked = rel + " cannot be read"
 		return
 	}
-	if !rebuildable && (err != nil || len(children) == 0) {
+	// An empty directory holds nothing to lose. Only a never-listed one (an
+	// empty secrets/) holds, as it does in the retirement inventory.
+	if !rebuildable && (err != nil || len(children) == 0 && neverListed(rel)) {
 		d.out = append(d.out, rel)
 		return
 	}

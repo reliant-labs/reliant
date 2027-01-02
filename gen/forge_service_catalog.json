@@ -63528,6 +63528,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.ProjectService/SetAppProject",
+          "name": "SetAppProject",
+          "input": "reliant.v1.SetAppProjectRequest",
+          "output": "reliant.v1.SetAppProjectResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.ProjectService/SetProjectTags",
           "name": "SetProjectTags",
           "input": "reliant.v1.SetProjectTagsRequest",
@@ -64458,6 +64468,31 @@
               "Mutating": false
             },
             "Description": "ListProjectTags lists the tags in use in an organization with how many\nprojects carry each, counting only the projects the caller may read (their\nown and those shared with the org), by tag."
+          },
+          {
+            "Name": "SetAppProject",
+            "InputType": "SetAppProjectRequest",
+            "OutputType": "SetAppProjectResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.SetAppProjectRequest",
+            "OutputTypeFQ": "reliant.v1.SetAppProjectResponse",
+            "InputProtoFile": "reliant/v1/project.proto",
+            "OutputProtoFile": "reliant/v1/project.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "set_app",
+              "TargetKind": "project",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "SetAppProject makes project_id the project that holds the org's app\napp_name, the org being project_id's. It changes no one's access to the\napp, redeploys nothing and deletes nothing. An app scheduled for\ndeletion may be given too: its deletion is unchanged.\n\nOnly a person signed in to the app may ask, who owns project_id and\neither owns the project that holds the app now, or is an owner or admin\nof the organization when none does. An app held by someone else's\nproject is PERMISSION_DENIED when the caller may read that project, and\nNOT_FOUND otherwise. ABORTED when the app is no longer in\nexpected_project_id."
           }
         ],
         "ProtoFile": "reliant/v1/project.proto",
@@ -65475,6 +65510,31 @@
               "ProtoType": "[]message",
               "IsOptional": false,
               "MessageType": "reliant.v1.Prompt"
+            }
+          ],
+          "SetAppProjectRequest": [
+            {
+              "Name": "app_name",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "project_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "expected_project_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "SetAppProjectResponse": [
+            {
+              "Name": "project",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.Project"
             }
           ],
           "SetProjectTagsRequest": [
@@ -67026,6 +67086,12 @@
               "name": "hosted_apps",
               "kind": "string",
               "repeated": true
+            },
+            {
+              "name": "scheduled_hosted_apps",
+              "kind": "message",
+              "type_name": "reliant.v1.ProjectOrgMoveScheduledApp",
+              "repeated": true
             }
           ],
           "reliant.v1.ProjectOrgMoveCounts": [
@@ -67144,6 +67210,16 @@
               "name": "in_target_org",
               "kind": "bool",
               "optional": true
+            }
+          ],
+          "reliant.v1.ProjectOrgMoveScheduledApp": [
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "purge_after",
+              "kind": "string"
             }
           ],
           "reliant.v1.ProjectOrgMoveTriggerSetup": [
@@ -67357,6 +67433,33 @@
               "repeated": true
             }
           ],
+          "reliant.v1.SetAppProjectRequest": [
+            {
+              "name": "app_name",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "project_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "expected_project_id",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.SetAppProjectResponse": [
+            {
+              "name": "project",
+              "kind": "message",
+              "type_name": "reliant.v1.Project"
+            }
+          ],
           "reliant.v1.SetProjectTagsRequest": [
             {
               "name": "project_id",
@@ -67524,6 +67627,7 @@
           "reliant.v1.ProjectOrgMoveCounts": "reliant/v1/project.proto",
           "reliant.v1.ProjectOrgMoveEffects": "reliant/v1/project.proto",
           "reliant.v1.ProjectOrgMoveMachine": "reliant/v1/project.proto",
+          "reliant.v1.ProjectOrgMoveScheduledApp": "reliant/v1/project.proto",
           "reliant.v1.ProjectOrgMoveTriggerSetup": "reliant/v1/project.proto",
           "reliant.v1.ProjectRepoSummary": "reliant/v1/project.proto",
           "reliant.v1.ProjectTagCount": "reliant/v1/project.proto",
@@ -67541,6 +67645,8 @@
           "reliant.v1.RestoreProjectResponse": "reliant/v1/project.proto",
           "reliant.v1.SaveProjectPromptsRequest": "reliant/v1/project.proto",
           "reliant.v1.SaveProjectPromptsResponse": "reliant/v1/project.proto",
+          "reliant.v1.SetAppProjectRequest": "reliant/v1/project.proto",
+          "reliant.v1.SetAppProjectResponse": "reliant/v1/project.proto",
           "reliant.v1.SetProjectTagsRequest": "reliant/v1/project.proto",
           "reliant.v1.SetProjectTagsResponse": "reliant/v1/project.proto",
           "reliant.v1.TouchProjectRequest": "reliant/v1/project.proto",

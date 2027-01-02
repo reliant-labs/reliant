@@ -49,6 +49,8 @@ export const ERROR_REASONS = [
   /** The machine refused new work in a worktree for a moment while it finalizes that worktree's recovery (ErrRecoveryFinalizing). Retry shortly; the machine is up. */
   "worktree_recovering",
   // ── reliant: handlers ──
+  /** A create past what an organization, or one task or goal, may hold; the message says what is full (internal/work). ResourceExhausted. */
+  "work_limit",
   /** SendMessage on a chat whose root run has not started (handlers/chat). */
   "chat_not_started",
   /** The chat is held for a reason the message names, and starts or continues no run (internal/chathold). Nothing was saved. FailedPrecondition. */

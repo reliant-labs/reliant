@@ -26,6 +26,10 @@ import (
 // featuregate.Gate) and carried on the capability set, never baked into the
 // registry, which is built caller-blind.
 //
+// A Public feature's tools (featuregate.Public: tag:work) are gated the same
+// way for every caller, but the surfaces that know no caller, the public tool
+// docs and workflow validation, name them (HiddenWithoutCaller).
+//
 // The registry row of a gated tool is an ordinary one; only this map gates it.
 // An integration whose manifest names a feature (IntegrationManifest.feature)
 // gates all its tools the same way, without being listed here
@@ -102,8 +106,7 @@ var featureGatedTools = map[string]featuregate.Feature{
 	ToolFilterNewGtmProspects: featuregate.GTM,
 	// The blog publisher's step (gtm_publish_pr_tools.go).
 	ToolRecordGtmPublishPR: featuregate.GTM,
-	// Shared tasks and goals (work_tools.go), dark until featuregate.Work is
-	// granted.
+	// Shared tasks and goals (work_tools.go). featuregate.Work is Public.
 	ToolListWork:        featuregate.Work,
 	ToolGetWorkTask:     featuregate.Work,
 	ToolSaveWorkTask:    featuregate.Work,
@@ -253,8 +256,8 @@ func (c *Capabilities) HidesTool(name string) bool { return c.notEntitled(name) 
 // unknown tag and never listed among the known ones, so a tag made of gated
 // tools (tag:gtm) is exactly as absent as the tools are. A tag with no
 // registry carrier (tag:mcp) or with any tool the caller has is never
-// hidden. A nil set entitles nothing: HidesTag on it is the caller-blind
-// answer the public docs and workflow validation use.
+// hidden. A nil set entitles nothing. A surface that knows no caller asks
+// TagHiddenWithoutCaller instead.
 func (c *Capabilities) HidesTag(tag ToolTag) bool {
 	carried := false
 	for _, def := range GetToolRegistry() {
@@ -282,12 +285,32 @@ func (c *Capabilities) KnownTags() []string {
 	return known
 }
 
-// FeatureGatedTags lists, sorted, the tags every carrier of which is
-// feature-gated: the tags a caller entitled to nothing never sees.
+// HiddenWithoutCaller reports whether a surface that knows no caller (the
+// public tool docs, workflow validation, a message anyone may read) leaves out
+// the tool name: it is gated behind a feature that is not Public. It says
+// nothing about who may run the tool; that is HidesTool.
+func HiddenWithoutCaller(name string) bool {
+	f, gated := FeatureGate(name)
+	return gated && !featuregate.IsPublic(f)
+}
+
+// TagHiddenWithoutCaller is HiddenWithoutCaller of a tag: some registry tool
+// carries it and every one that does is hidden.
+func TagHiddenWithoutCaller(tag ToolTag) bool {
+	public := &Capabilities{}
+	for _, f := range featuregate.Public {
+		public.EntitledFeatures = append(public.EntitledFeatures, string(f))
+	}
+	slices.Sort(public.EntitledFeatures)
+	return public.HidesTag(tag)
+}
+
+// FeatureGatedTags lists, sorted, the tags a surface that knows no caller
+// never names (TagHiddenWithoutCaller).
 func FeatureGatedTags() []string {
 	var gated []string
 	for tag := range TagDescriptions {
-		if (*Capabilities)(nil).HidesTag(tag) {
+		if TagHiddenWithoutCaller(tag) {
 			gated = append(gated, string(tag))
 		}
 	}

@@ -100,8 +100,8 @@ func TestGeneralAssistantOrchestrationPolicy(t *testing.T) {
 	structured := findCallLLMToolsConfig(t, loadBuiltin(t, "structured-agent.yaml"))
 	assert.Equal(t, tools.PermissionMutating, model.CelStringValue(structured.GetPermission()), "do not promote other defaults")
 	assert.Contains(t, tc.GetPreloadedTools().GetExpr(), "['tag:coding:plan', 'tag:shell']")
-	assert.Equal(t, "{{inputs.mode == 'plan' ? ['tag:coding:plan', 'tag:shell'] : ['*']}}", tc.GetLoadableTools().GetExpr())
-	plan := tools.ResolveCapabilities(tools.CapabilityInputs{Permission: model.CelStringValue(tc.GetPermission()), Access: tools.ResolveToolAccess([]string{"tag:coding:plan", "tag:shell"}, []string{"tag:coding:plan", "tag:shell"}, nil)})
+	assert.Equal(t, "{{inputs.mode == 'plan' ? ['tag:coding:plan', 'tag:shell', 'list_work', 'get_work_task', 'list_work_goals'] : ['*']}}", tc.GetLoadableTools().GetExpr())
+	plan := tools.ResolveCapabilities(tools.CapabilityInputs{Permission: model.CelStringValue(tc.GetPermission()), Access: tools.ResolveToolAccess([]string{"tag:coding:plan", "tag:shell"}, []string{"tag:coding:plan", "tag:shell", "list_work", "get_work_task", "list_work_goals"}, nil)})
 	assert.False(t, plan.Offers(tools.ToolFireTrigger))
 	assert.False(t, plan.CanLoad(tools.ToolFireTrigger), "plan mode must not load standing-work tools")
 }

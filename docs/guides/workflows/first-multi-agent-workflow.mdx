@@ -138,7 +138,7 @@ The handoffs are declared in the file, not left to a prompt. The reviewer answer
 
     Here is how the three agents hand off work:
 
-    - **The planner** runs `builtin://agent` in `plan` mode, which gives it read-only tools. It shares the run's thread (`inherit`), so its plan stays in the conversation.
+    - **The planner** runs `builtin://agent` in `plan` mode, which gives it reading and planning tools plus the shell, and tells it not to change code. It shares the run's thread (`inherit`), so its plan stays in the conversation.
     - **The implementer and the reviewer** each `fork` that thread. Each one starts with the plan but works in its own context. The `save_message` on `implement` copies the implementer's summary back to the shared thread, where the reviewer reads it.
     - **The reviewer** runs `builtin://structured-agent`, which keeps prompting until the model calls `submit_review` with an answer that fits the schema. Its tool list has no edit tools, but `tag:shell` can still run commands.
     - **The loop** sends work back. Its `while` reads the verdict, and the reviewer's `feedback` is injected into the implementer's next round. `iter.iteration < inputs.max_rounds` bounds the loop.

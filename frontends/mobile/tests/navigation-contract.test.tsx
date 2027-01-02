@@ -42,6 +42,19 @@ jest.mock("../src/lib/forge-roster", () => ({
   listForgeApps: jest.fn(),
   listForgeEnvironments: jest.fn(),
 }));
+jest.mock("../src/lib/product-overview", () => ({
+  getProductOverview: jest.fn(async () => ({
+    figures: [{ id: "visitors", title: "Visitors", sql: "SELECT 1", unit: "count", exact: true }],
+  })),
+  readFigures: jest.fn(async () => [{ label: "Visitors", value: 1 }]),
+}));
+jest.mock("../src/lib/auth/use-auth", () => ({
+  useAuth: () => ({ identity: { authenticated: true, subject: "person" } }),
+}));
+jest.mock("expo-secure-store", () => ({
+  getItemAsync: async () => null,
+  setItemAsync: async () => {},
+}));
 jest.mock("../src/lib/organizations", () => ({ listMyOrganizations: jest.fn() }));
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ left: 0, right: 0, top: 0, bottom: 0 }),
@@ -134,10 +147,12 @@ it("builds native's navigation from the shared definition", async () => {
     </ShellContext.Provider>,
   );
   const insights = await render(
-    <ShellContext.Provider value={shell}>
+    <ShellContext.Provider value={{ ...shell, selected: "insights" }}>
       <InsightsScreen />
     </ShellContext.Provider>,
   );
+  // Its reads follow one another: apps, environments, then the numbers.
+  for (let i = 0; i < 20; i++) await act(async () => new Promise((r) => setTimeout(r, 0)));
   const more = await render(
     <ShellContext.Provider value={shell}>
       <MoreScreen />
@@ -184,6 +199,7 @@ it("builds native's navigation from the shared definition", async () => {
       path: formatDestination({ kind: "analytics", app: APP }),
     },
   };
+  observed.analytics!.path = await linkedPath(insights, navigation.analytics.label, openURL);
   observed.settings!.path = await linkedPath(more, navigation.settings.label, openURL);
   observed.alerts!.path = await linkedPath(observe, navigation.alerts.label, openURL);
   observed.issues!.path = await linkedPath(observe, navigation.issues.records, openURL);

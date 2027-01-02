@@ -86,7 +86,7 @@ By the end of this guide your API records a product event each time a user does 
 
 ## What this does not do
 
-- **No product-analytics dashboards yet.** Dashboards for these counts, retention and funnels are coming. Today you read them with `forge obs users`, or chart your events in a dashboard of your own: [Build a dashboard in the UI and keep it as code](/guides/observability/dashboard-ui-to-code).
+- **It does not cover the built-in dashboards.** A hosted app gets charts of active users, retention and funnels with nothing declared: [Product analytics](/forge/observability/product-analytics). To chart your events your own way, see [Build a dashboard in the UI and keep it as code](/guides/observability/dashboard-ui-to-code).
 - **It does not count anonymous callers as users.** An event with no signed-in user carries no `user.id`, so it never adds to Active.
 - **It does not count on a local stack.** `forge obs users dev` reads a table only Reliant Cloud keeps.
 
