@@ -1,10 +1,10 @@
 # Tasks and goals (the `work` feature)
 
-Status: in progress. Direction agreed with the owner on 2026-12-31. For the Reliant Labs org
-first, customers later. It replaces our own use of Linear and GitHub issues for planned work.
+Status: in progress. Direction agreed with the owner on 2026-12-31. On for every organization
+(see "Who can use it"). It replaces our own use of Linear and GitHub issues for planned work.
 
 "Owner" below marks what the owner decided. "Default" marks a choice made here that the owner
-has not ruled on; change it freely before customers get the feature.
+has not ruled on. Customers have the feature, so changing one keeps the v1 compatibility rules.
 
 ## What people see
 
@@ -236,12 +236,21 @@ system.
 
 ## Who can use it
 
-`featuregate.Work`, key `work`, through control-plane's org entitlement, exactly as
-`featuregate.Engine` does it (`featuregate.NewEntitled`): checked by nav, every rpc and every
-tool, for live members only, failing closed. Not GTM's deprecated env list, and not Changes:
-Changes decides what a page shows and has no authority over data.
+Every organization, for its live members (owner: on for everyone). `featuregate.Work` (key
+`work`) is a `featuregate.Public` feature: no staff grant, no opt-in, no plan. One gate
+(`workGate`, `internal/app/providers_work.go`) answers nav, every rpc and every tool, and fails
+closed. It is not Changes, which decides what a page shows and has no authority over data.
 
-Shipped dark: until staff grant `work` to an org, nobody sees it.
+- A deployment with no organizations (no control plane) has no Tasks.
+- `RELIANT_WORK_ALL_ORGS=false` (`WorkConfig.all_orgs`, default true; read by the API server
+  and the worker, at start) is the off switch: only the orgs holding control-plane's `work` org
+  entitlement keep Tasks (`featuregate.NewEntitled`, as `featuregate.Engine` works). Nothing is
+  deleted; an org that loses Tasks gets its rows back when it is turned on again.
+- A surface that knows no caller (the tool reference, workflow validation) names the work
+  tools, because the feature is Public. Who may run them is still asked per caller.
+
+There is no per-org limit on how many tasks, goals, tags, comments or links an org creates, and
+nothing erases an org's rows when the org is deleted.
 
 ## Storage
 
@@ -293,11 +302,11 @@ Priority: `urgent`, `high`, `medium`, `low`, `none`.
 
 ## Order
 
-1. Foundation: migration, domain, `WorkService`, gate. Dark.
+1. Foundation: migration, domain, `WorkService`, gate.
 2. Agent tools; web; import of our open Linear and GitHub work.
 3. Triggers, the claim sweep, and one real build, review, fix, ship loop on our own tasks.
 4. Tasks that live in GitHub, then Linear.
-5. Roadmap view and customers.
+5. Roadmap view.
 
 ## Not doing
 
