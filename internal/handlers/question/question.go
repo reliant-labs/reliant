@@ -2,8 +2,6 @@
 package question
 
 import (
-	"encoding/json"
-	"strings"
 	"time"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -71,46 +69,4 @@ func questionStatusString(status int) string {
 	default:
 		return "unknown"
 	}
-}
-
-// formatAnswersReply extracts a user-visible reply from the ask_user answers
-// payload. Mirrors parseQuestionResponse's feedback semantics: a bare
-// "Continue" selection with no freetext is not feedback and yields "" (no
-// message saved — the workflow exits its loop without another LLM call).
-// Unlike the workflow (which only consumes the first answer), all answered
-// questions are preserved in the saved message.
-func formatAnswersReply(responseData string) string {
-	var payload struct {
-		Answers []struct {
-			Question string   `json:"question"`
-			Selected []string `json:"selected"`
-			Freetext string   `json:"freetext"`
-		} `json:"answers"`
-	}
-	if err := json.Unmarshal([]byte(responseData), &payload); err != nil || len(payload.Answers) == 0 {
-		return ""
-	}
-
-	var parts []string
-	for _, a := range payload.Answers {
-		answer := a.Freetext
-		if answer == "" {
-			selected := make([]string, 0, len(a.Selected))
-			for _, s := range a.Selected {
-				if s != "Continue" {
-					selected = append(selected, s)
-				}
-			}
-			answer = strings.Join(selected, ", ")
-		}
-		if answer == "" {
-			continue
-		}
-		if a.Question != "" && len(payload.Answers) > 1 {
-			parts = append(parts, a.Question+": "+answer)
-		} else {
-			parts = append(parts, answer)
-		}
-	}
-	return strings.Join(parts, "\n")
 }

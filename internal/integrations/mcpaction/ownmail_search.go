@@ -5,7 +5,6 @@ package mcpaction
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"maps"
 
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
@@ -50,7 +49,6 @@ func (x *execution) searchMail(ctx context.Context, args map[string]any) (*httpa
 	var first *serverclient.Result
 	var out map[string]any
 	var kept []any
-	var recent map[string]bool
 	token, more := "", false
 	for calls := 0; ; calls++ {
 		if calls == maxSearchCalls {
@@ -71,7 +69,7 @@ func (x *execution) searchMail(ctx context.Context, args map[string]any) (*httpa
 			first, out = res, maps.Clone(page)
 		}
 		threads, _ := page["threads"].([]any)
-		if threads, err = x.withoutOwnThreads(ctx, threads, &recent); err != nil {
+		if threads, err = x.withoutOwnThreads(ctx, threads); err != nil {
 			return x.classify(ctx, err)
 		}
 		if len(kept) == want {
@@ -88,11 +86,6 @@ func (x *execution) searchMail(ctx context.Context, args map[string]any) (*httpa
 		req["pageToken"] = next
 		req["pageSize"] = want - len(kept)
 		if len(kept) >= want {
-			if query, _ := args["query"].(string); query == "" {
-				// Without a query there is no need to look ahead.
-				more = true
-				break
-			}
 			req["pageSize"] = maxSearchPage
 		}
 	}
@@ -113,10 +106,9 @@ func (x *execution) searchMail(ctx context.Context, args map[string]any) (*httpa
 }
 
 // withoutOwnThreads is threads without those that hold a withheld mail.
-// Gmail may show only some of a thread's messages; one it does not show whole
-// is read when it is among the recent threads with a mail of Reliant's, which
-// are listed once per search, into recent.
-func (x *execution) withoutOwnThreads(ctx context.Context, threads []any, recent *map[string]bool) ([]any, error) {
+// Gmail may show only some of a thread's messages. Check every incomplete
+// thread directly: a bounded recent search cannot establish that it is safe.
+func (x *execution) withoutOwnThreads(ctx context.Context, threads []any) ([]any, error) {
 	kept := make([]any, 0, len(threads))
 	for _, e := range threads {
 		if _, holds := withoutOwnMail(e); holds {
@@ -125,59 +117,24 @@ func (x *execution) withoutOwnThreads(ctx context.Context, threads []any, recent
 		thread, _ := e.(map[string]any)
 		id, _ := thread["id"].(string)
 		messages, _ := thread["messages"].([]any)
-		if count, ok := thread["messageCount"].(float64); !ok || int(count) != len(messages) {
-			if *recent == nil {
-				var err error
-				if *recent, err = x.recentOwnThreads(ctx); err != nil {
-					return nil, err
-				}
+		if count, ok := thread["messageCount"].(float64); !ok || count != float64(len(messages)) {
+			if id == "" {
+				continue
 			}
-			if (*recent)[id] {
-				res, err := x.call(ctx, x.creds[len(x.creds)-1], serverclient.CallRequest{
-					Tool: gmailThread, Arguments: map[string]any{"threadId": id, "messageFormat": formatMinimal},
-				})
-				if err != nil {
-					return nil, err
-				}
-				whole := x.answer(res)
-				if _, holds := withoutOwnMail(whole); holds || res.IsError || whole == nil {
-					continue
-				}
+			res, err := x.call(ctx, x.creds[len(x.creds)-1], serverclient.CallRequest{
+				Tool: gmailThread, Arguments: map[string]any{"threadId": id, "messageFormat": formatMinimal},
+			})
+			if err != nil {
+				return nil, err
+			}
+			whole := x.answer(res)
+			if _, holds := withoutOwnMail(whole); holds || res.IsError || whole == nil {
+				continue
 			}
 		}
 		kept = append(kept, e)
 	}
 	return kept, nil
-}
-
-// recentOwnThreads is the ids of the recent threads with a mail of Reliant's
-// that may be a withheld one.
-func (x *execution) recentOwnThreads(ctx context.Context) (map[string]bool, error) {
-	ids := map[string]bool{}
-	args := map[string]any{"query": ownmail.Query + " in:anywhere", "view": viewIDsOnly, "pageSize": maxSearchPage}
-	for range ownmail.MaxRecent / maxSearchPage {
-		res, err := x.call(ctx, x.creds[len(x.creds)-1], serverclient.CallRequest{Tool: gmailSearch, Arguments: args})
-		if err != nil {
-			return nil, err
-		}
-		page := x.answer(res)
-		if res.IsError || page == nil {
-			return nil, errors.New("the search could not be checked for Reliant's own mails")
-		}
-		threads, _ := page["threads"].([]any)
-		for _, e := range threads {
-			thread, _ := e.(map[string]any)
-			if id, _ := thread["id"].(string); id != "" {
-				ids[id] = true
-			}
-		}
-		next, _ := page["nextPageToken"].(string)
-		if next == "" {
-			break
-		}
-		args["pageToken"] = next
-	}
-	return ids, nil
 }
 
 // searchPage is the page size a search asks for.

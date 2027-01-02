@@ -352,6 +352,7 @@ var shareGuard = struct {
 		"internal/handlers/chat/rpc_get_workflow_executions.go":        "GetWorkflowExecutions (chatproto.ElideWorkflowsForViewer)",
 		"internal/handlers/chat_trace/rpc_get_chat_trace.go":           "GetChatTrace: stubbed spans (viewerSpan), model calls with no cost or ids (modelCalls)",
 		"internal/handlers/message/rpc_get_message.go":                 "GetMessage (messageproto.ElideForViewer)",
+		"internal/handlers/connection/rpc_list_connection_events.go":   "ListConnectionEvents: the chat each use of an organization's connection came from, decided once per chat and page; its id and title for a reader, only chat_hidden for anyone else; matrix: internal/handlers/connection TestListConnectionEvents_ChatsAreShownOnlyToWhoMayOpenThem",
 		"internal/handlers/plan/rpc_get_plan_by_chat_id.go":            "GetPlanByChatId: the agent's plan",
 		"internal/handlers/task/handlers_crud.go":                      "ListTasks: the plan's tasks",
 		"internal/handlers/question/rpc_list_pending_questions.go":     "ListPendingQuestions for one chat: read-only cards",

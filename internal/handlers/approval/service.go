@@ -31,6 +31,9 @@ type Deps struct {
 	Chats Chats
 	// Signals delivers a resolved approval to the workflow parked on it.
 	Signals Signaler
+	// Deliveries keeps which saved decisions are still to be sent
+	// (store.ApprovalDecisionDeliveryExtStore).
+	Deliveries DecisionDeliveries
 	// Connections checks the connection a person made to approve an agent's
 	// connection proposal (propose_connection). Optional: without it such a
 	// proposal cannot be approved, only denied.
@@ -85,6 +88,9 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Signals == nil {
 		return fmt.Errorf("approval: Deps.Signals is required")
+	}
+	if d.Deliveries == nil {
+		return fmt.Errorf("approval: Deps.Deliveries is required")
 	}
 	return nil
 }

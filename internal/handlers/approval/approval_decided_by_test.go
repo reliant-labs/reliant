@@ -44,7 +44,7 @@ func TestDecisionsRecordWhoDecided(t *testing.T) {
 			}
 			svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{
 				Logger: slog.Default(), Config: &config.Config{},
-				Repo: repo, ApprovalWrites: writes, Approvals: personApprovals(), Chats: personChats(),
+				Repo: repo, ApprovalWrites: writes, Deliveries: personDeliveries(), Approvals: personApprovals(), Chats: personChats(),
 				Signals: &approval.MockSignaler{RefuseWhileHeldFunc: func(context.Context, string) error { return nil }}, Connections: &approval.MockProposalConnections{},
 			}))
 

@@ -30,6 +30,10 @@ type Deps struct {
 	// the caller, convert and map errors; no rpc returns a secret value.
 	Connections Connections
 
+	// Chats reads the chats a connection's history names, to tell the caller
+	// which of them they may open.
+	Chats Chats
+
 	// OrgGitHubApps lists the GitHub App installations an org has linked at
 	// control-plane, which ListConnections shows the org's members as the
 	// org's GitHub connections (org-sharing.md §7.1). Unset (self-hosted, no
@@ -59,6 +63,11 @@ type Deps struct {
 // it.
 type OrgGitHubApps interface {
 	ListOrgGitHubInstallations(ctx context.Context, orgID string) ([]gitcredentialclient.OrgInstallation, error)
+}
+
+// Chats is the slice of store.ChatExtStore the history reads.
+type Chats interface {
+	ListChatRowsByID(ctx context.Context, ids []string) (map[string]*core.ChatRow, error)
 }
 
 // Grants is the slice of *connectiongrants.Service the grant rpcs serve.
@@ -111,6 +120,9 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Connections == nil {
 		return fmt.Errorf("connection: Deps.Connections is required")
+	}
+	if d.Chats == nil {
+		return fmt.Errorf("connection: Deps.Chats is required")
 	}
 	return nil
 }

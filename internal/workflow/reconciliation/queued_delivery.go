@@ -75,6 +75,38 @@ func (r *Reconciler) sweepOwedAnswers(ctx context.Context) error {
 	return err
 }
 
+// OwedDecisions sends the saved approval decisions no request is going to: a
+// send that failed, or whose process died first
+// (approval.Service.DeliverOwedDecisions).
+type OwedDecisions interface {
+	DeliverOwedDecisions(ctx context.Context) (int, error)
+}
+
+type owedDecisionsHolder struct{ decisions OwedDecisions }
+
+// SetOwedDecisions installs the sender. Unset, a pass sends none. Atomic for the
+// same reason as SetQueuedDelivery.
+func (r *Reconciler) SetOwedDecisions(d OwedDecisions) {
+	if d == nil {
+		r.owedDecisions.Store(nil)
+		return
+	}
+	r.owedDecisions.Store(&owedDecisionsHolder{decisions: d})
+}
+
+// sweepOwedDecisions sends the decisions due to be sent.
+func (r *Reconciler) sweepOwedDecisions(ctx context.Context) error {
+	h := r.owedDecisions.Load()
+	if h == nil {
+		return nil
+	}
+	sent, err := h.decisions.DeliverOwedDecisions(ctx)
+	if sent > 0 {
+		logging.InfoContext(ctx, "[Reconciler] Sent saved decisions that were still owed", "sent", sent)
+	}
+	return err
+}
+
 // recoveredContinuingChatMessage is what the chat is told when the reconciler
 // ended a run that could not go on — a wedge, or an end nothing reported — and
 // a fresh run at its checkpoint is already answering the user's message.

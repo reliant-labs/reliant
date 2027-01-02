@@ -12,6 +12,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/projectfacts"
 )
 
 // A declared trigger is retired by marking it `deprecated:` with
@@ -35,8 +36,9 @@ import (
 //     (two activations of one trigger would run every event twice).
 //   - Every input the replacement scopes its events by (match_input) must
 //     hold a value: an empty scope follows nothing. A `reliant_cloud.project`
-//     input the activation has no value for takes the project's forge project
-//     name (Project.ForgeProjectName), the one Reliant Cloud records it under.
+//     input the activation has no value for takes the project's default app
+//     (projectfacts.ProjectApps), by the name Reliant Cloud records it under.
+//     With several apps and no default, none is picked and not all are.
 //
 // An activation that cannot follow stays on the deprecated trigger, firing,
 // and the console shows the declaration's deprecated text beside it. The
@@ -70,6 +72,8 @@ type IntegrationReach interface {
 type UpgradeStore interface {
 	ListAllWorkflowTriggerActivations(ctx context.Context) ([]*core.Trigger, error)
 	GetProject(ctx context.Context, id string) (*core.Project, error)
+	// The project's apps, besides its own row.
+	projectfacts.AppsStore
 	ListUserConnections(ctx context.Context, userID, integrationID string) ([]*core.Connection, error)
 	UpgradeTriggerActivation(ctx context.Context, id, from string, up core.TriggerUpgrade) (bool, error)
 }
@@ -237,14 +241,20 @@ func (u *Upgrader) scopeParams(ctx context.Context, t *core.Trigger, decl *Decla
 		if err != nil {
 			return "", fmt.Errorf("read its project: %w", err)
 		}
-		if project == nil || project.ForgeProjectName == nil || strings.TrimSpace(*project.ForgeProjectName) == "" {
-			return "its project has no forge project name to follow", nil
+		apps, err := projectfacts.ProjectApps(ctx, u.store, project)
+		switch {
+		case apps.Default != "":
+		case apps.Choice() != "":
+			return fmt.Sprintf("%s in the automation's %q input.", apps.Choice(), input), nil
+		case err != nil:
+			return "", err
+		default:
+			return "its project has no app to follow", nil
 		}
-		forgeName := strings.TrimSpace(*project.ForgeProjectName)
 		if in.GetIntegrationInput().GetMulti() {
-			params[input] = []any{forgeName}
+			params[input] = []any{apps.Default}
 		} else {
-			params[input] = forgeName
+			params[input] = apps.Default
 		}
 	}
 	return "", nil

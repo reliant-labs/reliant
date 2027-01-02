@@ -4,15 +4,15 @@
  * The one line at the top of the composer that says what a chat works in
  * (mockups-nav/new-chat-scope.png):
  *
- *   new chat, group     "Group chat · works across forge, reliant and
+ *   new chat, folder    "Folder chat · works across forge, reliant and
  *                       control-plane, checked out side by side on cloud-dev-2"
  *   new chat, project   "Project chat · works in reliant on cloud-dev-2. Start
- *                       in a group to reach more repos."
- *   a group chat        "Group: Platform · forge, reliant and control-plane":
- *                       its projects as the group was when it started (they
- *                       were snapshotted; editing the group never moves them)
+ *                       in a folder to reach more repos."
+ *   a folder chat       "Folder: Platform · forge, reliant and control-plane":
+ *                       its projects as the folder was when it started (they
+ *                       were snapshotted; editing the folder never moves them)
  *   an older chat       "Projects · reliant and docs": the projects attached
- *                       to it before groups, shown as they are, read-only
+ *                       to it before folders, shown as they are, read-only
  *
  * Read-only by design: a chat's projects are chosen once, by its scope.
  */
@@ -46,7 +46,7 @@ export function ChatScopeStrip(props: ChatScopeStripProps & { className?: string
         <div className={cn(STRIP, className)} data-testid="chat-scope-strip" data-variant={props.variant}>
           <MemberMarks names={props.names} />
           <span className="min-w-0 truncate">
-            <span className={lead}>Group chat</span> · works across {listOfNames(props.names)}
+            <span className={lead}>Folder chat</span> · works across {listOfNames(props.names)}
             {props.machineName ? (
               <>
                 , checked out side by side on <span className="font-medium text-foreground">{props.machineName}</span>
@@ -75,7 +75,7 @@ export function ChatScopeStrip(props: ChatScopeStripProps & { className?: string
                 on <span className="font-medium text-foreground">{props.machineName}</span>
               </>
             )}
-            .{props.groupsAvailable && " Start in a group to reach more repos."}
+            .{props.groupsAvailable && " Start in a folder to reach more repos."}
           </span>
         </div>
       );
@@ -85,11 +85,11 @@ export function ChatScopeStrip(props: ChatScopeStripProps & { className?: string
           className={cn(STRIP, className)}
           data-testid="chat-scope-strip"
           data-variant={props.variant}
-          title="This chat's projects, as the group was when the chat started"
+          title="This chat's projects, as the folder was when the chat started"
         >
           <GroupMark />
           <span className="min-w-0 truncate">
-            <span className={lead}>{props.groupName ? `Group: ${props.groupName}` : "Group chat"}</span>
+            <span className={lead}>{props.groupName ? `Folder: ${props.groupName}` : "Folder chat"}</span>
             {props.names.length > 0 && <> · {listOfNames(props.names)}</>}
           </span>
         </div>

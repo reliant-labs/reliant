@@ -242,6 +242,11 @@ type SpawnHandoff struct {
 	// Budget is the Key of the innermost loop budget the spawn runs under
 	// (loop_budget.go), so what it uses after a relaunch still counts there.
 	Budget string `json:"budget,omitempty"`
+	// OwnBudgets are the budgets a stopped sub-agent set itself, with what each
+	// has used. Filled only where its run continues as one that resumes stopped
+	// agents (stoppedAgentsSuccessorInput): a continue-as-new mid-run carries
+	// them in ResumeInput.Budgets.
+	OwnBudgets []LoopBudgetState `json:"own_budgets,omitempty"`
 }
 
 // ChatContext provides chat-level data for CEL evaluation (chat.id)
@@ -1206,9 +1211,9 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 		}
 		// Likewise the sub-agents that stopped on a failure, which a message
 		// can still resume, and the params the user set on single threads.
-		childTracker.seedStoppedSpawns(input.Resume.StoppedSpawns)
+		childTracker.seedStoppedSpawns(ctx, input.Resume.StoppedSpawns)
 		childTracker.seedThreadInputOverrides(input.Resume.ThreadInputs)
-		childTracker.seedBudgets(input.Resume.Budgets)
+		childTracker.seedBudgets(ctx, input.Resume.Budgets)
 	}
 
 	// NOTE: Signal handler and query handler are set up AFTER ApplyDefaults (below)
@@ -2385,7 +2390,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// run started (ResumeInput.ResumeStopped), after the live ones, so an
 	// agent whose parent was carried live finds it running.
 	if input.Resume != nil && len(input.Resume.ResumeStopped) > 0 {
-		childTracker.seedStoppedSpawns(input.Resume.ResumeStopped)
+		childTracker.seedStoppedSpawns(ctx, input.Resume.ResumeStopped)
 		for _, stopped := range input.Resume.ResumeStopped {
 			childTracker.resumeStopped(ctx, stopped.ChildThread)
 		}
@@ -5914,17 +5919,18 @@ func executeAskUserInline(
 
 	// STEP 4: On timeout, resolve in DB
 	if action == "timeout" {
-		resolveCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
-			StartToCloseTimeout: 30 * time.Second,
-			RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: 3},
-		})
-		var resolveOutput map[string]interface{}
-		if err := workflow.ExecuteActivity(resolveCtx, "QuestionResolve", map[string]interface{}{
+		var closed closedQuestion
+		if err := workflow.ExecuteActivity(closeCardContext(ctx), "QuestionResolve", map[string]interface{}{
 			"question_id":   createOutput.QuestionID,
 			"response_data": "",
-		}).Get(ctx, &resolveOutput); err != nil {
+		}).Get(ctx, &closed); err != nil {
 			logger.Warn("[AskUser] Failed to resolve question as timeout",
 				"questionID", createOutput.QuestionID, "error", err)
+		} else if closed.Answer != nil && takesSavedDecision(ctx) {
+			return map[string]interface{}{
+				"tool_call_id": toolCallID,
+				"content":      formatAskUserResult("reply", *closed.Answer, task),
+			}
 		}
 		content := "The user did not respond in time."
 		if task {

@@ -248,15 +248,15 @@ func mailbox(threads ...map[string]any) mcptest.Tool {
 // threads, and end in the same place, with and without such mails.
 func TestSearchPagesAreTheSameWithoutOwnMail(t *testing.T) {
 	ann := func(i int) map[string]any {
-		return map[string]any{"id": fmt.Sprintf("ann%d", i), "messages": []any{annsMail()}}
+		return map[string]any{"id": fmt.Sprintf("ann%d", i), "messageCount": 1, "messages": []any{annsMail()}}
 	}
 	own := map[string]any{"id": "own", "messages": []any{ownMail()}}
 	plain := []map[string]any{ann(1), ann(2), ann(3)}
 	// pages is every page's thread ids, following the tokens to the end.
-	pages := func(size int, view string, threads []map[string]any) [][]string {
+	pages := func(size int, view, query string, threads []map[string]any) [][]string {
 		srv := mcptest.NewServer(t, mailbox(threads...))
 		var out [][]string
-		params := map[string]any{"query": bodyText, "pageSize": size, "view": view}
+		params := map[string]any{"query": query, "pageSize": size, "view": view}
 		for range 10 {
 			res := gmailCall(t, srv, gmailIntegration, "search_threads", params)
 			require.False(t, res.IsError, res.Content)
@@ -280,17 +280,30 @@ func TestSearchPagesAreTheSameWithoutOwnMail(t *testing.T) {
 		t.Fatal("the pages do not end")
 		return nil
 	}
-	for _, view := range []string{"", "THREAD_VIEW_IDS_ONLY", "THREAD_VIEW_METADATA_ONLY"} {
-		for _, size := range []int{1, 2, 3, 20} {
-			want := pages(size, view, plain)
-			for name, with := range map[string][]map[string]any{
-				"first":   {own, ann(1), ann(2), ann(3)},
-				"between": {ann(1), own, own, ann(2), ann(3)},
-				"last":    {ann(1), ann(2), ann(3), own},
-				"all of":  {own, own, ann(1), own, ann(2), own, ann(3), own, own},
-			} {
-				assert.Equal(t, want, pages(size, view, with), "view %q, page size %d, %s", view, size, name)
+	for _, query := range []string{"", bodyText} {
+		for _, view := range []string{"", "THREAD_VIEW_IDS_ONLY", "THREAD_VIEW_METADATA_ONLY"} {
+			for _, size := range []int{1, 2, 3, 20} {
+				want := pages(size, view, query, plain)
+				trailing := append(slices.Clone(plain), make([]map[string]any, 3)...)
+				for i := len(plain); i < len(trailing); i++ {
+					trailing[i] = own
+				}
+				for name, with := range map[string][]map[string]any{
+					"first":          {own, ann(1), ann(2), ann(3)},
+					"between":        {ann(1), own, own, ann(2), ann(3)},
+					"last":           {ann(1), ann(2), ann(3), own},
+					"all of":         {own, own, ann(1), own, ann(2), own, ann(3), own, own},
+					"trailing pages": trailing,
+				} {
+					assert.Equal(t, want, pages(size, view, query, with), "query %q, view %q, page size %d, %s", query, view, size, name)
+				}
 			}
+			trailing := []map[string]any{ann(1)}
+			for range maxSearchPage + 1 {
+				trailing = append(trailing, own)
+			}
+			assert.Equal(t, pages(1, view, query, []map[string]any{ann(1)}),
+				pages(1, view, query, trailing))
 		}
 	}
 }
@@ -321,8 +334,40 @@ func TestSearchLeavesOutAMixedThread(t *testing.T) {
 		"both shown":         {"id": "mixed", "reliants": true, "messageCount": 2, "messages": []any{annsMail(), ownMail()}},
 		"only the other one": {"id": "mixed", "reliants": true, "messageCount": 2, "messages": []any{annsMail()}},
 		"no count":           {"id": "mixed", "reliants": true, "messages": []any{annsMail()}},
+		"older than 30 days": {"id": "mixed", "messageCount": 6, "messages": []any{annsMail()}},
 	} {
 		assert.Equal(t, want, search(ann, mixed, long, longNotice), name)
+	}
+}
+
+// The mixed thread is a query hit but is outside the old candidate lookup's
+// window, either by age or because 200 newer candidates precede it.
+func TestSearchChecksMixedThreadsOutsideRecentWindow(t *testing.T) {
+	for _, newer := range []int{0, ownmail.MaxRecent} {
+		t.Run(fmt.Sprintf("newer candidates %d", newer), func(t *testing.T) {
+			mixed := map[string]any{"id": "mixed", "messageCount": 6, "messages": []any{annsMail()}}
+			var candidates []map[string]any
+			for i := range newer {
+				candidates = append(candidates, map[string]any{"id": fmt.Sprintf("newer%d", i), "reliants": true})
+			}
+			if newer > 0 {
+				mixed["reliants"] = true
+				candidates = append(candidates, mixed)
+			}
+			search := mcptest.Tool{Name: "search_threads", Handler: func(ctx context.Context, args map[string]any) (*mcp.CallToolResult, error) {
+				if q, _ := args["query"].(string); strings.HasPrefix(q, ownmail.Query) {
+					return mailbox(candidates...).Handler(ctx, args)
+				}
+				return mailbox(mixed).Handler(ctx, args)
+			}}
+			whole := map[string]any{"id": "mixed", "messages": []any{annsMail(), ownMail()}}
+			srv := mcptest.NewServer(t, search, answering("get_thread", whole, true))
+			res := gmailCall(t, srv, gmailIntegration, "search_threads", map[string]any{"query": bodyText})
+			require.False(t, res.IsError, res.Content)
+			assert.NotContains(t, res.Data, "threads")
+			assert.NotContains(t, res.Data, "nextPageToken")
+			assert.Equal(t, []string{"search_threads", "get_thread"}, toolsCalled(srv))
+		})
 	}
 }
 

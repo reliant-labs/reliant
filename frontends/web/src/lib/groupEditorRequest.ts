@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * "+ New group" from a surface that does not own the group editor (the new
+ * "+ New folder" from a surface that does not own the folder editor (the new
  * chat's scope picker, which cannot import the shell): a request, answered
  * by the editor the nav mounts (components/Layout/scope/GroupEditor.tsx,
  * listenForGroupEditorRequests in groupEditorStore.ts).

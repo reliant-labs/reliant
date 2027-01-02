@@ -1,13 +1,13 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * SETTINGS → NAVIGATION & SCOPE (project groups, owner 2026-11-29; mockups-nav
+ * SETTINGS → NAVIGATION & SCOPE (folders, owner 2026-11-29; mockups-nav
  * default-scope.png): where a fresh tab opens, and what the scope switcher
  * folds.
  *
  *   Open Reliant in   Where I left off (the default: each tab keeps its own
  *                     scope, a fresh one starts from the last one shown), or
- *                     Always open in <a project, a group, a tag, All projects>.
+ *                     Always open in <a project, a folder, a tag, All projects>.
  *                     A shared link names its own scope and is never changed.
  *   In the switcher   Show ungrouped projects (else folded under "N ungrouped").
  *
@@ -64,12 +64,12 @@ function Radio({ checked, onSelect, label, hint, children, testId, name }: { che
   );
 }
 
-/** The choices "Always open in" offers: All projects, each group, each project, each tag. */
+/** The choices "Always open in" offers: All projects, each folder, each project, each tag. */
 function scopeOptions(rows: readonly ProjectCatalogRow[], groups: ReturnType<typeof useScopeGroups>["groups"]) {
   const tags = [...new Set(rows.flatMap((row) => row.project.tags ?? []))].sort();
   return [
     { group: "", options: [{ value: "all", label: "All projects" }] },
-    { group: "Groups", options: groups.map((g) => ({ value: `group:${g.id}`, label: g.name })) },
+    { group: "Folders", options: groups.map((g) => ({ value: `group:${g.id}`, label: g.name })) },
     { group: "Projects", options: [...rows].sort((a, b) => a.name.localeCompare(b.name)).map((row) => ({ value: `project:${row.project.id}`, label: row.name })) },
     { group: "Tags", options: tags.map((tag) => ({ value: `tag:${tag}`, label: tag })) },
   ].filter((section) => section.options.length > 0);
@@ -112,7 +112,7 @@ export function NavigationScopeSettings() {
     return value ? describeScope(value, rows, groups) : null;
   }, [published, rows, groups]);
   const folded = useMemo(() => foldUngrouped(rows, groups, { idOf: (row) => row.project.id }).folded, [rows, groups]);
-  // A first pick when switching to "Always open in": the first group, else All projects.
+  // A first pick when switching to "Always open in": the first folder, else All projects.
   const firstChoice = groups[0] ? `group:${groups[0].id}` : "all";
 
   return (
@@ -136,19 +136,19 @@ export function NavigationScopeSettings() {
         </div>
       </Row>
 
-      <Row title="In the switcher" description="Projects in no group are folded away to keep the list short." testId="show-ungrouped">
+      <Row title="In the switcher" description="Projects not in a folder are folded away to keep the list short." testId="show-ungrouped">
         <ToggleSwitch
           className="forge-ui"
           size="lg"
           checked={prefs.showUngrouped}
           disabled={!writable}
           onChange={setShowUngrouped}
-          label="Show ungrouped projects"
+          label="Show projects not in a folder"
           description={
             groups.length === 0
-              ? "You have no groups yet, so every project is listed."
+              ? "You have no folders yet, so every project is listed."
               : folded.length === 0
-                ? "Every project is in a group."
+                ? "Every project is in a folder."
                 : `${folded.length} ${prefs.showUngrouped ? "listed" : "hidden"}: ${folded.map((row) => row.name).join(", ")}`
           }
         />
@@ -161,13 +161,13 @@ type ScopeOptions = ReturnType<typeof scopeOptions>;
 
 /** A scope's mark and kind word, as the switcher shows them. */
 function markOf(value: string, label: string) {
-  if (value.startsWith("group:")) return { mark: <GroupMark className="size-5" />, kind: "Group" };
+  if (value.startsWith("group:")) return { mark: <GroupMark className="size-5" />, kind: "Folder" };
   if (value.startsWith("tag:")) return { mark: <TagMark className="size-5" />, kind: "Tag" };
   if (value.startsWith("project:")) return { mark: <ProjectMark name={label} id={value.slice("project:".length)} className="size-5 text-meta" />, kind: "Project" };
   return { mark: <LayoutGrid className="size-4 text-muted-foreground" aria-hidden="true" />, kind: "" };
 }
 
-/** "Always open in": a scope, picked from All projects, the groups, the projects and the tags. */
+/** "Always open in": a scope, picked from All projects, the folders, the projects and the tags. */
 function ScopePicker({
   value,
   disabled,

@@ -18,8 +18,16 @@ import (
 type fakePruner struct {
 	mu      sync.Mutex
 	cutoffs []time.Time
+	erased  int
 	err     error
 	called  chan struct{}
+}
+
+func (f *fakePruner) EraseDeletedUsersConnectionEvents(context.Context) (int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.erased++
+	return 1, f.err
 }
 
 func (f *fakePruner) PruneConnectionEvents(_ context.Context, before time.Time) (int64, error) {
@@ -65,6 +73,7 @@ func TestConnectionEventRetention_PrunesPastTheRetentionDaily(t *testing.T) {
 	pruner.mu.Lock()
 	defer pruner.mu.Unlock()
 	require.Len(t, pruner.cutoffs, 2)
+	require.Equal(t, 2, pruner.erased, "every pass also takes deleted accounts out")
 	require.Equal(t, now.Add(-400*24*time.Hour), pruner.cutoffs[0], "rows older than 400 days go")
 	require.Equal(t, 400*24*time.Hour, connections.EventRetention)
 }
@@ -107,6 +116,7 @@ func TestConnectionEventRetention_OnlyTheReplicaHoldingTheLockPrunes(t *testing.
 	r := &ConnectionEventRetention{vault: pruner, locker: lock, now: time.Now}
 	r.pass(context.Background())
 	require.Empty(t, pruner.called, "another replica holds the lock: nothing is pruned")
+	require.Zero(t, pruner.erased, "nor erased")
 
 	lock.held = false
 	r.pass(context.Background())
