@@ -3283,10 +3283,11 @@ export const WorkLinkStatusSchema: GenEnum<WorkLinkStatus> = /*@__PURE__*/
  * it (claims), links, comments and history. A chat's plan (PlanService,
  * TaskService) is something else and is not read or written here.
  *
- * INTERNAL (proto/public-api.txt withholds it). It answers only orgs holding
- * control-plane's "work" org entitlement, to their live members. For anyone
- * else every rpc but GetWorkAccess is NotFound, never PermissionDenied, so the
- * surface cannot be probed.
+ * INTERNAL (proto/public-api.txt withholds it). It answers every org's live
+ * members (featuregate.Work is Public); a deployment with WorkConfig.all_orgs
+ * off answers only the orgs holding control-plane's "work" org entitlement.
+ * For anyone else every rpc but GetWorkAccess is NotFound, never
+ * PermissionDenied, so the surface cannot be probed.
  *
  * Every request names its org (org_id), and every row read or written is that
  * org's. Every member reads and writes tasks and goals, whether or not a

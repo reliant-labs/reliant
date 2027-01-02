@@ -6225,7 +6225,7 @@ var generatedToolParams = map[string]ToolParams{
 }
 
 // generatedKnownTags is the public tool-tag vocabulary, projected from the
-// registry's TagDescriptions less its feature-gated tags.
+// registry's TagDescriptions less those no surface without a caller names.
 var generatedKnownTags = []string{
 	"analysis",
 	"coding:core",
@@ -6243,6 +6243,7 @@ var generatedKnownTags = []string{
 	"search",
 	"shell",
 	"web",
+	"work",
 	"workflow",
 }
 
@@ -6564,9 +6565,14 @@ var generatedFeatureGated = map[string]string{
 	"wait_for":                                                   "wait",
 }
 
-// generatedFeatureGatedTags are the tags every carrier of which is
-// feature-gated (tools.FeatureGatedTags).
+// generatedPublicFeatures are the features every org is offered
+// (featuregate.Public).
+var generatedPublicFeatures = []string{
+	"work",
+}
+
+// generatedFeatureGatedTags are the tags a surface that knows no caller
+// never names (tools.FeatureGatedTags).
 var generatedFeatureGatedTags = []string{
 	"gtm",
-	"work",
 }
