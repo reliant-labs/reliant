@@ -123,14 +123,7 @@ function Console({
       )}
       <Section>
         <View style={styles.forge}>
-          <ForgeSelector
-            key={org.id}
-            org={org}
-            heading={{
-              title: `${navigation.vulnerabilities.label} and test runs`,
-              detail: "Choose an app and environment to see them. Your choice isn’t saved.",
-            }}
-          />
+          <ForgeSelector key={org.id} org={org} />
         </View>
       </Section>
     </Screen>
