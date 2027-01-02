@@ -80,6 +80,7 @@ var humanOnlyServices = []string{
 var humanOnlyProcedures = []string{
 	"/reliant.v1.QuestionService/ResolveQuestion",
 	"/reliant.v1.ProjectService/MoveProjectToOrg",
+	"/reliant.v1.ProjectService/SetAppProject",
 }
 
 // rpc is one method of a service the API serves.

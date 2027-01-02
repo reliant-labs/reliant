@@ -355,6 +355,35 @@ const (
 	MaxPageSize     = 200
 )
 
+// What an organization may hold. MaxTags, MaxOpenGoals, MaxLinks and
+// MaxOpenWaits are where agents stop; people may go on to PeopleHeadroom times
+// as many, so agents never use a person's room.
+const (
+	// MaxLanes is the lanes of a board, which only people change.
+	MaxLanes = 50
+	// MaxTags is the organization's tags.
+	MaxTags = 500
+	// MaxOpenGoals is the organization's goals that are not closed.
+	MaxOpenGoals = 1000
+	// MaxLinks is the links of one task or goal.
+	MaxLinks = 200
+	// MaxOpenWaits is the open waits of one task.
+	MaxOpenWaits = 50
+	// PeopleHeadroom multiplies the four above for a person.
+	PeopleHeadroom = 2
+
+	// MaxAgentComments is the comments by agents on one task or goal. A
+	// person's comments are not limited.
+	MaxAgentComments = 500
+	// MaxAgentTriageTasks is the tasks agents created that are in a triage
+	// lane. Accepting or dropping one makes room; a person's filing is not
+	// limited.
+	MaxAgentTriageTasks = 500
+	// MaxAgentTasks is the task number past which agents create no more.
+	// Numbers are never reused.
+	MaxAgentTasks = 100_000
+)
+
 // Author is who wrote or did something. A run is never named: its id is a
 // link to a chat the reader may not be allowed to see.
 type Author struct {

@@ -855,3 +855,111 @@ func TestWorkTools_DescriptionsSayTheyAreNotThePlan(t *testing.T) {
 		}
 	}
 }
+
+// A goal's long description and long comments are read in full, by the parts
+// a cut one names: nothing is lost between them.
+func TestWorkTools_AGoalsLongTextIsReadInFull(t *testing.T) {
+	t.Parallel()
+	w := newWorkWorld(t)
+	chatID := w.chat(workAlice)
+	description := strings.Repeat("d", workDescriptionRunes+500) + "END OF DESCRIPTION"
+	goal, err := w.svc.CreateGoal(w.ctx, w.person(workAlice), work.CreateGoalInput{Title: "a big goal", Description: description})
+	require.NoError(t, err)
+	long := strings.Repeat("c", workDescriptionRunes+500) + "END OF COMMENT"
+	var ids []string
+	for i := range workCommentPage + 2 {
+		body := fmt.Sprintf("note %d", i)
+		if i == 0 {
+			body = long
+		}
+		comment, err := w.svc.AddComment(w.ctx, w.person(workBob), work.AddCommentInput{GoalID: goal.ID, Body: body})
+		require.NoError(t, err)
+		ids = append(ids, comment.ID)
+	}
+	read := func(params map[string]any) WorkGoalView {
+		params["goal"] = goal.ID
+		out := workOK[ListWorkGoalsOutput](w, chatID, "", ToolListWorkGoals, params)
+		require.Len(t, out.Goals, 1)
+		return out.Goals[0]
+	}
+	// inside is the text within the untrusted quoting a result wraps it in.
+	whole := func(text string, want string) {
+		t.Helper()
+		assert.Equal(t, strings.Count(want, "c")+strings.Count(want, "d"), strings.Count(text, "c")+strings.Count(text, "d"))
+		assert.Contains(t, text, want[len(want)-10:])
+	}
+
+	first := read(map[string]any{})
+	assert.Equal(t, workCommentPage+2, first.CommentCount)
+	require.Positive(t, first.NextTextOffset)
+	rest := read(map[string]any{"text_offset": first.NextTextOffset})
+	assert.Zero(t, rest.NextTextOffset)
+	assert.Contains(t, rest.Description, "END OF DESCRIPTION")
+
+	// Every comment, a page at a time; the long one is cut and says how to
+	// read on.
+	var seen []string
+	var cut WorkCommentView
+	for token := "first"; token != ""; {
+		page := read(map[string]any{"comment_page_token": token})
+		for _, c := range page.Comments {
+			seen = append(seen, c.ID)
+			if c.ID == ids[0] {
+				cut = c
+			}
+		}
+		token = page.CommentsNextPageToken
+	}
+	assert.Equal(t, ids, seen)
+	require.True(t, cut.Cut)
+	assert.Contains(t, cut.Rest, fmt.Sprintf("list_work_goals with goal %q, comment_id %q and text_offset %d", goal.ID, cut.ID, cut.NextTextOffset))
+
+	var body strings.Builder
+	for offset := 0; ; {
+		one := read(map[string]any{"comment_id": ids[0], "text_offset": offset})
+		require.Len(t, one.Comments, 1)
+		body.WriteString(one.Comments[0].Body)
+		assert.Empty(t, one.Description)
+		if offset = one.NextTextOffset; offset == 0 {
+			break
+		}
+	}
+	whole(body.String(), long)
+
+	assert.Contains(t, w.refused(chatID, ToolListWorkGoals, map[string]any{"goal": goal.ID, "comment_id": "x", "comment_page_token": "first"}), "not both")
+	assert.Contains(t, w.refused(chatID, ToolListWorkGoals, map[string]any{"goal": goal.ID, "comment_id": uuid.NewString()}), "no comment")
+	assert.Contains(t, w.refused(chatID, ToolListWorkGoals, map[string]any{"comment_id": ids[0]}), "name it with goal")
+}
+
+// A goal is linked and unlinked like a task.
+func TestWorkTools_GoalLinks(t *testing.T) {
+	t.Parallel()
+	w := newWorkWorld(t)
+	chatID := w.chat(workAlice)
+	goal, err := w.svc.CreateGoal(w.ctx, w.person(workAlice), work.CreateGoalInput{Title: "ship tasks"})
+	require.NoError(t, err)
+	task := w.task("one", work.CategoryReady)
+	read := func() []WorkLinkView {
+		out := workOK[ListWorkGoalsOutput](w, chatID, "", ToolListWorkGoals, map[string]any{"goal": goal.ID})
+		return out.Goals[0].Links
+	}
+
+	linked := workOK[savedWorkLink](w, chatID, "", ToolLinkWorkTask, map[string]any{"goal": "ship tasks", "kind": "pull_request", "ref": "acme/app#12"})
+	assert.Equal(t, goal.ID, linked.Goal)
+	assert.Empty(t, linked.Task)
+	links := read()
+	require.Len(t, links, 1)
+	assert.Equal(t, linked.LinkID, links[0].ID)
+
+	for label, params := range map[string]map[string]any{
+		"neither": {"kind": "url", "url": "https://example.com"},
+		"both":    {"task": task.Number, "goal": goal.ID, "kind": "url", "url": "https://example.com"},
+	} {
+		assert.Contains(t, w.refused(chatID, ToolLinkWorkTask, params), "a task or a goal", label)
+	}
+	assert.Contains(t, w.refused(chatID, ToolLinkWorkTask, map[string]any{"task": task.Number, "remove_link_id": linked.LinkID}), "has no link")
+
+	removed := workOK[savedWorkLink](w, chatID, "", ToolLinkWorkTask, map[string]any{"goal": goal.ID, "remove_link_id": linked.LinkID})
+	assert.True(t, removed.Removed)
+	assert.Empty(t, read())
+}

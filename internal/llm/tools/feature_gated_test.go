@@ -324,7 +324,7 @@ func TestGTMTag_IsExactlyTheGTMGatedTools(t *testing.T) {
 		}
 	}
 	assert.Contains(t, gated, ToolReadProductAnalytics)
-	assert.Equal(t, []string{string(TagGTM), string(TagWork)}, FeatureGatedTags())
+	assert.Equal(t, []string{string(TagGTM)}, FeatureGatedTags())
 }
 
 // An entitled caller's tag:gtm loads every GTM tool, and a search for gtm
@@ -410,9 +410,35 @@ func TestHidesTag_OnlyATagOfHiddenTools(t *testing.T) {
 // public list without gtm, and gtm among the gated tags.
 func TestGTMTag_CatalogAgrees(t *testing.T) {
 	t.Parallel()
-	assert.Equal(t, (*Capabilities)(nil).KnownTags(), toolcatalog.Tags(), "run `go generate ./internal/llm/tools/`")
+	var named []string
+	for tag := range TagDescriptions {
+		if !TagHiddenWithoutCaller(tag) {
+			named = append(named, string(tag))
+		}
+	}
+	slices.Sort(named)
+	assert.Equal(t, named, toolcatalog.Tags(), "run `go generate ./internal/llm/tools/`")
 	for _, tag := range FeatureGatedTags() {
 		assert.True(t, toolcatalog.FeatureGatedTag(tag), "run `go generate ./internal/llm/tools/`")
 	}
 	assert.False(t, toolcatalog.FeatureGatedTag(string(TagReadOnly)))
+}
+
+// A Public feature's tools (work) stay gated per caller, and the surfaces that
+// know no caller, the tool docs and workflow validation, name them. A feature
+// that is not Public (gtm) is hidden from both.
+func TestHiddenWithoutCaller_PublicFeaturesAreNamed(t *testing.T) {
+	t.Parallel()
+	var none *Capabilities
+	for name, f := range featureGatedTools {
+		assert.Equal(t, !featuregate.IsPublic(f), HiddenWithoutCaller(name), name)
+		assert.Equal(t, !featuregate.IsPublic(f), toolcatalog.HiddenWithoutCaller(name), "%s: run `go generate ./internal/llm/tools/`", name)
+		assert.True(t, none.HidesTool(name), "%s is still refused to a caller with no entitlement", name)
+	}
+	assert.False(t, HiddenWithoutCaller(ToolClaimWorkTask))
+	assert.False(t, HiddenWithoutCaller(ToolView))
+	assert.False(t, TagHiddenWithoutCaller(TagWork))
+	assert.True(t, TagHiddenWithoutCaller(TagGTM))
+	assert.Contains(t, toolcatalog.Tags(), string(TagWork))
+	assert.False(t, toolcatalog.FeatureGatedTag(string(TagWork)))
 }

@@ -55,17 +55,18 @@ func Tools() []string {
 // correct. A tag outside this list matches nothing and never will, which is
 // what the validation layer reports.
 //
-// A feature-gated tag (FeatureGatedTag) is not in it: it is listed to nobody,
-// as its tools are suggested to nobody.
+// A FeatureGatedTag is not in it: it is listed to nobody, as its tools are
+// suggested to nobody.
 func Tags() []string {
 	tags := make([]string, len(generatedKnownTags))
 	copy(tags, generatedKnownTags)
 	return tags
 }
 
-// FeatureGatedTag reports whether tag is one every carrier of which is
-// feature-gated (tools.FeatureGatedTags). Such a tag is valid in a filter, so
-// an entitled owner's workflow validates, but no message lists it.
+// FeatureGatedTag reports whether tag is one every carrier of which is gated
+// behind a feature that is not offered to every org (tools.FeatureGatedTags).
+// Such a tag is valid in a filter, so an entitled owner's workflow validates,
+// but no message lists it.
 func FeatureGatedTag(tag string) bool {
 	return slices.Contains(generatedFeatureGatedTags, tag)
 }
@@ -126,12 +127,21 @@ func featureGated() map[string]string {
 }
 
 // FeatureGated reports whether a tool exists only for callers entitled to a
-// feature (tools.FeatureGate), and which. Such a tool still validates by its
-// exact name, so an entitled owner's workflow stays valid, but it is never
-// offered as a suggestion: to anyone else it does not exist.
+// feature (tools.FeatureGate), and which. A surface that knows no caller asks
+// HiddenWithoutCaller.
 func FeatureGated(toolName string) (feature string, gated bool) {
 	feature, gated = featureGated()[toolName]
 	return feature, gated
+}
+
+// HiddenWithoutCaller reports whether a surface that knows no caller (a
+// validation message) leaves toolName out (tools.HiddenWithoutCaller): it is
+// gated behind a feature that is not offered to every org. Such a tool still
+// validates by its exact name, so an entitled owner's workflow stays valid,
+// but it is never offered as a suggestion: to anyone else it does not exist.
+func HiddenWithoutCaller(toolName string) bool {
+	feature, gated := FeatureGated(toolName)
+	return gated && !slices.Contains(generatedPublicFeatures, feature)
 }
 
 // FeatureGatedTools is every gated tool name with its feature, a copy.

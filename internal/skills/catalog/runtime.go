@@ -98,10 +98,38 @@ var builtinSkillPaths = []string{
 	"workflow-builder/design-patterns/SKILL.md",
 }
 
+// serverSkillPaths are the builtin skills the server hands a run itself
+// (llm/tools.WithServerSkills), so discovery, and with it a daemon's synced
+// catalog, never carries them. Each goes with server tools only some callers
+// have, and ships with the server that runs them.
+var serverSkillPaths = []string{
+	"tasks/SKILL.md",
+}
+
 // BuiltinSkillsFS is exported for test use.
 //
-//go:embed builtin/code-search/SKILL.md builtin/reliant-config/SKILL.md builtin/workflow-builder/SKILL.md builtin/workflow-builder/design-patterns/SKILL.md
+//go:embed builtin/code-search/SKILL.md builtin/reliant-config/SKILL.md builtin/tasks/SKILL.md builtin/workflow-builder/SKILL.md builtin/workflow-builder/design-patterns/SKILL.md
 var BuiltinSkillsFS embed.FS
+
+// ServerSkill is the server-handed skill at path ("tasks"), with its body.
+func ServerSkill(path string) (Definition, error) {
+	for _, p := range serverSkillPaths {
+		if filepath.ToSlash(filepath.Dir(p)) != path {
+			continue
+		}
+		blob, err := BuiltinSkillsFS.ReadFile("builtin/" + p)
+		if err != nil {
+			return Definition{}, err
+		}
+		definition, err := ParseSkillMarkdown(p, skillscore.ScopeBuiltin, blob)
+		if err != nil {
+			return Definition{}, err
+		}
+		definition.SkillPath = path
+		return definition, nil
+	}
+	return Definition{}, fs.ErrNotExist
+}
 
 func ParseSkillMarkdown(path string, scope skillscore.Scope, data []byte) (Definition, error) {
 	return parseSkillMarkdown(path, scope, data, true)
