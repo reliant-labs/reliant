@@ -19,6 +19,7 @@ import { useDaemonStatus } from "../../hooks/useDaemonStatus";
 import { openAddProject } from "../../store/addProjectDialogStore";
 import { AddProjectOptions } from "./AddProjectOptions";
 import { SharedWithOrgSection } from "../Sharing/SharedWithOrgSection";
+import { SharedWithYouSection } from "../Sharing/SharedWithYouSection";
 import { NoActiveMachinePanel } from "./picker/MachineStatus";
 import { NO_PROJECTS_COPY, PROJECT_DEFINITION } from "./projectCopy";
 import { useAddProject } from "./useAddProject";
@@ -64,8 +65,9 @@ export function NoProjectsState() {
         </section>
 
         {/* A member who joined only to follow others' work has no project of
-            their own; what the org shared is still theirs to open. Nothing
-            when none is shared. */}
+            their own; what they were invited to and what the org shared are
+            still theirs to open. Nothing when there is neither. */}
+        <SharedWithYouSection activeChatId={null} />
         <SharedWithOrgSection activeChatId={null} />
       </div>
     </div>

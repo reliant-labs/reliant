@@ -717,6 +717,7 @@ var procedureScopes = map[string]fat.Scope{
 
 	// reliant.v1.SharingService
 	reliantv1connect.SharingServiceListChatMembersProcedure:          fat.ScopeReliantAPI,
+	reliantv1connect.SharingServiceListChatsGrantedToMeProcedure:     fat.ScopeReliantAPI,
 	reliantv1connect.SharingServiceListSharedChatsProcedure:          fat.ScopeReliantAPI,
 	reliantv1connect.SharingServiceListSharedProjectsProcedure:       fat.ScopeReliantAPI,
 	reliantv1connect.SharingServiceListSharedWorkflowDraftsProcedure: fat.ScopeReliantAPI,

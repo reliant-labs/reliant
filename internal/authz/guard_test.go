@@ -359,6 +359,7 @@ var shareGuard = struct {
 		"internal/handlers/sharing/rpc_set_chat_visibility.go":         "decides who may change a shared chat",
 		"internal/handlers/sharing/rpc_set_project_visibility.go":      "decides who may change a shared project",
 		"internal/handlers/sharing/rpc_list_shared_chats.go":           "the shared list, in the viewer's shape",
+		"internal/handlers/sharing/rpc_list_chats_granted_to_me.go":    "the chats the caller was invited to, each decided once, in the viewer's shape",
 		"internal/handlers/sharing/rpc_list_shared_projects.go":        "the shared list, in the viewer's shape",
 		"internal/handlers/sharing/rpc_set_workflow_draft_sharing.go":  "decides who may change a shared saved workflow",
 		"internal/handlers/sharing/rpc_list_shared_workflow_drafts.go": "the shared list of saved workflows (pb.SharedWorkflowDraft: no source path, origin or version)",
@@ -377,6 +378,7 @@ var shareGuard = struct {
 	},
 	shareRPCs: []string{
 		"sharing.proto:ListChatMembers",
+		"sharing.proto:ListChatsGrantedToMe",
 		"sharing.proto:ListSharedChats",
 		"sharing.proto:ListSharedProjects",
 		"sharing.proto:ListSharedWorkflowDrafts",
@@ -465,7 +467,7 @@ func TestSharingReachesOnlyWhatIsListed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rpc := regexp.MustCompile(`(?m)^\s*rpc\s+(Set\w*Visibility|SetWorkflowDraftSharing|ListShared\w*|StreamOrgUpdates|\w+ChatMembers?)\s*\(`)
+	rpc := regexp.MustCompile(`(?m)^\s*rpc\s+(Set\w*Visibility|SetWorkflowDraftSharing|ListShared\w*|ListChatsGrantedToMe|StreamOrgUpdates|\w+ChatMembers?)\s*\(`)
 	var found []string
 	for _, p := range protos {
 		src, err := os.ReadFile(p)
