@@ -304,7 +304,7 @@ func (s *Service) startChat(
 			return nil, svcerr.WrapOr(getErr, svcerr.Internal("failed to get chat"))
 		}
 		if getErr == nil {
-			if err := s.settleHold(ctx, pending, userID); err != nil {
+			if err := s.settleHoldLocked(ctx, pending, userID); err != nil {
 				return nil, err
 			}
 		}

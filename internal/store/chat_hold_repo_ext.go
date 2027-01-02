@@ -129,3 +129,26 @@ ORDER BY c.id LIMIT ?2`, projectID, core.ChatHoldProjectDeleted, orm.Arg(limit))
 	}
 	return ids, nil
 }
+
+// CountProjectChatsToHold counts the chats with work whose project is scheduled
+// for deletion, held already or not.
+func CountProjectChatsToHold(ctx context.Context, db orm.Context) (core.HoldCount, error) {
+	var n struct {
+		Chats  int `bun:"chats"`
+		Live   int `bun:"live"`
+		Paused int `bun:"paused"`
+		Queued int `bun:"queued"`
+		OnPool int `bun:"on_pool"`
+	}
+	if err := db.Bun().NewRaw(`
+SELECT count(*) AS chats,
+  count(*) FILTER (WHERE EXISTS (SELECT 1 FROM workflows w WHERE w.chat_id = c.id AND w.state IN (1, 2))) AS live,
+  count(*) FILTER (WHERE EXISTS (SELECT 1 FROM workflows w WHERE w.chat_id = c.id AND w.state = 3 AND w.stop_reason = 3)) AS paused,
+  count(*) FILTER (WHERE c.queued_for_machine_at IS NOT NULL) AS queued,
+  count(*) FILTER (WHERE c.queued_for_machine_selector IS NOT NULL) AS on_pool
+FROM projects p JOIN chats c ON c.project_id = p.id
+WHERE p.delete_after IS NOT NULL AND p.purge_started_at IS NULL AND `+chatHasWorkSQL).Scan(ctx, &n); err != nil {
+		return core.HoldCount{}, fmt.Errorf("count the chats to hold: %w", err)
+	}
+	return core.HoldCount(n), nil
+}

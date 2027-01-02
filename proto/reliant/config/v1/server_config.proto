@@ -131,6 +131,26 @@ message ReconcilerConfig {
     ]
     description: "Workflow reconciler stall watchdog: off (no work), report (log, count and record stalled runs) or enforce (also stop them)"
   }];
+
+  // Chats on hold (internal/holdsweep): what a chat runs is paused while there
+  // is a reason to hold the chat, such as its project's scheduled deletion:
+  //
+  //   off    the default: no chat is put on hold;
+  //   count  nothing is written; the worker logs, per reason, how many chats
+  //          it would hold;
+  //   on     chats are put on hold and their runs paused.
+  //
+  // A hold that exists is honored in every mode.
+  string chat_holds = 2 [(forge.v1.config) = {
+    env_var: "RELIANT_CHAT_HOLDS"
+    default_value: "off"
+    allowed_values: [
+      "off",
+      "count",
+      "on"
+    ]
+    description: "Putting chats on hold: off (none), count (log how many would be) or on"
+  }];
 }
 
 // PipelineConfig is the platform switch of Reliant's PR and release

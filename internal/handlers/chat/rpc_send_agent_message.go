@@ -143,7 +143,7 @@ func (s *Service) SendAgentMessage(
 
 	// Both are asked again where the message is queued: the lock is let go in
 	// between.
-	if err := s.settleHold(ctx, chat, sender); err != nil {
+	if err := s.settleHoldLocked(ctx, chat, sender); err != nil {
 		return nil, err
 	}
 	if err := s.settleCompactionLocked(ctx, chat); err != nil {

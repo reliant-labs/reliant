@@ -37,12 +37,35 @@ const (
 	passLimit = 200
 )
 
+// Mode is reconciler.chat_holds.
+type Mode string
+
+// The three modes. Nothing else is accepted.
+const (
+	Off   Mode = "off"
+	Count Mode = "count"
+	On    Mode = "on"
+)
+
+// ParseMode reads a configured mode. Empty is off; anything other than the
+// three modes is an error, never a guess.
+func ParseMode(s string) (Mode, error) {
+	switch m := Mode(s); m {
+	case "":
+		return Off, nil
+	case Off, Count, On:
+		return m, nil
+	}
+	return Off, fmt.Errorf("reconciler.chat_holds %q: want off, count or on", s)
+}
+
 // Store is the holds and what they hold. store.ChatHoldExtStore satisfies it.
 type Store interface {
 	HoldChatOfDeletedProject(ctx context.Context, chatID string) (held bool, err error)
 	EndHoldsOfLiveProjects(ctx context.Context) error
 	MarkHoldPauseSent(ctx context.Context, chatID string) (bool, error)
 	ListProjectChatsToHold(ctx context.Context, projectID string, limit int) ([]string, error)
+	CountProjectChatsToHold(ctx context.Context) (core.HoldCount, error)
 }
 
 // Runs stops a run and says what it was last asked. *workflow.PauseService
@@ -84,6 +107,8 @@ type Locks interface {
 
 // Deps is what the sweeper reads and stops.
 type Deps struct {
+	// Mode is whether chats are held; "" is off.
+	Mode        Mode
 	Store       Store
 	Chats       Chats
 	Runs        Runs
@@ -101,6 +126,9 @@ type Sweeper struct{ deps Deps }
 
 // New returns the sweeper over deps, all of which are required.
 func New(deps Deps) (*Sweeper, error) {
+	if _, err := ParseMode(string(deps.Mode)); err != nil {
+		return nil, err
+	}
 	if deps.Store == nil || deps.Chats == nil || deps.Runs == nil || deps.ChatLocks == nil || deps.ToolCalls == nil ||
 		deps.Compactions == nil || deps.Locks == nil || deps.Overdue == nil {
 		return nil, errors.New("holdsweep: all dependencies are required")
@@ -127,13 +155,26 @@ func (s *Sweeper) Run(ctx context.Context) error {
 
 // Pass holds the chats there is a reason to hold, and sees to every held chat
 // that still runs, unless another worker is doing so. A chat that fails does
-// not hold up the others.
+// not hold up the others. While holds are off it does nothing, and while they
+// are only counted it reads and logs.
 func (s *Sweeper) Pass(ctx context.Context) error {
+	if s.deps.Mode != Count && s.deps.Mode != On {
+		return nil
+	}
 	release, ok, err := s.deps.Locks.TryLock(ctx, dblock.ChatHolds)
 	if err != nil || !ok {
 		return err
 	}
 	defer release()
+	if s.deps.Mode == Count {
+		n, err := s.deps.Store.CountProjectChatsToHold(ctx)
+		if err != nil {
+			return err
+		}
+		logging.InfoContext(ctx, "chat holds: counted only, nothing was held", "reason", core.ChatHoldProjectDeleted,
+			"chats", n.Chats, "live", n.Live, "paused", n.Paused, "queued", n.Queued, "onPool", n.OnPool)
+		return nil
+	}
 
 	failed := s.deps.Store.EndHoldsOfLiveProjects(ctx)
 	failed = errors.Join(failed, s.holdProjects(ctx, ""))
@@ -161,10 +202,14 @@ func (s *Sweeper) Pass(ctx context.Context) error {
 }
 
 // HoldProject holds the chats of a project just scheduled for deletion, as the
-// next pass would. What it does not get to, that pass does.
+// next pass would. What it does not get to, that pass does. Unless holds are on
+// it does nothing.
 func (s *Sweeper) HoldProject(ctx context.Context, projectID string) error {
 	if projectID == "" {
 		return errors.New("holdsweep: no project named")
+	}
+	if s.deps.Mode != On {
+		return nil
 	}
 	return s.holdProjects(ctx, projectID)
 }

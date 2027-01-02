@@ -102,6 +102,9 @@ type Worker struct {
 	// WorkClaimSweep keeps the claims runs hold on tasks in step with the
 	// runs (internal/worksweep).
 	WorkClaimSweep *WorkClaimSweep
+	// ChatHolds puts chats on hold and pauses what they run
+	// (internal/holdsweep).
+	ChatHolds *ChatHolds
 	// ProjectPurge purges deleted projects once their restore window ends.
 	ProjectPurge *ProjectPurge
 	// ProjectAppDeletions retries the hosted-app deletions of deleted

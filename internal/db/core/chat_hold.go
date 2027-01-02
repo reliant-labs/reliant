@@ -41,6 +41,12 @@ type HeldLiveChat struct {
 	SendSettled bool
 }
 
+// HoldCount is how many chats there is a reason to hold, by what they run. A
+// chat counts once in each kind that fits it.
+type HoldCount struct {
+	Chats, Live, Paused, Queued, OnPool int
+}
+
 // Same reports whether nothing happened to the chat between two reads of it.
 // What only the clock changes does not count.
 func (c HeldLiveChat) Same(other HeldLiveChat) bool {
