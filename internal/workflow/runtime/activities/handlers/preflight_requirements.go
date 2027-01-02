@@ -98,6 +98,15 @@ type PreflightRequirementsActivity struct {
 	router toolexec.DaemonRouter
 	// marker shows the wait in the chat; nil shows nothing.
 	marker chatMachineMarker
+	// runs reads whether the run is paused (WithRuns); nil is never.
+	runs WorkflowLoader
+}
+
+// WithRuns lets the check go on without a paused run's absent machine
+// (withoutMachine).
+func (a *PreflightRequirementsActivity) WithRuns(runs WorkflowLoader) *PreflightRequirementsActivity {
+	a.runs = runs
+	return a
 }
 
 // WithMachineMarker shows a run waiting for its machine as such in its chat.
@@ -146,6 +155,11 @@ func (a *PreflightRequirementsActivity) Execute(ctx context.Context, input Prefl
 			if input.DaemonSelector != nil {
 				execCtx.DaemonSelector = input.DaemonSelector
 			}
+			if away, err := a.awayWhilePaused(ctx, input, execCtx); err != nil {
+				return PreflightRequirementsOutput{}, err
+			} else if away {
+				return a.withoutMachine(ctx, input)
+			}
 			// The probe runs where the run's commands run: the project root,
 			// with the machine's own credentials (ls-remote authenticates).
 			execCtx.WorktreeID, execCtx.WorktreePath = "", ""
@@ -185,6 +199,11 @@ func (a *PreflightRequirementsActivity) Execute(ctx context.Context, input Prefl
 	report, err := requirements.Check(ctx, req, machine, creds)
 	var transportErr *toolexec.TransportError
 	if input.MachineWait && errors.As(err, &transportErr) && transportErr.NotDispatched {
+		if paused, err := runPaused(ctx, a.runs, input.WorkflowID); err != nil {
+			return PreflightRequirementsOutput{}, err
+		} else if paused {
+			return a.withoutMachine(ctx, input)
+		}
 		return a.machineAway(ctx, input, execCtx, transportErr)
 	}
 	if input.Rechecking {
@@ -198,6 +217,32 @@ func (a *PreflightRequirementsActivity) Execute(ctx context.Context, input Prefl
 			temporal.NewNonRetryableApplicationError(report.Error(), PreflightRequirementsErrType, nil, report.Problems)
 	}
 	return PreflightRequirementsOutput{}, nil
+}
+
+// awayWhilePaused reports whether the run is paused and its machine is not
+// connected. A router that cannot tell leaves it to the probe.
+func (a *PreflightRequirementsActivity) awayWhilePaused(ctx context.Context, input PreflightRequirementsInput, execCtx RunExecutorContext) (bool, error) {
+	if a.router == nil {
+		return false, nil
+	}
+	paused, err := runPaused(ctx, a.runs, input.WorkflowID)
+	if err != nil || !paused {
+		return false, err
+	}
+	online, err := a.router.IsDaemonOnline(ctx, execCtx.UserID, execCtx.DaemonSelector)
+	return err == nil && !online, nil
+}
+
+// withoutMachine checks what a paused run requires besides its absent machine.
+// It neither waits for the machine nor fails over it: the run stops at its
+// pause right behind this check, and a tool or checkout it then lacks fails the
+// step that uses it.
+func (a *PreflightRequirementsActivity) withoutMachine(ctx context.Context, input PreflightRequirementsInput) (PreflightRequirementsOutput, error) {
+	logging.InfoContext(ctx, "[PreflightRequirements] The run is paused and its machine is not connected; its tools and checkouts go unchecked",
+		"chatID", input.ChatID, "tools", input.Tools, "repos", input.Repos)
+	a.setBlocked(ctx, input.ChatID, false)
+	input.Tools, input.Repos, input.Rechecking = nil, nil, false
+	return a.Execute(ctx, input)
 }
 
 // machineAway answers a check whose probe never reached the machine: Waiting

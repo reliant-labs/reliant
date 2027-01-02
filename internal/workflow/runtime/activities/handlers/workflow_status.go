@@ -22,6 +22,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/rundiagnostics"
+	rtemporal "github.com/reliant-labs/reliant/internal/temporal"
 	"github.com/reliant-labs/reliant/internal/terminaltx"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/triggers"
@@ -151,6 +152,9 @@ type WorkflowStatusActivity struct {
 	// runMetrics counts runs by how they ended (recordRunEnd); nil is the
 	// process's wfobserve.DefaultRecorder.
 	runMetrics *wfobserve.Recorder
+	// history reads the run's own history (stopIsThisRuns); nil is the
+	// worker's Temporal client.
+	history rtemporal.HistoryReader
 }
 
 // NewWorkflowStatusActivity creates a new WorkflowStatusActivity
@@ -909,12 +913,14 @@ func (a *WorkflowStatusActivity) trackWorkflow(ctx context.Context, input Workfl
 		// The revival is unconditional on the arm, including when the row was
 		// already running: that is the case where the run is furthest along.
 		a.recordRootRunID(ctx, input)
-		if err := a.markWorkflowStarted(ctx, input); err != nil {
+		cancelled, err := a.markWorkflowStarted(ctx, input)
+		if err != nil {
 			return err
 		}
 		// A compaction summarizes its thread and does not run it: the
-		// thread stays as its own run left it.
-		if input.WorkflowName != core.CompactWorkflowName {
+		// thread stays as its own run left it. So does the thread of a run
+		// that was cancelled first: it ended with the run.
+		if input.WorkflowName != core.CompactWorkflowName && !cancelled {
 			a.reviveThreadForNewRun(ctx, input)
 		}
 		return nil
@@ -1029,18 +1035,16 @@ func (a *WorkflowStatusActivity) cascadeTerminalStatus(ctx context.Context, work
 }
 
 // markWorkflowStarted moves the workflow row to running, creating it if it
-// does not exist yet.
-func (a *WorkflowStatusActivity) markWorkflowStarted(ctx context.Context, input WorkflowStatusInput) error {
+// does not exist yet. cancelled reports that the run was cancelled first and
+// its row says so still (markRowRunning).
+func (a *WorkflowStatusActivity) markWorkflowStarted(ctx context.Context, input WorkflowStatusInput) (cancelled bool, err error) {
 	// Check if workflow already exists (e.g., branched chat with pending status)
 	existingWorkflow, err := a.workflows.LoadWorkflow(ctx, input.WorkflowID)
 	if err == nil && existingWorkflow != nil {
-		if existingWorkflow.Status.State == db.WorkflowStateActive {
-			return nil // Already running
-		}
 		// Transition to running from any non-running state (pending, completed, failed, cancelled).
 		// This handles follow-up messages where SendMessage starts a new Temporal run
 		// reusing the same workflow ID after the previous run completed.
-		return a.repo.UpdateWorkflowStatus(ctx, input.WorkflowID, db.Active())
+		return a.markRowRunning(ctx, input, existingWorkflow.Status)
 	}
 
 	// Create new workflow record
@@ -1075,12 +1079,12 @@ func (a *WorkflowStatusActivity) markWorkflowStarted(ctx context.Context, input 
 		// Root workflow - thread already exists from ChatService
 		// Create workflow first, then update the thread's workflow_id
 		if err := a.repo.CreateWorkflow(ctx, workflow); err != nil {
-			return err
+			return false, err
 		}
 		if input.WorkflowName == core.CompactWorkflowName {
 			// Owning the thread, the compaction's end would end it, and a
 			// message to it would ask whether the compaction is live.
-			return nil
+			return false, nil
 		}
 		if _, err := a.repo.UpdateThreadWorkflow(ctx, thread, input.WorkflowID); err != nil {
 			logging.WarnContext(ctx, "[WorkflowStatus] Failed to update thread workflow_id",
@@ -1116,18 +1120,18 @@ func (a *WorkflowStatusActivity) markWorkflowStarted(ctx context.Context, input 
 				OwnerUserID:     resolveRunOwner(ctx, a.workflows, chatviews.Of(a.repo), &parentID, input.ChatID),
 			}
 			if createErr := a.repo.CreateWorkflow(ctx, childWorkflow); createErr != nil {
-				return fmt.Errorf("child workflow %s does not exist (lookup: %v) and create-on-missing failed: %w", input.WorkflowID, err, createErr)
+				return false, fmt.Errorf("child workflow %s does not exist (lookup: %v) and create-on-missing failed: %w", input.WorkflowID, err, createErr)
 			}
 			logging.InfoContext(ctx, "[WorkflowStatus] Created missing child workflow row (status update raced ahead of parent creation)",
 				"workflowID", input.WorkflowID,
 				"parentWorkflowID", input.ParentWorkflowID)
-			return nil
+			return false, nil
 		}
 
 		// Update status to running if needed
 		if existingWorkflow.Status.State != db.WorkflowStateActive {
 			if err := a.repo.UpdateWorkflowStatus(ctx, input.WorkflowID, db.Active()); err != nil {
-				return fmt.Errorf("failed to update workflow status: %w", err)
+				return false, fmt.Errorf("failed to update workflow status: %w", err)
 			}
 		}
 
@@ -1137,7 +1141,75 @@ func (a *WorkflowStatusActivity) markWorkflowStarted(ctx context.Context, input 
 			"newStatus", db.Active().Label())
 	}
 
-	return nil
+	return false, nil
+}
+
+// startedSwapAttempts bounds how often markRowRunning re-reads a row that
+// another writer moved under it.
+const startedSwapAttempts = 5
+
+// markRowRunning moves the row of a run that reports its start from status to
+// running. A pause or a cancel of this very run can reach the row before the
+// report does, and stays (cancelled reports the latter): the run will stop for
+// it, so a row put back to running would offer no Resume. The swap loses to one
+// that lands after the read, which is then looked at in its turn.
+func (a *WorkflowStatusActivity) markRowRunning(ctx context.Context, input WorkflowStatusInput, status db.WorkflowStatus) (cancelled bool, err error) {
+	for range startedSwapAttempts {
+		if status.State == db.WorkflowStateActive {
+			return false, nil // Already running
+		}
+		if a.stopIsThisRuns(ctx, input, status) {
+			logging.InfoContext(ctx, "[WorkflowStatus] The run was stopped before it reported its start; its row keeps the stop",
+				"workflowID", input.WorkflowID, "chatID", input.ChatID, "status", status.Label())
+			return status == db.Cancelled(), nil
+		}
+		swapped, err := a.repo.CompareAndSwapWorkflowStatus(ctx, input.WorkflowID, db.Active(), status)
+		if err != nil || swapped {
+			return false, err
+		}
+		workflow, err := a.workflows.LoadWorkflow(ctx, input.WorkflowID)
+		if err != nil {
+			return false, err
+		}
+		status = workflow.Status
+	}
+	return false, fmt.Errorf("workflow %s: its status changed on each of %d attempts to mark it running", input.WorkflowID, startedSwapAttempts)
+}
+
+// stopIsThisRuns reports whether status, which the row holds as the run
+// reports its start, is a pause or a cancel of that run rather than how the
+// run before it on the same row ended. Only the run's own history tells the
+// two apart. One that cannot be read counts as the run before: a run whose
+// row wrongly reads paused is refused its work.
+//
+// A "started" that resumes a paused run is the answer to the pause, and a
+// sub-agent shares its root's run, so neither is asked about.
+func (a *WorkflowStatusActivity) stopIsThisRuns(ctx context.Context, input WorkflowStatusInput, status db.WorkflowStatus) bool {
+	if input.Resumed || input.ParentWorkflowID != "" || (status != db.Paused() && status != db.Cancelled()) {
+		return false
+	}
+	if !activity.IsActivity(ctx) {
+		return false
+	}
+	run := activity.GetInfo(ctx).WorkflowExecution
+	reader := a.history
+	if reader == nil {
+		c := activity.GetClient(ctx)
+		if c == nil {
+			return false
+		}
+		reader = c
+	}
+	asked, err := rtemporal.StopsAsked(ctx, reader, run.ID, run.RunID)
+	if err != nil {
+		logging.WarnContext(ctx, "[WorkflowStatus] Could not tell whether the run was stopped before it reported its start; marking it running",
+			"workflowID", input.WorkflowID, "runID", run.RunID, "status", status.Label(), "error", err)
+		return false
+	}
+	if status == db.Cancelled() {
+		return asked.Cancelled
+	}
+	return asked.Paused
 }
 
 // markWorkflowCompleted is the "completed" arm of trackWorkflow.

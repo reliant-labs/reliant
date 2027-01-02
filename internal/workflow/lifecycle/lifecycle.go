@@ -63,6 +63,9 @@ type Decision struct {
 	// caller should fail in a way Temporal will retry. False only for stop
 	// reasons that cannot become executable again on their own.
 	Retryable bool
+	// paused is set when the refusal is a pause's, which startup steps pass
+	// (MayExecuteWork).
+	paused bool
 }
 
 // allow is the permissive answer, used both for "the run is fine" and for
@@ -119,6 +122,7 @@ func MayExecute(ctx context.Context, reader WorkflowReader, workflowID string) D
 		Allowed:   false,
 		Reason:    workflow.Status.StopReason.String(),
 		Retryable: workflow.Status.Resumable(),
+		paused:    workflow.Status == core.Paused(),
 	}
 }
 
@@ -181,15 +185,35 @@ func (k WorkKind) String() string {
 // loop, not to silence the system.
 func (k WorkKind) guarded() bool { return k == AgentWork }
 
-// MayExecuteWork is MayExecute plus the kind-based exemption, and is what
-// generic dispatchers should call.
+// runsWhilePaused is the whole list of agent work a PAUSED run still does, by
+// activity name: what stands between a run's start and its first pause point.
+// A run paused that early stops at that point, so a step refused on the way
+// there would fail the run instead of letting it pause.
+//
+// Loading the definition and the presets it names only reads them. The two
+// checks hold back by themselves while the run is paused: they wake no machine
+// and do not end the run over one. Any other stop refuses all four.
+var runsWhilePaused = map[string]bool{
+	"ActivityLoadWorkflow":  true,
+	"LoadPresetParams":      true,
+	"PreflightDaemonCheck":  true,
+	"PreflightRequirements": true,
+}
+
+// MayExecuteWork is MayExecute plus the kind-based exemption and the startup
+// steps of a paused run (runsWhilePaused), and is what generic dispatchers
+// should call. activity is the work's registered name.
 //
 // Keeping the exemption here rather than at the call site is the point: a
 // dispatcher says what KIND of work it is dispatching and lets this package
 // decide, instead of encoding which kinds are special.
-func MayExecuteWork(ctx context.Context, reader WorkflowReader, workflowID string, kind WorkKind) Decision {
+func MayExecuteWork(ctx context.Context, reader WorkflowReader, workflowID string, kind WorkKind, activity string) Decision {
 	if !kind.guarded() {
 		return allow
 	}
-	return MayExecute(ctx, reader, workflowID)
+	decision := MayExecute(ctx, reader, workflowID)
+	if decision.paused && runsWhilePaused[activity] {
+		return allow
+	}
+	return decision
 }

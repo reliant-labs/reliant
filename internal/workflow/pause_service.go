@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/observability"
 	rtemporal "github.com/reliant-labs/reliant/internal/temporal"
 	"github.com/reliant-labs/reliant/internal/terminaltx"
+	"github.com/reliant-labs/reliant/internal/workflow/machinewait"
 )
 
 // Resume outcome classes for metrics/alerting. These are the label values of
@@ -593,11 +594,26 @@ func (ps *PauseService) ResumeWorkflow(ctx context.Context, workflowID, chatID s
 			// Don't fail — the root workflow is already resumed
 		}
 	}
+	if !known || before == db.Paused() {
+		ps.nudgeMachineWait(ctx, workflowID)
+	}
 
 	logging.InfoContext(ctx, "[PauseService] Workflow resumed successfully",
 		"workflowID", workflowID,
 	)
 	return nil
+}
+
+// nudgeMachineWait asks a resumed run that is waiting for its machine to look
+// at it now: while it was paused its checks left the machine asleep, and the
+// next one can be minutes away. Only after the row reads running, or that look
+// would still find the run paused. Best-effort, and a run that is not waiting
+// does not listen (machinewait).
+func (ps *PauseService) nudgeMachineWait(ctx context.Context, workflowID string) {
+	if err := ps.temporalClient.SignalWorkflow(ctx, workflowID, "", machinewait.SignalName, machinewait.Signal{Reason: machinewait.ReasonResumed}); err != nil {
+		logging.WarnContext(ctx, "[PauseService] Could not ask the resumed run to check its machine; it checks on its own timer",
+			"workflowID", workflowID, "error", err)
+	}
 }
 
 // ResumeExpiredWorkflow resets an expired (timed-out) workflow execution back to

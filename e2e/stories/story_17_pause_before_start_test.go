@@ -28,19 +28,24 @@ import (
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
+	"github.com/reliant-labs/reliant/internal/workflow/machinewait"
 	"github.com/reliant-labs/reliant/internal/workflow/reconciliation"
 )
 
-// startedGate holds the run's first status report, "started", until opened.
+// startedGate holds the run's first activity of one kind until opened: its
+// first status report, "started", unless another is named.
 type startedGate struct {
 	interceptor.WorkerInterceptorBase
-	once    sync.Once
-	reached chan struct{}
-	open    chan struct{}
+	activity string
+	once     sync.Once
+	reached  chan struct{}
+	open     chan struct{}
 }
 
-func newStartedGate() *startedGate {
-	return &startedGate{reached: make(chan struct{}), open: make(chan struct{})}
+func newStartedGate() *startedGate { return newGateAt("WorkflowStatus") }
+
+func newGateAt(activity string) *startedGate {
+	return &startedGate{activity: activity, reached: make(chan struct{}), open: make(chan struct{})}
 }
 
 func (g *startedGate) InterceptActivity(_ context.Context, next interceptor.ActivityInboundInterceptor) interceptor.ActivityInboundInterceptor {
@@ -55,7 +60,7 @@ type startedGateInbound struct {
 }
 
 func (a *startedGateInbound) ExecuteActivity(ctx context.Context, in *interceptor.ExecuteActivityInput) (interface{}, error) {
-	if activity.GetInfo(ctx).ActivityType.Name == "WorkflowStatus" {
+	if activity.GetInfo(ctx).ActivityType.Name == a.gate.activity {
 		first := false
 		a.gate.once.Do(func() { first = true })
 		if first {
@@ -110,8 +115,12 @@ func (h *Harness) waitStandingStill(workflowID string) {
 		if err != nil {
 			return false, err.Error()
 		}
-		still := d.GetWorkflowExecutionInfo().GetCloseTime() == nil && d.GetPendingWorkflowTask() == nil && len(d.GetPendingActivities()) == 0
-		return still, fmt.Sprintf("task=%v activities=%v", d.GetPendingWorkflowTask(), d.GetPendingActivities())
+		if d.GetWorkflowExecutionInfo().GetCloseTime() != nil {
+			h.T.Fatalf("the run ended instead of standing still: %v (row %s)", h.awaitWorkflow(workflowID, nil), h.run(workflowID).Status)
+		}
+		still := d.GetPendingWorkflowTask() == nil && len(d.GetPendingActivities()) == 0
+		return still, fmt.Sprintf("execution=%s row=%s task=%v activities=%v", d.GetWorkflowExecutionInfo().GetStatus(), h.run(workflowID).Status,
+			d.GetPendingWorkflowTask(), d.GetPendingActivities())
 	})
 }
 
@@ -143,47 +152,55 @@ func (h *Harness) reconciler() *reconciliation.Reconciler {
 	})
 }
 
-// Story 17: a chat is paused before its run has reported that it started. The
-// run keeps the pause and stops before its first step, but its own report then
-// puts the row back to running. Pausing again makes the row right.
-func TestStory17_PausedBeforeItStarted(t *testing.T) {
+// waitReached waits until the run is at the gate.
+func (g *startedGate) waitReached(h *Harness) {
+	h.T.Helper()
+	h.eventually("the run to reach "+g.activity, func() (bool, string) {
+		select {
+		case <-g.reached:
+			return true, ""
+		default:
+			return false, "not yet"
+		}
+	})
+}
+
+// startUpdates counts the "started" notices the chat's clients were sent.
+func (h *Harness) startUpdates(chatID string) (n int) {
+	h.T.Helper()
+	require.NoError(h.T, h.Stack.Repo.ORM().Bun().NewRaw(
+		`SELECT count(*) FROM chat_updates WHERE chat_id = ? AND data LIKE '%"status":"started"%'`, chatID).Scan(h.Ctx, &n))
+	return n
+}
+
+// Story 17: a chat is paused or stopped before its run has reported that it
+// started. The report does not take the pause back.
+func TestStory17_StoppedBeforeItStarted(t *testing.T) {
 	t.Parallel()
 
-	// start returns a chat whose run stands still with its row reading running.
-	start := func(t *testing.T) (*Harness, string, string) {
-		gate := newStartedGate()
-		h := newHarness(t, NewScriptedLLM(Turn{Text: "Here is the answer."}), WithWorkerInterceptor(gate))
+	start := func(t *testing.T) (h *Harness, gate *startedGate, chatID, workflowID string) {
+		gate = newStartedGate()
+		h = newHarness(t, NewScriptedLLM(Turn{Text: "Here is the answer."}), WithWorkerInterceptor(gate))
 		created := h.StartChat("builtin://agent", "Answer this", map[string]any{"mode": "auto"})
-		chatID, workflowID := created.Chat.Id, created.WorkflowId
-		h.eventually("the run to report that it started", func() (bool, string) {
-			select {
-			case <-gate.reached:
-				return true, ""
-			default:
-				return false, "not yet"
-			}
-		})
+		gate.waitReached(h)
+		return h, gate, created.Chat.Id, created.WorkflowId
+	}
+	// paused is start with the chat paused first and the run standing still.
+	paused := func(t *testing.T) (h *Harness, chatID, workflowID string) {
+		h, gate, chatID, workflowID := start(t)
 		h.pauseChat(chatID)
-		require.Equal(t, db.Paused(), h.run(workflowID).Status)
 		close(gate.open)
 		h.waitStandingStill(workflowID)
 		require.Empty(t, h.LLM.StreamCalls(), "the run stopped before its first step")
-		require.Equal(t, db.Active(), h.run(workflowID).Status, "its own report put the row back to running")
+		require.Equal(t, db.Paused(), h.run(workflowID).Status)
+		require.Equal(t, 1, h.startUpdates(chatID), "the start is still announced")
+		require.NotEmpty(t, *h.Chat(chatID).RunID)
 		return h, chatID, workflowID
 	}
 
-	t.Run("pausing again makes the row right", func(t *testing.T) {
+	t.Run("one resume finishes it", func(t *testing.T) {
 		t.Parallel()
-		h, chatID, workflowID := start(t)
-
-		// A row that reads running is only woken, not resumed.
-		h.resumeChat(chatID)
-		h.waitStandingStill(workflowID)
-		require.Empty(t, h.LLM.StreamCalls(), "Resume does not reach the pause")
-
-		h.pauseChat(chatID)
-		h.waitStandingStill(workflowID)
-		require.Equal(t, db.Paused(), h.run(workflowID).Status)
+		h, chatID, workflowID := paused(t)
 		rec := h.reconciler()
 		for range 5 {
 			res := rec.ReconcileWorkflow(h.Ctx, h.run(workflowID))
@@ -192,25 +209,129 @@ func TestStory17_PausedBeforeItStarted(t *testing.T) {
 		}
 		require.Equal(t, db.Paused(), h.run(workflowID).Status)
 
-		// Paused twice, one resume is enough.
 		h.resumeChat(chatID)
 		h.WaitTemporalWorkflowDone(workflowID)
 		h.WaitWorkflowStatus(workflowID, db.Completed())
 		assert.Len(t, h.LLM.StreamCalls(), 1)
 	})
 
-	t.Run("left alone, the run is taken for a stalled one", func(t *testing.T) {
+	t.Run("even before its definition was loaded", func(t *testing.T) {
 		t.Parallel()
-		h, _, workflowID := start(t)
-		rec := h.reconciler()
-		stalled := false
-		for i := 0; i < 5 && !stalled; i++ {
-			res := rec.ReconcileWorkflow(h.Ctx, h.run(workflowID))
-			require.NoError(t, res.Error)
-			stalled = res.ProgressStalled
-		}
-		assert.True(t, stalled)
-		assert.Equal(t, db.Failed(), h.run(workflowID).Status)
+		gate := newGateAt("ActivityLoadWorkflow")
+		h := newHarness(t, NewScriptedLLM(Turn{Text: "Here is the answer."}), WithWorkerInterceptor(gate))
+		created := h.StartChat("builtin://agent", "Answer this", map[string]any{"mode": "auto"})
+		chatID, workflowID := created.Chat.Id, created.WorkflowId
+		gate.waitReached(h)
+		h.pauseChat(chatID)
+		close(gate.open)
+		h.waitStandingStill(workflowID)
+		require.Equal(t, db.Paused(), h.run(workflowID).Status)
+
+		h.resumeChat(chatID)
+		h.WaitTemporalWorkflowDone(workflowID)
+		h.WaitWorkflowStatus(workflowID, db.Completed())
+	})
+
+	// Of pauses and resumes the run has not read yet, the last one stands.
+	t.Run("resumed and paused again, it stays paused", func(t *testing.T) {
+		t.Parallel()
+		h, gate, chatID, workflowID := start(t)
+		h.pauseChat(chatID)
+		h.resumeChat(chatID)
+		h.pauseChat(chatID)
+		close(gate.open)
+		h.staysPausedUntilOneResume(chatID, workflowID)
+	})
+
+	t.Run("paused twice and resumed, it runs", func(t *testing.T) {
+		t.Parallel()
+		h, gate, chatID, workflowID := start(t)
+		h.pauseChat(chatID)
+		h.pauseChat(chatID)
+		h.resumeChat(chatID)
+		close(gate.open)
+		h.WaitTemporalWorkflowDone(workflowID)
+		h.WaitWorkflowStatus(workflowID, db.Completed())
+		assert.Len(t, h.LLM.StreamCalls(), 1)
+	})
+
+	t.Run("a new message resumes it", func(t *testing.T) {
+		t.Parallel()
+		h, chatID, workflowID := paused(t)
+		h.SendMessage(chatID, "And this")
+		h.WaitTemporalWorkflowDone(workflowID)
+		h.WaitWorkflowStatus(workflowID, db.Completed())
+		calls := h.LLM.StreamCalls()
+		require.Len(t, calls, 1, "one turn answers both messages")
+	})
+
+	t.Run("cancelled, it ends cancelled", func(t *testing.T) {
+		t.Parallel()
+		h, gate, _, workflowID := start(t)
+		require.NoError(t, h.Stack.Temporal.CancelWorkflow(h.Ctx, workflowID, ""))
+		close(gate.open)
+		require.Error(t, h.awaitWorkflow(workflowID, nil))
+		h.WaitWorkflowStatus(workflowID, db.Cancelled())
+		assert.Empty(t, h.LLM.StreamCalls())
+	})
+
+	t.Run("neither, it runs", func(t *testing.T) {
+		t.Parallel()
+		h, gate, chatID, workflowID := start(t)
+		close(gate.open)
+		h.WaitTemporalWorkflowDone(workflowID)
+		h.WaitWorkflowStatus(workflowID, db.Completed())
+		assert.Len(t, h.LLM.StreamCalls(), 1)
+		assert.Equal(t, 1, h.startUpdates(chatID))
+	})
+}
+
+// staysPausedUntilOneResume checks that the run and its row are both paused with
+// no step started, and that one resume finishes the run.
+func (h *Harness) staysPausedUntilOneResume(chatID, workflowID string) {
+	h.T.Helper()
+	h.waitStandingStill(workflowID)
+	require.Equal(h.T, db.Paused(), h.run(workflowID).Status)
+	require.Empty(h.T, h.LLM.StreamCalls(), "the run stopped before its first step")
+
+	h.resumeChat(chatID)
+	h.WaitTemporalWorkflowDone(workflowID)
+	h.WaitWorkflowStatus(workflowID, db.Completed())
+	assert.Len(h.T, h.LLM.StreamCalls(), 1)
+}
+
+// The last of several pauses and resumes stands also when they come while the
+// run waits for its machine, which can take days.
+func TestStory17_PausedAndResumedWhileWaitingForItsMachine(t *testing.T) {
+	t.Parallel()
+	wait := func(t *testing.T) (h *Harness, machine *startingMachine, chatID, workflowID string) {
+		machine = &startingMachine{}
+		h = newHarness(t, NewScriptedLLM(Turn{Text: "Here is the answer."}), WithToolExecutor(toolexec.NewRemoteExecutor(machine)))
+		created := h.StartChat("builtin://agent", "Answer this", map[string]any{"mode": "auto"})
+		h.eventually("the run to ask for its machine", func() (bool, string) { return machine.asked.Load(), "not asked" })
+		return h, machine, created.Chat.Id, created.WorkflowId
+	}
+
+	t.Run("paused again, it stays paused", func(t *testing.T) {
+		t.Parallel()
+		h, machine, chatID, workflowID := wait(t)
+		h.pauseChat(chatID)
+		h.resumeChat(chatID)
+		h.pauseChat(chatID)
+		machine.up.Store(true)
+		h.staysPausedUntilOneResume(chatID, workflowID)
+	})
+
+	t.Run("resumed last, it runs", func(t *testing.T) {
+		t.Parallel()
+		h, machine, chatID, workflowID := wait(t)
+		h.pauseChat(chatID)
+		h.pauseChat(chatID)
+		h.resumeChat(chatID)
+		machine.up.Store(true)
+		h.WaitTemporalWorkflowDone(workflowID)
+		h.WaitWorkflowStatus(workflowID, db.Completed())
+		assert.Len(t, h.LLM.StreamCalls(), 1)
 	})
 }
 
@@ -229,6 +350,35 @@ func TestStory17_PausedWhileWaitingForItsMachine(t *testing.T) {
 	h.waitStandingStill(workflowID)
 	require.Empty(t, h.LLM.StreamCalls(), "the run stopped before its first step")
 	require.Equal(t, db.Paused(), h.run(workflowID).Status)
+
+	h.resumeChat(chatID)
+	h.WaitTemporalWorkflowDone(workflowID)
+	h.WaitWorkflowStatus(workflowID, db.Completed())
+	assert.Len(t, h.LLM.StreamCalls(), 1)
+}
+
+// The same after the first minute of the wait, when each further look at the
+// machine is a new activity.
+func TestStory17_PausedLongIntoTheWaitForItsMachine(t *testing.T) {
+	t.Parallel()
+	machine := &startingMachine{}
+	h := newHarness(t, NewScriptedLLM(Turn{Text: "Here is the answer."}), WithToolExecutor(toolexec.NewRemoteExecutor(machine)))
+	created := h.StartChat("builtin://agent", "Answer this", map[string]any{"mode": "auto"})
+	chatID, workflowID := created.Chat.Id, created.WorkflowId
+	h.eventually("the run to ask for its machine", func() (bool, string) { return machine.asked.Load(), "not asked" })
+	// The first look lasts a minute, longer than a story may go without an
+	// activity (stallTimeout), so this wait has a clock of its own.
+	require.Eventually(t, func() bool {
+		d, err := temporal.DescribeExecution(h.Ctx, h.Stack.Temporal, workflowID, "")
+		return err == nil && d.GetPendingWorkflowTask() == nil && len(d.GetPendingActivities()) == 0
+	}, 2*time.Minute, time.Second, "the first look ends and the run sleeps")
+
+	h.pauseChat(chatID)
+	require.NoError(t, h.Stack.Temporal.SignalWorkflow(h.Ctx, workflowID, "", machinewait.SignalName, machinewait.Signal{Reason: machinewait.ReasonMachineConnected}))
+	machine.up.Store(true)
+	h.waitStandingStill(workflowID)
+	require.Equal(t, db.Paused(), h.run(workflowID).Status)
+	require.Empty(t, h.LLM.StreamCalls())
 
 	h.resumeChat(chatID)
 	h.WaitTemporalWorkflowDone(workflowID)
