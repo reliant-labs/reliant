@@ -173,7 +173,7 @@ export function NewChatScopeChip({
   const currentProject = scope?.kind === "project" ? projects.find((p) => p.id === scope.projectId) : undefined;
   if (!scope) return null;
 
-  const kindLabel = scope.kind === "group" ? "Group" : "Project";
+  const kindLabel = scope.kind === "group" ? "Folder" : "Project";
   const name = scope.kind === "group" ? (currentGroup?.name ?? "…") : (currentProject?.name ?? "…");
 
   const close = () => {
@@ -184,7 +184,7 @@ export function NewChatScopeChip({
     close();
     const opened = requestGroupEditor({ onCreated: (groupId) => onPickGroup(groupId) });
     // Only the shell mounts the editor: a surface without its nav says so.
-    if (!opened) toast.info("Groups are made from the project switcher", { description: "Open it from the sidebar's header, then pick New group." });
+    if (!opened) toast.info("Folders are made from the project switcher", { description: "Open it from the sidebar's header, then pick New folder." });
   };
 
   return (
@@ -196,7 +196,7 @@ export function NewChatScopeChip({
       label="Start this chat in"
       panelClassName="overflow-hidden p-0"
       trigger={(props) => (
-        <Tooltip content="What this chat works in: one project, or a group of them" side="top">
+        <Tooltip content="What this chat works in: one project, or a folder of them" side="top">
           <button
             type="button"
             {...props}
@@ -226,7 +226,7 @@ export function NewChatScopeChip({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Start this chat in…"
-            aria-label="Find a group or project"
+            aria-label="Find a folder or project"
             className="h-10 min-w-0 flex-1 bg-transparent text-ui text-foreground placeholder:text-muted-foreground focus:outline-none"
           />
         </div>
@@ -236,7 +236,7 @@ export function NewChatScopeChip({
           {shownGroups.length > 0 && (
             <>
               <div className="flex items-end px-2 pb-1 pt-1.5 text-meta font-medium text-muted-foreground">
-                Groups
+                Folders
                 {machine && !noMachine && <span className="ml-auto font-normal">on {machine.name}</span>}
               </div>
               {shownGroups.map(({ group, members, label }) => {
@@ -323,7 +323,7 @@ export function NewChatScopeChip({
             className="ml-auto inline-flex h-7 items-center gap-1 rounded-md px-1.5 font-medium text-primary-ink hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden />
-            New group
+            New folder
           </button>
         </div>
         )}
