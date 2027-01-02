@@ -90,6 +90,10 @@ func (a *MCPToolAdapter) daemonSavedOutputFor(arguments map[string]interface{}) 
 // resolveSavePath resolves where the daemon writes a saved output: an absolute
 // path as given, a relative one against the chat's workspace root.
 func resolveSavePath(tc *rctx.ToolContext, requested string) (string, error) {
+	if why := daemon.RefusalOf(tc.Daemon); why != nil {
+		// No directory to resolve it in either: the reason is this one.
+		return "", why
+	}
 	if filepath.IsAbs(requested) {
 		return filepath.Clean(requested), nil
 	}

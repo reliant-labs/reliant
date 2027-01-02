@@ -127,7 +127,7 @@ nodes:
 
 	placer := machinepool.NewRunPlacer(store.NewMachinePoolExtStore(repo.ORM()), store.NewRunMachinePlacementExtStore(repo.ORM()), repo.ORM()).
 		WithQueue(store.NewMachinePoolWaiterExtStore(repo.ORM()))
-	placing := machinepool.PlaceRunActivity{Chats: store.NewRunMachinePlacementExtStore(repo.ORM()), Placer: placer}
+	placing := machinepool.PlaceRunActivity{Chats: store.NewRunMachinePlacementExtStore(repo.ORM()), Projects: store.NewProjectExtStore(repo.ORM()), Placer: placer}
 	env.RegisterActivityWithOptions(func(ctx context.Context, in machinepool.PlaceRunInput) (machinepool.PlaceRunOutput, error) {
 		out, err := placing.Execute(ctx, in)
 		run.placed = append(run.placed, out.DaemonID)

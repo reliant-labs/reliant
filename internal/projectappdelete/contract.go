@@ -117,7 +117,9 @@ type Service interface {
 	// under the delete's key if one was made, then advanced. Tried once now.
 	PurgeNow(ctx context.Context, r Request) ([]AppResult, error)
 	// Converge is one pass of the worker at now: it attempts up to limit
-	// pending rows that are due, and prunes rows settled long ago.
+	// pending rows that are due, moves the kept apps of up to limit deleted
+	// projects to their homes and brings back those of restored ones, and
+	// prunes rows settled long ago.
 	Converge(ctx context.Context, now time.Time, limit int) (Pass, error)
 }
 

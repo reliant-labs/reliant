@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
 
@@ -38,7 +37,10 @@ import (
 // holds a forge query record (isQueryRecord), in a git working tree or not:
 // then only the strip runs, and the report names what holds it.
 //
-// A KeepFile at the top keeps the directory and everything in it.
+// A KeepFile at the top keeps the directory and everything in it. One at the
+// top of a sub-agent's directory keeps that, so the chat's directory around it
+// does not go whole either: what is beside it is stripped, and each other
+// sub-agent's directory is judged on its own.
 
 func (r *Reclaimer) scratchPass(ctx context.Context, dryRun bool) []Entry {
 	entries, err := os.ReadDir(r.ScratchRoot)
@@ -61,11 +63,6 @@ func (r *Reclaimer) scratchPass(ctx context.Context, dryRun bool) []Entry {
 	return out
 }
 
-// agentDirName matches a sub-agent's directory in its chat's scratch
-// directory: the system prompt gives each sub-agent <chat dir>/<agent id>/,
-// and an agent id is a UUID.
-var agentDirName = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-
 // scratchDir decides, and unless dryRun does, what happens to one scratch
 // directory, and returns its entry (and, for a chat's directory, those of its
 // sub-agents' directories first). Only a directory idle as a whole is
@@ -82,7 +79,7 @@ var agentDirName = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
 // chat's, not the sub-agent's).
 func (r *Reclaimer) scratchDir(ctx context.Context, dir string, dryRun, chat bool) []Entry {
 	e, s, whole := r.scratchVerdict(ctx, dir)
-	if !whole {
+	if !whole || chat && r.keptAgentDir(dir) != "" {
 		if e.Action == ActionKept {
 			return []Entry{e}
 		}
@@ -98,6 +95,11 @@ func (r *Reclaimer) scratchDir(ctx context.Context, dir string, dryRun, chat boo
 			// Each sub-agent's directory was handled whole by its own entry.
 			s = s.without(children)
 		}
+		if whole {
+			e = r.scratchDirWhole(ctx, dir, s, e, dryRun, chat)
+			e.refused = false // a retry would handle the sub-agents' directories twice
+			return append(out, e)
+		}
 		r.stripUnits(ctx, dir, s, &e, dryRun)
 		return append(out, e)
 	}
@@ -112,7 +114,7 @@ func agentDirs(dir string) []string {
 	}
 	var out []string
 	for _, de := range entries {
-		if de.IsDir() && agentDirName.MatchString(de.Name()) {
+		if de.IsDir() && worktreereclaim.IsAgentScratchDir(de.Name()) {
 			out = append(out, filepath.Join(dir, de.Name()))
 		}
 	}
@@ -166,7 +168,7 @@ func (r *Reclaimer) scratchVerdict(ctx context.Context, dir string) (Entry, dirS
 	idle := now.Sub(used)
 	e := Entry{Path: dir, LastUse: used, IdleHours: int(idle.Hours())}
 	switch {
-	case s.Keep:
+	case r.kept(dir):
 		e.Action, e.Reason = ActionKept, "it has a "+KeepFile+" file"
 		return e, s, false
 	case idle < r.floors().ScratchStripIdle:
@@ -186,6 +188,27 @@ func (r *Reclaimer) scratchVerdict(ctx context.Context, dir string) (Entry, dirS
 		return e, s, false
 	}
 	return e, s, true
+}
+
+// errKeptMeanwhile holds what a pass was about to strip when a KeepFile was
+// written.
+var errKeptMeanwhile = errors.New("its scratch directory has a " + KeepFile + " file now")
+
+// kept reports whether a KeepFile keeps the scratch directory path, or the one
+// path is in.
+func (r *Reclaimer) kept(path string) bool {
+	return worktreereclaim.KeptScratchDir(r.ScratchRoot, path) != ""
+}
+
+// keptAgentDir is the first sub-agent's directory in the chat directory dir
+// that a KeepFile keeps, or "".
+func (r *Reclaimer) keptAgentDir(dir string) string {
+	for _, child := range agentDirs(dir) {
+		if r.kept(child) {
+			return child
+		}
+	}
+	return ""
 }
 
 // All authorization, including activity and git state, is read after
@@ -208,7 +231,16 @@ func (r *Reclaimer) scratchWhole(ctx context.Context, dir string, s dirScan, e E
 	if chat {
 		chatUsed = latest(chatUsed, lastOf(r.ChatUse, dir))
 	}
+	keptAgent := ""
+	if chat {
+		keptAgent = r.keptAgentDir(dir)
+	}
+	if keptAgent != "" {
+		s = s.without(agentDirs(dir)) // each is handled by its own entry
+	}
 	switch {
+	case now.Sub(chatUsed) >= r.floors().ScratchRemoveIdle && keptAgent != "":
+		e.Held = append(e.Held, "the whole directory: "+relOf(dir, keptAgent)+" has a "+KeepFile+" file")
 	case now.Sub(chatUsed) >= r.floors().ScratchRemoveIdle:
 		hold := wholeRemovalHold(ctx, dir, s)
 		if hold == "" {
@@ -346,20 +378,24 @@ func (r *Reclaimer) removeScratchDir(ctx context.Context, dir string, s dirScan,
 	}
 	// The content checks run again here, under the admission, on the tree as
 	// inventoried; the process and lease checks run once it is parked.
-	if err := worktreereclaim.RemoveInventoriedScratch(ctx, dir, r.quarantine(ctx, dir, func(ctx context.Context) error {
+	authorize := func(ctx context.Context) error {
 		fresh := scanDir(ctx, dir)
 		used := latest(fresh.Newest, lastOf(r.ScratchUse, dir))
 		if chat {
 			used = latest(used, lastOf(r.ChatUse, dir))
 		}
-		if fresh.Keep || fresh.unmeasured() != "" || r.now().Sub(used) < r.floors().ScratchRemoveIdle {
+		if r.kept(dir) || chat && r.keptAgentDir(dir) != "" || fresh.unmeasured() != "" || r.now().Sub(used) < r.floors().ScratchRemoveIdle {
 			return fmt.Errorf("scratch authorization changed")
 		}
 		if reason := wholeRemovalHold(ctx, dir, fresh); reason != "" {
 			return fmt.Errorf("%s", reason)
 		}
 		return nil
-	})); err != nil {
+	}
+	// Removing a sub-agent's directory is not use of the chat's around it.
+	if err := keepingMtime(filepath.Dir(dir), r.ScratchRoot, func() error {
+		return worktreereclaim.RemoveInventoriedScratch(ctx, dir, r.quarantine(ctx, dir, authorize))
+	}); err != nil {
 		e.Action, e.Reason, e.Bytes, e.Removed = ActionHeld, "removing it: "+err.Error(), 0, nil
 		return e
 	}
@@ -420,7 +456,10 @@ func (r *Reclaimer) stripScratch(ctx context.Context, dir string, s dirScan, e *
 			// caller holds, or the unit, under one of its own.
 			if err := r.underLease(ctx, record, r.ScratchRoot, func(ctx context.Context) error {
 				return keepingMtime(filepath.Dir(t), r.ScratchRoot, func() error {
-					return worktreereclaim.RemoveInventoriedOutput(ctx, t, floor, now, r.quarantine(ctx, record, func(ctx context.Context) error {
+					return worktreereclaim.RemoveInventoriedOutput(ctx, t, floor, now, r.scratchQuarantine(ctx, record, t, func(ctx context.Context) error {
+						if r.kept(t) {
+							return errKeptMeanwhile
+						}
 						if gr := gitRootAbove(dir, t); gr != nil && !untrackedOutput(ctx, gr.Path, t) {
 							return fmt.Errorf("output contains tracked files or is not ignored")
 						}
@@ -477,7 +516,10 @@ func (r *Reclaimer) stripScratch(ctx context.Context, dir string, s dirScan, e *
 				guard = root.Path
 			}
 			err := r.underLease(ctx, guard, r.ScratchRoot, func(ctx context.Context) error {
-				return keepingMtime(filepath.Dir(root.Path), r.ScratchRoot, func() error { return removeWorktree(ctx, root.Path, r.quarantine(ctx, guard, nil)) })
+				if r.kept(root.Path) {
+					return errKeptMeanwhile
+				}
+				return keepingMtime(filepath.Dir(root.Path), r.ScratchRoot, func() error { return removeWorktree(ctx, root.Path, r.scratchQuarantine(ctx, guard, root.Path, nil)) })
 			})
 			if err != nil {
 				e.Held = append(e.Held, rel+": removing the git worktree: "+err.Error())

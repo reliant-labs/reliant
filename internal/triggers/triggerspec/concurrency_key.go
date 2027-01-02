@@ -27,13 +27,12 @@ func CompileConcurrencyKey(key string) error {
 	if len(exprs) == 0 {
 		return fmt.Errorf("key has no {{ }} expression, so every firing would share one key: omit key for that, or name what groups firings, e.g. {{ trigger.payload.attributes.repository }}")
 	}
-	env, err := triggerEnv()
-	if err != nil {
+	if _, err := triggerEnv(); err != nil {
 		return fmt.Errorf("build environment: %w", err)
 	}
 	for _, expr := range exprs {
-		if _, issues := env.Compile(expr); issues != nil && issues.Err() != nil {
-			return fmt.Errorf("{{ %s }}: %v", expr, issues.Err())
+		if err := checkExpr(expr); err != nil {
+			return fmt.Errorf("{{ %s }}: %v", expr, err)
 		}
 	}
 	return nil

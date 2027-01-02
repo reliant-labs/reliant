@@ -81,6 +81,14 @@ type ToolRequest struct {
 	// nil means use default daemon resolution (local → cloud → wake).
 	DaemonSelector *DaemonSelector // Target daemon selector (optional)
 
+	// MachineRefused is why the call may not use a machine for its project
+	// (handlers.machineRefusal), worded for the person and the agent; empty
+	// when it may. The call then runs on the server alone, and what it would
+	// do on a machine fails with this text. It is about this call, unlike
+	// nomachine.With, which is about the whole run: a run this call starts is
+	// judged by its own project. Only execute_tools sets it.
+	MachineRefused string
+
 	// RunStep marks a workflow `run` node's command, as opposed to a model's
 	// tool call. Only the run-step executor (handlers.RemoteRunExecutor) sets
 	// it; the agent path (execute_tools) never does. It travels in the
@@ -189,7 +197,8 @@ const (
 
 // Why a PlacementPreferDaemon call ran on the server (ToolResult.FallbackReason).
 const (
-	// FallbackNoMachine: the run has no machine, by design.
+	// FallbackNoMachine: the run has no machine, by design, or the call may
+	// not use one for its project (ToolRequest.MachineRefused).
 	FallbackNoMachine = "no_machine"
 	// FallbackNoRouter: this executor has no daemon transport.
 	FallbackNoRouter = "no_router"

@@ -112,6 +112,7 @@ func (s *Service) readableProjects(ctx context.Context, userID string, scope *co
 		logging.WarnContext(ctx, "Failed to load the projects of a chat list's main workspaces", "error", err)
 		return readable
 	}
+	ctx = authz.PrefetchProjectGrants(ctx, userID, projects)
 	for _, p := range projects {
 		readable[p.ID] = authz.CanReadProject(ctx, userID, p) && scope.Includes(p.OrgID)
 	}

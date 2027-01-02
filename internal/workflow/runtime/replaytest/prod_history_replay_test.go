@@ -92,7 +92,7 @@ func TestReplayRecordedHistory(t *testing.T) {
 			// claim-check references.
 			replayer, err := worker.NewWorkflowReplayerWithOptions(worker.WorkflowReplayerOptions{
 				DataConverter:            rtemporal.NewFlexibleDataConverter(converterOpts...),
-				Interceptors:             []interceptor.WorkerInterceptor{temporalobs.NewMetricsWorkerInterceptor()},
+				Interceptors:             []interceptor.WorkerInterceptor{temporalobs.NewMetricsWorkerInterceptor(), v2.NewStopOrderInterceptor()},
 				DisableDeadlockDetection: true,
 				EnableLoggingInReplay:    os.Getenv("REPLAY_VERBOSE") == "1",
 			})

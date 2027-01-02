@@ -349,6 +349,18 @@ func (a *ExecuteRunStepActivity) execute(ctx context.Context, input ExecuteRunSt
 			Duration: time.Since(startTime).Milliseconds()}, nil
 	}
 
+	// The same for a project the chat's owner doesn't own.
+	if err := chatMayUseMachine(ctx, execCtx.chat, execCtx.project); err != nil {
+		if machineCheckFailed(err) {
+			return ExecuteRunStepOutput{}, err
+		}
+		if retry {
+			return refuse()
+		}
+		return ExecuteRunStepOutput{Stderr: err.Error(), Output: err.Error(), ExitCode: -1,
+			Duration: time.Since(startTime).Milliseconds()}, nil
+	}
+
 	// Propagate daemon selector from workflow input. Priority: explicit
 	// node/workflow-level selector > durable chat pin > worktree owner
 	// (set by resolveRunExecutorContext) > default resolution. Override the

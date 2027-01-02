@@ -301,8 +301,13 @@ func (s *service) saveMessageToThread(ctx context.Context, chatID, thread string
 		}
 		for _, attachmentID := range attachmentIDs {
 			att := usable[attachmentID]
-			if att == nil {
-				logging.WarnContext(txCtx, "attachment withheld from the message: missing, or not usable in this chat",
+			var blockType reliantv1.ContentBlockType
+			known := false
+			if att != nil {
+				blockType, known = core.AttachmentBlockType(att.AttachmentType)
+			}
+			if !known {
+				logging.WarnContext(txCtx, "attachment withheld from the message: missing, not usable in this chat, or of a type no message holds",
 					"attachment_id", attachmentID, "chat_id", chatID)
 				note := core.UnavailableAttachmentNote(attachmentID)
 				if err := s.deps.Blocks.InsertContentBlock(txCtx, &core.MessageContentBlock{
@@ -317,22 +322,6 @@ func (s *service) saveMessageToThread(ctx context.Context, chatID, thread string
 				attachmentBlocks = append(attachmentBlocks, attachmentBlockDescriptor{blockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, note: note})
 				position++
 				continue
-			}
-
-			// Duplicate of the switch in threads/save_message.go
-			// (createContentBlocks) — the two must accept the same set of
-			// attachment types or first-message saves diverge from
-			// follow-up saves.
-			var blockType reliantv1.ContentBlockType
-			switch att.AttachmentType {
-			case "image":
-				blockType = reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_IMAGE
-			case "file_reference":
-				blockType = reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_FILE_REFERENCE
-			case "document":
-				blockType = reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_DOCUMENT
-			default:
-				return fmt.Errorf("invalid attachment type %q for attachment %s", att.AttachmentType, attachmentID)
 			}
 
 			attID := attachmentID // Capture for pointer

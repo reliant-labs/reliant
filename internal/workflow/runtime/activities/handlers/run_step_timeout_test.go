@@ -112,7 +112,7 @@ func TestRunStep_LongNodeOutlivesTheModelCap(t *testing.T) {
 	// The agent tool path: what execute_tools dispatches for a model's call.
 	modelCall := func(input string) *toolexec.ToolRequest {
 		tec := &toolExecutionContext{
-			chat:    &db.Chat{ID: "c"},
+			chat:    &db.Chat{ID: "c", UserID: "u"},
 			project: &db.Project{ID: "p", UserID: "u", Path: dir},
 			// The machine's checkout, resolved at dispatch (callCheckout).
 			checkout:      callCheckout{main: projectcheckout.Target{Path: dir}},

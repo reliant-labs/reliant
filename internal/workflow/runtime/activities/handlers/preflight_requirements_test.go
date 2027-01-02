@@ -2,6 +2,7 @@
 package handlers
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -21,10 +22,14 @@ import (
 )
 
 // requirementsStore is the chat → project lookup, for a chat on a machine.
-type requirementsStore struct{ noMachine bool }
+type requirementsStore struct {
+	noMachine bool
+	// chatOwner is the chat's owner; "" for the project's, u1.
+	chatOwner string
+}
 
 func (s requirementsStore) GetChat(_ context.Context, id string) (*db.Chat, error) {
-	return &db.Chat{ID: id, ProjectID: "p1", NoMachine: s.noMachine}, nil
+	return &db.Chat{ID: id, UserID: cmp.Or(s.chatOwner, "u1"), ProjectID: "p1", NoMachine: s.noMachine}, nil
 }
 func (requirementsStore) GetProject(_ context.Context, id string) (*db.Project, error) {
 	return &db.Project{ID: id, UserID: "u1", Path: "/home/workspace/projects/acme", Name: "acme"}, nil

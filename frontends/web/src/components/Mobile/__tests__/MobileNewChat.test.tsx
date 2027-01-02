@@ -662,7 +662,7 @@ describe('MobileNewChat', () => {
 
     it("starts on the chat list's group: no project, no workspace, the machine its projects are on", async () => {
       render(<MobileNewChat />)
-      expect(screen.getByRole('button', { name: /^Group.*Platform/ })).toHaveTextContent('forge, reliant · All checked out')
+      expect(screen.getByRole('button', { name: /^Folder.*Platform/ })).toHaveTextContent('forge, reliant · All checked out')
       expect(screen.queryByText('Workspace')).not.toBeInTheDocument()
       await send()
       await waitFor(() => expect(startChat).toHaveBeenCalledTimes(1))
@@ -699,7 +699,7 @@ describe('MobileNewChat', () => {
     it('needs a machine', async () => {
       daemonList.current = [{ daemonId: 'd-laptop', hostname: 'laptop', status: 5 }]
       render(<MobileNewChat />)
-      expect(screen.getByTestId('mobile-new-chat-group-block')).toHaveTextContent('A group chat needs a machine')
+      expect(screen.getByTestId('mobile-new-chat-group-block')).toHaveTextContent('A folder chat needs a machine')
     })
 
     it('waits for the groups to load before it sends', async () => {
@@ -726,7 +726,7 @@ describe('MobileNewChat', () => {
       // The list's scope is left alone.
       expect(routeSearch.current).toMatchObject({ projects: 'all', project: 'p1', chatGroup: 'g1', machine: 'd-laptop' })
       view.rerender(<MobileNewChat />)
-      await userEvent.click(screen.getByRole('button', { name: /^Group.*Platform/ }))
+      await userEvent.click(screen.getByRole('button', { name: /^Folder.*Platform/ }))
       await userEvent.click(await screen.findByRole('button', { name: /^forge/ }))
       followNavigation()
       expect(routeSearch.current).toMatchObject({ project: 'p2', chatGroup: undefined })

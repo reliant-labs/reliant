@@ -242,6 +242,11 @@ type SpawnHandoff struct {
 	// Budget is the Key of the innermost loop budget the spawn runs under
 	// (loop_budget.go), so what it uses after a relaunch still counts there.
 	Budget string `json:"budget,omitempty"`
+	// OwnBudgets are the budgets a stopped sub-agent set itself, with what each
+	// has used. Filled only where its run continues as one that resumes stopped
+	// agents (stoppedAgentsSuccessorInput): a continue-as-new mid-run carries
+	// them in ResumeInput.Budgets.
+	OwnBudgets []LoopBudgetState `json:"own_budgets,omitempty"`
 }
 
 // ChatContext provides chat-level data for CEL evaluation (chat.id)
@@ -629,6 +634,9 @@ type detachedSpawnRecord struct {
 	// the spawn loop's most recent iteration boundary.
 	handoff SpawnHandoff
 
+	// budget is the innermost loop budget the spawn runs under (loop_budget.go).
+	budget *budgetScope
+
 	// parked is set when the spawn stopped at an iteration boundary for a
 	// continue-as-new handoff. A parked spawn is still LIVE — its parent
 	// keeps waiting on it, the UI keeps showing it running — but it no
@@ -943,16 +951,23 @@ func (t *ChildWorkflowTracker) listLiveDetachedSpawns() []*detachedSpawnRecord {
 }
 
 // liveSpawnFor returns the live detached spawn running on childThread, or nil.
+//
+// A run starts no second one on a thread (resumingThreads, refuseResumingLiveAgent).
+// Two can still be live: in a history from before those checks, and in a run
+// relaunched with two, which such a run carried or whose rows both still read as
+// open. The first by tool_call_id is taken then, never the map's order, which a
+// replay would not repeat.
 func (t *ChildWorkflowTracker) liveSpawnFor(childThread string) *detachedSpawnRecord {
 	if t == nil || childThread == "" {
 		return nil
 	}
+	var live *detachedSpawnRecord
 	for _, rec := range t.liveDetachedSpawns {
-		if rec.ChildThread == childThread {
-			return rec
+		if rec.ChildThread == childThread && (live == nil || rec.ToolCallID < live.ToolCallID) {
+			live = rec
 		}
 	}
-	return nil
+	return live
 }
 
 // allLiveSpawnsParked reports whether every live detached spawn has parked for
@@ -1206,9 +1221,9 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 		}
 		// Likewise the sub-agents that stopped on a failure, which a message
 		// can still resume, and the params the user set on single threads.
-		childTracker.seedStoppedSpawns(input.Resume.StoppedSpawns)
+		childTracker.seedStoppedSpawns(ctx, input.Resume.StoppedSpawns)
 		childTracker.seedThreadInputOverrides(input.Resume.ThreadInputs)
-		childTracker.seedBudgets(input.Resume.Budgets)
+		childTracker.seedBudgets(ctx, input.Resume.Budgets)
 	}
 
 	// NOTE: Signal handler and query handler are set up AFTER ApplyDefaults (below)
@@ -1767,6 +1782,9 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// check requirements on that one: each pool wakes its member, and checks
 	// the run's requirements there, when a step is first placed on it.
 	onlyPools := runNeedsDaemon && onlyPoolsNeedAMachine(wf, buildPreflightConfig())
+	// withoutMachine: the run was paused for the whole wait and goes on
+	// without its machine, to the pause.
+	withoutMachine := false
 	if runNeedsDaemon {
 		preflightAfterStarted = workflow.GetVersion(ctx, preflightAfterStartedChangeID, workflow.DefaultVersion, 1) != workflow.DefaultVersion
 		runPreflight = func() error {
@@ -1777,7 +1795,9 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 				logger.Info("[Workflow Runtime] Skipping the preflight machine check: every machine-bound node is placed on a pool")
 				return nil
 			}
-			return preflightDaemonCheck(ctx, input, execCtx, workflowID, thread)
+			var err error
+			withoutMachine, err = preflightDaemonCheck(ctx, input, execCtx, workflowID, thread)
+			return err
 		}
 	}
 	if !preflightAfterStarted {
@@ -2148,6 +2168,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	var machineWake *machineResumeWaker
 	if runNeedsDaemon {
 		machineWake = newMachineResumeWaker(ctx, preflightTarget(input, execCtx))
+		machineWake.root.neverUp = withoutMachine
 	}
 
 	// STEP 8.55: Daemon-offline circuit breaker.
@@ -2385,7 +2406,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// run started (ResumeInput.ResumeStopped), after the live ones, so an
 	// agent whose parent was carried live finds it running.
 	if input.Resume != nil && len(input.Resume.ResumeStopped) > 0 {
-		childTracker.seedStoppedSpawns(input.Resume.ResumeStopped)
+		childTracker.seedStoppedSpawns(ctx, input.Resume.ResumeStopped)
 		for _, stopped := range input.Resume.ResumeStopped {
 			childTracker.resumeStopped(ctx, stopped.ChildThread)
 		}
@@ -4998,15 +5019,18 @@ func dispatchSpawnBackground(
 	notifyToolCallStatus(ctx, chatID, config.toolCallID, "spawn", "backgrounded", prep.spawnStatusOpts)
 
 	handoff := spawnHandoffFor(config, prep, parentWorkflowID, parentThread)
-	if budget := budgetScopeFrom(ctx).current(); budget != nil {
+	if budget := budgetScopeFrom(ctx).current(ctx); budget != nil {
 		handoff.Budget = budget.Key
 	}
+	budget := childTracker.startedBudgetScope(ctx, handoff)
+	ctx = withBudgetScope(ctx, budget)
 	childTracker.registerDetachedSpawn(&detachedSpawnRecord{
 		ToolCallID:   config.toolCallID,
 		ChatID:       chatID,
 		ParentThread: parentThread,
 		ChildThread:  config.childThread,
 		handoff:      handoff,
+		budget:       budget,
 	})
 
 	startDetachedSpawn(ctx, config, chatID, parentWorkflowID, parentThread, projectPath, workflowInputs, childTracker, makeThreadPauseCtrl, makeThreadInterrupt, prep)
@@ -5286,6 +5310,7 @@ func relaunchCarriedSpawns(
 			ParentThread: handoff.ParentThread,
 			ChildThread:  handoff.ChildThread,
 			handoff:      handoff,
+			budget:       childTracker.spawnBudgetScope(handoff),
 			resumeArmed:  true,
 		}
 		rec.handoff.Cancelled = false
@@ -5296,7 +5321,7 @@ func relaunchCarriedSpawns(
 			"loopIteration", handoff.LoopIteration,
 			"awaitSpawnsFirst", handoff.AwaitSpawnsFirst,
 		)
-		startDetachedSpawn(withBudgetScope(ctx, childTracker.spawnBudgetScope(handoff)), config, chatID, handoff.ParentWorkflowID, handoff.ParentThread, projectPath, workflowInputs, childTracker, makeThreadPauseCtrl, makeThreadInterrupt, prep)
+		startDetachedSpawn(withBudgetScope(ctx, rec.budget), config, chatID, handoff.ParentWorkflowID, handoff.ParentThread, projectPath, workflowInputs, childTracker, makeThreadPauseCtrl, makeThreadInterrupt, prep)
 	}
 }
 
@@ -6995,8 +7020,9 @@ func sessionDaemonSelector(inputs map[string]interface{}) *DaemonSelectorValue {
 // preflightDaemonCheck runs a daemon-requiring run's preflight: check the
 // daemon, and if it exists but is still coming up, wait for it (bounded). Only
 // a missing daemon, a refused wake or an exhausted budget fails the run. The
-// returned error is DynamicWorkflow's to return.
-func preflightDaemonCheck(ctx workflow.Context, input WorkflowInput, execCtx *ExecutionContext, workflowID, thread string) error {
+// returned error is DynamicWorkflow's to return. withoutMachine is
+// waitForDaemon's.
+func preflightDaemonCheck(ctx workflow.Context, input WorkflowInput, execCtx *ExecutionContext, workflowID, thread string) (withoutMachine bool, err error) {
 	preflightInput := preflightTarget(input, execCtx)
 	// A run continuing an earlier one wakes its machine the way any resuming
 	// run does: its predecessor may have been held long enough for the
@@ -7005,16 +7031,17 @@ func preflightDaemonCheck(ctx workflow.Context, input WorkflowInput, execCtx *Ex
 		preflightInput["run_resume"] = true
 	}
 
-	if err := waitForDaemon(ctx, preflightInput); err != nil {
+	withoutMachine, err = waitForDaemon(ctx, preflightInput)
+	if err != nil {
 		if temporal.IsCanceledError(err) {
 			// Cancelled (CancelWorkflow): not a daemon failure, so no error card.
-			return err
+			return false, err
 		}
 		notifyWorkflowError(ctx, input.ChatID, workflowID, input.WorkflowName, thread, "daemon_unavailable", preflightFailureMessage(err))
-		return fmt.Errorf("preflight daemon check failed: %w", err)
+		return false, fmt.Errorf("preflight daemon check failed: %w", err)
 	}
 	workflow.GetLogger(ctx).Debug("[Workflow Runtime] Preflight daemon check passed")
-	return nil
+	return withoutMachine, nil
 }
 
 const (
@@ -7084,7 +7111,10 @@ func preflightFailureMessage(err error) string {
 // command for command, and simply keeps waiting longer — which the frozen
 // fixture set replaytest/fixtures/frozen/2026-10-10-machine-wait-ten-minute-budget
 // (recorded by the old loop) pins.
-func waitForDaemon(ctx workflow.Context, preflightInput map[string]interface{}) error {
+//
+// withoutMachine is true when the run was paused to the end of the wait and
+// goes on without its machine.
+func waitForDaemon(ctx workflow.Context, preflightInput map[string]interface{}) (withoutMachine bool, err error) {
 	actCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout: preflightWaitSlice + preflightSliceMargin,
 		HeartbeatTimeout:    preflightHeartbeatTimeout,
@@ -7094,10 +7124,10 @@ func waitForDaemon(ctx workflow.Context, preflightInput map[string]interface{}) 
 	in := preflightSliceInput(ctx, preflightInput, preflightWaitSlice, preflightMachineWaitCap, false)
 	var result map[string]interface{}
 	if err := workflow.ExecuteActivity(actCtx, "PreflightDaemonCheck", in).Get(ctx, &result); err != nil {
-		return err
+		return false, err
 	}
 	if waiting, _ := result["waiting"].(bool); !waiting {
-		return nil
+		return false, nil
 	}
 	return waitForMachine(ctx, actCtx, preflightInput, waitStart, result["failed_since"])
 }
@@ -7142,17 +7172,17 @@ func preflightRetryPolicy() *temporal.RetryPolicy {
 // is longer than any one check, so the run of reports lives here, in the
 // workflow, between them. It is an activity result read back from history,
 // so replay sees the same value.
-func waitForMachine(ctx, actCtx workflow.Context, preflightInput map[string]interface{}, waitStart time.Time, failedSince interface{}) error {
+func waitForMachine(ctx, actCtx workflow.Context, preflightInput map[string]interface{}, waitStart time.Time, failedSince interface{}) (withoutMachine bool, err error) {
 	signals := workflow.GetSignalChannel(ctx, machinewait.SignalName)
 	recheck := machineRecheckFirst
 	for {
 		signaled, abandon, err := awaitMachineChange(ctx, signals, recheck)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if abandon {
 			workflow.GetLogger(ctx).Info("[Workflow Runtime] Machine wait ended: the user continued without the machine")
-			return errMachineWaitAbandoned()
+			return false, errMachineWaitAbandoned()
 		}
 
 		// Past the cap this is the last check, and it polls a whole slice: a
@@ -7169,10 +7199,11 @@ func waitForMachine(ctx, actCtx workflow.Context, preflightInput map[string]inte
 		}
 		var result map[string]interface{}
 		if err := workflow.ExecuteActivity(actCtx, "PreflightDaemonCheck", in).Get(ctx, &result); err != nil {
-			return err
+			return false, err
 		}
 		if waiting, _ := result["waiting"].(bool); !waiting {
-			return nil
+			withoutMachine, _ = result["without_machine"].(bool)
+			return withoutMachine, nil
 		}
 		failedSince = result["failed_since"]
 		// A connect that was not this run's machine (another of the user's)

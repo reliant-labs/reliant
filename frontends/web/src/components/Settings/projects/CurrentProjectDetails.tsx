@@ -23,6 +23,7 @@ import { useWorktreeStore } from "@/store/worktreeStore";
 import type { Chat } from "@/types/chat";
 
 import { describeRemote } from "./projectSource";
+import { useFolderOnThisComputer } from "./useFolderOnThisComputer";
 import { resolveWorktree, useWorktreeList } from "../../../hooks/worktree-queries";
 
 /**
@@ -99,16 +100,29 @@ export function CurrentProjectDetails({
     onChatOpened?.();
   };
 
-  const canOpenFolder = typeof window !== "undefined" && !!window.electronAPI?.openProjectDirectory;
-  const canOpenTerminal = typeof window !== "undefined" && !!window.electronAPI?.openTerminal;
+  const folder = useFolderOnThisComputer(project);
+  const canOpenFolder = !folder.missing && typeof window !== "undefined" && !!window.electronAPI?.openProjectDirectory;
+  const canOpenTerminal = !folder.missing && typeof window !== "undefined" && !!window.electronAPI?.openTerminal;
 
   const openFolder = async () => {
-    const result = await window.electronAPI?.openProjectDirectory?.(project.path);
-    if (result && !result.success) logger.error("Failed to open project directory:", result.error);
+    try {
+      const path = await folder.resolve();
+      if (path === null) return;
+      const result = await window.electronAPI?.openProjectDirectory?.(path);
+      if (result && !result.success) logger.error("Failed to open project directory:", result.error);
+    } catch (error) {
+      logger.error("Failed to open project directory:", error);
+    }
   };
   const openTerminal = async () => {
-    const result = await window.electronAPI?.openTerminal?.(project.path);
-    if (result && !result.success) logger.error("Failed to open terminal:", result.error);
+    try {
+      const path = await folder.resolve();
+      if (path === null) return;
+      const result = await window.electronAPI?.openTerminal?.(path);
+      if (result && !result.success) logger.error("Failed to open terminal:", result.error);
+    } catch (error) {
+      logger.error("Failed to open terminal:", error);
+    }
   };
 
   return (
@@ -119,8 +133,11 @@ export function CurrentProjectDetails({
             <h2 className="truncate text-sm font-semibold text-foreground">{project.name}</h2>
             <Badge label="Current" variant="info" size="sm" />
           </div>
-          <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground" title={project.path}>
-            {collapseHomePath(project.path)}
+          <p className="mt-0.5 flex min-w-0 gap-1 text-xs text-muted-foreground">
+            <span className="truncate font-mono" title={folder.path}>
+              {collapseHomePath(folder.path)}
+            </span>
+            {folder.missing && folder.path && <span className="flex-shrink-0">· not on this computer</span>}
           </p>
         </div>
         <div className="flex flex-shrink-0 items-center gap-1.5">

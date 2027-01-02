@@ -64,7 +64,7 @@ func sameMachinePath(a, b string) bool {
 
 // describeMissingFolder fills in what a refusal says about project's folder at
 // path on machine daemonID.
-func (a *ExecuteToolsActivity) describeMissingFolder(ctx context.Context, project *db.Project, daemonID, path, mainPath string) missingFolder {
+func (a *ExecuteToolsActivity) describeMissingFolder(ctx context.Context, userID string, project *db.Project, daemonID, path, mainPath string) missingFolder {
 	m := missingFolder{path: path, main: mainPath, machine: daemonplacement.MachineName(ctx, a.repo, daemonID)}
 	m.cloneable = project.RemoteURL != nil && strings.TrimSpace(*project.RemoteURL) != ""
 	rows, err := a.repo.ListProjectDaemonsForProject(ctx, project.ID)
@@ -72,7 +72,7 @@ func (a *ExecuteToolsActivity) describeMissingFolder(ctx context.Context, projec
 		logging.WarnContext(ctx, "[ExecuteTools] Could not read where else a project with a missing folder is", "projectID", project.ID, "error", err)
 		return m
 	}
-	for _, id := range projectcheckout.InstalledElsewhere(ctx, a.repo, project.UserID, rows, daemonID) {
+	for _, id := range projectcheckout.InstalledElsewhere(ctx, a.repo, userID, rows, daemonID) {
 		m.elsewhere = append(m.elsewhere, daemonplacement.MachineName(ctx, a.repo, id))
 	}
 	return m
@@ -162,14 +162,14 @@ func threadWorkspaceRefusal(worktree *db.Worktree, machine, reason string) strin
 // checkout is on the machine, and returns the refusal when it is not. The
 // batch's own check is of the primary's folder. A machine that gives no answer
 // leaves the call as it was.
-func (a *ExecuteToolsActivity) attachedFolderMissing(ctx context.Context, target chatProject, checkout callCheckout, selector *toolexec.DaemonSelector) string {
+func (a *ExecuteToolsActivity) attachedFolderMissing(ctx context.Context, userID string, target chatProject, checkout callCheckout, selector *toolexec.DaemonSelector) string {
 	ensurer, ok := a.toolExecutor.(workspaceEnsurer)
 	if !ok || checkout.main.Path == "" {
 		return ""
 	}
 	e := batchBranchRepairsFrom(ctx).entry("main:" + target.project.ID)
 	e.once.Do(func() {
-		resp, err := ensureWorkspace(ctx, ensurer, target.project.UserID, checkout.pin(selector), toolexec.WorkspaceEnsureRequest{Path: checkout.main.Path})
+		resp, err := ensureWorkspace(ctx, ensurer, userID, checkout.pin(selector), toolexec.WorkspaceEnsureRequest{Path: checkout.main.Path})
 		if err != nil {
 			logging.WarnContext(ctx, "[ExecuteTools] Could not check an attached project's folder", "projectID", target.project.ID, "path", checkout.main.Path, "error", err)
 			return
@@ -178,7 +178,7 @@ func (a *ExecuteToolsActivity) attachedFolderMissing(ctx context.Context, target
 			return
 		}
 		logging.WarnContext(ctx, "[ExecuteTools] An attached project's folder is missing; its calls are refused", "projectID", target.project.ID, "path", checkout.main.Path)
-		refusal := attachedFolderRefusal(target, a.describeMissingFolder(ctx, target.project, checkout.main.DaemonID, checkout.main.Path, checkout.main.Path))
+		refusal := attachedFolderRefusal(target, a.describeMissingFolder(ctx, userID, target.project, checkout.main.DaemonID, checkout.main.Path, checkout.main.Path))
 		e.mu.Lock()
 		e.blocked = refusal
 		e.mu.Unlock()

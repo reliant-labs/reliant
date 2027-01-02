@@ -665,7 +665,7 @@ func (m *MockToolResultRecoveryStore) FindToolCallResultForMessageCalls() []Mock
 var _ ToolResultRecoveryStore = (*MockToolResultRecoveryStore)(nil)
 
 // forge:section MockMessageRepairStore
-// forge:hash=7dff514c4d765039c84a32536c5621813c25c3ddb700a9c6ea4dc25bac59a634
+// forge:hash=74371e9ef3b3dca748c48033e48219a2374b690eef6c5504ec2cde81a8d34bb7
 
 // MockMessageRepairStore is a test mock for the MessageRepairStore interface.
 //
@@ -676,10 +676,20 @@ var _ ToolResultRecoveryStore = (*MockToolResultRecoveryStore)(nil)
 // canonical "MockMessageRepairStore.<Method>Func not set" error.
 type MockMessageRepairStore struct {
 	contractkit.Recorder
+	GetAttachmentsByIDsFunc          func(context.Context, []string) ([]*db.Attachment, error)
 	ListContentBlocksFunc            func(context.Context, string) ([]*db.MessageContentBlock, error)
 	ListContentBlocksForMessagesFunc func(context.Context, []string) ([]*db.MessageContentBlock, error)
 	GetContextWindowFunc             func(context.Context, string) (*db.ContextWindow, error)
 	GetAttachmentFunc                func(context.Context, string) (*db.Attachment, error)
+}
+
+// GetAttachmentsByIDs records the call and delegates to GetAttachmentsByIDsFunc when set.
+func (m *MockMessageRepairStore) GetAttachmentsByIDs(ctx context.Context, ids []string) ([]*db.Attachment, error) {
+	m.Recorder.Record("GetAttachmentsByIDs", ctx, ids)
+	if m.GetAttachmentsByIDsFunc != nil {
+		return m.GetAttachmentsByIDsFunc(ctx, ids)
+	}
+	return nil, contractkit.MockNotSet("MockMessageRepairStore", "GetAttachmentsByIDs")
 }
 
 // ListContentBlocks records the call and delegates to ListContentBlocksFunc when set.
@@ -716,6 +726,26 @@ func (m *MockMessageRepairStore) GetAttachment(ctx context.Context, id string) (
 		return m.GetAttachmentFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockMessageRepairStore", "GetAttachment")
+}
+
+// MockMessageRepairStoreGetAttachmentsByIDsCall is one recorded call of MockMessageRepairStore.GetAttachmentsByIDs, one
+// field per parameter.
+type MockMessageRepairStoreGetAttachmentsByIDsCall struct {
+	Ctx context.Context
+	Ids []string
+}
+
+// GetAttachmentsByIDsCalls returns every recorded GetAttachmentsByIDs call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetAttachmentsByIDs").
+func (m *MockMessageRepairStore) GetAttachmentsByIDsCalls() []MockMessageRepairStoreGetAttachmentsByIDsCall {
+	var out []MockMessageRepairStoreGetAttachmentsByIDsCall
+	for _, c := range m.Recorder.Calls("GetAttachmentsByIDs") {
+		var r MockMessageRepairStoreGetAttachmentsByIDsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Ids, _ = c.Args[1].([]string)
+		out = append(out, r)
+	}
+	return out
 }
 
 // MockMessageRepairStoreListContentBlocksCall is one recorded call of MockMessageRepairStore.ListContentBlocks, one
@@ -13294,7 +13324,7 @@ func (m *MockMachinePause) SetChatPausedForMachineCalls() []MockMachinePauseSetC
 var _ MachinePause = (*MockMachinePause)(nil)
 
 // forge:section MockWorkflowStatusStore
-// forge:hash=009683f2403ecb0c972607ca7e1c0c2bda51be71e09fa976a836b134f33b433f
+// forge:hash=37d3e0fd32999d79d3ef2de1c331991b6f80dfe954b4cd71e7efaca1923050e6
 
 // MockWorkflowStatusStore is a test mock for the WorkflowStatusStore interface.
 //
@@ -13309,6 +13339,7 @@ type MockWorkflowStatusStore struct {
 	GetThreadFunc                                            func(context.Context, string) (*db.Thread, error)
 	CreateWorkflowFunc                                       func(context.Context, *db.Workflow) error
 	UpdateWorkflowStatusFunc                                 func(context.Context, string, db.WorkflowStatus) error
+	CompareAndSwapWorkflowStatusFunc                         func(context.Context, string, db.WorkflowStatus, db.WorkflowStatus) (bool, error)
 	CascadeTerminalStatusToThreadSubtreeFunc                 func(context.Context, string, db.WorkflowStopReason) error
 	PauseRunningWorkflowsByChatFunc                          func(context.Context, string) error
 	ResumeWorkflowsByChatFunc                                func(context.Context, string) error
@@ -13401,6 +13432,15 @@ func (m *MockWorkflowStatusStore) UpdateWorkflowStatus(ctx context.Context, id s
 		return m.UpdateWorkflowStatusFunc(ctx, id, status)
 	}
 	return contractkit.MockNotSet("MockWorkflowStatusStore", "UpdateWorkflowStatus")
+}
+
+// CompareAndSwapWorkflowStatus records the call and delegates to CompareAndSwapWorkflowStatusFunc when set.
+func (m *MockWorkflowStatusStore) CompareAndSwapWorkflowStatus(ctx context.Context, id string, newStatus db.WorkflowStatus, expectedStatus db.WorkflowStatus) (bool, error) {
+	m.Recorder.Record("CompareAndSwapWorkflowStatus", ctx, id, newStatus, expectedStatus)
+	if m.CompareAndSwapWorkflowStatusFunc != nil {
+		return m.CompareAndSwapWorkflowStatusFunc(ctx, id, newStatus, expectedStatus)
+	}
+	return false, contractkit.MockNotSet("MockWorkflowStatusStore", "CompareAndSwapWorkflowStatus")
 }
 
 // CascadeTerminalStatusToThreadSubtree records the call and delegates to CascadeTerminalStatusToThreadSubtreeFunc when set.
@@ -13986,6 +14026,30 @@ func (m *MockWorkflowStatusStore) UpdateWorkflowStatusCalls() []MockWorkflowStat
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
 		r.Status, _ = c.Args[2].(db.WorkflowStatus)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockWorkflowStatusStoreCompareAndSwapWorkflowStatusCall is one recorded call of MockWorkflowStatusStore.CompareAndSwapWorkflowStatus, one
+// field per parameter.
+type MockWorkflowStatusStoreCompareAndSwapWorkflowStatusCall struct {
+	Ctx            context.Context
+	ID             string
+	NewStatus      db.WorkflowStatus
+	ExpectedStatus db.WorkflowStatus
+}
+
+// CompareAndSwapWorkflowStatusCalls returns every recorded CompareAndSwapWorkflowStatus call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CompareAndSwapWorkflowStatus").
+func (m *MockWorkflowStatusStore) CompareAndSwapWorkflowStatusCalls() []MockWorkflowStatusStoreCompareAndSwapWorkflowStatusCall {
+	var out []MockWorkflowStatusStoreCompareAndSwapWorkflowStatusCall
+	for _, c := range m.Recorder.Calls("CompareAndSwapWorkflowStatus") {
+		var r MockWorkflowStatusStoreCompareAndSwapWorkflowStatusCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		r.NewStatus, _ = c.Args[2].(db.WorkflowStatus)
+		r.ExpectedStatus, _ = c.Args[3].(db.WorkflowStatus)
 		out = append(out, r)
 	}
 	return out

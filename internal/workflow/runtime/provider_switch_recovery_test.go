@@ -29,7 +29,7 @@ func TestDelayedWholeChatLookupDoesNotRetryParticipatingAgentTwice(t *testing.T)
 		tracker.reviveDurableStoppedAsync(ctx, "chat", resumeAsker{})
 		// The first retry fails while the durable lookup is still outstanding.
 		delete(tracker.liveDetachedSpawns, "tc")
-		tracker.seedStoppedSpawns([]SpawnHandoff{{ToolCallID: "tc", ChildThread: "agent", ParentThread: "root"}})
+		tracker.seedStoppedSpawns(ctx, []SpawnHandoff{{ToolCallID: "tc", ChildThread: "agent", ParentThread: "root"}})
 		if err := workflow.Await(ctx, func() bool { return !tracker.stoppedLookupsInFlight() }); err != nil {
 			return -1, err
 		}

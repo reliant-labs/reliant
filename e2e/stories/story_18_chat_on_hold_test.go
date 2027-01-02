@@ -6,12 +6,7 @@ package stories
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
-	"strings"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,14 +15,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/api/workflowservice/v1"
-	"go.temporal.io/sdk/activity"
 	temporalclient "go.temporal.io/sdk/client"
-	"go.temporal.io/sdk/interceptor"
 	"google.golang.org/grpc"
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
-	"github.com/reliant-labs/forge/pkg/testkit"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
@@ -195,20 +187,6 @@ func (s *heldStory) lateMessage(text string) {
 		threadwake.Signal{Thread: s.workflowID, Reason: threadwake.ReasonMailbox, FromUser: true}))
 }
 
-// waitParked waits until the run has nothing under way: no activity, and no
-// workflow task that could start one.
-func (s *heldStory) waitParked() {
-	s.T.Helper()
-	s.eventually("the run to stop working", func() (bool, string) {
-		d, err := s.Stack.Temporal.DescribeWorkflowExecution(s.Ctx, s.workflowID, "")
-		if err != nil {
-			return false, err.Error()
-		}
-		return len(d.GetPendingActivities()) == 0 && d.GetPendingWorkflowTask() == nil,
-			fmt.Sprintf("%d activities pending", len(d.GetPendingActivities()))
-	})
-}
-
 func (s *heldStory) resume() error {
 	_, err := s.ChatSvc.ResumeChat(s.Ctx, connect.NewRequest(&reliantv1.ResumeChatRequest{ChatId: s.chatID}))
 	return err
@@ -255,36 +233,6 @@ func (c unreadableHistory) WorkflowService() workflowservice.WorkflowServiceClie
 
 func (noReverseHistory) GetWorkflowExecutionHistoryReverse(context.Context, *workflowservice.GetWorkflowExecutionHistoryReverseRequest, ...grpc.CallOption) (*workflowservice.GetWorkflowExecutionHistoryReverseResponse, error) {
 	return nil, errors.New("unreachable")
-}
-
-// activityGate stops a run at the start of one activity until the story lets it
-// go on.
-type activityGate struct {
-	name, status     string
-	reached, release chan struct{}
-	once             sync.Once
-}
-
-func newActivityGate(t *testing.T, name, status string) *activityGate {
-	g := &activityGate{name: name, status: status, reached: make(chan struct{}), release: make(chan struct{})}
-	t.Cleanup(g.open)
-	return g
-}
-
-func (g *activityGate) open() { g.once.Do(func() { close(g.release) }) }
-
-// stop is called at the start of the activity called name, with what it was
-// given.
-func (g *activityGate) stop(name string, given []byte) {
-	if name != g.name || (g.status != "" && !strings.Contains(string(given), `"status":"`+g.status+`"`)) {
-		return
-	}
-	select {
-	case <-g.reached: // only the first time
-	default:
-		close(g.reached)
-		<-g.release
-	}
 }
 
 // Story 18: a chat's project is deleted while its run waits for an answer. The
@@ -377,45 +325,31 @@ func TestStory18_ChatOnHold(t *testing.T) {
 	// A message that reaches a run as it ends is taken up by a new run of the
 	// same workflow, which knows nothing of a pause the old one was sent.
 	t.Run("a pause that reaches a run as it hands over stops the next run", func(t *testing.T) {
-		ending := newActivityGate(t, "WorkflowStatus", "completed")
-		var next atomic.Pointer[activityGate]
+		ending, working := newGateAt("Cleanup"), newGateAt("ExecuteTools")
 		h := newHarness(t, NewScriptedLLM(
 			Turn{Text: "Here is my first answer."},
 			Turn{Text: "One more step.", ToolCalls: []message.ToolCall{ToolCall("call-more", tools.ShellToolName, `{"command":"echo more"}`)}},
 			Turn{Text: "Here is my second answer."},
-		), WithActivityHook(func(ctx context.Context, in *interceptor.ExecuteActivityInput) {
-			info := activity.GetInfo(ctx)
-			if info.WorkflowType.Name != "DynamicWorkflow" {
-				return
-			}
-			given, _ := json.Marshal(in.Args)
-			ending.stop(info.ActivityType.Name, given)
-			if g := next.Load(); g != nil {
-				g.stop(info.ActivityType.Name, given)
-			}
-		}))
+		), WithWorkerInterceptor(ending), WithWorkerInterceptor(working))
 		created := h.StartChat("builtin://agent", "Answer", map[string]any{"mode": "auto"})
 		s := &heldStory{Harness: h, chatID: created.Chat.Id, workflowID: created.WorkflowId}
-		testkit.Receive(t, "the run to end", (<-chan struct{})(ending.reached))
+		ending.waitReached(h)
 		s.lateMessage("One more thing")
 		s.deleteProject()
 		require.NoError(t, s.pass(s.Pause))
 		require.Equal(t, db.Paused(), s.status())
 
-		turn := newActivityGate(t, "CallLLM", "")
-		next.Store(turn)
-		ending.open()
-		testkit.Receive(t, "the next run to take a turn", (<-chan struct{})(turn.reached))
+		close(ending.open)
+		working.waitReached(h)
 		require.Equal(t, db.Active(), s.status(), "the pause went to the run that ended")
 		require.Equal(t, []core.ChatHold{{Reason: core.ChatHoldProjectDeleted}}, s.holds())
 
 		require.NoError(t, s.pass(s.Pause))
 		require.Equal(t, db.Paused(), s.status())
-		turn.open()
-		// Its turn asked for a tool. That never runs, nor does another turn.
-		s.waitParked()
+		close(working.open)
+		h.waitStandingStill(s.workflowID)
 		require.Equal(t, db.Paused(), s.status())
-		require.Len(t, s.LLM.StreamCalls(), 2)
+		require.Len(t, s.LLM.StreamCalls(), 2, "no turn follows the one that was under way")
 
 		s.restoreProject()
 		require.NoError(t, s.resume())

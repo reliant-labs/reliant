@@ -250,7 +250,7 @@ func (p *poller) item(ctx context.Context, c *api, pm pendingMessage) (triggers.
 	if len(m.LabelIDs) == 0 {
 		m.LabelIDs = pm.labels
 	}
-	if hasLabel(m.LabelIDs, "SENT", "DRAFT") {
+	if hasLabel(m.LabelIDs, "SENT", "DRAFT") || withheld(&m) {
 		return triggers.PollItem{}, false, nil
 	}
 	f := flatten(&m)
