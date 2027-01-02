@@ -52,12 +52,13 @@ var orgWritingDecls = map[string]string{
 	"moveChatToProjectSQL": "stamps the moved chat's org (MoveChatToProject, orgSensitiveStoreWrites; chatwrite takes the lock)",
 	"orgBackfillSteps":     "the backfill: assignUnassignedOrg takes the org lock for every batch",
 	// A project move's statement set (MoveProjectOrg, orgSensitiveStoreWrites).
-	"moveProjectOrgProjectSQL":     "restamps the moved project's org (MoveProjectOrg, orgSensitiveStoreWrites)",
-	"moveProjectOrgSharedChatsSQL": "restamps the moved project's shared chats (MoveProjectOrg, orgSensitiveStoreWrites)",
-	"moveProjectOrgChatMembersSQL": "records the moved chats' cleared grants in their source org (MoveProjectOrg, orgSensitiveStoreWrites)",
-	"moveProjectOrgChatsSQL":       "restamps the moved project's chats (MoveProjectOrg, orgSensitiveStoreWrites)",
-	"moveProjectOrgRunsSQL":        "restamps the moved chats' runs (MoveProjectOrg, orgSensitiveStoreWrites)",
-	"moveProjectOrgTriggerSQL":     "restamps a moved trigger (MoveProjectOrg, orgSensitiveStoreWrites)",
+	"moveProjectOrgProjectSQL":        "restamps the moved project's org (MoveProjectOrg, orgSensitiveStoreWrites)",
+	"moveProjectOrgSharedChatsSQL":    "restamps the moved project's shared chats (MoveProjectOrg, orgSensitiveStoreWrites)",
+	"moveProjectOrgChatMembersSQL":    "records the moved chats' cleared grants in their source org (MoveProjectOrg, orgSensitiveStoreWrites)",
+	"moveProjectOrgChatsSQL":          "restamps the moved project's chats (MoveProjectOrg, orgSensitiveStoreWrites)",
+	"moveProjectOrgProjectMembersSQL": "records the moved project's cleared members in their source org (MoveProjectOrg, orgSensitiveStoreWrites)",
+	"moveProjectOrgRunsSQL":           "restamps the moved chats' runs (MoveProjectOrg, orgSensitiveStoreWrites)",
+	"moveProjectOrgTriggerSQL":        "restamps a moved trigger (MoveProjectOrg, orgSensitiveStoreWrites)",
 	// Provenance, not placement: the org of the run a thread's call was paid in. Nothing is
 	// scoped by it; a project move leaves it naming the old org, which only makes it not count.
 	"PutThreadFunding": "records the org a thread's call was paid in (thread_funding); no org lock: it scopes nothing",

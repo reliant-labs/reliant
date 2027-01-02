@@ -154,6 +154,32 @@ func (f *Fixture) FollowProject(t *testing.T) {
 	}
 }
 
+// NameViewer makes the fixture's project private and names the viewer on it
+// (project_members), with the shared chat following the project: the viewer
+// reads through their name what they otherwise read because it was shared. It
+// puts the fixture back when t ends.
+func (f *Fixture) NameViewer(t *testing.T) {
+	t.Helper()
+	ctx := context.Background()
+	var chatVisibility string
+	if err := f.Repo.ORM().Bun().NewRaw(`SELECT visibility FROM chats WHERE id = ?`, f.ChatID).Scan(ctx, &chatVisibility); err != nil {
+		t.Fatalf("viewertest: read the shared chat: %v", err)
+	}
+	exec := func(query string, args ...any) {
+		if _, err := f.Repo.ORM().Bun().NewRaw(query, args...).Exec(ctx); err != nil {
+			t.Fatalf("viewertest: name the viewer: %v", err)
+		}
+	}
+	exec(`UPDATE projects SET visibility = NULL, shared_at = NULL WHERE id = ?`, f.ProjectID)
+	exec(`UPDATE chats SET visibility = 'project' WHERE id = ?`, f.ChatID)
+	exec(`INSERT INTO project_members (project_id, user_id, granted_by) VALUES (?, ?, ?)`, f.ProjectID, f.ViewerID, f.OwnerID)
+	t.Cleanup(func() {
+		exec(`DELETE FROM project_members WHERE project_id = ?`, f.ProjectID)
+		exec(`UPDATE projects SET visibility = 'org', shared_at = NOW() WHERE id = ?`, f.ProjectID)
+		exec(`UPDATE chats SET visibility = ? WHERE id = ?`, chatVisibility, f.ChatID)
+	})
+}
+
 // Context is a request context for userID: what the API listener's edge
 // installs (the user, the org membership, a person's app session).
 func (f *Fixture) Context(userID string) context.Context {
@@ -166,6 +192,6 @@ func (f *Fixture) ContextAs(userID string, c auth.Credential) context.Context {
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, userID)
 	ctx = authz.WithMembership(ctx, f.Membership)
 	// The grants a process reads from its database (app.NewDBPools).
-	ctx = authz.WithGrants(ctx, store.NewChatMemberExtStore(f.Repo))
+	ctx = authz.WithGrants(ctx, store.NewGrants(f.Repo))
 	return auth.WithCredential(ctx, c)
 }

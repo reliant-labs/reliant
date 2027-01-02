@@ -67,7 +67,7 @@ func (s *Service) chatAsRead(ctx context.Context, userID, chatID string) *pb.Cha
 	}
 	out := chatproto.Chat(after)
 	if access.Viewer() {
-		out = chatproto.ForMember(out, access.Role(), authz.ChatProjectShared(after))
+		out = chatproto.ForMember(out, access.Role(), authz.ChatReadsProject(ctx, userID, after))
 	}
 	return out
 }

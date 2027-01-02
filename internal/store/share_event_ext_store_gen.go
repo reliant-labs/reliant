@@ -37,17 +37,19 @@ type ShareEventExtStore interface {
 	// newest first: its share history.
 	ListShareEvents(ctx context.Context, kind core.ShareKind, resourceID string) ([]*core.ShareEvent, error)
 
-	// ListSharedChats lists the chats of f.OrgID shared with the org, most
-	// recently active first, leaving out f.ViewerUserID's own (those are in their
-	// own list) and archived chats: those their owners shared, and those that
-	// follow a project shared with the org (whereChatSharedWithOrg). It is a
+	// ListSharedChats lists the chats of f.OrgID shared with the org or with
+	// f.ViewerUserID, most recently active first, leaving out f.ViewerUserID's own
+	// (those are in their own list) and archived chats: those their owners shared,
+	// those that follow a project shared with the org, and those that follow a
+	// project the viewer was named on (whereChatShared). It is a
 	// visibility predicate, not a decision: the caller still passes each row
 	// through authz (a viewer must be a live member of the org). Every row carries
 	// its project's sharing. An empty org or viewer lists nothing.
 	ListSharedChats(ctx context.Context, f core.SharedChatFilters) ([]*core.Chat, error)
 
 	// ListSharedProjects lists the projects of f.OrgID their owners shared with
-	// the org, most recently active first, leaving out f.ViewerUserID's own. Like
+	// the org or named f.ViewerUserID on, most recently active first, leaving out
+	// f.ViewerUserID's own. Like
 	// ListSharedChats it is a visibility predicate; the caller decides each row
 	// through authz. An empty org or viewer lists nothing.
 	ListSharedProjects(ctx context.Context, f core.SharedProjectFilters) ([]*core.Project, error)
