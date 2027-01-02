@@ -35,6 +35,8 @@ const mockRegisterToolbar = jest.fn();
 let mockProjects: { id: string; name: string; systemGeneralChat?: boolean }[] = [];
 let mockFilterAll = false;
 let mockRecentChats: object[] | undefined;
+let mockSidebarProjects: string | undefined;
+let mockGroups: { id: string; name: string; memberProjectIds: string[] }[] | undefined;
 let mockSearch: { data?: { chats: object[] }; isPending: boolean; isError: boolean } | undefined;
 
 jest.mock("../src/lib/recent-machine-filter", () => ({
@@ -117,6 +119,10 @@ jest.mock("@tanstack/react-query", () => ({
   useQuery: (options: { queryKey: string[]; enabled?: boolean }) => {
     mockQueries(options.queryKey, options.enabled);
     if (options.queryKey[0] === "search-chats" && mockSearch) return mockSearch;
+    if (options.queryKey[0] === "project-groups" && mockGroups)
+      return { data: { groups: mockGroups } };
+    if (options.queryKey[0] === "sidebar-projects")
+      return { data: { setting: { value: mockSidebarProjects } } };
     if (options.queryKey[0] === "recent-chats" && mockRecentChats)
       return { data: { chats: mockRecentChats, projects: mockProjects } };
     return {
@@ -141,7 +147,14 @@ jest.mock("../src/components/inbox", () => ({
 jest.mock("../src/components/new-chat", () => ({
   NewChat: ({ ref }: { ref: React.Ref<NewChatHandle> }) => {
     const { useImperativeHandle } = jest.requireActual<typeof import("react")>("react");
-    useImperativeHandle(ref, () => ({ changeProject: (_id, accept) => accept?.() }), []);
+    useImperativeHandle(
+      ref,
+      () => ({
+        changeProject: (_id, accept) => accept?.(),
+        changeGroup: (_id, accept) => accept?.(),
+      }),
+      [],
+    );
     return null;
   },
 }));
@@ -198,6 +211,8 @@ beforeEach(() => {
   mockQueries.mockClear();
   mockReadOnly = false;
   mockRecentChats = undefined;
+  mockSidebarProjects = undefined;
+  mockGroups = undefined;
   mockSearch = undefined;
   mockPersonMode = false;
   mockMemberships = undefined;
@@ -248,7 +263,7 @@ it("retains the selected chat and draft through route history", async () => {
   act(() => tree.unmount());
 });
 
-it("pushes only user-selected route changes, not Settings", async () => {
+it("pushes only user-selected route changes", async () => {
   const navigate = jest.fn();
   let tree!: ReturnType<typeof create>;
   await act(async () => {
@@ -272,11 +287,6 @@ it("pushes only user-selected route changes, not Settings", async () => {
     tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress(),
   );
   await act(async () => tree.root.findByType(WorkspaceSidebar).props.onRuns());
-  expect(navigate).toHaveBeenCalledTimes(2);
-  await act(async () =>
-    tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress(),
-  );
-  await act(async () => tree.root.findByType(WorkspaceSidebar).props.onSettings());
   expect(navigate).toHaveBeenCalledTimes(2);
   await act(async () => tree.update(<HomeScreen pathname="/" navigate={navigate} />));
   expect(navigate).toHaveBeenCalledTimes(2);
@@ -731,4 +741,87 @@ it("keeps the composer above the keyboard on Android", async () => {
   expect(tree.root.findByType(KeyboardAvoidingView).props.behavior).toBe("padding");
   act(() => tree.unmount());
   os.restore();
+});
+
+it("keeps closed workspaces and hidden projects out of the sidebar's list, not out of search", async () => {
+  mockWidth = 950;
+  mockRecentChats = [
+    { id: "open", title: "Open", projectId: "app" },
+    { id: "done", title: "Done", projectId: "app", worktree: { id: "w", status: 2 } },
+    { id: "hidden", title: "Hidden", projectId: "hid" },
+  ];
+  mockSidebarProjects = JSON.stringify({ "": { hidden: ["hid"] } });
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<HomeScreen />);
+  });
+  const listed = tree.root.findByType(WorkspaceSidebar).props.chats as { id: string }[];
+  expect(listed.map((chat) => chat.id)).toEqual(["open"]);
+  act(() => tree.root.findByProps({ accessibilityLabel: "Search chats" }).props.onPress());
+  const found = tree.root.findByType(ChatSearch).props.chats as { id: string }[];
+  expect(found.map((chat) => chat.id)).toEqual(["open", "done", "hidden"]);
+  act(() => tree.unmount());
+});
+
+it("searches the chats the sidebar's scope lists, so one project leaves a group's out", async () => {
+  jest.useFakeTimers();
+  mockWidth = 950;
+  mockProjects = [{ id: "app", name: "App" }];
+  mockGroups = [{ id: "both", name: "Both", memberProjectIds: ["app"] }];
+  const own = { id: "own", title: "launch", projectId: "app", lastActive: "2027-01-01T00:00:02Z" };
+  const grouped = {
+    ...own,
+    id: "grouped",
+    projectGroupId: "both",
+    lastActive: "2027-01-01T00:00:01Z",
+  };
+  // Its group is not the person's to see, so its project lists it.
+  const unseen = {
+    ...grouped,
+    id: "unseen",
+    projectGroupId: "gone",
+    lastActive: "2027-01-01T00:00:00Z",
+  };
+  mockRecentChats = [own, grouped, unseen];
+  mockSearch = {
+    data: { chats: [own, grouped, unseen] },
+    isPending: false,
+    isError: false,
+  };
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<HomeScreen />);
+  });
+  const ids = () =>
+    (tree.root.findByType(ChatSearch).props.chats as { id: string }[]).map((chat) => chat.id);
+  // What search offers with nothing typed, then what it finds.
+  const found = async () => {
+    await act(async () =>
+      tree.root.findByProps({ accessibilityLabel: "Search chats" }).props.onPress(),
+    );
+    const recent = ids();
+    await act(async () => tree.root.findByType(ChatSearch).props.onChange("launch"));
+    await act(async () => jest.advanceTimersByTime(200));
+    const hits = ids();
+    await act(async () => tree.root.findByType(ChatSearch).props.onChange(""));
+    await act(async () =>
+      tree.root.findByProps({ accessibilityLabel: "Cancel search" }).props.onPress(),
+    );
+    return [recent, hits];
+  };
+  const pick = async (choose: (picker: Record<string, (value: unknown) => void>) => void) => {
+    await act(async () => tree.root.findByType(WorkspaceSidebar).props.onProjects());
+    await act(async () => choose(tree.root.findByType(ProjectPicker).props));
+  };
+  const all = ["own", "grouped", "unseen"];
+  expect(await found()).toEqual([all, all]);
+  await pick(({ onPick }) => onPick("app"));
+  expect(await found()).toEqual([
+    ["own", "unseen"],
+    ["own", "unseen"],
+  ]);
+  await pick(({ onPickGroup }) => onPickGroup(mockGroups![0]));
+  expect(await found()).toEqual([all, all]);
+  act(() => tree.unmount());
+  jest.useRealTimers();
 });

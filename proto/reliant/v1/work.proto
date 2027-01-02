@@ -821,11 +821,21 @@ message WorkIdList {
 }
 
 message GetWorkAccessRequest {
+  // Empty asks about the org the caller's credential acts in, else their
+  // default org: how a client that cannot list orgs (the CLI) learns its own.
   string org_id = 1;
 }
 
+// GetWorkAccessResponse's org_id, user_id and app_url are set only when
+// enabled, so every refusal reads the same.
 message GetWorkAccessResponse {
   bool enabled = 1;
+  // The org the answer is about.
+  string org_id = 2;
+  // The caller, as a person assignee or a wait names them.
+  string user_id = 3;
+  // The web app's origin, which links to a task or goal start with.
+  string app_url = 4;
 }
 
 message ListWorkLanesRequest {

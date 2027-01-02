@@ -2220,8 +2220,10 @@ func (x *WorkIdList) GetIds() []string {
 }
 
 type GetWorkAccessRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Empty asks about the org the caller's credential acts in, else their
+	// default org: how a client that cannot list orgs (the CLI) learns its own.
+	OrgId         string `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2263,9 +2265,17 @@ func (x *GetWorkAccessRequest) GetOrgId() string {
 	return ""
 }
 
+// GetWorkAccessResponse's org_id, user_id and app_url are set only when
+// enabled, so every refusal reads the same.
 type GetWorkAccessResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Enabled       bool                   `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Enabled bool                   `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	// The org the answer is about.
+	OrgId string `protobuf:"bytes,2,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	// The caller, as a person assignee or a wait names them.
+	UserId string `protobuf:"bytes,3,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	// The web app's origin, which links to a task or goal start with.
+	AppUrl        string `protobuf:"bytes,4,opt,name=app_url,json=appUrl,proto3" json:"app_url,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2305,6 +2315,27 @@ func (x *GetWorkAccessResponse) GetEnabled() bool {
 		return x.Enabled
 	}
 	return false
+}
+
+func (x *GetWorkAccessResponse) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *GetWorkAccessResponse) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *GetWorkAccessResponse) GetAppUrl() string {
+	if x != nil {
+		return x.AppUrl
+	}
+	return ""
 }
 
 type ListWorkLanesRequest struct {
@@ -6515,9 +6546,12 @@ const file_reliant_v1_work_proto_rawDesc = "" +
 	"WorkIdList\x12\x10\n" +
 	"\x03ids\x18\x01 \x03(\tR\x03ids\"-\n" +
 	"\x14GetWorkAccessRequest\x12\x15\n" +
-	"\x06org_id\x18\x01 \x01(\tR\x05orgId\"1\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\"z\n" +
 	"\x15GetWorkAccessResponse\x12\x18\n" +
-	"\aenabled\x18\x01 \x01(\bR\aenabled\"-\n" +
+	"\aenabled\x18\x01 \x01(\bR\aenabled\x12\x15\n" +
+	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12\x17\n" +
+	"\auser_id\x18\x03 \x01(\tR\x06userId\x12\x17\n" +
+	"\aapp_url\x18\x04 \x01(\tR\x06appUrl\"-\n" +
 	"\x14ListWorkLanesRequest\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\"C\n" +
 	"\x15ListWorkLanesResponse\x12*\n" +

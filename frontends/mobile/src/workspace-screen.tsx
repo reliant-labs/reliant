@@ -1,4 +1,9 @@
 import { Code, ConnectError } from "@connectrpc/connect";
+import { navigation as destinations } from "@reliantlabs/app-core/navigation";
+import {
+  scopeListsGroupChat,
+  type GroupSectionScope,
+} from "@reliantlabs/app-core/project-group-chats";
 import { QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isDevice, modelId } from "expo-device";
 import { Stack } from "expo-router";
@@ -40,7 +45,7 @@ import { NewChat, type NewChatHandle } from "../src/components/new-chat";
 import { ReadOnlyLanding } from "../src/components/read-only-landing";
 import { RunDetailPanel } from "../src/components/run-detail-panel";
 import { TranscriptJumpControls } from "../src/components/transcript-jump-controls";
-import { ProjectPicker, RunsPanel, WorkspaceSettings } from "../src/components/workspace-panels";
+import { ProjectPicker, RunsPanel } from "../src/components/workspace-panels";
 import { WorkspaceSidebar } from "../src/components/workspace-sidebar";
 import { useRecentMachineFilter } from "../src/lib/recent-machine-filter";
 import { useHeaderHeight } from "expo-router/react-navigation";
@@ -70,6 +75,15 @@ import {
   type NotificationTarget,
 } from "../src/lib/notification-routing";
 import { useSidebarEdgeSwipe } from "../src/lib/sidebar-edge-swipe";
+import { usePollInterval, usePublishShellSession, useShell } from "../src/shell/context";
+import { useListedChats, useSidebarProjectPrefs } from "../src/lib/chat-list";
+import {
+  chatScopeKey,
+  listScopeChats,
+  searchScopeChats,
+  useProjectGroups,
+} from "../src/lib/project-groups";
+import { useSidebarView } from "../src/lib/sidebar-view";
 import { usePalette } from "../src/lib/theme";
 import { formatDestination, parseDestination } from "../src/lib/destinations";
 
@@ -86,7 +100,10 @@ function routeScreen(pathname: string): Route | null {
     : null;
 }
 
-type Screen = "conversation" | "new" | "inbox" | "runs" | "run-detail" | "settings";
+type Screen = "conversation" | "new" | "inbox" | "runs" | "run-detail";
+
+// Centered in the side rail's gutter, above its four tabs.
+const JUMP_IN_RAIL = { right: 24, width: 48, bottom: 252 };
 
 export default function HomeScreen({
   pathname,
@@ -142,6 +159,16 @@ function Organizations({
   const [switchDestination, setSwitchDestination] = useState<Screen>();
   const [pendingRoute, setPendingRoute] = useState<"inbox" | "chats">();
   const [runScope, setRunScope] = useState<{ route: Route; orgId: string; retired?: true }>();
+  // A chat left open in another organization while the Agents tab was hidden.
+  const [retiredRoute, setRetiredRoute] = useState<Route>();
+  const agentsVisible = useShell()?.agentsVisible ?? true;
+  useEffect(() => {
+    if (!retiredRoute) return;
+    // Router moved on, or Agents is showing again and can be sent home.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (route !== retiredRoute) setRetiredRoute(undefined);
+    else if (agentsVisible) replace?.("/");
+  }, [agentsVisible, replace, retiredRoute, route]);
   useEffect(() => {
     if (pendingRoute && route === pendingRoute) {
       // Router acknowledged the cross-organization intent.
@@ -188,28 +215,13 @@ function Organizations({
       queueMicrotask(() => setChosen((current) => (current === chosen ? undefined : current)));
     }
   }, [orgs.isSuccess, orgs.data, chosen, subject]);
-  if (PERSON_MODE && !readOnly && (orgs.isPending || !preferenceReady))
-    return (
-      <View style={styles.root}>
-        <Text style={{ color: c.ink }}>Loading organizations…</Text>
-        <Action colors={c} label="Sign out" onPress={logout} />
-      </View>
-    );
-  if (PERSON_MODE && !readOnly && orgs.isError && !orgs.data)
-    return (
-      <View style={styles.root}>
-        <Text style={{ color: c.ink }}>Organizations unavailable.</Text>
-        <Action colors={c} label="Retry" onPress={() => void orgs.refetch()} />
-        <Action colors={c} label="Sign out" onPress={logout} />
-      </View>
-    );
   const organizations = orgs.data?.organizations ?? [];
   const orgId = organizations.some((org) => org.id === chosen)
     ? chosen
     : orgs.data
       ? defaultOrganization(orgs.data)
       : undefined;
-  const activeRoute = pendingRoute ?? route;
+  const activeRoute = pendingRoute ?? (route && route === retiredRoute ? "chats" : route);
   const membershipDenied =
     orgs.error instanceof ControlPlaneReadError &&
     (orgs.error.kind === "denied" ||
@@ -229,7 +241,62 @@ function Organizations({
     detailScope = undefined;
   }
   if (detailScope !== runScope) setRunScope(detailScope);
-  if (PERSON_MODE && !readOnly && organizations.length && !orgId)
+  const switchOrg = (id: string, destination: Screen) => {
+    if (id === orgId || !organizations.some((org) => org.id === id)) return;
+    setSwitchDestination(destination === "conversation" ? "new" : destination);
+    if (destination === "inbox" && route && route !== "inbox" && navigate) {
+      // An explicit Inbox intent wins over a chat held in the hidden Agents tab.
+      setPendingRoute("inbox");
+      navigate("/inbox");
+    } else if (!agentsVisible) {
+      // Navigating now would pull the person over to Agents.
+      if (route?.startsWith("chat:")) setRetiredRoute(route);
+    } else if (route?.startsWith("chat:") && navigate) {
+      setPendingRoute("chats");
+      navigate("/");
+    }
+    setSwitched(true);
+    setChosen(id);
+    saveOrganizationPreference(subject, id);
+  };
+  const chooseOrg = (id: string) => {
+    setSwitched(true);
+    setChosen(id);
+    saveOrganizationPreference(subject, id);
+  };
+  const loading = PERSON_MODE && !readOnly && (orgs.isPending || !preferenceReady);
+  const unavailable = PERSON_MODE && !readOnly && orgs.isError && !orgs.data;
+  const mustChoose = PERSON_MODE && !readOnly && organizations.length > 0 && !orgId;
+  usePublishShellSession({
+    status: loading ? "loading" : unavailable ? "unavailable" : mustChoose ? "choose" : "ready",
+    readOnly,
+    email,
+    orgId,
+    organizations,
+    organization:
+      PERSON_MODE && !readOnly && !loading && !unavailable
+        ? organizations.find((org) => org.id === verifiedOrgId)
+        : undefined,
+    selectOrg: (id) => (mustChoose ? chooseOrg(id) : switchOrg(id, currentScreen)),
+    retry: () => void orgs.refetch(),
+    logout,
+  });
+  if (loading)
+    return (
+      <View style={styles.root}>
+        <Text style={{ color: c.ink }}>Loading organizations…</Text>
+        <Action colors={c} label="Sign out" onPress={logout} />
+      </View>
+    );
+  if (unavailable)
+    return (
+      <View style={styles.root}>
+        <Text style={{ color: c.ink }}>Organizations unavailable.</Text>
+        <Action colors={c} label="Retry" onPress={() => void orgs.refetch()} />
+        <Action colors={c} label="Sign out" onPress={logout} />
+      </View>
+    );
+  if (mustChoose)
     return (
       <ScrollView style={styles.root}>
         <Text style={{ color: c.ink }}>Choose an organization</Text>
@@ -238,11 +305,7 @@ function Organizations({
             key={org.id}
             colors={c}
             label={org.name || org.id}
-            onPress={() => {
-              setSwitched(true);
-              setChosen(org.id);
-              saveOrganizationPreference(subject, org.id);
-            }}
+            onPress={() => chooseOrg(org.id)}
           />
         ))}
       </ScrollView>
@@ -263,39 +326,24 @@ function Organizations({
     <ScopedAgents
       key={JSON.stringify([subject, orgId])}
       subject={subject}
-      email={email}
       readOnly={readOnly}
-      logout={logout}
       orgId={orgId}
       verifiedOrgId={verifiedOrgId}
       verifiedRunOrgId={detailScope?.retired ? undefined : detailScope?.orgId}
       defaultOrgId={orgs.data ? defaultOrganization(orgs.data) : undefined}
       organizations={organizations}
-      selectOrg={(id, destination) => {
-        if (id === orgId || !organizations.some((org) => org.id === id)) return;
-        setSwitchDestination(destination === "conversation" ? "new" : destination);
-        if (destination === "inbox" && route && route !== "inbox" && navigate) {
-          setPendingRoute("inbox");
-          navigate("/inbox");
-        } else if (route?.startsWith("chat:") && navigate) {
-          setPendingRoute("chats");
-          navigate("/");
-        }
-        setSwitched(true);
-        setChosen(id);
-        saveOrganizationPreference(subject, id);
-      }}
+      selectOrg={switchOrg}
       initialScreen={
         pendingRoute === "inbox"
           ? pendingRoute
-          : route === "inbox" || route === "runs"
+          : activeRoute === "inbox" || activeRoute === "runs"
             ? readOnly
               ? "new"
-              : route
+              : activeRoute
             : transition.initialScreen
       }
       onScreenChange={setCurrentScreen}
-      route={pendingRoute ?? route}
+      route={activeRoute}
       navigate={navigate}
       replace={replace}
       restore={transition.restore}
@@ -327,10 +375,8 @@ function ScopedAgents(props: Parameters<typeof Agents>[0]) {
 }
 
 function Agents({
-  logout,
   subject,
   readOnly,
-  email,
   orgId,
   verifiedOrgId,
   verifiedRunOrgId,
@@ -344,10 +390,8 @@ function Agents({
   replace,
   restore,
 }: {
-  logout: () => void;
   subject: string;
   readOnly: boolean;
-  email?: string;
   orgId?: string;
   verifiedOrgId?: string;
   verifiedRunOrgId?: string;
@@ -363,7 +407,10 @@ function Agents({
 }) {
   const { width, height } = useWindowDimensions();
   const { left, right, top, bottom } = useSafeAreaInsets();
-  const usableWidth = width - left - right;
+  const shell = useShell();
+  const agentsVisible = shell?.agentsVisible ?? true;
+  const railInset = shell?.trailingInset ?? 0;
+  const usableWidth = width - left - right - railInset - (shell?.leadingInset ?? 0);
   const { split, listWidth } = chatLayout(usableWidth);
   const c = usePalette();
   const nativeHeader = Platform.OS === "ios";
@@ -387,6 +434,7 @@ function Agents({
   const [query, setQuery] = useState("");
   const [lookup, setLookup] = useState("");
   const [projectId, setProjectId] = useState<string>();
+  const [groupId, setGroupId] = useState<string>();
   const [creatingWorkspace, setCreatingWorkspace] = useState<string>();
   const [workspaceAttemptKeys] = useState(() => new Map<string, string>());
   const [selected, setSelected] = useState<Chat>();
@@ -441,7 +489,15 @@ function Agents({
     () => new Map(visibleProjects.map(({ id, name }) => [id, name])),
     [visibleProjects],
   );
-  const projectName = (projectId && projectNames.get(projectId)) || "All projects";
+  const groups = useProjectGroups({ enabled: !readOnly, orgId });
+  // A group that is gone, or no longer the person's to see, is every project.
+  const group = groupId ? groups?.find(({ id }) => id === groupId) : undefined;
+  const projectName = group?.name || (projectId && projectNames.get(projectId)) || "All projects";
+  const chatScope = { orgId, projectId, group };
+  const scopeProjectIds = group?.memberProjectIds ?? (projectId ? [projectId] : undefined);
+  const groupScope: GroupSectionScope = group
+    ? { mode: "many", projectIds: group.memberProjectIds, lensGroupId: group.id }
+    : { mode: projectId ? "one" : "all" };
   // ListProjects is owner-scoped. Use the selected project row, not the open chat,
   // and retain server-scoped legacy rows that do not declare an organization.
   const workspaceProjectId =
@@ -457,10 +513,12 @@ function Agents({
             (!orgId || !p.orgId || p.orgId === orgId),
         )?.id
       : undefined;
+  const recentPoll = usePollInterval(15_000);
   const recent = useQuery({
-    queryKey: ["recent-chats", projectId ?? ""],
-    queryFn: ({ signal }) => chats.listChats({ orgId, projectId, limit: 40 }, { signal }),
-    refetchInterval: 15_000,
+    queryKey: ["recent-chats", chatScopeKey(chatScope)],
+    // The server's own default: the list rules leave chats out of this page.
+    queryFn: ({ signal }) => listScopeChats({ ...chatScope, limit: 100 }, { signal }),
+    refetchInterval: recentPoll,
     refetchOnWindowFocus: true,
   });
   const term = query.trim();
@@ -470,9 +528,9 @@ function Agents({
     return () => clearTimeout(timer);
   }, [readOnly, searching, term]);
   const search = useQuery({
-    queryKey: ["search-chats", projectId ?? "", lookup],
+    queryKey: ["search-chats", chatScopeKey(chatScope), lookup],
     queryFn: ({ signal }) =>
-      chats.searchChats({ orgId, projectId, query: lookup, limit: 50 }, { signal }),
+      searchScopeChats({ ...chatScope, query: lookup, limit: 50 }, { signal }),
     // The cloud preview grant deliberately lacks SearchChats. Never attempt it there.
     enabled: searching && !readOnly && !!term && term === lookup,
   });
@@ -485,10 +543,22 @@ function Agents({
     multiOrg: organizations.length > 1,
     chats: recentChats,
   });
+  const listedChats = useListedChats({
+    chats: recentMachineFilter.chats,
+    mainWorktrees: recent.data?.mainWorktrees,
+    enabled: !readOnly,
+    orgId,
+    projectId: group?.id ?? projectId,
+    currentProjectId: selected?.projectId,
+  });
+  const sidebarView = useSidebarView(subject, orgId);
+  const { pinned } = useSidebarProjectPrefs({ enabled: !readOnly, orgId });
+  // The server searches by project: a group's chat is not its primary project's.
+  const inGroupScope = (chat: Chat) => scopeListsGroupChat(chat, groups, groupScope);
   const searchResults = chatSearchResults({
     term,
-    chats: recentChats,
-    hits: term === lookup ? search.data?.chats : undefined,
+    chats: recentChats.filter(inGroupScope),
+    hits: term === lookup ? search.data?.chats.filter(inGroupScope) : undefined,
     serverSearch: !readOnly,
     failed: search.isError,
     policy: MOBILE_CHAT_SEARCH_POLICY,
@@ -499,6 +569,15 @@ function Agents({
   const attentionCount = readOnly
     ? 0
     : (inbox.data?.items.filter((item) => item.chatId).length ?? 0);
+  // Catch up at once on return; the intervals only restart their clocks.
+  const wasVisible = useRef(agentsVisible);
+  useEffect(() => {
+    if (agentsVisible && !wasVisible.current) {
+      void client.invalidateQueries({ queryKey: ["recent-chats"] });
+      if (!readOnly) void client.invalidateQueries({ queryKey: ["chat-inbox"] });
+    }
+    wasVisible.current = agentsVisible;
+  }, [agentsVisible, client, readOnly]);
 
   const stopOpening = useCallback(() => {
     intent.current++;
@@ -635,7 +714,7 @@ function Agents({
     setPickingOrg(false);
   }, []);
   useEffect(() => {
-    if (!pickingOrg && !searching && (split || !drawer)) return;
+    if (!agentsVisible || (!pickingOrg && !searching && (split || !drawer))) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       if (searching) closeSearch();
       else if (pickingOrg) setPickingOrg(false);
@@ -644,8 +723,19 @@ function Agents({
       return true;
     });
     return () => sub.remove();
-  }, [closeDrawer, closeSearch, drawer, pickingOrg, pickingProject, searching, split]);
+  }, [
+    agentsVisible,
+    closeDrawer,
+    closeSearch,
+    drawer,
+    pickingOrg,
+    pickingProject,
+    searching,
+    split,
+  ]);
   const openNotification = useEffectEvent((target: NotificationTarget) => {
+    // The target lives in Agents, whichever tab the tap arrived on.
+    if (!agentsVisible) shell?.revealAgents();
     if (target.kind === "chat") {
       openChat(target.chatId);
     } else if (!readOnly) {
@@ -700,7 +790,10 @@ function Agents({
   function started(chat: Chat) {
     showChat(chat);
     // A general chat must be findable in recents even if the drawer was filtered.
-    if (chat.generalChat) setProjectId(undefined);
+    if (chat.generalChat) {
+      setProjectId(undefined);
+      setGroupId(undefined);
+    }
     setNewForm((n) => n + 1);
     void client.invalidateQueries({ queryKey: ["recent-chats"] });
   }
@@ -755,7 +848,9 @@ function Agents({
     ) : pickingProject ? (
       <ProjectPicker
         projects={visibleProjects}
+        groups={groups}
         selected={projectId}
+        selectedGroup={group?.id}
         loading={projectList.isPending}
         failed={projectList.isError}
         onRetry={() => void projectList.refetch()}
@@ -763,12 +858,21 @@ function Agents({
         onPick={(id) => {
           const accept = () => {
             setProjectId(id);
+            setGroupId(undefined);
             setCreatingWorkspace(undefined);
             setPickingProject(false);
           };
           if (!readOnly) newChat.current?.changeProject(id ?? "", accept);
           else accept();
         }}
+        onPickGroup={({ id }) =>
+          newChat.current?.changeGroup(id, () => {
+            setProjectId(undefined);
+            setGroupId(id);
+            setCreatingWorkspace(undefined);
+            setPickingProject(false);
+          })
+        }
       />
     ) : (
       <View style={{ flex: 1 }}>
@@ -780,8 +884,15 @@ function Agents({
           />
         ) : null}
         <WorkspaceSidebar
-          chats={recentMachineFilter.chats}
+          chats={listedChats}
           machineMenu={recentMachineFilter.menu}
+          // The preview grant cannot read the archive, and has no list to keep.
+          controls={readOnly ? undefined : sidebarView}
+          groups={groups}
+          scope={groupScope}
+          scopeProjectIds={scopeProjectIds}
+          pinned={pinned}
+          orgId={orgId}
           mainWorktrees={recent.data?.mainWorktrees}
           selected={screen === "conversation" ? selected?.id : undefined}
           loading={recent.isPending}
@@ -799,7 +910,6 @@ function Agents({
           onInbox={readOnly ? undefined : () => showScreen("inbox")}
           unreadCount={attentionCount}
           onRuns={readOnly ? undefined : () => showScreen("runs")}
-          onSettings={() => showScreen("settings")}
           onRetry={() => void recent.refetch()}
         />
       </View>
@@ -828,12 +938,10 @@ function Agents({
           ? "Projects"
           : "Reliant"
         : screen === "inbox"
-          ? "Inbox"
+          ? destinations.inbox.label
           : screen === "runs"
-            ? "Runs"
-            : screen === "run-detail"
-              ? "Run"
-              : "Settings";
+            ? destinations.runs.label
+            : "Run";
   const subtitle =
     screen === "conversation" && selected?.projectId
       ? projectNames.get(selected.projectId)
@@ -853,7 +961,9 @@ function Agents({
         // chat header can share the toolbar row instead of starting below it.
         paddingTop: alignChatHeader ? Math.max(0, chromeTop - 60) : chromeTop,
         paddingLeft: left,
-        paddingRight: right + (duo && !useSystemGutter && screen === "conversation" ? 54 : 0),
+        // The app's rail is a gutter the jump controls share, as UIKit's is.
+        paddingRight:
+          right + (railInset || (duo && !useSystemGutter && screen === "conversation" ? 54 : 0)),
         paddingBottom: bottom,
       }
     : undefined;
@@ -983,7 +1093,9 @@ function Agents({
     // content takes insets, so the drawer spans the full height without
     // placing an interactive element under the status bar or cover camera.
     <SafeAreaView
-      edges={nativeHeader ? [] : undefined}
+      // An Android tab sits above the bar and beside the rail, which already
+      // cover those insets; the window insets would be added a second time.
+      edges={nativeHeader ? [] : shell?.leadingInset ? ["top", "right"] : ["top", "left", "right"]}
       style={[styles.root, { backgroundColor: c.background }]}
       {...edgeSwipe}
     >
@@ -999,6 +1111,9 @@ function Agents({
         style={styles.shell}
         // Android draws edge to edge, so its window does not resize either.
         behavior={nativeHeader || Platform.OS === "android" ? "padding" : undefined}
+        // Inside a tab the bottom safe area includes the tab bar, which the
+        // keyboard covers: without this the composer would float that far up.
+        keyboardVerticalOffset={nativeHeader ? -bottom : 0}
       >
         <View style={styles.content}>
           {split ? (
@@ -1153,6 +1268,8 @@ function Agents({
                   ref={newChat}
                   onStart={started}
                   initialProjectId={projectId}
+                  initialGroupId={group?.id}
+                  groups={groups}
                   orgId={orgId}
                   canCreateWorkspace={!PERSON_MODE || (!!verifiedOrgId && verifiedOrgId === orgId)}
                 />
@@ -1165,7 +1282,7 @@ function Agents({
                   chat={selected}
                   review={review}
                   readOnly={readOnly}
-                  active={screen === "conversation" && !covered}
+                  active={screen === "conversation" && !covered && agentsVisible}
                   preservePositionOnResize={duo}
                   onContextUsage={showContextUsage}
                   onSessionChange={showSession}
@@ -1203,24 +1320,21 @@ function Agents({
             {screen === "run-detail" && !readOnly && route?.startsWith("run:") ? (
               <RunDetailPanel key={route} runId={route.slice(4)} orgId={verifiedRunOrgId} />
             ) : null}
-            {screen === "settings" ? (
-              <WorkspaceSettings
-                email={email}
-                logout={logout}
-                organization={
-                  PERSON_MODE && !readOnly
-                    ? organizations.find((org) => org.id === orgId)
-                    : undefined
-                }
-              />
-            ) : null}
           </View>
           {duo && !useSystemGutter && !covered && transcriptJumps ? (
             <View
               testID="duo-transcript-rail"
-              style={[styles.jumpRail, { right: right + 5, bottom: bottom + 80 }]}
+              style={[
+                styles.jumpRail,
+                railInset
+                  ? { right: right + JUMP_IN_RAIL.right, bottom: JUMP_IN_RAIL.bottom }
+                  : { right: right + 5, bottom: bottom + 80 },
+              ]}
             >
-              <TranscriptJumpControls {...transcriptJumps} />
+              <TranscriptJumpControls
+                glassWidth={railInset ? JUMP_IN_RAIL.width : undefined}
+                {...transcriptJumps}
+              />
             </View>
           ) : null}
           {searching ? (
@@ -1248,6 +1362,8 @@ function Agents({
         <Drawer
           width={Math.min(342, Math.round(usableWidth * 0.9)) + (nativeHeader ? left : 0)}
           chromeTop={chromeTop}
+          // With the toolbar in the side gutter, nothing above needs to stay undimmed.
+          scrimTop={useSystemGutter ? 0 : chromeTop}
           safeLeft={nativeHeader ? left : 0}
           safeRight={nativeHeader ? right : 0}
           safeBottom={nativeHeader ? bottom : 0}
@@ -1263,6 +1379,7 @@ function Agents({
 function Drawer({
   width,
   chromeTop,
+  scrimTop,
   safeLeft,
   safeRight,
   safeBottom,
@@ -1271,6 +1388,7 @@ function Drawer({
 }: {
   width: number;
   chromeTop: number;
+  scrimTop: number;
   safeLeft: number;
   safeRight: number;
   safeBottom: number;
@@ -1309,7 +1427,7 @@ function Drawer({
         accessibilityRole="button"
         accessibilityLabel="Dismiss sidebar"
         onPress={onClose}
-        style={[styles.scrim, { top: chromeTop, right: safeRight }]}
+        style={[styles.scrim, { top: scrimTop, right: safeRight }]}
       />
       <Animated.View
         style={[

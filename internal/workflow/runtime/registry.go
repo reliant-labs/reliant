@@ -32,6 +32,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/dbconn"
 	"github.com/reliant-labs/reliant/internal/errclass"
 	"github.com/reliant-labs/reliant/internal/llm/drivererrors"
+	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/machinepool"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
@@ -282,6 +283,14 @@ func classifyError(err error) error {
 	// ladder just shows "Retrying (Attempt 2/5)" over an error that says what
 	// to do. Fail once; the executor pauses and a new message retries.
 	if errors.Is(err, drivererrors.ErrNoServableProvider) {
+		return temporal.NewNonRetryableApplicationError(err.Error(), "TerminalError", err)
+	}
+
+	// No model has the requested id: only another id changes that. By
+	// identity, because the message quotes the id, which may contain text a
+	// rule below reads ("404").
+	var unknownModel *models.UnknownModelError
+	if errors.As(err, &unknownModel) {
 		return temporal.NewNonRetryableApplicationError(err.Error(), "TerminalError", err)
 	}
 
