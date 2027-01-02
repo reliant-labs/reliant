@@ -1243,10 +1243,9 @@ DELETE FROM chat_holds WHERE chat_id = ?0 AND ended_at IS NOT NULL
 	return nil
 }
 
-// ListHeldLiveChats lists up to limit held chats with something that reads
-// pending or running, those never sent a pause first: chatID's alone, or every
-// chat's when it is "".
-func ListHeldLiveChats(ctx context.Context, db orm.Context, chatID string, limit int) ([]core.HeldLiveChat, error) {
+// ListHeldLiveChats lists the held chats with something that reads pending or
+// running: chatID alone when it is named, and every one when it is "".
+func ListHeldLiveChats(ctx context.Context, db orm.Context, chatID string) ([]core.HeldLiveChat, error) {
 	var rows []struct {
 		ChatID      string     `bun:"chat_id"`
 		UserID      string     `bun:"user_id"`
@@ -1269,7 +1268,7 @@ FROM (SELECT chat_id, bool_or(ended_at IS NULL) AS lasting, max(pause_sent_at) A
 JOIN chats c ON c.id = held.chat_id
 CROSS JOIN LATERAL (SELECT COALESCE(NULLIF(c.workflow_id, ''), c.id) AS id) root
 WHERE EXISTS (SELECT 1 FROM workflows w WHERE w.chat_id = c.id AND w.state IN (1, 2))
-ORDER BY held.pause_sent NULLS FIRST, c.id LIMIT ?1`, chatID, orm.Arg(limit)).Scan(ctx, &rows); err != nil && !errors.Is(err, sql.ErrNoRows) {
+ORDER BY c.id`, chatID).Scan(ctx, &rows); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("list the held chats that still run: %w", err)
 	}
 	out := make([]core.HeldLiveChat, len(rows))

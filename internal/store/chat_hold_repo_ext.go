@@ -113,18 +113,17 @@ const chatHasWorkSQL = `(
   OR EXISTS (SELECT 1 FROM workflows w WHERE w.chat_id = c.id AND (w.state IN (1, 2) OR (w.state = 3 AND w.stop_reason = 3)))
   OR EXISTS (SELECT 1 FROM waits x WHERE x.chat_id = c.id AND x.state IN ('open', 'resolved')))`
 
-// ListProjectChatsToHold lists up to limit chats with work whose project is
-// scheduled for deletion and that are not held for it: projectID's, or every
-// project's when it is "". Only a candidate list: HoldChatOfDeletedProject
-// decides.
-func ListProjectChatsToHold(ctx context.Context, db orm.Context, projectID string, limit int) ([]string, error) {
+// ListProjectChatsToHold lists the chats with work whose project is scheduled
+// for deletion and that are not held for it. Only a candidate list:
+// HoldChatOfDeletedProject decides.
+func ListProjectChatsToHold(ctx context.Context, db orm.Context) ([]string, error) {
 	var ids []string
 	if err := db.Bun().NewRaw(`
 SELECT c.id FROM projects p JOIN chats c ON c.project_id = p.id
-WHERE p.delete_after IS NOT NULL AND p.purge_started_at IS NULL AND (?0::text = '' OR p.id = ?0::text)
-  AND NOT EXISTS (SELECT 1 FROM chat_holds h WHERE h.chat_id = c.id AND h.reason = ?1 AND h.ended_at IS NULL)
+WHERE p.delete_after IS NOT NULL AND p.purge_started_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM chat_holds h WHERE h.chat_id = c.id AND h.reason = ?0 AND h.ended_at IS NULL)
   AND `+chatHasWorkSQL+`
-ORDER BY c.id LIMIT ?2`, projectID, core.ChatHoldProjectDeleted, orm.Arg(limit)).Scan(ctx, &ids); err != nil && !errors.Is(err, sql.ErrNoRows) {
+ORDER BY c.id`, core.ChatHoldProjectDeleted).Scan(ctx, &ids); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("list the chats to hold: %w", err)
 	}
 	return ids, nil

@@ -11,6 +11,9 @@ import (
 	historypb "go.temporal.io/api/history/v1"
 	"go.temporal.io/api/workflowservice/v1"
 	"google.golang.org/grpc"
+
+	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
 func TestLatestPauseStanding(t *testing.T) {
@@ -79,4 +82,34 @@ func (r *endlessHistory) GetWorkflowExecutionHistoryReverse(
 	return &workflowservice.GetWorkflowExecutionHistoryReverseResponse{
 		History: &historypb.History{Events: page}, NextPageToken: []byte{1},
 	}, nil
+}
+
+// SettleEndedHold: a pause in the history corrects the row and keeps the hold;
+// without one the run goes on, once no pause can still be on its way.
+func TestPauseService_SettleEndedHold(t *testing.T) {
+	t.Parallel()
+	over := core.HeldLiveChat{ChatID: "chat-1", WorkflowID: "wf-1", RootLive: true, SendSettled: true}
+	change := func(f func(*core.HeldLiveChat)) core.HeldLiveChat { c := over; f(&c); return c }
+	for name, tc := range map[string]struct {
+		held     core.HeldLiveChat
+		standing PauseStanding
+		goesOn   bool
+		want     db.WorkflowStatus
+		fails    bool
+	}{
+		"it has the pause":                    {over, PauseStands, false, db.Paused(), false},
+		"it never got one":                    {over, NoPauseStands, true, db.Active(), false},
+		"one may be on its way":               {change(func(c *core.HeldLiveChat) { c.SendSettled = false }), NoPauseStands, false, db.Active(), true},
+		"one on its way has arrived":          {change(func(c *core.HeldLiveChat) { c.SendSettled = false }), PauseStands, false, db.Paused(), false},
+		"its history could not be read":       {over, PauseUnknown, false, db.Active(), true},
+		"a reason applies":                    {change(func(c *core.HeldLiveChat) { c.Lasting = true }), NoPauseStands, false, db.Active(), false},
+		"the run has stopped in the meantime": {change(func(c *core.HeldLiveChat) { c.RootLive = false }), NoPauseStands, false, db.Active(), false},
+	} {
+		repo := newMockPauseRepo()
+		repo.initialStatus = db.Active()
+		goesOn, err := newPauseServiceOver(nil, repo).SettleEndedHold(context.Background(), tc.held, tc.standing)
+		assert.Equal(t, tc.fails, err != nil, "%s: %v", name, err)
+		assert.Equal(t, tc.goesOn, goesOn, name)
+		assert.Equal(t, tc.want, repo.status("wf-1"), name)
+	}
 }

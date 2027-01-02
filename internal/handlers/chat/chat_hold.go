@@ -56,7 +56,7 @@ func (s *Service) settleHold(ctx context.Context, chat *db.Chat, sender string) 
 	// A run that reads live was either never paused for the hold, and goes on,
 	// or its row does not say so yet, and the caller resumes it like any other
 	// paused run. Without telling them apart the second would be stranded.
-	live, err := s.chatRows().ListHeldLiveChats(ctx, chat.ID, 1)
+	live, err := s.chatRows().ListHeldLiveChats(ctx, chat.ID)
 	if err != nil {
 		return svcerr.WrapOr(err, svcerr.Unavailable("failed to continue the chat"))
 	}

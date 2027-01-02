@@ -1,8 +1,7 @@
 // Copyright (c) 2027 Reliant Labs
 
 // Package holdsweep puts chats on hold and sees to it that what they run stops
-// (chat_holds, internal/chathold): a pass a minute, on one worker, and the chats
-// of one project right after its deletion (HoldProject).
+// (chat_holds, internal/chathold): a pass a minute, on one worker.
 //
 // A hold never costs anybody work: a run is paused, never ended. What a run does
 // when its hold is over is its owner's to say, so a hold whose reasons have
@@ -15,7 +14,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
+
+	"golang.org/x/sync/errgroup"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/dblock"
@@ -32,9 +34,9 @@ const (
 	// after which a pause that was about to be sent counts as settled
 	// (core.HeldLiveChat.SendSettled).
 	chatTimeout = 30 * time.Second
-	// passLimit bounds the chats of each kind a pass sees to; the next pass goes
-	// on with the others.
-	passLimit = 200
+	// concurrency is how many chats a pass sees to at once. A pass tries every
+	// chat, so those that fail never keep it from the others.
+	concurrency = 8
 )
 
 // Mode is reconciler.chat_holds.
@@ -64,7 +66,7 @@ type Store interface {
 	HoldChatOfDeletedProject(ctx context.Context, chatID string) (held bool, err error)
 	EndHoldsOfLiveProjects(ctx context.Context) error
 	MarkHoldPauseSent(ctx context.Context, chatID string) (bool, error)
-	ListProjectChatsToHold(ctx context.Context, projectID string, limit int) ([]string, error)
+	ListProjectChatsToHold(ctx context.Context) ([]string, error)
 	CountProjectChatsToHold(ctx context.Context) (core.HoldCount, error)
 }
 
@@ -79,7 +81,7 @@ type Runs interface {
 // Chats reads the held chats that still run, and removes the holds of one once
 // every reason has ended. store.ChatExtStore satisfies it.
 type Chats interface {
-	ListHeldLiveChats(ctx context.Context, chatID string, limit int) ([]core.HeldLiveChat, error)
+	ListHeldLiveChats(ctx context.Context, chatID string) ([]core.HeldLiveChat, error)
 	ReleaseEndedChatHolds(ctx context.Context, chatID string) error
 }
 
@@ -176,67 +178,73 @@ func (s *Sweeper) Pass(ctx context.Context) error {
 		return nil
 	}
 
-	failed := s.deps.Store.EndHoldsOfLiveProjects(ctx)
-	failed = errors.Join(failed, s.holdProjects(ctx, ""))
-
-	held, err := s.deps.Chats.ListHeldLiveChats(ctx, "", passLimit)
+	if err := s.deps.Store.EndHoldsOfLiveProjects(ctx); err != nil {
+		return err
+	}
+	held, err := s.deps.Chats.ListHeldLiveChats(ctx, "")
 	if err != nil {
-		return errors.Join(failed, err)
+		return err
 	}
 	overdue := 0
 	for _, chat := range held {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
 		if chat.Overdue {
 			overdue++
 			logging.ErrorContext(ctx, "A chat on hold still runs ten minutes after it should have stopped",
 				"chatID", chat.ChatID, "workflowID", chat.WorkflowID, "reasonApplies", chat.Lasting)
 		}
-		if err := s.seeTo(ctx, chat); err != nil {
-			failed = errors.Join(failed, fmt.Errorf("chat %s: %w", chat.ChatID, err))
-		}
 	}
 	s.deps.Overdue(overdue)
-	return failed
-}
+	failed := each(ctx, held, func(c core.HeldLiveChat) string { return c.ChatID }, s.seeTo)
 
-// HoldProject holds the chats of a project just scheduled for deletion, as the
-// next pass would. What it does not get to, that pass does. Unless holds are on
-// it does nothing.
-func (s *Sweeper) HoldProject(ctx context.Context, projectID string) error {
-	if projectID == "" {
-		return errors.New("holdsweep: no project named")
-	}
-	if s.deps.Mode != On {
-		return nil
-	}
-	return s.holdProjects(ctx, projectID)
-}
-
-// holdProjects holds and stops the chats of projectID, or of every project
-// scheduled for deletion when it is "".
-func (s *Sweeper) holdProjects(ctx context.Context, projectID string) error {
-	chats, err := s.deps.Store.ListProjectChatsToHold(ctx, projectID, passLimit)
+	toHold, err := s.deps.Store.ListProjectChatsToHold(ctx)
 	if err != nil {
-		return err
+		return errors.Join(failed, err)
 	}
-	var failed error
-	for _, chatID := range chats {
+	return errors.Join(failed, each(ctx, toHold, func(id string) string { return id }, s.hold))
+}
+
+// each does one thing with every chat, several at once, and returns how many
+// failed and how the first of them did.
+func each[T any](ctx context.Context, chats []T, id func(T) string, do func(ctx context.Context, chat T) error) error {
+	var (
+		g      errgroup.Group
+		mu     sync.Mutex
+		failed int
+		first  error
+	)
+	g.SetLimit(concurrency)
+	for _, chat := range chats {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			break
 		}
-		if err := s.locked(ctx, chatID, func(ctx context.Context) error {
-			held, err := s.deps.Store.HoldChatOfDeletedProject(ctx, chatID)
-			if err != nil || !held {
-				return err
+		g.Go(func() error {
+			if err := do(ctx, chat); err != nil {
+				mu.Lock()
+				defer mu.Unlock()
+				if failed++; first == nil {
+					first = fmt.Errorf("chat %s: %w", id(chat), err)
+				}
 			}
-			return s.stop(ctx, chatID)
-		}); err != nil {
-			failed = errors.Join(failed, fmt.Errorf("chat %s: %w", chatID, err))
-		}
+			return nil
+		})
 	}
-	return failed
+	_ = g.Wait()
+	if failed > 0 {
+		return fmt.Errorf("%d of %d chats failed, one of them %w", failed, len(chats), first)
+	}
+	return ctx.Err()
+}
+
+// hold holds chatID if its project is still scheduled for deletion, and stops
+// what it runs.
+func (s *Sweeper) hold(ctx context.Context, chatID string) error {
+	return s.locked(ctx, chatID, func(ctx context.Context) error {
+		held, err := s.deps.Store.HoldChatOfDeletedProject(ctx, chatID)
+		if err != nil || !held {
+			return err
+		}
+		return s.stop(ctx, chatID)
+	})
 }
 
 // seeTo stops a held chat that still runs, or settles it when every reason for
@@ -293,7 +301,7 @@ func (s *Sweeper) stop(ctx context.Context, chatID string) error {
 
 // live is chatID if it is held and still runs, else nil.
 func (s *Sweeper) live(ctx context.Context, chatID string) (*core.HeldLiveChat, error) {
-	chats, err := s.deps.Chats.ListHeldLiveChats(ctx, chatID, 1)
+	chats, err := s.deps.Chats.ListHeldLiveChats(ctx, chatID)
 	if err != nil || len(chats) == 0 {
 		return nil, err
 	}

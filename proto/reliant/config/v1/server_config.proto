@@ -135,10 +135,12 @@ message ReconcilerConfig {
   // Chats on hold (internal/holdsweep): what a chat runs is paused while there
   // is a reason to hold the chat, such as its project's scheduled deletion:
   //
-  //   off    the default: no chat is put on hold;
-  //   count  nothing is written; the worker logs, per reason, how many chats
-  //          it would hold;
-  //   on     chats are put on hold and their runs paused.
+  //   off    the default: no chat is put on hold, so what already runs in a
+  //          project scheduled for deletion goes on;
+  //   count  the same, and the worker logs, per reason, how many chats it
+  //          would hold; nothing is written;
+  //   on     chats are put on hold and their runs paused, within about a
+  //          minute.
   //
   // A hold that exists is honored in every mode.
   string chat_holds = 2 [(forge.v1.config) = {
