@@ -18,6 +18,8 @@ func TestPersonNamedOnAProjectReadsItsTeamMemory(t *testing.T) {
 	w := newWorld(t)
 	for _, u := range []string{"ada", "bob", "cat"} {
 		w.orgs.set("o1", u, "member")
+		// The Memory page looks for projects in a person's default org.
+		w.orgs.setDefault(u, "o1")
 	}
 	w.project("p", "ada", "o1", false, "")
 	fact := w.fact(fact{scope: "project", owner: "ada", project: "p", subject: "Deploys go out on Tuesdays", author: "user"})
@@ -37,6 +39,6 @@ func TestPersonNamedOnAProjectReadsItsTeamMemory(t *testing.T) {
 
 	for _, action := range []memory.ReviseAction{memory.ReviseConfirm, memory.ReviseRetire, memory.ReviseApprove} {
 		_, err := w.svc.Revise(person, memory.ReviseRequest{ActorUserID: "bob", ID: fact, Action: action, ByPerson: true})
-		require.Error(t, err, "%s", action)
+		require.ErrorIs(t, err, memory.ErrDenied, "%s", action)
 	}
 }
