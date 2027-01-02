@@ -290,7 +290,7 @@ func (m *MockPauseStore) RunTxCalls() []MockPauseStoreRunTxCall {
 var _ PauseStore = (*MockPauseStore)(nil)
 
 // forge:section MockPausedRuns
-// forge:hash=40852bc22ddab600475c52c31ab24c780e8cd705b98e3fcccc6a613827ae75fa
+// forge:hash=936c9251923011e13eaa689d32114e27f463925a7077e6a339f8b9939989b52b
 
 // MockPausedRuns is a test mock for the PausedRuns interface.
 //
@@ -301,9 +301,10 @@ var _ PauseStore = (*MockPauseStore)(nil)
 // canonical "MockPausedRuns.<Method>Func not set" error.
 type MockPausedRuns struct {
 	contractkit.Recorder
-	ListChatHoldsFunc func(context.Context, string) ([]core.ChatHold, error)
-	ListRunHoldsFunc  func(context.Context, string) ([]core.ChatHold, error)
-	LoadWorkflowFunc  func(context.Context, string) (*db.Workflow, error)
+	ListChatHoldsFunc       func(context.Context, string) ([]core.ChatHold, error)
+	ListRunHoldsFunc        func(context.Context, string) ([]core.ChatHold, error)
+	LockChatForDecisionFunc func(context.Context, string) (func(), error)
+	LoadWorkflowFunc        func(context.Context, string) (*db.Workflow, error)
 }
 
 // ListChatHolds records the call and delegates to ListChatHoldsFunc when set.
@@ -322,6 +323,15 @@ func (m *MockPausedRuns) ListRunHolds(ctx context.Context, workflowID string) ([
 		return m.ListRunHoldsFunc(ctx, workflowID)
 	}
 	return nil, contractkit.MockNotSet("MockPausedRuns", "ListRunHolds")
+}
+
+// LockChatForDecision records the call and delegates to LockChatForDecisionFunc when set.
+func (m *MockPausedRuns) LockChatForDecision(ctx context.Context, chatID string) (func(), error) {
+	m.Recorder.Record("LockChatForDecision", ctx, chatID)
+	if m.LockChatForDecisionFunc != nil {
+		return m.LockChatForDecisionFunc(ctx, chatID)
+	}
+	return nil, contractkit.MockNotSet("MockPausedRuns", "LockChatForDecision")
 }
 
 // LoadWorkflow records the call and delegates to LoadWorkflowFunc when set.
@@ -368,6 +378,26 @@ func (m *MockPausedRuns) ListRunHoldsCalls() []MockPausedRunsListRunHoldsCall {
 		var r MockPausedRunsListRunHoldsCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.WorkflowID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockPausedRunsLockChatForDecisionCall is one recorded call of MockPausedRuns.LockChatForDecision, one
+// field per parameter.
+type MockPausedRunsLockChatForDecisionCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// LockChatForDecisionCalls returns every recorded LockChatForDecision call, oldest first, with
+// its arguments typed. It reads the same log as Calls("LockChatForDecision").
+func (m *MockPausedRuns) LockChatForDecisionCalls() []MockPausedRunsLockChatForDecisionCall {
+	var out []MockPausedRunsLockChatForDecisionCall
+	for _, c := range m.Recorder.Calls("LockChatForDecision") {
+		var r MockPausedRunsLockChatForDecisionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out
