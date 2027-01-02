@@ -1774,6 +1774,10 @@ enum ProjectMergeBlockerKind {
   // Both projects are checked out on one machine (two folders): a project
   // has one checkout per machine. Detach one of them from it first.
   PROJECT_MERGE_BLOCKER_KIND_SAME_MACHINE = 2;
+  // Someone owns the source project and not the target, so the merge would
+  // take the project from them. Make them an owner of the target, or remove
+  // them from the source, then merge.
+  PROJECT_MERGE_BLOCKER_KIND_OTHER_OWNERS = 3;
 }
 
 // ProjectMergeBlocker is one thing that refuses a merge now.
