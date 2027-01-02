@@ -634,6 +634,9 @@ type detachedSpawnRecord struct {
 	// the spawn loop's most recent iteration boundary.
 	handoff SpawnHandoff
 
+	// budget is the innermost loop budget the spawn runs under (loop_budget.go).
+	budget *budgetScope
+
 	// parked is set when the spawn stopped at an iteration boundary for a
 	// continue-as-new handoff. A parked spawn is still LIVE — its parent
 	// keeps waiting on it, the UI keeps showing it running — but it no
@@ -948,16 +951,23 @@ func (t *ChildWorkflowTracker) listLiveDetachedSpawns() []*detachedSpawnRecord {
 }
 
 // liveSpawnFor returns the live detached spawn running on childThread, or nil.
+//
+// A run starts no second one on a thread (resumingThreads, refuseResumingLiveAgent).
+// Two can still be live: in a history from before those checks, and in a run
+// relaunched with two, which such a run carried or whose rows both still read as
+// open. The first by tool_call_id is taken then, never the map's order, which a
+// replay would not repeat.
 func (t *ChildWorkflowTracker) liveSpawnFor(childThread string) *detachedSpawnRecord {
 	if t == nil || childThread == "" {
 		return nil
 	}
+	var live *detachedSpawnRecord
 	for _, rec := range t.liveDetachedSpawns {
-		if rec.ChildThread == childThread {
-			return rec
+		if rec.ChildThread == childThread && (live == nil || rec.ToolCallID < live.ToolCallID) {
+			live = rec
 		}
 	}
-	return nil
+	return live
 }
 
 // allLiveSpawnsParked reports whether every live detached spawn has parked for
@@ -5003,15 +5013,18 @@ func dispatchSpawnBackground(
 	notifyToolCallStatus(ctx, chatID, config.toolCallID, "spawn", "backgrounded", prep.spawnStatusOpts)
 
 	handoff := spawnHandoffFor(config, prep, parentWorkflowID, parentThread)
-	if budget := budgetScopeFrom(ctx).current(); budget != nil {
+	if budget := budgetScopeFrom(ctx).current(ctx); budget != nil {
 		handoff.Budget = budget.Key
 	}
+	budget := childTracker.startedBudgetScope(ctx, handoff)
+	ctx = withBudgetScope(ctx, budget)
 	childTracker.registerDetachedSpawn(&detachedSpawnRecord{
 		ToolCallID:   config.toolCallID,
 		ChatID:       chatID,
 		ParentThread: parentThread,
 		ChildThread:  config.childThread,
 		handoff:      handoff,
+		budget:       budget,
 	})
 
 	startDetachedSpawn(ctx, config, chatID, parentWorkflowID, parentThread, projectPath, workflowInputs, childTracker, makeThreadPauseCtrl, makeThreadInterrupt, prep)
@@ -5291,6 +5304,7 @@ func relaunchCarriedSpawns(
 			ParentThread: handoff.ParentThread,
 			ChildThread:  handoff.ChildThread,
 			handoff:      handoff,
+			budget:       childTracker.spawnBudgetScope(handoff),
 			resumeArmed:  true,
 		}
 		rec.handoff.Cancelled = false
@@ -5301,7 +5315,7 @@ func relaunchCarriedSpawns(
 			"loopIteration", handoff.LoopIteration,
 			"awaitSpawnsFirst", handoff.AwaitSpawnsFirst,
 		)
-		startDetachedSpawn(withBudgetScope(ctx, childTracker.spawnBudgetScope(handoff)), config, chatID, handoff.ParentWorkflowID, handoff.ParentThread, projectPath, workflowInputs, childTracker, makeThreadPauseCtrl, makeThreadInterrupt, prep)
+		startDetachedSpawn(withBudgetScope(ctx, rec.budget), config, chatID, handoff.ParentWorkflowID, handoff.ParentThread, projectPath, workflowInputs, childTracker, makeThreadPauseCtrl, makeThreadInterrupt, prep)
 	}
 }
 

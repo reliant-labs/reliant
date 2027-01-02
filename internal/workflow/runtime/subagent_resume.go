@@ -619,12 +619,14 @@ func resumeStoppedSpawn(ctx workflow.Context, thread string, deps stoppedSpawnRe
 	prep.childExecContext.CPUTier = runCPUTierFrom(ctx)
 	// Live from this moment, so a second doorbell finds it running, and its
 	// parent's loop waits for its outcome.
+	budget := tracker.spawnBudgetScope(h)
 	tracker.registerDetachedSpawn(&detachedSpawnRecord{
 		ToolCallID:   h.ToolCallID,
 		ChatID:       deps.chatID,
 		ParentThread: h.ParentThread,
 		ChildThread:  h.ChildThread,
 		handoff:      h,
+		budget:       budget,
 	})
 	logger.Info("[SpawnResume] Resuming a sub-agent that stopped on a failure",
 		"childThread", h.ChildThread,
@@ -646,7 +648,7 @@ func resumeStoppedSpawn(ctx workflow.Context, thread string, deps stoppedSpawnRe
 			Origin:              model.ThreadOriginSpawn,
 			SpawnedByToolCallID: h.ToolCallID,
 		})
-		startDetachedSpawn(withBudgetScope(gCtx, tracker.spawnBudgetScope(h)), config, deps.chatID, h.ParentWorkflowID, h.ParentThread, deps.projectPath, deps.workflowInputs,
+		startDetachedSpawn(withBudgetScope(gCtx, budget), config, deps.chatID, h.ParentWorkflowID, h.ParentThread, deps.projectPath, deps.workflowInputs,
 			tracker, deps.makeThreadPauseCtrl, deps.makeThreadInterrupt, prep)
 	})
 	return true
