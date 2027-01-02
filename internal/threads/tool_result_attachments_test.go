@@ -13,6 +13,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/attachment"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
 // A generated image is persisted as an attachment row and handed to the model
@@ -268,4 +269,40 @@ func TestToolResultAttachments_VideoBecomesABlock(t *testing.T) {
 	assert.Equal(t, reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_IMAGE, blocks[1].BlockType)
 	require.NotNil(t, blocks[1].Content)
 	assert.Equal(t, "att-video-1", *blocks[1].Content)
+}
+
+// A person's message, and a tool's, hold an attachment of every type in the
+// block the shared rule names. A person's gets a note for one it names none
+// for; a tool's leaves that one out, and a file reference too.
+func TestMessagesHoldEveryAttachmentType(t *testing.T) {
+	t.Parallel()
+
+	repo := newFakeBlockRepo()
+	svc := New(Deps{Repo: repo})
+	for _, typ := range attachment.Types() {
+		id := "att-" + string(typ)
+		repo.attachments[id] = &db.Attachment{ID: id, Filename: "file", AttachmentType: string(typ)}
+		want, ok := core.AttachmentBlockType(string(typ))
+
+		user, err := svc.buildUserContentBlocks(context.Background(), "msg-1", SaveMessageOpts{Attachments: []string{id}}, time.Now().UTC(), nil)
+		require.NoError(t, err, typ)
+		require.Len(t, user, 1, typ)
+		if ok {
+			assert.Equal(t, want, user[0].BlockType, typ)
+			assert.Equal(t, id, *user[0].Content, typ)
+		} else {
+			assert.Equal(t, core.UnavailableAttachmentNote(id), *user[0].Content, typ)
+		}
+
+		tool, err := svc.buildToolContentBlocks(context.Background(), "msg-1", SaveMessageOpts{
+			ToolResults: []ToolResult{{ToolCallID: "toolu_1", Name: "t", Content: "ok", AttachmentIDs: []string{id}}},
+		}, time.Now().UTC(), nil)
+		require.NoError(t, err, typ)
+		if !ok || typ == attachment.TypeFileReference {
+			assert.Len(t, tool, 1, typ)
+			continue
+		}
+		require.Len(t, tool, 2, typ)
+		assert.Equal(t, want, tool[1].BlockType, typ)
+	}
 }

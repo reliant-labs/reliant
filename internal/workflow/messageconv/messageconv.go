@@ -105,15 +105,11 @@ func buildMessage(ctx context.Context, dbMsg *db.Message, blocks []*db.MessageCo
 		if role == message.Tool && foldToolResultMedia(ctx, dbMsg.ChatID, block, parts, repo) {
 			continue
 		}
-		part := ContentBlockToPart(ctx, dbMsg.ChatID, block, repo)
-		if part != nil {
-			// The vision payload lets the model see an upload, but its bytes
-			// do not carry the stored ID. Give it the reference alongside the
-			// preview so it can save the original without recreating it.
-			if image, ok := part.(message.BinaryContent); ok && role == message.User &&
-				block.Content != nil && strings.HasPrefix(image.MIMEType, "image/") && len(image.Data) > 0 {
-				parts = append(parts, message.TextContent{Text: userImageReference(*block.Content, image.MIMEType)})
-			}
+		if role == message.User && block.BlockType == reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_IMAGE {
+			parts = append(parts, userMediaParts(ctx, dbMsg.ChatID, block, repo)...)
+			continue
+		}
+		if part := ContentBlockToPart(ctx, dbMsg.ChatID, block, repo); part != nil {
 			parts = append(parts, part)
 		}
 	}
@@ -147,6 +143,43 @@ func buildMessage(ctx context.Context, dbMsg *db.Message, blocks []*db.MessageCo
 	}
 
 	return msg
+}
+
+// userMediaParts is what the model gets for an IMAGE block of a user's message.
+//
+// The vision payload lets the model see an upload, but its bytes do not carry
+// the stored ID. Give it the reference alongside the preview so it can save the
+// original without recreating it.
+//
+// Media no model is sent (userOnlyMedia) leaves a line in its place: a person
+// attached it to be worked with, so unlike a tool's it must not vanish.
+func userMediaParts(ctx context.Context, chatID string, block *db.MessageContentBlock, repo AttachmentReader) []message.ContentPart {
+	attachment := loadImageBlock(ctx, chatID, block, repo)
+	if attachment == nil {
+		return nil
+	}
+	if userOnlyMedia(attachment) {
+		return []message.ContentPart{message.TextContent{Text: userOnlyMediaReference(*block.Content, attachment)}}
+	}
+	image := message.BinaryContent{MIMEType: attachment.MimeType, Data: attachment.Content}
+	if strings.HasPrefix(image.MIMEType, "image/") && len(image.Data) > 0 {
+		return []message.ContentPart{message.TextContent{Text: userImageReference(*block.Content, image.MIMEType)}, image}
+	}
+	return []message.ContentPart{image}
+}
+
+// userOnlyMediaReference is the text a user's attached video replays with, or
+// a picture a tool had shown them (attachment.TypeDisplay): the model never
+// gets its bytes, so the line says so and how to get at the file.
+func userOnlyMediaReference(attachmentID string, attachment *message.Attachment) string {
+	kind, cannot := "video", "watch"
+	if attachutil.AttachmentType(attachment.Type).IsDisplay() {
+		kind, cannot = "image", "see"
+	}
+	return fmt.Sprintf(
+		"[Attached %s: %s (attachment_id=%s, %s). You cannot %s it here. To work with the file, copy it into the workspace "+
+			"with save_attachment and this attachment_id (load_tool it first if you were not handed it).]",
+		kind, attachment.FileName, attachmentID, attachment.MimeType, cannot)
 }
 
 // userImageReference is the text a user's attached image replays with.
@@ -242,25 +275,16 @@ func ContentBlockToPart(ctx context.Context, chatID string, block *db.MessageCon
 		}
 
 	case reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_IMAGE:
-		if block.Content != nil {
-			attachment, err := LoadAttachment(ctx, chatID, *block.Content, repo)
-			if err != nil {
-				logging.ErrorContext(ctx, "Failed to load attachment for LLM context",
-					"attachment_id", *block.Content,
-					"chat_id", chatID,
-					"error", err)
-				return nil
-			}
-			// Generated video is for the user, never the model: no chat model
-			// we route accepts it, and the bytes would bloat every replay.
-			// A presented image is the same: it was shown to a person.
-			if userOnlyMedia(attachment) {
-				return nil
-			}
-			return message.BinaryContent{
-				MIMEType: attachment.MimeType,
-				Data:     attachment.Content,
-			}
+		// Generated video is for the user, never the model: no chat model
+		// we route accepts it, and the bytes would bloat every replay.
+		// A presented image is the same: it was shown to a person.
+		attachment := loadImageBlock(ctx, chatID, block, repo)
+		if attachment == nil || userOnlyMedia(attachment) {
+			return nil
+		}
+		return message.BinaryContent{
+			MIMEType: attachment.MimeType,
+			Data:     attachment.Content,
 		}
 
 	case reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_DOCUMENT:
@@ -360,6 +384,23 @@ func ContentBlockToPart(ctx context.Context, chatID string, block *db.MessageCon
 	return nil
 }
 
+// loadImageBlock loads the attachment an IMAGE block names, or nil when it
+// names none or it cannot be loaded.
+func loadImageBlock(ctx context.Context, chatID string, block *db.MessageContentBlock, repo AttachmentReader) *message.Attachment {
+	if block.Content == nil {
+		return nil
+	}
+	attachment, err := LoadAttachment(ctx, chatID, *block.Content, repo)
+	if err != nil {
+		logging.ErrorContext(ctx, "Failed to load attachment for LLM context",
+			"attachment_id", *block.Content,
+			"chat_id", chatID,
+			"error", err)
+		return nil
+	}
+	return attachment
+}
+
 // LoadAttachment loads an attachment from the database.
 func LoadAttachment(ctx context.Context, chatID string, attachmentID string, repo AttachmentReader) (*message.Attachment, error) {
 	att, err := repo.GetAttachment(ctx, attachmentID)
@@ -379,13 +420,14 @@ func LoadAttachment(ctx context.Context, chatID string, attachmentID string, rep
 }
 
 // userOnlyMedia reports whether an attachment is shown to the user and never
-// replayed to a model: a generated video (by MIME, which predates its type),
-// or an image a tool presented to the user (attachment.TypeDisplay). A
-// presented image may be far larger than a model accepts, and replaying it
-// would charge its tokens on every later turn for a picture the model never
-// asked to see.
+// replayed to a model: a video (by MIME, which predates its type, or by type,
+// since an upload's MIME is what its client claimed), or an image a tool
+// presented to the user (attachment.TypeDisplay). A presented image may be far
+// larger than a model accepts, and replaying it would charge its tokens on
+// every later turn for a picture the model never asked to see.
 func userOnlyMedia(att *message.Attachment) bool {
-	return strings.HasPrefix(att.MimeType, "video/") || attachutil.AttachmentType(att.Type).IsDisplay()
+	attType := attachutil.AttachmentType(att.Type)
+	return strings.HasPrefix(att.MimeType, "video/") || attType.IsVideo() || attType.IsDisplay()
 }
 
 // LoadFileReference loads a file reference and returns its text content, from

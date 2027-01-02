@@ -1097,6 +1097,63 @@ func TestSaveMessageWithInjectDocumentFile(t *testing.T) {
 	})
 }
 
+func TestSaveMessageWithInjectVideoFile(t *testing.T) {
+	t.Parallel()
+
+	h := NewIdempotencyTestHelper(t)
+	defer h.Cleanup()
+
+	ctx := context.Background()
+
+	userID := uuid.New().String()
+	projectID := uuid.New().String()
+	chatID := uuid.New().String()
+
+	h.CreateTestProject(ctx, projectID, userID)
+	h.CreateTestChat(ctx, chatID, projectID, userID)
+
+	activity := NewSaveMessageActivity(SaveMessageDeps{Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())})})
+
+	mp4Data := []byte("fake mp4 content")
+	input := buildInjectFileInput(chatID, "0", "user", "Review this clip", []*reliantv1.InjectFileMsg{
+		{Filename: "demo.mp4", MimeType: "video/mp4", Data: mp4Data},
+	}, nil)
+
+	t.Run("Creates DB attachment with type video", func(t *testing.T) {
+		var output SaveMessageOutput
+		err := h.ExecuteActivity(activity.Execute, input, &output)
+		require.NoError(t, err)
+		assert.NotEmpty(t, output.MessageId)
+
+		// Verify content blocks: text at 0, video at 1
+		blocks, err := rowreads.Of(h.Repo()).ListContentBlocks(ctx, output.MessageId)
+		require.NoError(t, err)
+		require.Len(t, blocks, 2, "Should have text block + video block")
+
+		textBlock := blocks[0]
+		assert.Equal(t, reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, textBlock.BlockType)
+		assert.Equal(t, 0, textBlock.Position)
+
+		videoBlock := blocks[1]
+		assert.Equal(t, reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_IMAGE, videoBlock.BlockType)
+		assert.Equal(t, 1, videoBlock.Position)
+
+		// The content of a video block is the attachment ID
+		require.NotNil(t, videoBlock.Content)
+		attachmentID := *videoBlock.Content
+		assert.NotEmpty(t, attachmentID)
+
+		// Verify the attachment in the DB
+		att, err := rowreads.Of(h.Repo()).GetAttachment(ctx, attachmentID)
+		require.NoError(t, err)
+		assert.Equal(t, "demo.mp4", att.Filename)
+		assert.Equal(t, "video/mp4", att.MimeType)
+		assert.Equal(t, "video", att.AttachmentType)
+		assert.Equal(t, mp4Data, att.Content)
+		assert.Equal(t, int64(len(mp4Data)), att.Size)
+	})
+}
+
 func TestSaveMessageWithInjectFilesAndText(t *testing.T) {
 	t.Parallel()
 

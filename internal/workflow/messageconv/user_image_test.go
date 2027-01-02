@@ -58,3 +58,32 @@ func TestUserDocumentReferenceOffersSave(t *testing.T) {
 	assert.Contains(t, text.Text, "save_attachment")
 	assert.Contains(t, text.Text, "attachment_id="+id)
 }
+
+// Media no model is sent leaves one line in a user's message, never its bytes
+// and never nothing: the person attached it to be worked with.
+func TestUserOnlyMediaLeavesALine(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		att  db.Attachment
+		want string
+	}{
+		"a video":                    {db.Attachment{Filename: "demo.mp4", MimeType: "video/mp4", AttachmentType: "video"}, "[Attached video: demo.mp4 (attachment_id=a1, video/mp4). You cannot watch it here."},
+		"a video under another MIME": {db.Attachment{Filename: "demo.mov", MimeType: "application/octet-stream", AttachmentType: "video"}, "[Attached video: demo.mov (attachment_id=a1, application/octet-stream). You cannot watch it here."},
+		"a picture a tool had shown": {db.Attachment{Filename: "plot.png", MimeType: "image/png", AttachmentType: "display"}, "[Attached image: plot.png (attachment_id=a1, image/png). You cannot see it here."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			id := "a1"
+			tc.att.ID, tc.att.Content = id, []byte("bytes")
+			repo := &MockAttachmentReader{GetAttachmentFunc: func(context.Context, string) (*db.Attachment, error) { return &tc.att, nil }}
+			block := &db.MessageContentBlock{BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_IMAGE, Content: &id}
+			result := buildMessage(context.Background(), &db.Message{Role: reliantv1.MessageRole_MESSAGE_ROLE_USER}, []*db.MessageContentBlock{block}, nil, repo)
+			require.Len(t, result.Parts, 1)
+			line, ok := result.Parts[0].(message.TextContent)
+			require.True(t, ok)
+			assert.Contains(t, line.Text, tc.want)
+			assert.Contains(t, line.Text, "save_attachment")
+			assert.NotContains(t, line.Text, "\n")
+		})
+	}
+}
