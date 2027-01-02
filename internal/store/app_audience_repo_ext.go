@@ -81,7 +81,7 @@ func ReadAppAudience(ctx context.Context, db orm.Context, orgID, appName string)
 	var state AppAudienceState
 	err := db.Bun().NewRaw(`
 		SELECT o.version,
-			COALESCE(l.hosted_app_id, o.hosted_app_id, '') AS hosted_app_id,
+			COALESCE(NULLIF(l.hosted_app_id, ''), o.hosted_app_id, '') AS hosted_app_id,
 			COALESCE(p.id, '') AS project_id,
 			COALESCE(p.user_id, '') AS owner_user_id,
 			COALESCE(p.visibility = 'org', FALSE) AS shared_with_org,

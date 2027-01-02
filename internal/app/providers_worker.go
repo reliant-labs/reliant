@@ -2333,15 +2333,15 @@ func (a *AppAudiences) Run(ctx context.Context) error {
 	var reported time.Time
 	for {
 		err := observe.RunRoot(ctx, "worker.app_audience", func(ctx context.Context) error {
+			// Reported first, so a slow pass never holds the line back.
+			var reportErr error
+			if time.Since(reported) >= appAudienceReportInterval {
+				if reportErr = a.audiences.ReportBacklog(ctx); reportErr == nil {
+					reported = time.Now()
+				}
+			}
 			_, err := a.audiences.Converge(ctx, appAudienceBatch)
-			if time.Since(reported) < appAudienceReportInterval {
-				return err
-			}
-			reportErr := a.audiences.ReportBacklog(ctx)
-			if reportErr == nil {
-				reported = time.Now()
-			}
-			return errors.Join(err, reportErr)
+			return errors.Join(reportErr, err)
 		})
 		if err != nil && ctx.Err() == nil {
 			logging.WarnContext(ctx, "app audience: the pass failed; the next pass retries", "error", err)
