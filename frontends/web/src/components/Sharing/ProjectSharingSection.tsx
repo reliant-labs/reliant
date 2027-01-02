@@ -2,28 +2,25 @@
 
 /**
  * A project's Settings tab › Sharing: whether the project is shared with its
- * org, since when, and the share toggle (ShareProjectDialog). Shown to the
+ * org, since when, and its Share button (ShareDialog). Shown to the
  * owner of a project that belongs to an org, and only with a control plane
  * (orgs live there); a viewer of a shared project has no Settings tab.
  */
 
-import { useState } from "react";
 import { Lock, Users } from "lucide-react";
 
 import Button from "@/components/forge-ui/button";
-import { useActiveOrg } from "@/hooks/useOrgs";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/relativeTime";
 import type { Project } from "@/store/projectStore";
 
-import { ShareProjectDialog } from "./ShareProjectDialog";
+import { useShareProjectDialog } from "./ProjectShareState";
 import { canShareProject } from "./shareTargets";
 
 export function ProjectSharingSection({ project }: { project: Project }) {
-  const { orgs } = useActiveOrg();
-  const [open, setOpen] = useState(false);
+  const share = useShareProjectDialog();
   if (!canShareProject(project)) return null;
 
-  const orgName = orgs.find((o) => o.id === project.org_id)?.name ?? "your organization";
+  const orgName = share.orgName(project);
   const shared = project.visibility === "org";
   const Icon = shared ? Users : Lock;
 
@@ -63,11 +60,11 @@ export function ProjectSharingSection({ project }: { project: Project }) {
             </p>
           </div>
         </div>
-        <Button variant="outline" size="sm" onClick={() => setOpen(true)} data-testid="project-sharing-toggle">
-          {shared ? "Stop sharing…" : `Share with ${orgName}…`}
+        <Button variant="outline" size="sm" onClick={() => share.openShare(project)} data-testid="project-sharing-toggle">
+          Share…
         </Button>
       </div>
-      <ShareProjectDialog project={project} orgName={orgName} open={open} onClose={() => setOpen(false)} />
+      {share.dialog}
     </section>
   );
 }

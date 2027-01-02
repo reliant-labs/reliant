@@ -37,7 +37,7 @@ func TestCreateReliantTokenConnection_OnlyAPersonMints(t *testing.T) {
 			stub := &connection.StubConnections{CreateReliantTokenFunc: func(_ context.Context, p connections.CreateReliantTokenParams) (*core.Connection, error) {
 				return &core.Connection{ID: "conn_1", UserID: p.UserID, IntegrationID: p.IntegrationID, Name: p.Name, AuthKind: core.ConnectionAuthAPIKey}, nil
 			}}
-			svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Logger: slog.Default(), Config: &config.Config{}, Connections: stub}))
+			svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Logger: slog.Default(), Config: &config.Config{}, Chats: &connection.StubChats{}, Connections: stub}))
 			resp, err := svc.CreateReliantTokenConnection(signedIn("alice", credential), connect.NewRequest(req))
 			require.NoError(t, err)
 			require.Equal(t, "conn_1", resp.Msg.GetConnection().GetId())
@@ -56,7 +56,7 @@ func TestCreateReliantTokenConnection_OnlyAPersonMints(t *testing.T) {
 	} {
 		t.Run("refuses "+name, func(t *testing.T) {
 			stub := &connection.StubConnections{}
-			svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Logger: slog.Default(), Config: &config.Config{}, Connections: stub}))
+			svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Logger: slog.Default(), Config: &config.Config{}, Chats: &connection.StubChats{}, Connections: stub}))
 			_, err := svc.CreateReliantTokenConnection(signedIn("alice", credential), connect.NewRequest(req))
 			require.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err), "%v", err)
 			require.Empty(t, stub.Calls("CreateReliantToken"), "nothing is minted")
@@ -65,7 +65,7 @@ func TestCreateReliantTokenConnection_OnlyAPersonMints(t *testing.T) {
 
 	t.Run("refuses an anonymous caller", func(t *testing.T) {
 		stub := &connection.StubConnections{}
-		svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Logger: slog.Default(), Config: &config.Config{}, Connections: stub}))
+		svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Logger: slog.Default(), Config: &config.Config{}, Chats: &connection.StubChats{}, Connections: stub}))
 		_, err := svc.CreateReliantTokenConnection(context.Background(), connect.NewRequest(req))
 		require.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err))
 		require.Empty(t, stub.Calls("CreateReliantToken"))
@@ -77,7 +77,7 @@ func TestCreateReliantTokenConnection_MapsRefusals(t *testing.T) {
 	stub := &connection.StubConnections{CreateReliantTokenFunc: func(context.Context, connections.CreateReliantTokenParams) (*core.Connection, error) {
 		return nil, &connections.Error{Code: connections.CodePermissionDenied, Message: "your organization permissions do not include vuln:read"}
 	}}
-	svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Logger: slog.Default(), Config: &config.Config{}, Connections: stub}))
+	svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Logger: slog.Default(), Config: &config.Config{}, Chats: &connection.StubChats{}, Connections: stub}))
 	_, err := svc.CreateReliantTokenConnection(signedIn("alice", auth.CredentialBrowserSession),
 		connect.NewRequest(&pb.CreateReliantTokenConnectionRequest{IntegrationId: "reliant_cloud", Name: "x"}))
 	require.Equal(t, connect.CodePermissionDenied, connect.CodeOf(err))

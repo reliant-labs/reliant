@@ -18258,6 +18258,22 @@
             {
               "name": "reason",
               "kind": "string"
+            },
+            {
+              "name": "chat_id",
+              "kind": "string"
+            },
+            {
+              "name": "chat_title",
+              "kind": "string"
+            },
+            {
+              "name": "chat_hidden",
+              "kind": "bool"
+            },
+            {
+              "name": "person_deleted",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ConnectionGrant": [
@@ -107042,6 +107058,17 @@
       "consumer": "Chatprlinks",
       "field": "Store",
       "interface": "github.com/reliant-labs/reliant/internal/chatprlinks.Store",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Connection",
+      "field": "Chats",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/connection.Chats",
       "methods": [],
       "candidates": [],
       "providers": [

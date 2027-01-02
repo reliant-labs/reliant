@@ -18,7 +18,7 @@
  * reachable here behind "Show hidden". Hide says "for me": people read a bare
  * Hide as taking the project away from everyone. Each of the person's own
  * projects of an org says whether it is private or shared with the org, and
- * that state opens the share dialog (ShareProjectDialog). The data is one request,
+ * that state opens the share dialog (ShareDialog). The data is one request,
  * `ListProjectsWithApps`, through useProjectCatalog; the link between a
  * project's code and an org app is the server's, never re-derived here.
  *
@@ -72,7 +72,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Activity, AppWindow, Cloud, Download, Eye, EyeOff, FolderGit2, FolderPlus, GitMerge, Laptop, Lock, MessageSquare, MoreHorizontal, Pin, PinOff, Plus, Settings2, Trash2, Users } from "lucide-react";
+import { Activity, AppWindow, Cloud, Download, Eye, EyeOff, FolderGit2, FolderPlus, GitMerge, Laptop, MessageSquare, MoreHorizontal, Pin, PinOff, Plus, Settings2, Trash2, Users } from "lucide-react";
 
 import { userMessage } from "@reliantlabs/forge-web-runtime";
 
@@ -911,7 +911,7 @@ function CatalogRowItem({ entry, highlighted = false, writable, onPin, onHide, o
       >
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           {row.kind === "project" ? (
-            <ProjectRowSummary row={row} pinned={pinned} maxChips={3} chipsClassName="max-sm:hidden" />
+            <ProjectRowSummary row={row} pinned={pinned} maxChips={3} chipsClassName="max-sm:hidden" stackMetaOnPhone />
           ) : (
             <AppOnlyRowSummary row={row} pinned={pinned} />
           )}
@@ -938,11 +938,11 @@ function CatalogRowItem({ entry, highlighted = false, writable, onPin, onHide, o
           project={row.project}
           orgName={orgNameOf?.(row.project) ?? "your organization"}
           onShare={onShare}
-          className="max-w-48 shrink-0 max-sm:hidden"
+          className="max-w-64 shrink-0"
           testId="projects-row-share-state"
         />
       )}
-      <RowMenu entry={entry} writable={writable} onPin={onPin} onHide={onHide} onGetTheCode={onGetTheCode} mergeInto={mergeInto} onMerge={onMerge} onShare={onShare} orgNameOf={orgNameOf} />
+      <RowMenu entry={entry} writable={writable} onPin={onPin} onHide={onHide} onGetTheCode={onGetTheCode} mergeInto={mergeInto} onMerge={onMerge} onShare={onShare} />
     </li>
   );
 }
@@ -1104,18 +1104,17 @@ function NarrowChips({ apps }: { apps: AppChipModel[] }) {
   );
 }
 
-function RowMenu({ entry, writable, onPin, onHide, onGetTheCode, mergeInto, onMerge, onShare, orgNameOf }: RowProps) {
+function RowMenu({ entry, writable, onPin, onHide, onGetTheCode, mergeInto, onMerge, onShare }: RowProps) {
   const { row, pinned, hidden } = entry;
   const items: MenuItem[] = [];
   if (row.kind === "project") {
     items.push({ label: "Open chats", href: projectChatsPath(row.key), icon: <MessageSquare className="h-3.5 w-3.5" /> });
     if (!row.shared) items.push({ label: "Project settings", href: projectPath(row.key, "settings"), icon: <Settings2 className="h-3.5 w-3.5" /> });
     if (onShare && canShareProject(row.project)) {
-      const shared = row.project.visibility === "org";
       items.push({
-        label: shared ? "Stop sharing…" : `Share with ${orgNameOf?.(row.project) ?? "your organization"}…`,
+        label: "Share…",
         onClick: () => onShare(row.project),
-        icon: shared ? <Lock className="h-3.5 w-3.5" /> : <Users className="h-3.5 w-3.5" />,
+        icon: <Users className="h-3.5 w-3.5" />,
         testId: "projects-row-share",
       });
     }
