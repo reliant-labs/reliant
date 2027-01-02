@@ -1,6 +1,8 @@
 // Copyright (c) 2027 Reliant Labs
 package core
 
+import "time"
+
 // The reasons a chat is held for (chat_holds.reason). A reason this release
 // does not know holds the chat all the same.
 const (
@@ -15,4 +17,27 @@ type ChatHold struct {
 	// Ended: the reason no longer applies. The chat stays held until its owner
 	// continues it.
 	Ended bool
+}
+
+// HeldLiveChat is a held chat something of which still reads pending or
+// running: one to pause, or to settle once every reason has ended. Two reads of
+// it are equal while nothing about it changed.
+type HeldLiveChat struct {
+	ChatID, UserID string
+	// WorkflowID is the chat's root run and RunID its current execution, ""
+	// when none is recorded.
+	WorkflowID, RunID string
+	// RootLive is false when only something beside the root run is live, as a
+	// compaction.
+	RootLive bool
+	// Lasting: a reason still applies.
+	Lasting bool
+	// PauseSent is when the run was last about to be sent its pause for a
+	// reason, zero when it never was.
+	PauseSent time.Time
+	// Overdue: the hold began more than ten minutes ago, or ended that long
+	// ago, and the run still reads live.
+	Overdue bool
+	// SendSettled: a pause about to be sent then has arrived or never will.
+	SendSettled bool
 }

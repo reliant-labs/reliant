@@ -216,6 +216,9 @@ func RestoreProjectDeletion(ctx context.Context, db orm.Context, id string, deci
 		Exec(ctx); err != nil {
 		return nil, fmt.Errorf("restore the project: %w", err)
 	}
+	if err := endProjectChatHolds(ctx, db, id); err != nil {
+		return nil, err
+	}
 	ids, err := lockProjectTriggers(ctx, db, id, `NOT enabled AND paused_reason = '`+core.TriggerPausedProjectDeleted+`'`)
 	if err != nil {
 		return nil, err
