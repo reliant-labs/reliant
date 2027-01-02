@@ -419,7 +419,8 @@ func (a *ExecuteToolsActivity) WithChatProjects(l ChatProjectLister) *ExecuteToo
 // (tec.daemonSelector) and sets tec.checkout; for an attached project it also
 // replaces tec's project, repos and worktree, and takes `project` out of the
 // dispatched input either way. It returns the refusal when the call may not
-// run (an unknown project, a group chat's call that must name one, an edit
+// run (an unknown project, a group chat's call that must name one, a machine
+// tool in a project the chat may not use a machine for, an edit
 // whose project's branch workspace could not be made); a machine without the
 // checkout is tec.checkout's missing, as for the primary.
 //
@@ -428,8 +429,14 @@ func (a *ExecuteToolsActivity) WithChatProjects(l ChatProjectLister) *ExecuteToo
 // attachedWorkspace's and primaryWorkspace's.
 func (a *ExecuteToolsActivity) routeCallProject(ctx context.Context, tec *toolExecutionContext) (attached bool, refusal string) {
 	defer func() {
-		if refusal == "" && tools.NeedsMachine(tec.toolName) {
-			refusal = machineRefusal(ctx, tec.chat, tec.project)
+		if refusal != "" || tec.chat.NoMachine {
+			return
+		}
+		if tec.machineRefused == "" || attached {
+			tec.machineRefused = machineRefusal(ctx, tec.chat, tec.project)
+		}
+		if tools.NeedsMachine(tec.toolName) {
+			refusal = tec.machineRefused
 		}
 	}()
 	resolved := resolveCallCheckout(ctx, a.repo, a.machines, tec.actingUserID(), tec.project, tec.daemonSelector, tec.worktree.Path == "")
