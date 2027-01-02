@@ -9,6 +9,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/automationpolicy"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/rctx"
@@ -93,6 +94,13 @@ func (a *AutomationApprovalActivity) Execute(ctx context.Context, in types.Autom
 				return types.AutomationApprovalPreview{Refusal: strings.TrimSuffix(reason, ".") + "."}, nil
 			}
 			subject = "Connection proposal"
+		case tools.ToolManageStatusNotice:
+			// Its refusals say what to do and what did not happen, whole
+			// (status_notice_publish.go).
+			if tools.ActivationRefusalReason(err) != "" {
+				return types.AutomationApprovalPreview{Refusal: strings.TrimSuffix(reason, ".") + "."}, nil
+			}
+			subject = "Status notice"
 		case tools.ToolRunWithSecrets:
 			// Its refusals are one line naming the fix (an admin's grant, a
 			// daemon update), written for the model whole.
@@ -138,11 +146,14 @@ func (a *AutomationApprovalActivity) Execute(ctx context.Context, in types.Autom
 			return types.AutomationApprovalPreview{Refusal: refusal + "."}, nil
 		}
 	}
+	// The run the server is executing, for a tool that tells the control
+	// plane which one a call comes from.
+	ctx = automationpolicy.WithExecution(ctx, automationpolicy.Execution{ChatID: in.ChatID, RunID: in.RunID})
 	preview, needsApproval, err := approval.PrepareAutomation(rctx.NewToolContext(ctx, in.ChatID, in.Thread, nil, nil), tools.ToolCall{ID: in.ToolCallID, Name: in.ToolName, Input: in.ToolInput}, in.Unattended)
 	if err != nil {
 		return refuse(err)
 	}
-	out := types.AutomationApprovalPreview{Title: preview.Title, Hash: preview.Hash, NoApproval: !needsApproval, Connection: preview.Connection, ChangeApproval: preview.ChangeApproval}
+	out := types.AutomationApprovalPreview{Title: preview.Title, Hash: preview.Hash, NoApproval: !needsApproval, Connection: preview.Connection, ChangeApproval: preview.ChangeApproval, StatusNotice: preview.StatusNotice}
 	switch preview.Kind {
 	case tools.PreviewKindConnectionProposal:
 		out.Kind = types.PreviewKindConnectionProposal

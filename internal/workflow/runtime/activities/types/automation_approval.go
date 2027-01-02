@@ -22,6 +22,9 @@ type AutomationApprovalInput struct {
 	// the control plane as the owner (run_with_secrets' secret listing) has
 	// the session the call itself would have.
 	UserJWT string `json:",omitempty"`
+	// RunID is the root run's id (RuntimeContext.Attribution), "" for a run
+	// with no org: a status notice action is offered only with one.
+	RunID string `json:",omitempty"`
 }
 type AutomationApprovalPreview struct {
 	Title   string
@@ -46,6 +49,10 @@ type AutomationApprovalPreview struct {
 	// needs a person's approval: recorded on the approval, where the Reliant
 	// app reads what to ask the control plane to grant.
 	ChangeApproval *core.ChangeApprovalCard `json:",omitempty"`
+	// StatusNotice is set for a manage_status_notice card: what it shows, and
+	// what the Reliant app asks the control plane to grant. Such a card is
+	// approved only with that grant, on its own.
+	StatusNotice *core.StatusNoticeCard `json:",omitempty"`
 	// StandingApproval is set when the owner's approvals setting already
 	// approves this call: ApprovalCreate records it as approved by that
 	// setting, and no card is shown. A worker that predates the field shows

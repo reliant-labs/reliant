@@ -16,7 +16,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=f4f42a9685c7613572618ec4aecc29dfa06e8ab2407abf1b839c3fcef39f710d
+// forge:hash=564464f37aef9acaf55e4968ba7a3ac03a94944914f5aaa2241ff9c25727124c
 
 // MockService is a test mock for the Service interface.
 //
@@ -27,11 +27,13 @@ import (
 // canonical "MockService.<Method>Func not set" error.
 type MockService struct {
 	contractkit.Recorder
-	ReadStatusPageFunc   func(context.Context, string, string, tools.StatusPageQuery) (tools.StatusPageView, error)
-	DraftIncidentFunc    func(context.Context, string, string, tools.StatusIncidentDraft) (tools.StatusNotice, string, error)
-	DraftMaintenanceFunc func(context.Context, string, string, tools.StatusMaintenanceDraft) (tools.StatusNotice, string, error)
-	DraftUpdateFunc      func(context.Context, string, tools.StatusUpdateDraft) (tools.StatusNotice, string, error)
-	DiscardDraftFunc     func(context.Context, string, tools.StatusNoticeRef, string) (tools.StatusNotice, error)
+	ReadStatusPageFunc      func(context.Context, string, string, tools.StatusPageQuery) (tools.StatusPageView, error)
+	DraftIncidentFunc       func(context.Context, string, string, tools.StatusIncidentDraft) (tools.StatusNotice, string, error)
+	DraftMaintenanceFunc    func(context.Context, string, string, tools.StatusMaintenanceDraft) (tools.StatusNotice, string, error)
+	DraftUpdateFunc         func(context.Context, string, tools.StatusUpdateDraft) (tools.StatusNotice, string, error)
+	DiscardDraftFunc        func(context.Context, string, tools.StatusNoticeRef, string) (tools.StatusNotice, error)
+	PreviewStatusNoticeFunc func(context.Context, string, string, tools.StatusNoticeChange) (tools.StatusNoticePreview, error)
+	ApplyStatusNoticeFunc   func(context.Context, string, tools.StatusNoticeGranted) (tools.StatusNotice, error)
 }
 
 // ReadStatusPage records the call and delegates to ReadStatusPageFunc when set.
@@ -77,6 +79,24 @@ func (m *MockService) DiscardDraft(ctx context.Context, userID string, ref tools
 		return m.DiscardDraftFunc(ctx, userID, ref, updateID)
 	}
 	return *new(tools.StatusNotice), contractkit.MockNotSet("MockService", "DiscardDraft")
+}
+
+// PreviewStatusNotice records the call and delegates to PreviewStatusNoticeFunc when set.
+func (m *MockService) PreviewStatusNotice(ctx context.Context, userID string, projectID string, change tools.StatusNoticeChange) (tools.StatusNoticePreview, error) {
+	m.Recorder.Record("PreviewStatusNotice", ctx, userID, projectID, change)
+	if m.PreviewStatusNoticeFunc != nil {
+		return m.PreviewStatusNoticeFunc(ctx, userID, projectID, change)
+	}
+	return *new(tools.StatusNoticePreview), contractkit.MockNotSet("MockService", "PreviewStatusNotice")
+}
+
+// ApplyStatusNotice records the call and delegates to ApplyStatusNoticeFunc when set.
+func (m *MockService) ApplyStatusNotice(ctx context.Context, userID string, granted tools.StatusNoticeGranted) (tools.StatusNotice, error) {
+	m.Recorder.Record("ApplyStatusNotice", ctx, userID, granted)
+	if m.ApplyStatusNoticeFunc != nil {
+		return m.ApplyStatusNoticeFunc(ctx, userID, granted)
+	}
+	return *new(tools.StatusNotice), contractkit.MockNotSet("MockService", "ApplyStatusNotice")
 }
 
 // MockServiceReadStatusPageCall is one recorded call of MockService.ReadStatusPage, one
@@ -192,6 +212,52 @@ func (m *MockService) DiscardDraftCalls() []MockServiceDiscardDraftCall {
 		r.UserID, _ = c.Args[1].(string)
 		r.Ref, _ = c.Args[2].(tools.StatusNoticeRef)
 		r.UpdateID, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServicePreviewStatusNoticeCall is one recorded call of MockService.PreviewStatusNotice, one
+// field per parameter.
+type MockServicePreviewStatusNoticeCall struct {
+	Ctx       context.Context
+	UserID    string
+	ProjectID string
+	Change    tools.StatusNoticeChange
+}
+
+// PreviewStatusNoticeCalls returns every recorded PreviewStatusNotice call, oldest first, with
+// its arguments typed. It reads the same log as Calls("PreviewStatusNotice").
+func (m *MockService) PreviewStatusNoticeCalls() []MockServicePreviewStatusNoticeCall {
+	var out []MockServicePreviewStatusNoticeCall
+	for _, c := range m.Recorder.Calls("PreviewStatusNotice") {
+		var r MockServicePreviewStatusNoticeCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.ProjectID, _ = c.Args[2].(string)
+		r.Change, _ = c.Args[3].(tools.StatusNoticeChange)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceApplyStatusNoticeCall is one recorded call of MockService.ApplyStatusNotice, one
+// field per parameter.
+type MockServiceApplyStatusNoticeCall struct {
+	Ctx     context.Context
+	UserID  string
+	Granted tools.StatusNoticeGranted
+}
+
+// ApplyStatusNoticeCalls returns every recorded ApplyStatusNotice call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ApplyStatusNotice").
+func (m *MockService) ApplyStatusNoticeCalls() []MockServiceApplyStatusNoticeCall {
+	var out []MockServiceApplyStatusNoticeCall
+	for _, c := range m.Recorder.Calls("ApplyStatusNotice") {
+		var r MockServiceApplyStatusNoticeCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.Granted, _ = c.Args[2].(tools.StatusNoticeGranted)
 		out = append(out, r)
 	}
 	return out

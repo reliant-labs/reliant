@@ -21,6 +21,7 @@ import {
   ApprovalType,
   ListApprovalsByChatResponseSchema,
   SecretRequestCardSchema,
+  StatusNoticeCardSchema,
   type Approval,
   type ListApprovalsByChatResponse,
 } from "#gen/reliant/v1/approval_pb.js";
@@ -150,6 +151,13 @@ function approvalFieldsOf(update: ToolApprovalUpdate): ApprovalFields {
   if (update.secret_request) {
     fields.secretRequest = fromJson(SecretRequestCardSchema, update.secret_request as JsonValue, { ignoreUnknownFields: true });
   }
+  const notice = update.status_notice;
+  if (notice?.grant_request_json) {
+    fields.statusNotice = create(StatusNoticeCardSchema, {
+      environment: notice.environment ?? "",
+      grantRequestJson: notice.grant_request_json,
+    });
+  }
   return fields;
 }
 
@@ -237,8 +245,16 @@ export interface ApprovalActions {
    * obtained for it (controlplane ChangesService.GrantChangeApproval), which
    * lets the agent's call widen the change. Without one the run resumes, but
    * that call is refused until the person approves with an emailed code.
+   *
+   * `statusNoticeGrantId` approves a status notice approval
+   * (`approval.statusNotice`) with the control plane's grant the person's own
+   * browser session obtained for it (controlplane
+   * StatusService.GrantStatusNotice). The server requires it for one.
    */
-  approve(requestId: string, options?: { actionTaken?: string; connectionId?: string; changeApprovalGrantId?: string }): Promise<void>;
+  approve(
+    requestId: string,
+    options?: { actionTaken?: string; connectionId?: string; changeApprovalGrantId?: string; statusNoticeGrantId?: string },
+  ): Promise<void>;
   deny(requestId: string, options?: { denialReason?: string; actionTaken?: string }): Promise<void>;
   /** `changeApprovalGrants`: each Forge Change approval's grant, by request id (as `approve`). */
   approveMany(
@@ -325,6 +341,7 @@ export function createApprovalActions(options: ApprovalActionsOptions): Approval
           actionTaken: o?.actionTaken,
           connectionId: o?.connectionId,
           changeApprovalGrantId: o?.changeApprovalGrantId,
+          statusNoticeGrantId: o?.statusNoticeGrantId,
         }),
       ),
     deny: (requestId, o) =>

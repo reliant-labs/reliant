@@ -213,6 +213,11 @@ message Receiver {
   bool has_secret = 6;
   google.protobuf.Timestamp created_at = 7;
   google.protobuf.Timestamp updated_at = 8;
+  // Why no alert is sent to this receiver, as a sentence for the
+  // organization's people; empty when nothing is known to stop them: its
+  // settings are in order, and there is room for it beside everyone else's. It
+  // does not look at the stored secret or a delivery.
+  string not_sent_reason = 9;
 }
 
 message ListReceiversRequest {
@@ -241,6 +246,7 @@ message CreateReceiverRequest {
   // webhook:   secret = bearer token (optional); settings.url (https) required.
   // email:     no secret; settings.to (comma-separated addresses) required.
   // pagerduty: secret = Events v2 routing key.
+  // A setting the type does not have is not stored.
   map<string, string> settings = 4;
   // Write-only.
   string secret = 5 [(buf.validate.field).string.max_len = 4096];

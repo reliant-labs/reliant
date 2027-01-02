@@ -147,7 +147,15 @@ type MlRemediationServiceClient interface {
 	// promoted and the lineage stays exact. Idempotent on action_id: a retry
 	// answers the first rewind.
 	//
-	// Refusals: FailedPrecondition reason attempt_superseded when an attempt
+	// A new rewind needs an unexpired approval of exactly this rewind (run,
+	// attempt, checkpoint, spike step, skip_data) under the policy the executor
+	// runs, unless every policy the org's envs declare for the cluster is that
+	// one and says approve = false.
+	//
+	// Refusals: FailedPrecondition reason approval_required, and an action
+	// nobody has decided stays open to an approval until it expires, counted
+	// from its first request, or until the run asks for a different rewind
+	// (another checkpoint or attempt), which ends it; FailedPrecondition reason attempt_superseded when an attempt
 	// after from_attempt has begun (the action is stale); FailedPrecondition
 	// reason checkpoint_not_resumable when the checkpoint is not a published
 	// one of the phase before spike_step; NotFound for a run the ledger never
@@ -375,7 +383,15 @@ type MlRemediationServiceHandler interface {
 	// promoted and the lineage stays exact. Idempotent on action_id: a retry
 	// answers the first rewind.
 	//
-	// Refusals: FailedPrecondition reason attempt_superseded when an attempt
+	// A new rewind needs an unexpired approval of exactly this rewind (run,
+	// attempt, checkpoint, spike step, skip_data) under the policy the executor
+	// runs, unless every policy the org's envs declare for the cluster is that
+	// one and says approve = false.
+	//
+	// Refusals: FailedPrecondition reason approval_required, and an action
+	// nobody has decided stays open to an approval until it expires, counted
+	// from its first request, or until the run asks for a different rewind
+	// (another checkpoint or attempt), which ends it; FailedPrecondition reason attempt_superseded when an attempt
 	// after from_attempt has begun (the action is stale); FailedPrecondition
 	// reason checkpoint_not_resumable when the checkpoint is not a published
 	// one of the phase before spike_step; NotFound for a run the ledger never

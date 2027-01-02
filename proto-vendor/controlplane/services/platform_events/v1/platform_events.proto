@@ -780,13 +780,14 @@ message SiteAuditCompletedEvent {
   int32 pages_fetched = 7;
   int32 pages_rendered = 8;
   // Every finding of the audit, and those of them (by category, code and
-  // route) the site's previous finished audit did not have. Every finding
-  // is new on a site's first audit.
+  // route) the site's previous finished audit of the same rules version did
+  // not have. Every finding is new on a site's first audit; none is while the
+  // site has only audits of other rules versions.
   int32 findings = 9;
   int32 new_findings = 10;
   // Findings by severity ("error", "warning", "info").
   map<string, int32> findings_by_severity = 11;
-  // The score changes since the previous finished audit, when both scored.
+  // The score changes since that previous audit, when both scored.
   optional int32 seo_score_delta = 12;
   optional int32 a11y_score_delta = 13;
   // What the audit did not see when it ran short. UNTRUSTED (it can quote

@@ -137,6 +137,11 @@ type RuntimeContext struct {
 	// obtained for it (ChangesService.GrantChangeApproval). Only an id: the
 	// control plane checks the grant itself.
 	ChangeApprovalGrants map[string]string `json:"change_approval_grants,omitempty"`
+	// StatusNoticeGrants maps a manage_status_notice call whose card the
+	// chat's owner approved to the grant they gave on it
+	// (StatusService.GrantStatusNotice). Only an id: the control plane holds
+	// what it is for.
+	StatusNoticeGrants map[string]string `json:"status_notice_grants,omitempty"`
 
 	// CollectsInputRequired is set on an execute_tools dispatch whose
 	// workflow pauses on a tool's input_required (toolinput) and replays the

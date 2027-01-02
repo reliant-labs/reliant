@@ -18,6 +18,8 @@
  * or the heading. Keep DETAILS_HEADING in step with `cardDetailsHeading`.
  */
 
+import { isStatusNoticeTitle } from "./statusNotice";
+
 export const DETAILS_HEADING = "Technical details";
 
 export interface ApprovalCardRow {
@@ -147,6 +149,9 @@ export const SECRET_REQUEST_REASON =
 export const CONNECTION_PROPOSAL_REASON =
   "Not in Approve all: the agent asks you to connect an integration. Connect it from its card, or decline it.";
 
+/** Why a status notice card is left out of "Approve all", shown beside it. */
+export const STATUS_NOTICE_REASON = "Not in Approve all: it changes your status page. Read it and decide it on its card.";
+
 /** Why a secret-use card is left out of "Approve all", shown beside it. */
 export const SECRET_USE_REASON =
   "Not in Approve all: it runs a command with your stored secrets. Read it and decide it on its own.";
@@ -240,7 +245,7 @@ export function hasOptions(approval: { options?: readonly ApprovalChoice[] }): b
  * Otherwise each of them stays out and is decided on its own card, since one
  * Approve all can answer only one value.
  */
-export function planApprovalBatch<T extends { title: string; connectionProposal?: unknown; secretRequest?: unknown; secretUse?: unknown; options?: readonly ApprovalChoice[] }>(
+export function planApprovalBatch<T extends { title: string; connectionProposal?: unknown; secretRequest?: unknown; secretUse?: unknown; statusNotice?: unknown; options?: readonly ApprovalChoice[] }>(
   approvals: readonly T[],
 ): ApprovalBatchPlan<T> {
   const plan: ApprovalBatchPlan<T> = { together: [], grants: [], apart: [] };
@@ -259,6 +264,11 @@ export function planApprovalBatch<T extends { title: string; connectionProposal?
     // (ReasonSecretUseApprovedAlone): never offer it in a batch.
     if (approval.secretUse || SECRET_USE_OPERATION.test(approval.title)) {
       plan.apart.push({ approval, reason: SECRET_USE_REASON });
+      continue;
+    }
+    // Approved only with a grant the person asks for on its card.
+    if (approval.statusNotice || isStatusNoticeTitle(approval.title)) {
+      plan.apart.push({ approval, reason: STATUS_NOTICE_REASON });
       continue;
     }
     if (card.legacyActivation) {

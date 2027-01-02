@@ -225,6 +225,7 @@ func (f *inputRequiredFlow) replay(gctx workflow.Context, calls []*pb.ToolCallMs
 	rtx.InputResumes = resumes
 	// The batch's activation verdicts are for other calls.
 	rtx.ActivationApprovals, rtx.ActivationRefusals, rtx.ApprovedConnections, rtx.ChangeApprovalGrants = nil, nil, nil, nil
+	rtx.StatusNoticeGrants = nil
 	var out map[string]interface{}
 	if err := workflow.ExecuteActivity(gctx, "ExecuteTools", types.ActivityInput{Runtime: rtx, Node: node}).Get(gctx, &out); err != nil {
 		return nil, err

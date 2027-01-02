@@ -260,7 +260,9 @@ export type GetIdentityStatusResponse = Message<"controlplane.v1.GetIdentityStat
    * names a sender (its domain is not a sending domain of the organization,
    * not verified yet, degraded, or verified by another organization), as one
    * sentence a console or CLI can show as it stands. Empty when the identity
-   * names no sender, or mail_sending_domain is in use.
+   * names no sender, or mail_sending_domain is in use. Also says when the
+   * sender name it declares (email.from_local) is reserved on the platform's
+   * domain and the default name is used instead.
    *
    * @generated from field: string mail_sending_note = 30;
    */

@@ -371,6 +371,8 @@ export const ERROR_REASONS = [
   "component_not_declared",
   /** FailedPrecondition: the incident moved past the revision the caller read; nothing was written. */
   "status_revision_conflict",
+  /** FailedPrecondition: GrantStatusNotice was sent content that is no longer what the notice and page hold. */
+  "status_notice_changed",
   /** PermissionDenied: publishing, an override or hiding needs a person in a browser session of the console. */
   "console_session_required",
   /** FailedPrecondition: a maintenance window that has started cannot be cancelled (or its start moved); end it instead. */

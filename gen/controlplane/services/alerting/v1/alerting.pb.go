@@ -100,9 +100,14 @@ type Receiver struct {
 	// pagerduty {severity}. See the per-type notes on CreateReceiverRequest.
 	Settings map[string]string `protobuf:"bytes,5,rep,name=settings,proto3" json:"settings,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// Whether a secret is stored. The value is never returned.
-	HasSecret     bool                   `protobuf:"varint,6,opt,name=has_secret,json=hasSecret,proto3" json:"has_secret,omitempty"`
-	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	HasSecret bool                   `protobuf:"varint,6,opt,name=has_secret,json=hasSecret,proto3" json:"has_secret,omitempty"`
+	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	// Why no alert is sent to this receiver, as a sentence for the
+	// organization's people; empty when nothing is known to stop them: its
+	// settings are in order, and there is room for it beside everyone else's. It
+	// does not look at the stored secret or a delivery.
+	NotSentReason string `protobuf:"bytes,9,opt,name=not_sent_reason,json=notSentReason,proto3" json:"not_sent_reason,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -191,6 +196,13 @@ func (x *Receiver) GetUpdatedAt() *timestamppb.Timestamp {
 		return x.UpdatedAt
 	}
 	return nil
+}
+
+func (x *Receiver) GetNotSentReason() string {
+	if x != nil {
+		return x.NotSentReason
+	}
+	return ""
 }
 
 type ListReceiversRequest struct {
@@ -290,6 +302,7 @@ type CreateReceiverRequest struct {
 	// webhook:   secret = bearer token (optional); settings.url (https) required.
 	// email:     no secret; settings.to (comma-separated addresses) required.
 	// pagerduty: secret = Events v2 routing key.
+	// A setting the type does not have is not stored.
 	Settings map[string]string `protobuf:"bytes,4,rep,name=settings,proto3" json:"settings,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// Write-only.
 	Secret        string `protobuf:"bytes,5,opt,name=secret,proto3" json:"secret,omitempty"`
@@ -2497,7 +2510,7 @@ var File_services_alerting_v1_alerting_proto protoreflect.FileDescriptor
 
 const file_services_alerting_v1_alerting_proto_rawDesc = "" +
 	"\n" +
-	"#services/alerting/v1/alerting.proto\x12\x0fcontrolplane.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x8f\x03\n" +
+	"#services/alerting/v1/alerting.proto\x12\x0fcontrolplane.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xb7\x03\n" +
 	"\bReceiver\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
 	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12\x12\n" +
@@ -2509,7 +2522,8 @@ const file_services_alerting_v1_alerting_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
-	"updated_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x1a;\n" +
+	"updated_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12&\n" +
+	"\x0fnot_sent_reason\x18\t \x01(\tR\rnotSentReason\x1a;\n" +
 	"\rSettingsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"-\n" +

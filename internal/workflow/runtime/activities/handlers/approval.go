@@ -79,6 +79,11 @@ type ApprovalCreateInput struct {
 	// needs a person's approval: the action the Reliant app asks the control
 	// plane to grant before approving. Recorded in the approval's metadata.
 	ChangeApproval *core.ChangeApprovalCard `json:"change_approval,omitempty" reliant:"-"`
+	// StatusNotice is set for a manage_status_notice card. Recorded in the
+	// approval's metadata, where ApprovalService reads it to show it, and to
+	// approve it only on its own, by the owner, with the control plane's
+	// grant.
+	StatusNotice *core.StatusNoticeCard `json:"status_notice,omitempty" reliant:"-"`
 	// StandingApproval is set for a call the owner's approvals setting
 	// already approves (automationpolicy.ApprovalSkipAll): the approval is
 	// recorded as approved, by that person through that setting, and never
@@ -118,6 +123,9 @@ type ApprovalCreateOutput struct {
 	// ChangeApprovalGrantID is the control plane's grant a person approved a
 	// Forge Change card with. Only set if AlreadyResolved.
 	ChangeApprovalGrantID string `json:"change_approval_grant_id,omitempty"`
+	// StatusNoticeGrantID is the grant the owner approved a status notice
+	// card with. Only set if AlreadyResolved.
+	StatusNoticeGrantID string `json:"status_notice_grant_id,omitempty"`
 }
 
 // ApprovalResolveInput is the input for the ApprovalResolve activity.
@@ -288,6 +296,11 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 	if input.ChangeApproval != nil {
 		metadata[core.ApprovalMetadataChangeApproval] = input.ChangeApproval
 	}
+	if input.StatusNotice != nil {
+		metadata[core.ApprovalMetadataStatusNotice] = input.StatusNotice
+		// Nobody the chat is shared with, whatever the run's decider.
+		metadata[core.ApprovalMetadataOwnerOnly] = true
+	}
 	if input.StandingApproval != nil {
 		metadata[core.ApprovalMetadataStandingApproval] = input.StandingApproval
 	}
@@ -443,6 +456,10 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 		// approving, without a refetch.
 		if input.ChangeApproval != nil {
 			updateData[core.ApprovalMetadataChangeApproval] = input.ChangeApproval
+		}
+		// So the live card shows what it asks, and no bare Approve.
+		if input.StatusNotice != nil {
+			updateData[core.ApprovalMetadataStatusNotice] = input.StatusNotice
 		}
 		// The live card offers Connect, not an Approve the server refuses,
 		// without a refetch.
@@ -609,6 +626,7 @@ func approvalOutput(a *db.Approval) ApprovalCreateOutput {
 		Status:                approvalStatusString(a.Status),
 		ConnectionID:          a.ApprovedConnectionID(),
 		ChangeApprovalGrantID: a.ChangeApprovalGrantID(),
+		StatusNoticeGrantID:   a.StatusNoticeGrantID(),
 	}
 	if a.ActionTaken != nil {
 		out.ActionTaken = *a.ActionTaken

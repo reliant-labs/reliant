@@ -2053,8 +2053,9 @@ export type SiteAuditCompletedEvent = Message<"controlplane.v1.SiteAuditComplete
 
   /**
    * Every finding of the audit, and those of them (by category, code and
-   * route) the site's previous finished audit did not have. Every finding
-   * is new on a site's first audit.
+   * route) the site's previous finished audit of the same rules version did
+   * not have. Every finding is new on a site's first audit; none is while the
+   * site has only audits of other rules versions.
    *
    * @generated from field: int32 findings = 9;
    */
@@ -2073,7 +2074,7 @@ export type SiteAuditCompletedEvent = Message<"controlplane.v1.SiteAuditComplete
   findingsBySeverity: { [key: string]: number };
 
   /**
-   * The score changes since the previous finished audit, when both scored.
+   * The score changes since that previous audit, when both scored.
    *
    * @generated from field: optional int32 seo_score_delta = 12;
    */

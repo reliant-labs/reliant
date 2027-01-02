@@ -111,7 +111,8 @@ message CompleteOnboardingResponse {}
 // is machine-readable so the client can render the specific remedy and link to
 // it, rather than showing a generic error.
 message AccountDeletionBlocker {
-  // Machine-readable reason: "paid_subscription",
+  // Machine-readable reason: "paid_subscription", "open_purchase" (a machine
+  // plan purchase may still be paid; it closes by itself within a day or two),
   // "sole_owner_of_shared_org" (the caller is the only owner of an org with
   // other members; they make someone else an owner, or leave, first), or
   // "suspended_org" (the caller belongs to a suspended org; it ends with the
@@ -167,6 +168,10 @@ message PreviewAccountDeletionResponse {
   // What deletion would refund and forfeit. Unset only when the server
   // cannot settle wallets, in which case deletion itself will refuse.
   AccountDeletionWalletQuote wallet = 3;
+  // How many live organization automation tokens the caller created, in every
+  // organization. Deletion revokes them: a CI job or script that uses one
+  // stops working. Not a blocker.
+  int32 automation_token_count = 4;
 }
 
 // AccountDeletionConfirmed is a Connect error detail. control-plane attaches it

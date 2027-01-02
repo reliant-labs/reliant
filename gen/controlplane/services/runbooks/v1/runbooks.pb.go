@@ -1221,8 +1221,9 @@ type GetPageRequest struct {
 	// An earlier revision of the page. Unset: the current one. A hosted page
 	// only: a repo page has no revisions.
 	RevisionId *string `protobuf:"bytes,4,opt,name=revision_id,json=revisionId,proto3,oneof" json:"revision_id,omitempty"`
-	// Which store's page. Unset: HOSTED, what a client that predates repo
-	// pages expects. A name may be taken in both stores; both pages show.
+	// Which store's page. Unset or UNSPECIFIED (0): HOSTED, what a client that
+	// predates repo pages expects. A name may be taken in both stores; both
+	// pages show.
 	Store *RunbookStore `protobuf:"varint,5,opt,name=store,proto3,enum=controlplane.v1.RunbookStore,oneof" json:"store,omitempty"`
 	// For store REPO: the environment (name) whose running release to read.
 	// Empty: every persistent and self-managed environment, the newest

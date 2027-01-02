@@ -62,6 +62,7 @@ const (
 	toolEditWorkflow            = "edit_workflow"
 	toolWriteWorkflow           = "write_workflow"
 	toolRunWithSecrets          = "run_with_secrets"
+	toolManageStatusNotice      = "manage_status_notice"
 )
 
 // toolRoles is every card-raising tool and the level that decides its card.
@@ -97,6 +98,9 @@ var toolRoles = map[string]Role{
 	// use of a secret the APPROVER holds secret:use on, and the control plane
 	// checks that the approver is the chat's owner.
 	toolRunWithSecrets: Owner,
+	// Publishing or taking down a status notice speaks for the owner to the
+	// public, on the owner's own grant.
+	toolManageStatusNotice: Owner,
 }
 
 // Source is what raised an approval, as ApprovalCreate knows it.

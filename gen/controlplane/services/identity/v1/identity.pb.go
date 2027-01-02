@@ -158,7 +158,9 @@ type GetIdentityStatusResponse struct {
 	// names a sender (its domain is not a sending domain of the organization,
 	// not verified yet, degraded, or verified by another organization), as one
 	// sentence a console or CLI can show as it stands. Empty when the identity
-	// names no sender, or mail_sending_domain is in use.
+	// names no sender, or mail_sending_domain is in use. Also says when the
+	// sender name it declares (email.from_local) is reserved on the platform's
+	// domain and the default name is used instead.
 	MailSendingNote string `protobuf:"bytes,30,opt,name=mail_sending_note,json=mailSendingNote,proto3" json:"mail_sending_note,omitempty"`
 	// The mobile apps this identity's broker signs in, as recorded from the
 	// environment's declaration. Empty when it declares none.

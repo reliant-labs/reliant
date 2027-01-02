@@ -214,7 +214,8 @@ service OrganizationService {
   // Removal deletes their grants, revokes their tokens in this org (the
   // daemon-bound tokens of machines they operate here included: the machine
   // is the org's and stops) and the org-automation tokens they minted, and
-  // retires their LLM gateway keys in this org.
+  // retires their LLM gateway keys in this org. Service account keys they
+  // created keep working.
   rpc RemoveMember(RemoveMemberRequest) returns (RemoveMemberResponse) {
     option (forge.v1.method) = {
       auth_required: true
@@ -744,8 +745,13 @@ message RemoveMemberRequest {
 
 message RemoveMemberResponse {
   // Access tokens revoked: the member's own in this org (daemon-bound ones
-  // included) and the org-automation tokens they minted.
+  // included) and the org-automation tokens they minted. Service account keys
+  // they created are not among them: an app that uses one keeps working.
   int32 revoked_token_count = 1;
+  // Live service account keys the member created. They still work, and the
+  // member may have kept a copy: an admin can rotate them
+  // (ServiceAccountService.RotateServiceAccountKey).
+  int32 service_account_key_count = 2;
 }
 
 message LeaveOrganizationRequest {
@@ -759,6 +765,8 @@ message LeaveOrganizationResponse {
   string user_id = 2;
   // Access tokens revoked, as RemoveMemberResponse.revoked_token_count.
   int32 revoked_token_count = 3;
+  // As RemoveMemberResponse.service_account_key_count.
+  int32 service_account_key_count = 4;
 }
 
 message UpdateMemberRoleRequest {

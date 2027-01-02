@@ -44,6 +44,20 @@
 //     without the scope).
 //   - PublishStatusPage, UnpublishStatusPage: status:publish AND a person's
 //     browser session. No token.
+//   - GrantStatusNotice: status:publish AND a person's browser session. No
+//     token (GRANTS, below).
+//   - PublishStatusUpdate, HideStatusUpdate, CancelMaintenance and
+//     UpdateMaintenance also take Reliant's server acting for a person, with
+//     grant_id: that person's grant of exactly this call (GRANTS), or without
+//     one while that person's standing permission is on (STANDING
+//     PERMISSION).
+//   - SetStatusNoticePermission: turning it on needs status:publish AND the
+//     person's browser session; turning it off, any sign-in of that person.
+//     ListStatusAgentActions: a person or Reliant acting for them, each their
+//     own rows. No token on either.
+//   - PreviewStatusNotice: as reading the draft (obs:read). What it says of the
+//     standing permission is filled in only for a person or Reliant acting for
+//     them.
 //
 // LIFECYCLE. CreateStatusIncident makes a draft incident with its first update
 // as a draft; nothing is public. Publishing an incident's first update makes
@@ -80,8 +94,9 @@
 // as an incident's, naming maintenance_id instead of incident_id (exactly one
 // of the two). Its status is read from the clock: SCHEDULED before starts_at,
 // IN_PROGRESS until ends_at, COMPLETED after, CANCELLED once cancelled. End
-// it early with UpdateMaintenance(ends_at = now), extend it with a later
-// ends_at; CancelMaintenance only before it starts (FailedPrecondition,
+// it early with UpdateMaintenance(end_now), which ends it at the server's
+// clock, or with ends_at = now; extend it with a later ends_at;
+// CancelMaintenance only before it starts (FailedPrecondition,
 // reason "maintenance_started", after). A window is at most 7 days long and
 // starts at most a year ahead. A window has its own revision, named and
 // bumped like an incident's. With silence_alerts, publishing the window
@@ -113,6 +128,55 @@
 // page stays public, built from the last declaration seen while it was
 // public (publication.declaration_missing). ListStatusRevisions is the
 // ledger: every publish, unpublish and written document.
+//
+// GRANTS. GrantStatusNotice records a person's single-use grant for exactly
+// one notice action an agent will take: publishing or hiding one update,
+// cancelling one window, or changing one window. Only a person in a browser
+// session who holds status:publish records one, and the request carries the
+// whole content their screen showed (shown): control-plane builds the same
+// content from its own rows and refuses any difference (FailedPrecondition,
+// reason "status_notice_changed", naming the fields). A title or text with
+// invisible or direction-changing characters is not granted (InvalidArgument,
+// reason "status_text_hidden_characters"). A grant lasts 10 minutes and is
+// used once. Recording one changes nothing on the page.
+//
+// USING A GRANT. Reliant's server, acting for the person, names grant_id on
+// the rpc of the granted action and sends the header
+// `X-Reliant-Status-Notice-Run`: a statement, signed by Reliant's server, of
+// the chat and run and of this very request. The person must still be a
+// member who holds status:publish. In the transaction that acts, the grant is
+// held against the call and the content is built again and held against what
+// the person saw. Refused, with nothing written: "status_grant_missing",
+// "status_grant_used", "status_grant_expired", "status_grant_mismatch",
+// "status_notice_changed", "status_run_statement_invalid",
+// "status_grant_not_accepted" (another kind of caller), and the reasons the
+// rpc itself gives. A call repeated after its answer was lost is
+// "status_grant_used". The ledger records an agent's work in the person's
+// name, with the chat, run and grant; the public page does not say an agent
+// wrote or published anything. Without grant_id every call is judged as
+// above. No grant publishes or unpublishes the page, or sets an override.
+//
+// STANDING PERMISSION. A person may let their own agents publish, change and
+// take down notices on one environment without asking each time: by
+// SetStatusNoticePermission, or by allow_without_asking on a grant, which
+// turns it on in the transaction that uses the grant. While it is on,
+// Reliant's server, acting for them, makes the four calls above without
+// grant_id and with the run statement; a publish has no body. The same page
+// must be public, and the person a member who holds status:publish. Refused,
+// with nothing written: "status_permission_missing", "status_page_not_public",
+// "status_text_hidden_characters", "status_permission_silences_alerts" (the
+// call would silence a component's alerts at a time they were not silenced),
+// "status_permission_component_state" (it would make public a component state
+// a person set by hand), "status_permission_limit" (10 such actions an hour
+// per environment and person; the metadata x-forge-error-retry-at is when the
+// next one is accepted), and the reasons the rpc itself gives. A call that
+// needs only status:write (an unpublished window) is judged as ever. The
+// permission ends for good when the person loses status:publish there, leaves
+// the org or deletes their account, and with the environment.
+//
+// THE CHAT AND RUN of a call made on a grant or the permission are kept beside
+// the ledger, not in it, and only ListStatusAgentActions returns them, to the
+// person whose agent it was. Deleting the account deletes them.
 package controlplanev1connect
 
 import (
@@ -180,9 +244,21 @@ const (
 	// StatusServiceCancelMaintenanceProcedure is the fully-qualified name of the StatusService's
 	// CancelMaintenance RPC.
 	StatusServiceCancelMaintenanceProcedure = "/controlplane.v1.StatusService/CancelMaintenance"
+	// StatusServiceGrantStatusNoticeProcedure is the fully-qualified name of the StatusService's
+	// GrantStatusNotice RPC.
+	StatusServiceGrantStatusNoticeProcedure = "/controlplane.v1.StatusService/GrantStatusNotice"
 	// StatusServicePreviewStatusPageProcedure is the fully-qualified name of the StatusService's
 	// PreviewStatusPage RPC.
 	StatusServicePreviewStatusPageProcedure = "/controlplane.v1.StatusService/PreviewStatusPage"
+	// StatusServiceSetStatusNoticePermissionProcedure is the fully-qualified name of the
+	// StatusService's SetStatusNoticePermission RPC.
+	StatusServiceSetStatusNoticePermissionProcedure = "/controlplane.v1.StatusService/SetStatusNoticePermission"
+	// StatusServiceListStatusAgentActionsProcedure is the fully-qualified name of the StatusService's
+	// ListStatusAgentActions RPC.
+	StatusServiceListStatusAgentActionsProcedure = "/controlplane.v1.StatusService/ListStatusAgentActions"
+	// StatusServicePreviewStatusNoticeProcedure is the fully-qualified name of the StatusService's
+	// PreviewStatusNotice RPC.
+	StatusServicePreviewStatusNoticeProcedure = "/controlplane.v1.StatusService/PreviewStatusNotice"
 	// StatusServicePublishStatusPageProcedure is the fully-qualified name of the StatusService's
 	// PublishStatusPage RPC.
 	StatusServicePublishStatusPageProcedure = "/controlplane.v1.StatusService/PublishStatusPage"
@@ -247,8 +323,8 @@ type StatusServiceClient interface {
 	// forge:custom — writes the audit event beside the rows and checks the scope.
 	ScheduleMaintenance(context.Context, *connect.Request[v1.ScheduleMaintenanceRequest]) (*connect.Response[v1.ScheduleMaintenanceResponse], error)
 	// UpdateMaintenance changes a window's title, times, components or
-	// silence_alerts (each optional). Ending early is ends_at = now;
-	// extending, a later ends_at. A published window needs what publishing
+	// silence_alerts (each optional). Ending early is end_now (or ends_at =
+	// now); extending, a later ends_at. A published window needs what publishing
 	// does.
 	UpdateMaintenance(context.Context, *connect.Request[v1.UpdateMaintenanceRequest]) (*connect.Response[v1.UpdateMaintenanceResponse], error)
 	// CancelMaintenance cancels a window that has not started; the page stops
@@ -256,12 +332,38 @@ type StatusServiceClient interface {
 	// instead (UpdateMaintenance). A published window needs what publishing
 	// does.
 	CancelMaintenance(context.Context, *connect.Request[v1.CancelMaintenanceRequest]) (*connect.Response[v1.CancelMaintenanceResponse], error)
+	// GrantStatusNotice records the caller's single-use grant for exactly one
+	// notice action (the service's header, GRANTS). The caller is a person in
+	// a browser session of the console or the Reliant app who holds
+	// status:publish for the environment: every other credential, and a
+	// request carrying `Reliant-Acting-For-User`, is refused before anything
+	// is read (PermissionDenied, reason "person_session_required"). The action
+	// must be possible now, with the reasons its own rpc gives.
+	GrantStatusNotice(context.Context, *connect.Request[v1.GrantStatusNoticeRequest]) (*connect.Response[v1.GrantStatusNoticeResponse], error)
 	// PreviewStatusPage returns exactly the files the publisher writes for the
 	// environment's page now, from the same code: whether or not the page is
 	// public, nothing is written. obs:read.
 	//
 	// forge:custom — builds the page from the release's declaration and live state.
 	PreviewStatusPage(context.Context, *connect.Request[v1.PreviewStatusPageRequest]) (*connect.Response[v1.PreviewStatusPageResponse], error)
+	// SetStatusNoticePermission turns the caller's own standing permission for
+	// their agents' notices on the environment on or off (STANDING PERMISSION).
+	// Turning on an already-on permission, or off an off one, changes nothing.
+	SetStatusNoticePermission(context.Context, *connect.Request[v1.SetStatusNoticePermissionRequest]) (*connect.Response[v1.SetStatusNoticePermissionResponse], error)
+	// ListStatusAgentActions lists what the caller's own agents did on the
+	// environment, newest first: every action on a grant or by the standing
+	// permission, whether that is on or off now.
+	//
+	// forge:custom — the caller's rows alone.
+	ListStatusAgentActions(context.Context, *connect.Request[v1.ListStatusAgentActionsRequest]) (*connect.Response[v1.ListStatusAgentActionsResponse], error)
+	// PreviewStatusNotice is what a grant of one action would cover and what
+	// the caller's standing permission would say to it now, so a client shows
+	// the card GrantStatusNotice accepts. It writes, reserves and counts
+	// nothing, and is no approval. A stale revision and an impossible action are
+	// refused as GrantStatusNotice refuses them; hidden characters are shown.
+	//
+	// forge:custom — builds the content a grant is held against.
+	PreviewStatusNotice(context.Context, *connect.Request[v1.PreviewStatusNoticeRequest]) (*connect.Response[v1.PreviewStatusNoticeResponse], error)
 	// PublishStatusPage makes the environment's page public. A person in a
 	// browser session with status:publish only.
 	PublishStatusPage(context.Context, *connect.Request[v1.PublishStatusPageRequest]) (*connect.Response[v1.PublishStatusPageResponse], error)
@@ -362,10 +464,36 @@ func NewStatusServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(statusServiceMethods.ByName("CancelMaintenance")),
 			connect.WithClientOptions(opts...),
 		),
+		grantStatusNotice: connect.NewClient[v1.GrantStatusNoticeRequest, v1.GrantStatusNoticeResponse](
+			httpClient,
+			baseURL+StatusServiceGrantStatusNoticeProcedure,
+			connect.WithSchema(statusServiceMethods.ByName("GrantStatusNotice")),
+			connect.WithClientOptions(opts...),
+		),
 		previewStatusPage: connect.NewClient[v1.PreviewStatusPageRequest, v1.PreviewStatusPageResponse](
 			httpClient,
 			baseURL+StatusServicePreviewStatusPageProcedure,
 			connect.WithSchema(statusServiceMethods.ByName("PreviewStatusPage")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		setStatusNoticePermission: connect.NewClient[v1.SetStatusNoticePermissionRequest, v1.SetStatusNoticePermissionResponse](
+			httpClient,
+			baseURL+StatusServiceSetStatusNoticePermissionProcedure,
+			connect.WithSchema(statusServiceMethods.ByName("SetStatusNoticePermission")),
+			connect.WithClientOptions(opts...),
+		),
+		listStatusAgentActions: connect.NewClient[v1.ListStatusAgentActionsRequest, v1.ListStatusAgentActionsResponse](
+			httpClient,
+			baseURL+StatusServiceListStatusAgentActionsProcedure,
+			connect.WithSchema(statusServiceMethods.ByName("ListStatusAgentActions")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		previewStatusNotice: connect.NewClient[v1.PreviewStatusNoticeRequest, v1.PreviewStatusNoticeResponse](
+			httpClient,
+			baseURL+StatusServicePreviewStatusNoticeProcedure,
+			connect.WithSchema(statusServiceMethods.ByName("PreviewStatusNotice")),
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
@@ -393,22 +521,26 @@ func NewStatusServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 
 // statusServiceClient implements StatusServiceClient.
 type statusServiceClient struct {
-	getStatusPage         *connect.Client[v1.GetStatusPageRequest, v1.GetStatusPageResponse]
-	listStatusIncidents   *connect.Client[v1.ListStatusIncidentsRequest, v1.ListStatusIncidentsResponse]
-	createStatusIncident  *connect.Client[v1.CreateStatusIncidentRequest, v1.CreateStatusIncidentResponse]
-	draftStatusUpdate     *connect.Client[v1.DraftStatusUpdateRequest, v1.DraftStatusUpdateResponse]
-	discardStatusDraft    *connect.Client[v1.DiscardStatusDraftRequest, v1.DiscardStatusDraftResponse]
-	publishStatusUpdate   *connect.Client[v1.PublishStatusUpdateRequest, v1.PublishStatusUpdateResponse]
-	setComponentOverride  *connect.Client[v1.SetComponentOverrideRequest, v1.SetComponentOverrideResponse]
-	hideStatusUpdate      *connect.Client[v1.HideStatusUpdateRequest, v1.HideStatusUpdateResponse]
-	listStatusMaintenance *connect.Client[v1.ListStatusMaintenanceRequest, v1.ListStatusMaintenanceResponse]
-	scheduleMaintenance   *connect.Client[v1.ScheduleMaintenanceRequest, v1.ScheduleMaintenanceResponse]
-	updateMaintenance     *connect.Client[v1.UpdateMaintenanceRequest, v1.UpdateMaintenanceResponse]
-	cancelMaintenance     *connect.Client[v1.CancelMaintenanceRequest, v1.CancelMaintenanceResponse]
-	previewStatusPage     *connect.Client[v1.PreviewStatusPageRequest, v1.PreviewStatusPageResponse]
-	publishStatusPage     *connect.Client[v1.PublishStatusPageRequest, v1.PublishStatusPageResponse]
-	unpublishStatusPage   *connect.Client[v1.UnpublishStatusPageRequest, v1.UnpublishStatusPageResponse]
-	listStatusRevisions   *connect.Client[v1.ListStatusRevisionsRequest, v1.ListStatusRevisionsResponse]
+	getStatusPage             *connect.Client[v1.GetStatusPageRequest, v1.GetStatusPageResponse]
+	listStatusIncidents       *connect.Client[v1.ListStatusIncidentsRequest, v1.ListStatusIncidentsResponse]
+	createStatusIncident      *connect.Client[v1.CreateStatusIncidentRequest, v1.CreateStatusIncidentResponse]
+	draftStatusUpdate         *connect.Client[v1.DraftStatusUpdateRequest, v1.DraftStatusUpdateResponse]
+	discardStatusDraft        *connect.Client[v1.DiscardStatusDraftRequest, v1.DiscardStatusDraftResponse]
+	publishStatusUpdate       *connect.Client[v1.PublishStatusUpdateRequest, v1.PublishStatusUpdateResponse]
+	setComponentOverride      *connect.Client[v1.SetComponentOverrideRequest, v1.SetComponentOverrideResponse]
+	hideStatusUpdate          *connect.Client[v1.HideStatusUpdateRequest, v1.HideStatusUpdateResponse]
+	listStatusMaintenance     *connect.Client[v1.ListStatusMaintenanceRequest, v1.ListStatusMaintenanceResponse]
+	scheduleMaintenance       *connect.Client[v1.ScheduleMaintenanceRequest, v1.ScheduleMaintenanceResponse]
+	updateMaintenance         *connect.Client[v1.UpdateMaintenanceRequest, v1.UpdateMaintenanceResponse]
+	cancelMaintenance         *connect.Client[v1.CancelMaintenanceRequest, v1.CancelMaintenanceResponse]
+	grantStatusNotice         *connect.Client[v1.GrantStatusNoticeRequest, v1.GrantStatusNoticeResponse]
+	previewStatusPage         *connect.Client[v1.PreviewStatusPageRequest, v1.PreviewStatusPageResponse]
+	setStatusNoticePermission *connect.Client[v1.SetStatusNoticePermissionRequest, v1.SetStatusNoticePermissionResponse]
+	listStatusAgentActions    *connect.Client[v1.ListStatusAgentActionsRequest, v1.ListStatusAgentActionsResponse]
+	previewStatusNotice       *connect.Client[v1.PreviewStatusNoticeRequest, v1.PreviewStatusNoticeResponse]
+	publishStatusPage         *connect.Client[v1.PublishStatusPageRequest, v1.PublishStatusPageResponse]
+	unpublishStatusPage       *connect.Client[v1.UnpublishStatusPageRequest, v1.UnpublishStatusPageResponse]
+	listStatusRevisions       *connect.Client[v1.ListStatusRevisionsRequest, v1.ListStatusRevisionsResponse]
 }
 
 // GetStatusPage calls controlplane.v1.StatusService.GetStatusPage.
@@ -471,9 +603,29 @@ func (c *statusServiceClient) CancelMaintenance(ctx context.Context, req *connec
 	return c.cancelMaintenance.CallUnary(ctx, req)
 }
 
+// GrantStatusNotice calls controlplane.v1.StatusService.GrantStatusNotice.
+func (c *statusServiceClient) GrantStatusNotice(ctx context.Context, req *connect.Request[v1.GrantStatusNoticeRequest]) (*connect.Response[v1.GrantStatusNoticeResponse], error) {
+	return c.grantStatusNotice.CallUnary(ctx, req)
+}
+
 // PreviewStatusPage calls controlplane.v1.StatusService.PreviewStatusPage.
 func (c *statusServiceClient) PreviewStatusPage(ctx context.Context, req *connect.Request[v1.PreviewStatusPageRequest]) (*connect.Response[v1.PreviewStatusPageResponse], error) {
 	return c.previewStatusPage.CallUnary(ctx, req)
+}
+
+// SetStatusNoticePermission calls controlplane.v1.StatusService.SetStatusNoticePermission.
+func (c *statusServiceClient) SetStatusNoticePermission(ctx context.Context, req *connect.Request[v1.SetStatusNoticePermissionRequest]) (*connect.Response[v1.SetStatusNoticePermissionResponse], error) {
+	return c.setStatusNoticePermission.CallUnary(ctx, req)
+}
+
+// ListStatusAgentActions calls controlplane.v1.StatusService.ListStatusAgentActions.
+func (c *statusServiceClient) ListStatusAgentActions(ctx context.Context, req *connect.Request[v1.ListStatusAgentActionsRequest]) (*connect.Response[v1.ListStatusAgentActionsResponse], error) {
+	return c.listStatusAgentActions.CallUnary(ctx, req)
+}
+
+// PreviewStatusNotice calls controlplane.v1.StatusService.PreviewStatusNotice.
+func (c *statusServiceClient) PreviewStatusNotice(ctx context.Context, req *connect.Request[v1.PreviewStatusNoticeRequest]) (*connect.Response[v1.PreviewStatusNoticeResponse], error) {
+	return c.previewStatusNotice.CallUnary(ctx, req)
 }
 
 // PublishStatusPage calls controlplane.v1.StatusService.PublishStatusPage.
@@ -544,8 +696,8 @@ type StatusServiceHandler interface {
 	// forge:custom — writes the audit event beside the rows and checks the scope.
 	ScheduleMaintenance(context.Context, *connect.Request[v1.ScheduleMaintenanceRequest]) (*connect.Response[v1.ScheduleMaintenanceResponse], error)
 	// UpdateMaintenance changes a window's title, times, components or
-	// silence_alerts (each optional). Ending early is ends_at = now;
-	// extending, a later ends_at. A published window needs what publishing
+	// silence_alerts (each optional). Ending early is end_now (or ends_at =
+	// now); extending, a later ends_at. A published window needs what publishing
 	// does.
 	UpdateMaintenance(context.Context, *connect.Request[v1.UpdateMaintenanceRequest]) (*connect.Response[v1.UpdateMaintenanceResponse], error)
 	// CancelMaintenance cancels a window that has not started; the page stops
@@ -553,12 +705,38 @@ type StatusServiceHandler interface {
 	// instead (UpdateMaintenance). A published window needs what publishing
 	// does.
 	CancelMaintenance(context.Context, *connect.Request[v1.CancelMaintenanceRequest]) (*connect.Response[v1.CancelMaintenanceResponse], error)
+	// GrantStatusNotice records the caller's single-use grant for exactly one
+	// notice action (the service's header, GRANTS). The caller is a person in
+	// a browser session of the console or the Reliant app who holds
+	// status:publish for the environment: every other credential, and a
+	// request carrying `Reliant-Acting-For-User`, is refused before anything
+	// is read (PermissionDenied, reason "person_session_required"). The action
+	// must be possible now, with the reasons its own rpc gives.
+	GrantStatusNotice(context.Context, *connect.Request[v1.GrantStatusNoticeRequest]) (*connect.Response[v1.GrantStatusNoticeResponse], error)
 	// PreviewStatusPage returns exactly the files the publisher writes for the
 	// environment's page now, from the same code: whether or not the page is
 	// public, nothing is written. obs:read.
 	//
 	// forge:custom — builds the page from the release's declaration and live state.
 	PreviewStatusPage(context.Context, *connect.Request[v1.PreviewStatusPageRequest]) (*connect.Response[v1.PreviewStatusPageResponse], error)
+	// SetStatusNoticePermission turns the caller's own standing permission for
+	// their agents' notices on the environment on or off (STANDING PERMISSION).
+	// Turning on an already-on permission, or off an off one, changes nothing.
+	SetStatusNoticePermission(context.Context, *connect.Request[v1.SetStatusNoticePermissionRequest]) (*connect.Response[v1.SetStatusNoticePermissionResponse], error)
+	// ListStatusAgentActions lists what the caller's own agents did on the
+	// environment, newest first: every action on a grant or by the standing
+	// permission, whether that is on or off now.
+	//
+	// forge:custom — the caller's rows alone.
+	ListStatusAgentActions(context.Context, *connect.Request[v1.ListStatusAgentActionsRequest]) (*connect.Response[v1.ListStatusAgentActionsResponse], error)
+	// PreviewStatusNotice is what a grant of one action would cover and what
+	// the caller's standing permission would say to it now, so a client shows
+	// the card GrantStatusNotice accepts. It writes, reserves and counts
+	// nothing, and is no approval. A stale revision and an impossible action are
+	// refused as GrantStatusNotice refuses them; hidden characters are shown.
+	//
+	// forge:custom — builds the content a grant is held against.
+	PreviewStatusNotice(context.Context, *connect.Request[v1.PreviewStatusNoticeRequest]) (*connect.Response[v1.PreviewStatusNoticeResponse], error)
 	// PublishStatusPage makes the environment's page public. A person in a
 	// browser session with status:publish only.
 	PublishStatusPage(context.Context, *connect.Request[v1.PublishStatusPageRequest]) (*connect.Response[v1.PublishStatusPageResponse], error)
@@ -655,10 +833,36 @@ func NewStatusServiceHandler(svc StatusServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(statusServiceMethods.ByName("CancelMaintenance")),
 		connect.WithHandlerOptions(opts...),
 	)
+	statusServiceGrantStatusNoticeHandler := connect.NewUnaryHandler(
+		StatusServiceGrantStatusNoticeProcedure,
+		svc.GrantStatusNotice,
+		connect.WithSchema(statusServiceMethods.ByName("GrantStatusNotice")),
+		connect.WithHandlerOptions(opts...),
+	)
 	statusServicePreviewStatusPageHandler := connect.NewUnaryHandler(
 		StatusServicePreviewStatusPageProcedure,
 		svc.PreviewStatusPage,
 		connect.WithSchema(statusServiceMethods.ByName("PreviewStatusPage")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	statusServiceSetStatusNoticePermissionHandler := connect.NewUnaryHandler(
+		StatusServiceSetStatusNoticePermissionProcedure,
+		svc.SetStatusNoticePermission,
+		connect.WithSchema(statusServiceMethods.ByName("SetStatusNoticePermission")),
+		connect.WithHandlerOptions(opts...),
+	)
+	statusServiceListStatusAgentActionsHandler := connect.NewUnaryHandler(
+		StatusServiceListStatusAgentActionsProcedure,
+		svc.ListStatusAgentActions,
+		connect.WithSchema(statusServiceMethods.ByName("ListStatusAgentActions")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	statusServicePreviewStatusNoticeHandler := connect.NewUnaryHandler(
+		StatusServicePreviewStatusNoticeProcedure,
+		svc.PreviewStatusNotice,
+		connect.WithSchema(statusServiceMethods.ByName("PreviewStatusNotice")),
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
@@ -707,8 +911,16 @@ func NewStatusServiceHandler(svc StatusServiceHandler, opts ...connect.HandlerOp
 			statusServiceUpdateMaintenanceHandler.ServeHTTP(w, r)
 		case StatusServiceCancelMaintenanceProcedure:
 			statusServiceCancelMaintenanceHandler.ServeHTTP(w, r)
+		case StatusServiceGrantStatusNoticeProcedure:
+			statusServiceGrantStatusNoticeHandler.ServeHTTP(w, r)
 		case StatusServicePreviewStatusPageProcedure:
 			statusServicePreviewStatusPageHandler.ServeHTTP(w, r)
+		case StatusServiceSetStatusNoticePermissionProcedure:
+			statusServiceSetStatusNoticePermissionHandler.ServeHTTP(w, r)
+		case StatusServiceListStatusAgentActionsProcedure:
+			statusServiceListStatusAgentActionsHandler.ServeHTTP(w, r)
+		case StatusServicePreviewStatusNoticeProcedure:
+			statusServicePreviewStatusNoticeHandler.ServeHTTP(w, r)
 		case StatusServicePublishStatusPageProcedure:
 			statusServicePublishStatusPageHandler.ServeHTTP(w, r)
 		case StatusServiceUnpublishStatusPageProcedure:
@@ -772,8 +984,24 @@ func (UnimplementedStatusServiceHandler) CancelMaintenance(context.Context, *con
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.StatusService.CancelMaintenance is not implemented"))
 }
 
+func (UnimplementedStatusServiceHandler) GrantStatusNotice(context.Context, *connect.Request[v1.GrantStatusNoticeRequest]) (*connect.Response[v1.GrantStatusNoticeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.StatusService.GrantStatusNotice is not implemented"))
+}
+
 func (UnimplementedStatusServiceHandler) PreviewStatusPage(context.Context, *connect.Request[v1.PreviewStatusPageRequest]) (*connect.Response[v1.PreviewStatusPageResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.StatusService.PreviewStatusPage is not implemented"))
+}
+
+func (UnimplementedStatusServiceHandler) SetStatusNoticePermission(context.Context, *connect.Request[v1.SetStatusNoticePermissionRequest]) (*connect.Response[v1.SetStatusNoticePermissionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.StatusService.SetStatusNoticePermission is not implemented"))
+}
+
+func (UnimplementedStatusServiceHandler) ListStatusAgentActions(context.Context, *connect.Request[v1.ListStatusAgentActionsRequest]) (*connect.Response[v1.ListStatusAgentActionsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.StatusService.ListStatusAgentActions is not implemented"))
+}
+
+func (UnimplementedStatusServiceHandler) PreviewStatusNotice(context.Context, *connect.Request[v1.PreviewStatusNoticeRequest]) (*connect.Response[v1.PreviewStatusNoticeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.StatusService.PreviewStatusNotice is not implemented"))
 }
 
 func (UnimplementedStatusServiceHandler) PublishStatusPage(context.Context, *connect.Request[v1.PublishStatusPageRequest]) (*connect.Response[v1.PublishStatusPageResponse], error) {

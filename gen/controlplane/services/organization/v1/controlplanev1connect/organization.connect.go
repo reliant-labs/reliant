@@ -183,7 +183,8 @@ type OrganizationServiceClient interface {
 	// Removal deletes their grants, revokes their tokens in this org (the
 	// daemon-bound tokens of machines they operate here included: the machine
 	// is the org's and stops) and the org-automation tokens they minted, and
-	// retires their LLM gateway keys in this org.
+	// retires their LLM gateway keys in this org. Service account keys they
+	// created keep working.
 	RemoveMember(context.Context, *connect.Request[v1.RemoveMemberRequest]) (*connect.Response[v1.RemoveMemberResponse], error)
 	// LeaveOrganization removes the caller from the org, with the same cleanup
 	// as RemoveMember. The last owner cannot leave ("last_owner"). Returns the
@@ -617,7 +618,8 @@ type OrganizationServiceHandler interface {
 	// Removal deletes their grants, revokes their tokens in this org (the
 	// daemon-bound tokens of machines they operate here included: the machine
 	// is the org's and stops) and the org-automation tokens they minted, and
-	// retires their LLM gateway keys in this org.
+	// retires their LLM gateway keys in this org. Service account keys they
+	// created keep working.
 	RemoveMember(context.Context, *connect.Request[v1.RemoveMemberRequest]) (*connect.Response[v1.RemoveMemberResponse], error)
 	// LeaveOrganization removes the caller from the org, with the same cleanup
 	// as RemoveMember. The last owner cannot leave ("last_owner"). Returns the

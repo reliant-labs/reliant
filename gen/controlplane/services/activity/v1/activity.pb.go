@@ -86,7 +86,7 @@ type ListMembershipActivityRequest struct {
 	// Filters, AND-combined. Each matches exactly; unset does not filter.
 	ActorId *string `protobuf:"bytes,2,opt,name=actor_id,json=actorId,proto3,oneof" json:"actor_id,omitempty"`
 	// A membership verb: "create_org", "invite", "revoke_invite", "join",
-	// "remove", "leave", "set_role", "set_grants".
+	// "remove", "leave", "delete_account", "set_role", "set_grants".
 	Verb *string `protobuf:"bytes,3,opt,name=verb,proto3,oneof" json:"verb,omitempty"`
 	Via  *string `protobuf:"bytes,4,opt,name=via,proto3,oneof" json:"via,omitempty"`
 	// Unset or 0 = 50; max 500.

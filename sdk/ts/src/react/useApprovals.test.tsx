@@ -62,6 +62,26 @@ describe("useApprovals", () => {
     expect(s.state.listCalls).toBe(1); // one cache entry, shared
   });
 
+  it("carries a status notice card from the stream, and approves it with its grant", async () => {
+    const s = approvalServer();
+    const h = harness(s.handlers);
+    const { result } = h.render(() => useApprovals(CHAT, { live: false }));
+    await waitFor(() => expect(result.current.approvals).toHaveLength(2));
+    act(() =>
+      applyApprovalUpdate(h.queryClient, CHAT, {
+        id: "a1",
+        chat_id: CHAT,
+        status: "pending",
+        status_notice: { environment: "prod", grant_request_json: "{}" },
+        sequence_number: 5,
+      } as ToolApprovalUpdate),
+    );
+    await waitFor(() => expect(result.current.approvals[0]?.statusNotice).toMatchObject({ environment: "prod", grantRequestJson: "{}" }));
+
+    await act(() => result.current.approve("a1", { statusNoticeGrantId: "grant-1" }));
+    expect(s.state.writes[0]).toEqual(["approve", expect.objectContaining({ requestId: "a1", statusNoticeGrantId: "grant-1" })]);
+  });
+
   it("approving flips the status at once, then reads what the server recorded", async () => {
     const s = approvalServer();
     const h = harness(s.handlers);

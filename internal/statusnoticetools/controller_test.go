@@ -6,9 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -41,6 +39,13 @@ type cp struct {
 	headers []http.Header
 	asked   []any
 	err     error
+
+	// What GetStatusPage announces and the card rpcs answer and got
+	// (granted_test.go).
+	features   []string
+	content    *statusv1.StatusNoticeContent
+	hidden     []string
+	statements []string
 	// The cursors the two lists answer with.
 	nextIncidents, nextWindows string
 }
@@ -99,7 +104,7 @@ func (f *cp) GetStatusPage(_ context.Context, r *connect.Request[statusv1.GetSta
 		return nil, err
 	}
 	return connect.NewResponse(&statusv1.GetStatusPageResponse{
-		Title: "Shop status", CanDraft: true,
+		Title: "Shop status", CanDraft: true, ServerFeatures: f.features,
 		Components: []*statusv1.StatusPageComponent{{Id: "api", Name: "API", State: statusv1.StatusComponentState_STATUS_COMPONENT_STATE_DEGRADED}},
 	}), nil
 }
@@ -175,6 +180,13 @@ func (fakeChats) GetChat(context.Context, string) (*core.Chat, error) {
 // with session as the user's live sign-in ("" for none).
 func serve(t *testing.T, f *cp, session string) tools.Tool {
 	t.Helper()
+	return tools.NewManageStatusNoticeTool(fakeChats{}, controllerOver(t, f, session, ""))
+}
+
+// controllerOver is a real Controller that calls f, with secret as the
+// server's internal service secret.
+func controllerOver(t *testing.T, f *cp, session, secret string) tools.StatusNoticeController {
+	t.Helper()
 	mux := http.NewServeMux()
 	mux.Handle(statusv1connect.NewStatusServiceHandler(f))
 	mux.Handle(deployv1connect.NewDeployServiceHandler(f))
@@ -187,10 +199,10 @@ func serve(t *testing.T, f *cp, session string) tools.Tool {
 	t.Cleanup(srv.Close)
 	controller := New(Deps{
 		Projects:     fakeProjects{},
-		ControlPlane: &configv1.ControlPlaneConfig{Url: srv.URL},
+		ControlPlane: &configv1.ControlPlaneConfig{Url: srv.URL, InternalServiceSecret: secret},
 		Session:      func(context.Context, string) (string, bool) { return session, session != "" },
 	})
-	return tools.NewManageStatusNoticeTool(fakeChats{}, controller)
+	return controller
 }
 
 func run(t *testing.T, tool tools.Tool, input string) tools.ToolResponse {
@@ -353,43 +365,6 @@ func TestEveryRPCIsMarkedAsActingForTheUser(t *testing.T) {
 		assert.Equal(t, "agent", h.Get("Reliant-Acting-For-User"), f.paths[i])
 		assert.Equal(t, "Bearer user-jwt", h.Get("Authorization"), f.paths[i])
 	}
-}
-
-// The tool reads and drafts. Publishing, hiding, overrides and changing or
-// cancelling a window are out of its reach: its client has no such method and
-// no call it makes, asked for or not, lands on one.
-func TestPublishingRPCsAreUnreachable(t *testing.T) {
-	var methods []string
-	for i := range reflect.TypeOf((*statusRPC)(nil)).Elem().NumMethod() {
-		methods = append(methods, reflect.TypeOf((*statusRPC)(nil)).Elem().Method(i).Name)
-	}
-	allowed := []string{"CreateStatusIncident", "DiscardStatusDraft", "DraftStatusUpdate", "GetStatusPage",
-		"ListStatusIncidents", "ListStatusMaintenance", "ScheduleMaintenance"}
-	require.ElementsMatch(t, allowed, methods)
-
-	f := &cp{}
-	tool := serve(t, f, "user-jwt")
-	for _, input := range everyAction {
-		run(t, tool, input)
-	}
-	for _, action := range []string{"publish", "publish_update", "publish_status_update", "hide_update", "set_component_override",
-		"cancel_maintenance", "update_maintenance", "publish_status_page", "unpublish_status_page"} {
-		resp := run(t, tool, `{"action":"`+action+`","incident_id":"si_1","update_id":"su_1","expected_revision":1}`)
-		assert.True(t, resp.IsError, action)
-		assert.Contains(t, resp.Content, "does not equal any of", action)
-	}
-	got := map[string]bool{}
-	for _, path := range f.paths {
-		if name, ok := strings.CutPrefix(path, "/controlplane.v1.StatusService/"); ok {
-			got[name] = true
-			continue
-		}
-		require.Equal(t, deployv1connect.DeployServiceListEnvironmentsProcedure, path)
-	}
-	for name := range got {
-		assert.Contains(t, allowed, name)
-	}
-	require.Len(t, got, len(allowed))
 }
 
 // Every action is refused with a reason the model can act on, and says nothing

@@ -127,14 +127,15 @@ data:
       type: integer
       description: >-
         Every finding of the audit, and those of them (by category, code and
-        route) the site's previous finished audit did not have. Every finding
-        is new on a site's first audit.
+        route) the site's previous finished audit of the same rules version
+        did not have. Every finding is new on a site's first audit; none is
+        while the site has only audits of other rules versions.
     new_findings: { type: integer }
     findings_by_severity:
       type: object
       description: "Findings by severity (\"error\", \"warning\", \"info\")."
       additionalProperties: { type: integer }
-    seo_score_delta: { type: integer, description: "The score changes since the previous finished audit, when both scored." }
+    seo_score_delta: { type: integer, description: "The score changes since that previous audit, when both scored." }
     a11y_score_delta: { type: integer }
     error: { type: string, description: What the audit did not see when it ran short. UNTRUSTED (it can quote the site)., x-untrusted: true }
   required:

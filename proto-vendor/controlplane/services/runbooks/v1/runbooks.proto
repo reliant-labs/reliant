@@ -498,12 +498,10 @@ message GetPageRequest {
     (buf.validate.field).string.min_len = 1,
     (buf.validate.field).string.max_len = 128
   ];
-  // Which store's page. Unset: HOSTED, what a client that predates repo
-  // pages expects. A name may be taken in both stores; both pages show.
-  optional RunbookStore store = 5 [(buf.validate.field).enum = {
-    defined_only: true
-    not_in: [0]
-  }];
+  // Which store's page. Unset or UNSPECIFIED (0): HOSTED, what a client that
+  // predates repo pages expects. A name may be taken in both stores; both
+  // pages show.
+  optional RunbookStore store = 5 [(buf.validate.field).enum.defined_only = true];
   // For store REPO: the environment (name) whose running release to read.
   // Empty: every persistent and self-managed environment, the newest
   // promotion winning.

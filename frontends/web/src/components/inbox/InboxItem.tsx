@@ -72,6 +72,7 @@ import { ApprovalCardView } from "../Chat/ApprovalCardView";
 import { ConnectionProposalCard } from "../Chat/ConnectionProposalCard";
 import { asConnectionProposal, proposalDenial } from "@/lib/connectionProposal";
 import { parseApprovalCard, planApprovalBatch, type ApprovalBatchPlan } from "@/lib/approvalCard";
+import { isStatusNoticeTitle } from "@/lib/statusNotice";
 import { SafeMarkdown } from "../Chat/SafeMarkdown";
 import { SecretRequestCard } from "../Chat/SecretRequestCard";
 import { QuestionPrompt, type QuestionAnswer } from "../Chat/QuestionPrompt";
@@ -1089,7 +1090,15 @@ function Expansion({
         {item.payload.value.approvalType === ApprovalType.WORKFLOW_STEP && (
           <WaitingCalls chatId={item.chatId} approvalId={item.payload.value.approvalId} />
         )}
-        {isProposal ? (
+        {isStatusNoticeTitle(title) ? (
+          <StatusNoticeRowAction
+            approvalId={item.payload.value.approvalId}
+            itemId={item.itemId}
+            chatId={item.chatId}
+            subject={subject}
+            onFailure={onRaceOrError}
+          />
+        ) : isProposal ? (
           <ProposalRowAction
             approvalId={item.payload.value.approvalId}
             itemId={item.itemId}
@@ -1210,6 +1219,50 @@ function ApprovalRowAction({
         onApprove={() => void act("approve")}
         onDeny={() => void act("deny")}
       />
+    </div>
+  );
+}
+
+/**
+ * An agent's status page notice: approved only on its card in the chat, after
+ * reading what it shows, so the row opens the chat. Declining needs no card.
+ */
+function StatusNoticeRowAction({
+  approvalId,
+  itemId,
+  chatId,
+  subject,
+  onFailure,
+}: {
+  approvalId: string;
+  itemId: string;
+  chatId: string;
+  subject: string;
+  onFailure: (verb: string) => (error: unknown) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const queryClient = useQueryClient();
+  const decide = useInboxApprovalActions();
+  const deny = async () => {
+    setBusy(true);
+    try {
+      await decide.deny(approvalId);
+      removeInboxItems([itemId], queryClient);
+    } catch (error) {
+      onFailure("deny")(error);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      <p className="mr-auto text-xs text-muted-foreground">Read it and decide on its card in the chat.</p>
+      <button type="button" className={actionButtonClass} aria-label={`Deny ${subject}`} disabled={busy} onClick={() => void deny()}>
+        Deny
+      </button>
+      <RunLink chatId={chatId} className={actionButtonClass}>
+        Open chat
+      </RunLink>
     </div>
   );
 }

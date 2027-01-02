@@ -39,7 +39,7 @@ export type ListMembershipActivityRequest = Message<"controlplane.v1.ListMembers
 
   /**
    * A membership verb: "create_org", "invite", "revoke_invite", "join",
-   * "remove", "leave", "set_role", "set_grants".
+   * "remove", "leave", "delete_account", "set_role", "set_grants".
    *
    * @generated from field: optional string verb = 3;
    */

@@ -37,13 +37,18 @@ func (d decision) changeGrant(a *db.Approval) string {
 // withChangeApprovalGrant is a's metadata with the grant it was approved
 // with.
 func withChangeApprovalGrant(a *db.Approval, grantID string) (*string, error) {
+	return withMetadata(a, core.ApprovalMetadataChangeApprovalGrant, grantID)
+}
+
+// withMetadata is a's metadata with key set to value.
+func withMetadata(a *db.Approval, key, value string) (*string, error) {
 	meta := map[string]any{}
 	if a.Metadata != nil && *a.Metadata != "" {
 		if err := json.Unmarshal([]byte(*a.Metadata), &meta); err != nil {
 			return nil, err
 		}
 	}
-	meta[core.ApprovalMetadataChangeApprovalGrant] = grantID
+	meta[key] = value
 	b, err := json.Marshal(meta)
 	if err != nil {
 		return nil, err

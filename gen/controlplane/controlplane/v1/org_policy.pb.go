@@ -669,7 +669,8 @@ func (x *AutomationsPolicy) GetMode() OrgPolicyMode {
 type SpendCap struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// usd_nanos is the cap in billionths of a US dollar.
-	UsdNanos      int64       `protobuf:"varint,1,opt,name=usd_nanos,json=usdNanos,proto3" json:"usd_nanos,omitempty"`
+	UsdNanos int64 `protobuf:"varint,1,opt,name=usd_nanos,json=usdNanos,proto3" json:"usd_nanos,omitempty"`
+	// period is the window the cap counts over. Unset (0) counts as MONTH.
 	Period        SpendPeriod `protobuf:"varint,2,opt,name=period,proto3,enum=controlplane.v1.SpendPeriod" json:"period,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

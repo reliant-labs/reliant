@@ -148,7 +148,8 @@ func (DashboardViewKind) EnumDescriptor() ([]byte, []int) {
 // DashboardRef addresses one dashboard.
 type DashboardRef struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// GENERATED and REPO both mean a release dashboard.
+	// GENERATED and REPO both mean a release dashboard. UnstarDashboard reads
+	// UNSPECIFIED (0) as a release dashboard too; every other rpc refuses it.
 	Source DashboardSource `protobuf:"varint,1,opt,name=source,proto3,enum=controlplane.v1.DashboardSource" json:"source,omitempty"`
 	// The forge project ("" = project-less). Ignored for a template. A
 	// project built-in names its project; an organization view has none.

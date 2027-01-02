@@ -193,6 +193,12 @@ message Approval {
   // refused until the person approves it with an emailed code.
   optional ChangeApprovalCard change_approval = 30;
 
+  // Set when this approval is a manage_status_notice call that changes what a
+  // status page shows. Only the chat's owner approves it, on its own, with
+  // ApproveRequest.status_notice_grant_id; anyone who may decide it may deny
+  // it.
+  optional StatusNoticeCard status_notice = 34;
+
   // DecidedBy is the user id of the person who approved or denied it, when
   // that was recorded. Unset while pending, when the system resolved it (it
   // expired, its run ended), for a Reliant Engine end user's decision, and on
@@ -447,6 +453,18 @@ message ChangeApprovalCard {
   string environment = 8;
 }
 
+// StatusNoticeCard is the one action a manage_status_notice approval asks
+// about: publishing, hiding, cancelling or changing a status page notice.
+message StatusNoticeCard {
+  // The environment's name.
+  string environment = 1;
+  // controlplane.v1.GrantStatusNoticeRequest in the protobuf JSON form: the
+  // target, revision, action, change and everything the person is shown. The
+  // app shows it all and sends it back unchanged to be granted. A client that
+  // cannot parse it, an unknown field included, must not approve.
+  string grant_request_json = 2;
+}
+
 // ListApprovalsByChatRequest lists pending approvals for a chat
 message ListApprovalsByChatRequest {
   string chat_id = 1 [(buf.validate.field).required = true];
@@ -472,6 +490,13 @@ message ApproveRequest {
   // agent's call, which may then widen the change; the control plane checks
   // the grant itself. Ignored for any other approval.
   optional string change_approval_grant_id = 4;
+  // The control plane's grant for a status notice approval
+  // (Approval.status_notice): the id GrantStatusNotice returned to the
+  // approver's browser session. Required to approve one (FailedPrecondition,
+  // reason "status_notice_grant_required"); it cannot be approved in a batch.
+  // The control plane checks the grant itself. Ignored for any other
+  // approval.
+  optional string status_notice_grant_id = 5;
 }
 
 // ApproveResponse confirms the approval
