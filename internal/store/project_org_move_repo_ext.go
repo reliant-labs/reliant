@@ -444,7 +444,8 @@ func CommitProjectOrgMove(ctx context.Context, db orm.Context, c core.ProjectOrg
 //     admission trigger), so no run starts between the check and the
 //     update. Then the quiescence predicate on the locked rows; anything
 //     running refuses with ErrProjectNotQuiescent and Blockers. An
-//     enrolled pipeline or an owned hosted app refuses here too.
+//     enrolled pipeline, an owned hosted app or a second owner refuses here
+//     too.
 //  4. the updates: the project, its chats, their runs and its triggers
 //     restamped; the chats' threads' sticky accounts that another org
 //     funds cleared; shares cleared with a share_events row each; enabled
@@ -527,6 +528,15 @@ func MoveProjectOrg(ctx context.Context, db orm.Context, c core.ProjectOrgMoveCo
 		return nil, err
 	case len(apps) > 0:
 		return nil, core.ErrProjectOwnsHostedApp
+	}
+	// The move drops everyone on the project, a second owner included.
+	// Adding a person locks the project row (project_members_cap), held
+	// here, so none arrives between this read and the commit.
+	switch owners, err := ProjectOwners(ctx, db, move.ProjectID); {
+	case err != nil:
+		return nil, err
+	case len(owners) > 1:
+		return nil, core.ErrProjectHasOtherOwners
 	}
 
 	at := c.At

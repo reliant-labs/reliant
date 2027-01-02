@@ -49,7 +49,7 @@ func (s *Service) EnrolRepository(
 	}
 	// The project's owner enrols its repositories: a viewer of a shared
 	// project is answered as an outsider is.
-	if project == nil || !authz.CanWriteProject(ctx, userID, project) {
+	if project == nil || !authz.CanManageProject(ctx, userID, project) {
 		return nil, svcerr.Wrap(svcerr.NotFound("project"))
 	}
 	if project.OrgID == nil || *project.OrgID == "" {

@@ -91,6 +91,10 @@ func newDeleteAuthFixture(t *testing.T) *deleteAuthFixture {
 	t.Helper()
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
+	// The grants a process reads from its database (app.NewDBPools): a
+	// project's owners among them.
+	authz.SetProcessGrants(store.NewGrants(repo.ORM()))
+	t.Cleanup(func() { authz.SetProcessGrants(nil) })
 	s := uuid.NewString()[:8]
 	f := &deleteAuthFixture{
 		t: t, repo: repo, purges: projectpurge.New(projectpurge.Deps{DB: repo.ORM()}),

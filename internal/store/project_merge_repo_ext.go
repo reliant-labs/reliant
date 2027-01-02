@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/reliant-labs/forge/pkg/orm"
@@ -147,8 +148,10 @@ var projectMergeColumns = []projectMergeColumn{
 	},
 	{
 		table: "project_members", column: "project_id", policy: projectMergeDrop,
-		why: "The people named on the source were named to read it, not the target, whose owner has chosen " +
-			"its own. Each removal is recorded; a restore of the source does not bring them back.",
+		why: "The source's viewers were named to read it, not the target, whose owner has chosen " +
+			"its own. Each removal is recorded; a restore of the source does not bring them back. Owner rows " +
+			"stay on the source, so a restore brings it back with its owners; the merge is refused while " +
+			"one of them does not own the target.",
 		run: dropProjectMergeMembers,
 	},
 	{
@@ -797,8 +800,9 @@ WHERE capacity_project_id = ?0 AND capacity_order IS NOT NULL
 // projectMergeBlockers reads what refuses merging source into target now:
 // running work in either (the org move's quiescence predicate, an open org
 // move, a worktree of the source finalizing a recovery, a queued firing of
-// its triggers), and every machine both are checked out on. Read under
-// MergeProjects' locks it is the commit's check; alone, the preview's.
+// its triggers), every machine both are checked out on, and an owner of the
+// source who does not own the target. Read under MergeProjects' locks it is
+// the commit's check; alone, the preview's.
 func projectMergeBlockers(ctx context.Context, db orm.Context, source, target projectMergeSide) ([]core.ProjectMergeBlocker, error) {
 	var out []core.ProjectMergeBlocker
 	work := func(msg, chatID string) {
@@ -877,6 +881,25 @@ func projectMergeBlockers(ctx context.Context, db orm.Context, source, target pr
 			DaemonID: mc.DaemonID,
 		})
 	}
+
+	// The source disappears: whoever owns it must own the target, or they
+	// lose the project without a word. A person who left the org counts:
+	// they may come back.
+	sourceOwners, err := ProjectOwners(ctx, db, source.ID)
+	if err != nil {
+		return nil, err
+	}
+	targetOwners, err := ProjectOwners(ctx, db, target.ID)
+	if err != nil {
+		return nil, err
+	}
+	if slices.ContainsFunc(sourceOwners, func(owner string) bool { return !slices.Contains(targetOwners, owner) }) {
+		out = append(out, core.ProjectMergeBlocker{
+			Kind: core.ProjectMergeOtherOwners,
+			Message: fmt.Sprintf("%q has an owner who doesn't own %q. Make them an owner of %q, or remove them from %q, then merge",
+				source.Name, target.Name, target.Name, source.Name),
+		})
+	}
 	return out, nil
 }
 
@@ -918,12 +941,12 @@ func dropProjectMergeMembers(ctx context.Context, m *projectMergeTx) error {
 	return m.exec(ctx, `
 WITH dropped AS (
     DELETE FROM project_members pm USING projects p
-    WHERE p.id = pm.project_id AND pm.project_id = ?0
+    WHERE p.id = pm.project_id AND pm.project_id = ?0 AND pm.role = ?3
     RETURNING pm.user_id, p.org_id, p.user_id AS owner_user_id
 )
 INSERT INTO share_events (id, org_id, resource_kind, resource_id, owner_user_id, actor_user_id, action, target_user_id, created_at)
 SELECT gen_random_uuid()::text, org_id, 'project', ?0, owner_user_id, ?1, ?2, user_id, NOW()
-FROM dropped WHERE org_id IS NOT NULL`, m.source, m.actor, string(core.ShareActionRevoke))
+FROM dropped WHERE org_id IS NOT NULL`, m.source, m.actor, string(core.ShareActionRevoke), string(core.ProjectRoleViewer))
 }
 
 // mergeProjectWorktrees carries out the worktrees policy (projectMergeColumns).
