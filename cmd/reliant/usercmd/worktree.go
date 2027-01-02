@@ -59,6 +59,8 @@ passes run where the storage reaper runs (RELIANT_STORAGE_REAPER: managed
 machines by default, your own computer only with RELIANT_STORAGE_REAPER=on),
 and there that schedule also runs the older worktree reap, which removes
 unlocked, clean, pushed worktrees idle for a day without capturing them first.
+While it runs it locks the worktrees in scratch directories that it must leave
+alone, and unlocks them when it ends.
 'reclaim scan' runs a pass now, and 'reclaim scan --capture' captures what it
 would reclaim, so a restore can be tried, and deletes nothing.
 

@@ -251,6 +251,13 @@ func (r *Reclaimer) reclaimEntry(ctx context.Context, e *SweepEntry, opts SweepO
 	if prior.Locked {
 		priorReason = prior.Reason
 	}
+	if priorReason == ReapLockReason {
+		// Set since it was classified, by the older reap of another daemon.
+		// That lock is not one to put back later: its reap may be over by
+		// then, and nobody would remove it again.
+		e.hold(ReasonInUse, ErrReapRunning.Error()+"; it is looked at again next pass")
+		return
+	}
 	if err := os.MkdirAll(filepath.Dir(q), 0o700); err != nil {
 		e.hold(ReasonUnverified, err.Error())
 		return
