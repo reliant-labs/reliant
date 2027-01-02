@@ -71,6 +71,14 @@ func (s *service) AddComment(ctx context.Context, actor Actor, in AddCommentInpu
 		if err != nil {
 			return err
 		}
+		if !actor.Person() {
+			if err := s.lockSubject(ctx, actor.OrgID, on); err != nil {
+				return err
+			}
+			if err := s.roomForComment(ctx, actor, on); err != nil {
+				return err
+			}
+		}
 		out, err = s.insertComment(ctx, actor, on, body)
 		return err
 	})
@@ -228,6 +236,9 @@ func (s *service) AddLink(ctx context.Context, actor Actor, in AddLinkInput) (Li
 		if err := s.checkLinkTarget(ctx, actor, in.Kind, ref); err != nil {
 			return err
 		}
+		if err := s.lockSubject(ctx, actor.OrgID, on); err != nil {
+			return err
+		}
 		id := newID()
 		// ON CONFLICT DO NOTHING, so the same link added twice is the one
 		// that is there.
@@ -250,6 +261,9 @@ func (s *service) AddLink(ctx context.Context, actor Actor, in AddLinkInput) (Li
 		out = s.linkFrom(ctx, actor, s.chatReader(actor), found[0])
 		if found[0].ID != id {
 			return nil
+		}
+		if err := s.checkLinkCount(ctx, actor, on); err != nil {
+			return err
 		}
 		typ := EventTaskLinked
 		if on.goalID != "" {
