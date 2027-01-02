@@ -18,6 +18,7 @@ import (
 	"go.temporal.io/sdk/workflow"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/dbconn"
 	"github.com/reliant-labs/reliant/internal/preset"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	workflow_constants "github.com/reliant-labs/reliant/internal/workflow"
@@ -3372,7 +3373,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 						Err:          stepEvent.Error,
 					}
 					if summary := extractLLMErrorSummary(errStr); summary != "" {
-						exhaustion.Summary = summary + ". Workflow paused — send a message to retry."
+						exhaustion.Summary = pausedSummary(summary)
 					}
 					_ = workflow.ExecuteActivity(errorCtx, "WorkflowError", exhaustion.payload()).Get(ctx, &errorResult)
 
@@ -6895,6 +6896,10 @@ func humanizeRetryError(stepID string, err error) string {
 		hint = writeCutOffSummary(errStr)
 	case isFirstTokenTimeout(lower):
 		hint = firstTokenTimeoutSummary
+	case dbconn.UnavailableText(lower):
+		// Before the network patterns: the database's own "connection refused"
+		// says nothing about the user's connection.
+		hint = strings.TrimSuffix(databaseUnavailableSummary, retryingSuffix)
 	case strings.Contains(lower, "no such host") || strings.Contains(lower, "dns"):
 		hint = "DNS resolution failed — check your internet connection and DNS settings"
 	case strings.Contains(lower, "429") || strings.Contains(lower, "rate limit") || strings.Contains(lower, "too many requests"):

@@ -69,7 +69,7 @@ By the end of this guide an agent runs in your repository every weekday at 9am, 
           mode: plan
     ```
 
-    `mode: plan` gives the agent read-only tools. Check the file with `reliant workflow validate` and `reliant workflow lint`, then commit it. Lint warns `[no-failure-path]` until the workflow has an `on_failure:` step that tells someone. Then turn the schedule on, which is the app's **Enable** dialog as a command:
+    `mode: plan` gives the agent no edit tools and tells it not to change code, though its shell can still write files. Check the file with `reliant workflow validate` and `reliant workflow lint`, then commit it. Lint warns `[no-failure-path]` until the workflow has an `on_failure:` step that tells someone. Then turn the schedule on, which is the app's **Enable** dialog as a command:
 
     ```bash terminal
     reliant trigger activate --workflow repo-summary --machine build-box \

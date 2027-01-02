@@ -11,7 +11,7 @@ Each pass through the loop has the same shape:
 
 1. **Implement.** An agent makes the change. This is the only step that writes code.
 2. **Check.** Your lint, test and build commands run in parallel. Any lane you did not configure is skipped.
-3. **Review.** A separate reviewer agent, which has read-only tools plus a shell, evaluates the result. If a check failed it skips straight back to implementing.
+3. **Review.** A separate reviewer agent, which has read-only tools plus a shell, evaluates the result. It runs after a failed check too: it sees which checks failed, and its feedback tells the next attempt what to fix.
 4. **Decide.** The reviewer returns a verdict: `pass` ends the loop; `continue` goes back to implement with the feedback; `refactor` first runs an agent that **undoes** the problematic work (it does not reimplement), then starts a fresh implement pass; `stuck` pauses for you.
 
 The checks have the last word on success. A reviewer that says `pass` over a failing build is overridden to `continue`. The reverse is not true: a reviewer can still fail a green build, because it can see what exit codes cannot, such as a page that renders blank or a handler nobody wired up.

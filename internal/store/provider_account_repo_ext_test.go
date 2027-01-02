@@ -329,6 +329,7 @@ func TestProviderAccountCredentialWrites(t *testing.T) {
 	if _, _, found, err := store.ProviderAccountWitness(ctx, env.ORM, "u2", b.ID); err != nil || found {
 		t.Fatalf("ProviderAccountWitness(another user) found=%v, %v", found, err)
 	}
+	mustExec(t, env, `UPDATE provider_accounts SET needs_reauth_at = now(), needs_reauth_reason = 'expired' WHERE id = $1`, b.ID)
 	next := store.ProviderAccountCredential{Secret: []byte("swapped"), Refresh: []byte("swapped-refresh"), Plan: "pro", UpdatedAt: at}
 	if ok, err := store.SwapProviderAccountTokens(ctx, env.ORM, "u1", b.ID, next, []byte("stale"), wRefresh); err != nil || ok {
 		t.Fatalf("swap on a stale witness = %v, %v; want no write", ok, err)
@@ -343,6 +344,9 @@ func TestProviderAccountCredentialWrites(t *testing.T) {
 	for _, tw := range twin {
 		if tw.ID == b.ID && (tw.Plan != "pro" || tw.Email != b.Email || !tw.UpdatedAt.Equal(at)) {
 			t.Fatalf("after the swap the Repository reads %+v", tw)
+		}
+		if tw.ID == b.ID && (tw.NeedsReauthAt != nil || tw.NeedsReauthReason != "") {
+			t.Fatalf("a swap must clear needs-reauth: %+v", tw)
 		}
 	}
 }

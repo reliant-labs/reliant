@@ -109,6 +109,10 @@ func (s *service) CreateTag(ctx context.Context, actor Actor, in CreateTagInput)
 		if err != nil {
 			return err
 		}
+		if limit := limitFor(actor, MaxTags); len(all) >= limit {
+			return full(actor, fmt.Sprintf("The organization has %d tags, the most it may hold", limit),
+				"Remove one to add another.", "use an existing tag.")
+		}
 		id := newID()
 		if err := tagTree(all).reparent(id, in.ParentTagID, "tag"); err != nil {
 			return err

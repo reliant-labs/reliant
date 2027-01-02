@@ -14,7 +14,8 @@
  *   Workspaces   the workspaces (git worktrees) its chats work in — Settings
  *                → Workspaces' own content (WorkspacesBody).
  *   Settings     the per-project controls of Settings → Projects: edit,
- *                hide, remove, its machines, sharing it with its org
+ *                hide, remove, the apps it holds (each movable to another
+ *                project, ProjectApps), its machines, sharing it with its org
  *                (ProjectSharingSection), and the move to another org.
  *
  * The header says whether the owner's project is private or shared with its
@@ -68,6 +69,7 @@ import { ProjectMoveSection } from "../Settings/projects/ProjectMoveSection";
 import { EditProjectDialog } from "../Settings/projects/EditProjectDialog";
 import { ProjectsTable } from "../Settings/projects/ProjectsTable";
 import { AppChip } from "./AppChip";
+import { AppMoveMenu, ProjectAppsSection } from "./ProjectApps";
 import { ProjectChats } from "./ProjectChats";
 import { checkoutText } from "./ProjectRowSummary";
 import { RemoveProjectModal } from "./RemoveProjectModal";
@@ -128,7 +130,7 @@ export function ProjectPageBody({ tab }: { tab: Tab }) {
         <ProjectHeader row={row} tab={shown} />
         {shown === "overview" && <ProjectOverview row={row} hostedAppsState={catalog?.hostedAppsState ?? "ok"} />}
         {shown === "workspaces" && <ProjectWorkspaces project={row.project} />}
-        {shown === "settings" && <ProjectSettings project={row.project} />}
+        {shown === "settings" && <ProjectSettings row={row} />}
       </>
     );
   }
@@ -320,7 +322,13 @@ function AppsPanel({ row, hostedAppsState }: { row: ProjectCatalogRow; hostedApp
       ) : (
         <ul className="divide-y divide-border-subtle">
           {row.apps.map((app) => (
-            <AppRow key={`${app.repoId ?? ""}/${app.subpath ?? ""}/${app.name}`} app={app} projectId={row.key} repoName={row.repos.find((r) => r.id === app.repoId)?.name} />
+            <AppRow
+              key={`${app.repoId ?? ""}/${app.subpath ?? ""}/${app.name}`}
+              app={app}
+              projectId={row.key}
+              repoName={row.repos.find((r) => r.id === app.repoId)?.name}
+              menu={row.shared ? null : <AppMoveMenu app={app} projectId={row.key} orgId={row.project.org_id} />}
+            />
           ))}
         </ul>
       )}
@@ -328,7 +336,7 @@ function AppsPanel({ row, hostedAppsState }: { row: ProjectCatalogRow; hostedApp
   );
 }
 
-function AppRow({ app, projectId, repoName }: { app: AppChipModel; projectId: string; repoName?: string }) {
+function AppRow({ app, projectId, repoName, menu }: { app: AppChipModel; projectId: string; repoName?: string; menu: ReactNode }) {
   const deployed = app.hosted?.lastDeployedAt;
   const where = [repoName, app.subpath ? `${app.subpath}/` : ""].filter(Boolean).join(" · ");
   return (
@@ -343,11 +351,14 @@ function AppRow({ app, projectId, repoName }: { app: AppChipModel; projectId: st
             </span>
           )}
         </div>
-        {app.hosted && (
-          <Link to={appPath(app.name)} search={consoleCheckoutSearch(projectId) as never} className="shrink-0 text-meta font-medium text-primary-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            Open console
-          </Link>
-        )}
+        <div className="flex shrink-0 items-center gap-2">
+          {app.hosted && (
+            <Link to={appPath(app.name)} search={consoleCheckoutSearch(projectId) as never} className="text-meta font-medium text-primary-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              Open console
+            </Link>
+          )}
+          {menu}
+        </div>
       </div>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-meta">
         <dt className="text-muted-foreground">Environments</dt>
@@ -504,8 +515,9 @@ function ProjectWorkspaces({ project }: { project: Project }) {
 
 // ── Settings ────────────────────────────────────────────────────────────────
 
-/** Settings → Projects' controls for this one project, the same components. */
-function ProjectSettings({ project }: { project: Project }) {
+/** Settings → Projects' controls for this one project, the same components, and the apps it holds. */
+function ProjectSettings({ row }: { row: ProjectCatalogRow }) {
+  const project = row.project;
   const navigate = useNavigate();
   const updateProject = useProjectStore((state) => state.updateProject);
   const deleteProject = useProjectStore((state) => state.deleteProject);
@@ -548,6 +560,7 @@ function ProjectSettings({ project }: { project: Project }) {
           onClose={() => setEditing(false)}
         />
       )}
+      <ProjectAppsSection row={row} />
       <ProjectMachines project={project} />
       <ProjectSharingSection project={project} />
       {canSwitchOrg && <ProjectMoveSection project={project} onMove={() => setMoving(true)} />}
