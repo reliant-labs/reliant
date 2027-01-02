@@ -12,6 +12,7 @@ import (
 	"go.temporal.io/sdk/activity"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/groupworkspace"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
@@ -108,15 +109,17 @@ func isGroupChat(chat *db.Chat) bool {
 // chatProjectCheckouts is each of projects' main checkout on the machine
 // selector reaches, in the chat's order; the home project's (homedAt: the
 // primary, unless the turn's thread is at home in another) is primary,
-// already resolved by the caller.
-func chatProjectCheckouts(ctx context.Context, r projectcheckout.Reader, router toolexec.DaemonRouter, projects []chatProject, primary callCheckout, selector *toolexec.DaemonSelector) []callCheckout {
+// already resolved by the caller. A project the chat may not use a machine for
+// (authz.ChatMayUseMachine) has none.
+func chatProjectCheckouts(ctx context.Context, r projectcheckout.Reader, router toolexec.DaemonRouter, chat *db.Chat, projects []chatProject, primary callCheckout, selector *toolexec.DaemonSelector) []callCheckout {
 	out := make([]callCheckout, len(projects))
 	for i, p := range projects {
-		if p.home {
+		switch {
+		case p.home:
 			out[i] = primary
-			continue
+		case authz.ChatMayUseMachine(ctx, chat, p.project) == nil:
+			out[i] = resolveCallCheckout(ctx, r, router, chat.UserID, p.project, selector, true)
 		}
-		out[i] = resolveCallCheckout(ctx, r, router, p.project, selector, true)
 	}
 	return out
 }
@@ -340,14 +343,14 @@ func (k *groupFolderAsk) folderOf(st *reliantv1.GroupFolderStatement) *groupFold
 // the chat's workspace of its primary (its branch workspace, or its main
 // checkout, mainPath) on the machine selector names.
 func (a *ExecuteToolsActivity) ensureChatGroupFolder(ctx context.Context, chat *db.Chat, project *db.Project, selector *toolexec.DaemonSelector, mainPath string) (*groupFolder, error) {
-	if !isGroupChat(chat) || a.machines == nil {
+	if !isGroupChat(chat) || a.machines == nil || authz.ChatMayUseMachine(ctx, chat, project) != nil {
 		return nil, nil
 	}
 	projects := chatProjects(ctx, a.chatProjects, a.rows, chat, project)
 	if len(projects) < 2 {
 		return nil, nil
 	}
-	daemonID, err := toolexec.ResolveDaemonIDForSelector(ctx, a.machines, project.UserID, selector)
+	daemonID, err := toolexec.ResolveDaemonIDForSelector(ctx, a.machines, chat.UserID, selector)
 	if err != nil {
 		if toolexec.GroupWorkspaceUnanswered(err) {
 			return nil, err
@@ -355,8 +358,8 @@ func (a *ExecuteToolsActivity) ensureChatGroupFolder(ctx context.Context, chat *
 		return nil, nil
 	}
 	primary := callCheckout{main: projectcheckout.Target{Path: mainPath}, daemonID: daemonID}
-	checkouts := chatProjectCheckouts(ctx, a.repo, a.machines, projects, primary, selector)
-	return ensureGroupFolder(ctx, a.folderClock, a.machines, chat, project.UserID, selector, projects, checkouts)
+	checkouts := chatProjectCheckouts(ctx, a.repo, a.machines, chat, projects, primary, selector)
+	return ensureGroupFolder(ctx, a.folderClock, a.machines, chat, chat.UserID, selector, projects, checkouts)
 }
 
 // awaitAdvertisedFolder is ensureChatGroupFolder for a batch whose calls were

@@ -86,11 +86,19 @@ type MachineResumeWakeActivity struct {
 	// failedSettle is how long a Failed report must hold before the wake
 	// believes it; zero means machinefailure.Settle. Tests shrink it.
 	failedSettle time.Duration
+	// chatProjects lists the chat's attached projects (runMayUseMachine).
+	chatProjects ChatProjectLister
 }
 
 // NewMachineResumeWakeActivity creates a MachineResumeWakeActivity.
 func NewMachineResumeWakeActivity(repo MachineResumeWakeStore, triggers AttendanceTriggers, rows WorkspaceRows, toolExecutor toolexec.ToolExecutor) *MachineResumeWakeActivity {
 	return &MachineResumeWakeActivity{repo: repo, triggers: triggers, rows: rows, toolExecutor: toolExecutor}
+}
+
+// WithChatProjects lets the check see the chat's attached projects.
+func (a *MachineResumeWakeActivity) WithChatProjects(l ChatProjectLister) *MachineResumeWakeActivity {
+	a.chatProjects = l
+	return a
 }
 
 func (a *MachineResumeWakeActivity) Name() string { return "MachineResumeWake" }
@@ -124,12 +132,18 @@ func (a *MachineResumeWakeActivity) Execute(ctx context.Context, input MachineRe
 	if err != nil {
 		return MachineResumeWakeOutput{}, fmt.Errorf("loading project for the resume wake: %w", err)
 	}
+	if err := runMayUseMachine(ctx, a.chatProjects, a.rows, chat, project); err != nil {
+		if machineCheckFailed(err) {
+			return MachineResumeWakeOutput{}, err
+		}
+		return MachineResumeWakeOutput{Ready: true, NotComing: err.Error()}, nil
+	}
 	remoteExec, ok := a.toolExecutor.(*toolexec.RemoteExecutor)
 	if !ok || remoteExec.DaemonRouter() == nil {
 		return MachineResumeWakeOutput{Ready: true}, nil
 	}
 	router := remoteExec.DaemonRouter()
-	userID := project.UserID
+	userID := chat.UserID
 	exitCtx := context.WithoutCancel(ctx)
 
 	if online, err := router.IsDaemonOnline(ctx, userID, selector); err != nil || online {

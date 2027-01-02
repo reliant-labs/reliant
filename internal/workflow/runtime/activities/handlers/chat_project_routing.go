@@ -110,6 +110,9 @@ type chatProject struct {
 	// unless the call's thread works in a worktree of another of the chat's
 	// projects.
 	home bool
+	// machineErr is why the chat may not use a machine for the project
+	// (authz.ChatMayUseMachine): it has no checkout and no entry to link.
+	machineErr error
 }
 
 // homedAt marks the project homeID as the calls' home: the one an omitted
@@ -150,8 +153,8 @@ func homeValue(projects []chatProject) string {
 // worktreeID, a worktree of one of the chat's projects other than the primary
 // (resolveThreadWorktree resolves spawn(worktree: …) across them, in a group
 // chat and in a chat of attachments alike); nil when that is the primary. A
-// call there runs as that project's owner, so the chat's owner must be one who
-// may work in it (authz.WriteProjectDenial); otherwise the error says why, and
+// call there works in that project, so the chat's owner must be one who may
+// work in it (authz.WriteProjectDenial); otherwise the error says why, and
 // the thread works nowhere else in its place. A worktree or project that is
 // gone is no home; one that could not be read is errThreadHomeUnchecked.
 func threadHome(ctx context.Context, rows projectReader, chat *db.Chat, primary *db.Project, worktreeID string) (*db.Project, error) {
@@ -231,6 +234,11 @@ func chatProjects(ctx context.Context, lister ChatProjectLister, projects projec
 		}
 	}
 	names := make(map[string]int, len(out))
+	for i := range out {
+		if chat != nil {
+			out[i].machineErr = authz.ChatMayUseMachine(ctx, chat, out[i].project)
+		}
+	}
 	for _, p := range out {
 		names[p.project.Name]++
 	}
@@ -419,7 +427,12 @@ func (a *ExecuteToolsActivity) WithChatProjects(l ChatProjectLister) *ExecuteToo
 // branch workspaces per project (chat_project_branches.go) are
 // attachedWorkspace's and primaryWorkspace's.
 func (a *ExecuteToolsActivity) routeCallProject(ctx context.Context, tec *toolExecutionContext) (attached bool, refusal string) {
-	resolved := resolveCallCheckout(ctx, a.repo, a.machines, tec.project, tec.daemonSelector, tec.worktree.Path == "")
+	defer func() {
+		if refusal == "" && tools.NeedsMachine(tec.toolName) {
+			refusal = machineRefusal(ctx, tec.chat, tec.project)
+		}
+	}()
+	resolved := resolveCallCheckout(ctx, a.repo, a.machines, tec.actingUserID(), tec.project, tec.daemonSelector, tec.worktree.Path == "")
 	if !tec.worktreeThreadBound {
 		tec.projectPathOverride = groupRunPath(tec.chat, tec.projectPathOverride, resolved, tec.worktree.Path)
 	}
@@ -452,6 +465,10 @@ func (a *ExecuteToolsActivity) routeCallProject(ctx context.Context, tec *toolEx
 	target, ok := findChatProject(projects, value)
 	if !ok {
 		return false, unknownProjectRefusal(value, projects)
+	}
+	// Before a branch workspace is made for it, whatever the tool.
+	if refusal := machineRefusal(ctx, tec.chat, target.project); refusal != "" {
+		return false, refusal
 	}
 	primary := primaryCheckout()
 	if isGroupChat(tec.chat) && tec.relinkFolder == nil && batchGroupFolderFrom(ctx) != "" {
@@ -516,7 +533,7 @@ func (a *ExecuteToolsActivity) primaryWorkspace(ctx context.Context, tec *toolEx
 	id := wt.ID
 	tec.chat.WorktreeID = &id
 	tec.projectPathOverride = groupRunPath(tec.chat, tec.projectPathOverride, tec.checkout, wt.Path)
-	tec.checkout = resolveCallCheckout(ctx, a.repo, a.machines, tec.project, tec.checkout.pin(tec.daemonSelector), false)
+	tec.checkout = resolveCallCheckout(ctx, a.repo, a.machines, tec.actingUserID(), tec.project, tec.checkout.pin(tec.daemonSelector), false)
 	tec.note = note
 	if note != "" && tec.relinkFolder != nil {
 		tec.relinkFolder(ctx)
@@ -534,7 +551,7 @@ func (a *ExecuteToolsActivity) primaryWorkspace(ctx context.Context, tec *toolEx
 // for an edit whose branch workspace could not be made, or lives on another
 // machine.
 func (a *ExecuteToolsActivity) attachedWorkspace(ctx context.Context, tec *toolExecutionContext, target chatProject, projects []chatProject, primary callCheckout) (callCheckout, *rctx.WorktreeInfo, string) {
-	main := resolveCallCheckout(ctx, a.repo, a.machines, target.project, primary.pin(tec.daemonSelector), true)
+	main := resolveCallCheckout(ctx, a.repo, a.machines, tec.actingUserID(), target.project, primary.pin(tec.daemonSelector), true)
 	branch := target.branch
 	if branch != nil && branch.DeletedAt != nil {
 		// The primary's binding, archived, reached from a thread at home in
@@ -542,7 +559,7 @@ func (a *ExecuteToolsActivity) attachedWorkspace(ctx context.Context, tec *toolE
 		branch = nil
 	}
 	if branch == nil && main.missing == nil && tools.NeedsMachine(tec.toolName) {
-		if refusal := a.attachedFolderMissing(ctx, target, main, primary.pin(tec.daemonSelector)); refusal != "" {
+		if refusal := a.attachedFolderMissing(ctx, tec.actingUserID(), target, main, primary.pin(tec.daemonSelector)); refusal != "" {
 			return main, &rctx.WorktreeInfo{}, refusal
 		}
 	}
@@ -570,7 +587,7 @@ func (a *ExecuteToolsActivity) attachedWorkspace(ctx context.Context, tec *toolE
 		if audience == "" {
 			audience = tec.chat.ID
 		}
-		check := a.ensureChatBranch(ctx, branchCheck{userID: target.project.UserID, selector: main.pin(primary.pin(tec.daemonSelector)), project: target.project, wt: branch, mainPath: main.main.Path, audience: audience})
+		check := a.ensureChatBranch(ctx, branchCheck{userID: tec.actingUserID(), selector: main.pin(primary.pin(tec.daemonSelector)), project: target.project, wt: branch, mainPath: main.main.Path, audience: audience})
 		switch {
 		case check.lost != "" && tools.WorktreeTakesProject(tec.toolName):
 			// The worktree tool acts on the project's worktrees from its

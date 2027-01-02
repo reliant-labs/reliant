@@ -802,9 +802,9 @@ func (w *worktreeTool) projectRepos(ctx context.Context, rc *rctx.ToolContext, p
 		}
 	}
 	if len(repos) > 0 {
-		return repopkg.RefreshFromDaemon(ctx, w.repo, m, project, checkout, repos), nil
+		return repopkg.RefreshFromDaemon(ctx, w.repo, m, m.userID, project, checkout, repos), nil
 	}
-	repos, err := repopkg.AdoptFromDaemon(ctx, w.repo, m, project, checkout)
+	repos, err := repopkg.AdoptFromDaemon(ctx, w.repo, m, m.userID, project, checkout)
 	if err != nil {
 		return nil, fmt.Errorf("could not check the project for git repositories on this run's machine: %w", err)
 	}

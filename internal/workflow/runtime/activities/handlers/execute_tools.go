@@ -311,9 +311,10 @@ func (tec *toolExecutionContext) buildToolRequest() *toolexec.ToolRequest {
 
 // chatID returns the chat ID for status emissions
 // actingUserID is the person a tool call executes as: the user its request
-// carries (buildToolRequest), and the one its run scope is bound to.
+// carries (buildToolRequest), and the one its run scope is bound to. It is the
+// chat's owner (authz.ChatMayUseMachine).
 func (tec *toolExecutionContext) actingUserID() string {
-	return tec.project.UserID
+	return tec.chat.UserID
 }
 
 func (tec *toolExecutionContext) getChatID() string {
@@ -1156,7 +1157,10 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 	// carried from call_llm: the executor's factory has none of its own, and
 	// a worker-local copy is what a restart used to lose.
 	if toolName == tools.ToolSkill && tec.project != nil {
-		skills := a.projectSkills(ctx, tec.project.ID, configMachine(ctx, a.machines, tec.project.UserID, tec.daemonSelector))
+		var skills []cfgpkg.StoredSkill
+		if authz.ChatMayUseMachine(ctx, tec.chat, tec.project) == nil {
+			skills = a.projectSkills(ctx, tec.project.ID, configMachine(ctx, a.machines, tec.actingUserID(), tec.daemonSelector))
+		}
 		ctx = tools.WithSkills(ctx, tools.WithServerSkills(skills, tools.CapabilitiesFrom(ctx)))
 	}
 
