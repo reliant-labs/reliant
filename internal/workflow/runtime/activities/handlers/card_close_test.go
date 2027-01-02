@@ -2,7 +2,6 @@
 package handlers
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"log/slog"
@@ -35,7 +34,7 @@ func TestACardThatCannotBeClosedIsReported(t *testing.T) {
 		"ApprovalResolve": ApprovalResolveInput{ApprovalID: "card-7", Status: "timeout"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			var logs bytes.Buffer
+			var logs syncBuffer
 			prev := slog.Default()
 			slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
 			t.Cleanup(func() { slog.SetDefault(prev) })
