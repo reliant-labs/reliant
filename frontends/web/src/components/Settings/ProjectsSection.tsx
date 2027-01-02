@@ -247,8 +247,8 @@ export function ProjectsSection() {
 
       {editingProject && (
         <EditProjectDialog
-          project={editingProject}
-          orgName={share.orgName(editingProject)}
+          // The list's copy: a share made from the dialog shows in it at once.
+          project={projects.find((candidate) => candidate.id === editingProject.id) ?? editingProject}
           onRename={(name) => updateProject(editingProject.id, { name })}
           onClose={() => setEditingProject(null)}
         />
