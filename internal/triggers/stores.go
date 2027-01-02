@@ -104,6 +104,11 @@ func (s TriggerStores) ListProjectHostedAppLinks(ctx context.Context, projectIDs
 	return s.appLinks.ListProjectHostedAppLinks(ctx, projectIDs)
 }
 
+// OrgAppProject is the project of the org that holds the app, "" for none.
+func (s TriggerStores) OrgAppProject(ctx context.Context, orgID, appName string) (string, error) {
+	return s.appLinks.OrgAppProject(ctx, orgID, appName)
+}
+
 func (s TriggerStores) UpgradeTriggerActivation(ctx context.Context, id, from string, up core.TriggerUpgrade) (bool, error) {
 	return s.triggers.UpgradeTriggerActivation(ctx, id, from, up)
 }
