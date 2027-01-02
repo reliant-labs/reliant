@@ -867,6 +867,196 @@ func TestLoopBudget_CrossesContinueAsNew(t *testing.T) {
 	assert.Equal(t, 1, e2.llmCalls[parent], "the successor holds no turn's outputs, so its loop takes one turn before it ends")
 }
 
+// Two sub-agents that stop on an error in a run that continues as one that
+// resumes stopped agents. Each may make three calls of its own: one has made
+// them all, the other one.
+const stoppedBudgetChatID = "chat-budget-stopped-handover"
+
+var (
+	stoppedBudgetParent = "thread-" + stoppedBudgetChatID
+	spentAgent          = canChildThread("tc-spent")
+	roomyAgent          = canChildThread("tc-roomy")
+)
+
+func newStoppedBudgetEnv(t *testing.T) (*testsuite.TestWorkflowEnvironment, *canSpawnEnv) {
+	t.Helper()
+	var suite temporaltest.WorkflowTestSuite
+	env := suite.NewTestWorkflowEnvironment()
+	e := newBudgetEnv(t, env)
+	env.RegisterActivityWithOptions(func(context.Context, types.LoadPresetParamsInput) (map[string]interface{}, error) {
+		return map[string]interface{}{"max_cost_usd": 0.3}, nil
+	}, activity.RegisterOptions{Name: "LoadPresetParams"})
+	e.turnOutput = costs(0.1)
+	e.scripts[spentAgent] = repeatTurns("s", 10)
+	e.scripts[roomyAgent] = repeatTurns("r", 10)
+	return env, e
+}
+
+// handOverStoppedAgents is the input such a run continues with when a person
+// writes to the sub-agent on thread as it ends.
+func handOverStoppedAgents(t *testing.T, rootCap float64, thread string) WorkflowInput {
+	t.Helper()
+	env, e := newStoppedBudgetEnv(t)
+	e.scripts[stoppedBudgetParent] = spawnTurnOf("tc-spent", "tc-roomy")
+	failCall(env, e, modelCall{roomyAgent, 2})
+	env.RegisterActivityWithOptions(func(_ context.Context, in types.ActivityInput) (map[string]interface{}, error) {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		if in.Runtime.Thread == spentAgent && e.llmCalls[spentAgent] == 3 {
+			return nil, temporal.NewNonRetryableApplicationError("the tools failed", "ToolsError", nil)
+		}
+		return map[string]interface{}{"tool_results": []interface{}{}}, nil
+	}, activity.RegisterOptions{Name: executeToolsActivityName})
+	env.RegisterActivityWithOptions(func(_ context.Context, in map[string]interface{}) (map[string]interface{}, error) {
+		if in["thread"] == stoppedBudgetParent && in["status"] == "completed" {
+			env.SignalWorkflow(ThreadWakeSignalName, ThreadWakeSignal{Thread: thread, FromUser: true})
+		}
+		return map[string]interface{}{"success": true}, nil
+	}, activity.RegisterOptions{Name: "WorkflowStatus"})
+	env.ExecuteWorkflow(DynamicWorkflow, budgetInput(stoppedBudgetChatID, map[string]interface{}{"max_cost_usd": rootCap}))
+
+	carried := carriedInput(t, env)
+	assert.Empty(t, carried.Resume.Budgets, "only the stopped agents' own cross")
+	used := map[string]int64{}
+	for _, h := range append(append([]SpawnHandoff{}, carried.Resume.ResumeStopped...), carried.Resume.StoppedSpawns...) {
+		require.Len(t, h.OwnBudgets, 1, h.ChildThread)
+		used[h.ChildThread] = h.OwnBudgets[0].CostNanos
+	}
+	require.Equal(t, map[string]int64{spentAgent: 3e8, roomyAgent: 1e8}, used)
+	require.Len(t, carried.Resume.ResumeStopped, 1)
+	require.Equal(t, thread, carried.Resume.ResumeStopped[0].ChildThread)
+	return carried
+}
+
+// beforeStoppedAgentsKeptBudgets runs env as a history recorded before
+// stoppedAgentKeepsBudgetChangeID. Called last: nothing registers after a mock.
+func beforeStoppedAgentsKeptBudgets(env *testsuite.TestWorkflowEnvironment) {
+	env.OnGetVersion(stoppedAgentKeepsBudgetChangeID, workflow.DefaultVersion, workflow.Version(1)).Return(workflow.DefaultVersion)
+}
+
+// A stopped sub-agent takes its own budget along when the run continues as one
+// that resumes stopped agents: what is left of it holds there as it did before.
+func TestLoopBudget_StoppedSubAgentTakesItsBudgetAlong(t *testing.T) {
+	t.Parallel()
+	wake := func(sig ThreadWakeSignal) func(*testsuite.TestWorkflowEnvironment) {
+		return func(env *testsuite.TestWorkflowEnvironment) { env.SignalWorkflow(ThreadWakeSignalName, sig) }
+	}
+	own := func(thread string) func(*testsuite.TestWorkflowEnvironment) {
+		return wake(ThreadWakeSignal{Thread: thread, KeepsRunIdentity: true, FromOwnAgent: true})
+	}
+	resume := func(env *testsuite.TestWorkflowEnvironment) {
+		env.SignalWorkflow(CapacityWakeSignalName, CapacityWakeSignal{AllStopped: true})
+	}
+	for name, tc := range map[string]struct {
+		resumed      string                                   // by the run it continues as, when it starts
+		then         func(*testsuite.TestWorkflowEnvironment) // while that one is in its first call
+		again        bool                                     // its parent then resumes the one with none left
+		old, unknown bool                                     // recorded before; the input names no own budgets
+		spent, roomy int                                      // calls there
+	}{
+		"one with room goes on with what is left":        {resumed: roomyAgent, roomy: 2},
+		"one with none left gets one turn for a person":  {resumed: spentAgent, spent: 1},
+		"a person writes to the one with none left":      {resumed: roomyAgent, then: wake(ThreadWakeSignal{Thread: spentAgent, FromUser: true}), spent: 1, roomy: 2},
+		"a person resumes the chat":                      {resumed: roomyAgent, then: resume, spent: 1, roomy: 2},
+		"a person writes to another agent":               {resumed: roomyAgent, then: wake(ThreadWakeSignal{Thread: stoppedBudgetParent, FromUser: true}), roomy: 2},
+		"a person writes to another, one with room left": {resumed: spentAgent, then: wake(ThreadWakeSignal{Thread: stoppedBudgetParent, FromUser: true}), spent: 1, roomy: 2},
+		"an own agent writes to the one with none left":  {resumed: roomyAgent, then: own(spentAgent), roomy: 2},
+		"an own agent writes to the one with room":       {resumed: spentAgent, then: own(roomyAgent), spent: 1, roomy: 2},
+		"its parent starts it again":                     {resumed: roomyAgent, again: true, spent: 3, roomy: 2},
+		"no own budgets in the input":                    {resumed: spentAgent, unknown: true, spent: 3},
+		"recorded before, one with room":                 {resumed: roomyAgent, old: true, roomy: 3},
+		"recorded before, one with none left":            {resumed: spentAgent, old: true, spent: 3},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			carried := handOverStoppedAgents(t, 0, tc.resumed)
+			if tc.unknown {
+				for _, hs := range [][]SpawnHandoff{carried.Resume.ResumeStopped, carried.Resume.StoppedSpawns} {
+					for i := range hs {
+						hs[i].OwnBudgets = nil
+					}
+				}
+			}
+			env, e := newStoppedBudgetEnv(t)
+			if tc.again {
+				e.scripts[stoppedBudgetParent] = []scriptedToolCallsResponse{{toolCalls: []map[string]interface{}{{
+					"id": "tc-again", "name": "spawn", "input": fmt.Sprintf(`{"agent_id": %q, "prompt": "go on", "preset": "general"}`, spentAgent),
+				}}}}
+			}
+			e.onLLM = func(thread string, n int) {
+				if thread == tc.resumed && n == 1 && tc.then != nil {
+					tc.then(env)
+				}
+			}
+			if tc.old {
+				beforeStoppedAgentsKeptBudgets(env)
+			}
+			env.ExecuteWorkflow(DynamicWorkflow, carried)
+
+			budgetOutputs(t, env)
+			assert.Equal(t, tc.spent, e.llmCalls[spentAgent], "the one with none left")
+			assert.Equal(t, tc.roomy, e.llmCalls[roomyAgent], "the one with room")
+		})
+	}
+}
+
+// What it uses there still counts where that run has it run, also when nothing
+// above it set a budget before.
+func TestLoopBudget_StoppedSubAgentCountsInTheNextRun(t *testing.T) {
+	t.Parallel()
+	for name, rootCap := range map[string]float64{"the run had a budget": 5, "the run had none": 0} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			carried := handOverStoppedAgents(t, rootCap, roomyAgent)
+			carried.Inputs["max_cost_usd"] = 0.2
+			env, e := newStoppedBudgetEnv(t)
+			e.scripts[stoppedBudgetParent] = repeatTurns("p", 5)
+			env.ExecuteWorkflow(DynamicWorkflow, carried)
+
+			out := budgetOutputs(t, env)
+			assert.Equal(t, map[string]int{roomyAgent: 2, stoppedBudgetParent: 1}, e.llmCalls)
+			assert.Equal(t, "the agent has spent $0.30 of its $0.20 budget", out["message"])
+		})
+	}
+}
+
+// A continue-as-new after that one carries each budget once, and it holds.
+func TestLoopBudget_StoppedSubAgentsBudgetCrossesTwice(t *testing.T) {
+	// Not parallel: the pressure is set for the chat.
+	first := handOverStoppedAgents(t, 0, roomyAgent)
+	pressure := newPressureDial(historyPressureNone)
+	forcePressure(t, stoppedBudgetChatID, pressure.get)
+	env2, e2 := newStoppedBudgetEnv(t)
+	e2.onLLM = func(thread string, n int) {
+		if thread == roomyAgent {
+			pressure.set(historyPressureSoft)
+		}
+	}
+	env2.ExecuteWorkflow(DynamicWorkflow, first)
+	second := carriedInput(t, env2)
+	require.Equal(t, 1, e2.llmCalls[roomyAgent])
+
+	used := map[string]int64{}
+	for _, b := range second.Resume.Budgets {
+		used[b.Thread] += b.CostNanos
+	}
+	assert.Equal(t, map[string]int64{spentAgent: 3e8, roomyAgent: 2e8}, used)
+	require.Len(t, second.Resume.StoppedSpawns, 1)
+	assert.Empty(t, second.Resume.StoppedSpawns[0].OwnBudgets)
+
+	pressure.set(historyPressureNone)
+	env3, e3 := newStoppedBudgetEnv(t)
+	e3.onLLM = func(thread string, n int) {
+		if thread == roomyAgent && n == 1 {
+			env3.SignalWorkflow(ThreadWakeSignalName, ThreadWakeSignal{Thread: spentAgent, KeepsRunIdentity: true, FromOwnAgent: true})
+		}
+	}
+	env3.ExecuteWorkflow(DynamicWorkflow, second)
+	budgetOutputs(t, env3)
+	assert.Equal(t, 1, e3.llmCalls[roomyAgent])
+	assert.Zero(t, e3.llmCalls[spentAgent])
+}
+
 // A message from one of the run's own agents does not buy a run whose budget is
 // used up another one. Anyone else's does, as a message sent after it ended.
 func TestLoopBudget_OwnAgentsCannotRestartIt(t *testing.T) {
@@ -947,30 +1137,43 @@ const budgetProbeName = "loop-budget-probe"
 // is a worker that does not know the field: it ran all five.
 func budgetProbe(budgeted bool) func(workflow.Context) (int, error) {
 	return func(ctx workflow.Context) (int, error) {
-		loop := &reliantv1.LoopArgs{
-			While: &reliantv1.DirectCelBool{Expr: "iter.iteration < 5"},
-			Inline: &reliantv1.Workflow{Name: "body", Entry: []string{"tools"}, Nodes: []*reliantv1.Node{{
-				Id: "tools", Type: model.NodeTypeExecuteTools, Args: &reliantv1.Node_ExecuteTools{ExecuteTools: &reliantv1.ExecuteToolsArgs{
-					ResolvedToolCalls: []*reliantv1.ToolCallMsg{{Id: "tc", Name: "view", Input: "{}"}},
-				}},
-			}}},
-		}
-		if budgeted {
-			loop.Budget = &reliantv1.LoopBudget{MaxToolCalls: &reliantv1.CelInt{Value: &reliantv1.CelInt_Literal{Literal: 2}}}
-		}
-		exec, err := NewInlineLoopExecutor(ctx, "wf", "chat", "probe", map[string]interface{}{}, map[string]interface{}{}, &ChildWorkflowTracker{},
-			&core.TriggeredNode{Node: &reliantv1.Node{Id: "loop", Type: model.NodeTypeLoop, Args: &reliantv1.Node_Loop{Loop: loop}}})
-		if err != nil {
-			return 0, err
-		}
-		out, err := exec.WithExecContext(NewExecutionContext("wf", "chat", "probe", "agent")).
-			WithInvocationContract(core.SubWorkflowContract{LoadStrategy: core.LoadStrategyInlineEmbedded, WorkflowIdentity: "body", InputPolicy: core.InputPolicyInlineInheritParentInputs}).
-			WithPauseController(&PauseController{}).Execute()
-		if err != nil {
-			return 0, err
-		}
-		return int(out.GetIterations()), nil
+		return runBudgetProbeLoop(ctx, &ChildWorkflowTracker{}, "probe", budgeted)
 	}
+}
+
+func runBudgetProbeLoop(ctx workflow.Context, tracker *ChildWorkflowTracker, thread string, budgeted bool) (int, error) {
+	loop := &reliantv1.LoopArgs{
+		While: &reliantv1.DirectCelBool{Expr: "iter.iteration < 5"},
+		Inline: &reliantv1.Workflow{Name: "body", Entry: []string{"tools"}, Nodes: []*reliantv1.Node{{
+			Id: "tools", Type: model.NodeTypeExecuteTools, Args: &reliantv1.Node_ExecuteTools{ExecuteTools: &reliantv1.ExecuteToolsArgs{
+				ResolvedToolCalls: []*reliantv1.ToolCallMsg{{Id: "tc", Name: "view", Input: "{}"}},
+			}},
+		}}},
+	}
+	if budgeted {
+		loop.Budget = &reliantv1.LoopBudget{MaxToolCalls: &reliantv1.CelInt{Value: &reliantv1.CelInt_Literal{Literal: 2}}}
+	}
+	exec, err := NewInlineLoopExecutor(ctx, "wf", "chat", thread, map[string]interface{}{}, map[string]interface{}{}, tracker,
+		&core.TriggeredNode{Node: &reliantv1.Node{Id: "loop", Type: model.NodeTypeLoop, Args: &reliantv1.Node_Loop{Loop: loop}}})
+	if err != nil {
+		return 0, err
+	}
+	out, err := exec.WithExecContext(NewExecutionContext("wf", "chat", thread, "agent")).
+		WithInvocationContract(core.SubWorkflowContract{LoadStrategy: core.LoadStrategyInlineEmbedded, WorkflowIdentity: "body", InputPolicy: core.InputPolicyInlineInheritParentInputs}).
+		WithPauseController(&PauseController{}).Execute()
+	if err != nil {
+		return 0, err
+	}
+	return int(out.GetIterations()), nil
+}
+
+// registerBudgetProbeTools settles the probe's one tool call a turn.
+func registerBudgetProbeTools(w worker.Worker) {
+	w.RegisterActivityWithOptions(func(context.Context) (map[string]interface{}, error) {
+		return map[string]interface{}{"tool_results": []interface{}{map[string]interface{}{
+			"tool_call_id": "tc", "name": "view", "content": "ok", "is_error": false,
+		}}}, nil
+	}, activity.RegisterOptions{Name: executeToolsActivityName})
 }
 
 func TestLoopBudgetReplay(t *testing.T) {
@@ -986,11 +1189,7 @@ func TestLoopBudgetReplay(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			w := worker.New(s.client, tc.queue, temporaltest.WorkerOptions(worker.Options{}))
 			w.RegisterWorkflowWithOptions(budgetProbe(tc.recorded), workflow.RegisterOptions{Name: budgetProbeName})
-			w.RegisterActivityWithOptions(func(context.Context) (map[string]interface{}, error) {
-				return map[string]interface{}{"tool_results": []interface{}{map[string]interface{}{
-					"tool_call_id": "tc", "name": "view", "content": "ok", "is_error": false,
-				}}}, nil
-			}, activity.RegisterOptions{Name: executeToolsActivityName})
+			registerBudgetProbeTools(w)
 			require.NoError(t, w.Start())
 			defer w.Stop()
 			run, err := s.client.ExecuteWorkflow(context.Background(), client.StartWorkflowOptions{
@@ -1004,6 +1203,65 @@ func TestLoopBudgetReplay(t *testing.T) {
 			r := worker.NewWorkflowReplayer()
 			r.RegisterWorkflowWithOptions(budgetProbe(true), workflow.RegisterOptions{Name: budgetProbeName})
 			require.NoError(t, r.ReplayWorkflowHistory(tlog.NewStructuredLogger(slog.New(slog.NewTextHandler(io.Discard, nil))), s.history(run.GetID(), run.GetRunID())))
+		})
+	}
+}
+
+const stoppedBudgetProbeName = "stopped-agent-budget-probe"
+
+// stoppedBudgetProbe runs the loop of a sub-agent its predecessor left stopped.
+// known false is a worker that does not know SpawnHandoff.OwnBudgets: decoding
+// the input dropped them.
+func stoppedBudgetProbe(known bool) func(workflow.Context, SpawnHandoff) (int, error) {
+	return func(ctx workflow.Context, h SpawnHandoff) (int, error) {
+		if !known {
+			h.OwnBudgets = nil
+		}
+		tracker := &ChildWorkflowTracker{}
+		tracker.seedStoppedSpawns(ctx, []SpawnHandoff{h})
+		return runBudgetProbeLoop(withBudgetSpawn(ctx, h.ToolCallID), tracker, h.ChildThread, true)
+	}
+}
+
+// A history of a worker that did not know the field replays, whether or not its
+// input holds it. The marker is recorded only where it does.
+func TestStoppedAgentKeepsBudgetReplay(t *testing.T) {
+	s := startCANProbeServer(t)
+	for name, tc := range map[string]struct {
+		known   bool
+		with    bool // the input holds its own budget, one of two calls used
+		want    int  // turns, a call each
+		markers int
+	}{
+		"recorded before, without":  {want: 2},
+		"recorded before, with one": {with: true, want: 2},
+		"recorded now, without":     {known: true, want: 2},
+		"recorded now, with one":    {known: true, with: true, want: 1, markers: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := SpawnHandoff{ToolCallID: "tc-agent", ChildThread: "agent", ParentThread: "root"}
+			if tc.with {
+				h.OwnBudgets = []LoopBudgetState{{Key: "agent/loop", Thread: "agent", MaxToolCalls: 2, ToolCalls: 1, Spawn: "tc-agent"}}
+			}
+			queue := "stopped-budget-" + strings.ReplaceAll(name, " ", "-")
+			w := worker.New(s.client, queue, temporaltest.WorkerOptions(worker.Options{}))
+			w.RegisterWorkflowWithOptions(stoppedBudgetProbe(tc.known), workflow.RegisterOptions{Name: stoppedBudgetProbeName})
+			registerBudgetProbeTools(w)
+			require.NoError(t, w.Start())
+			defer w.Stop()
+			run, err := s.client.ExecuteWorkflow(context.Background(), client.StartWorkflowOptions{
+				ID: queue, TaskQueue: queue, WorkflowExecutionTimeout: time.Minute,
+			}, stoppedBudgetProbeName, h)
+			require.NoError(t, err)
+			var got int
+			require.NoError(t, run.Get(context.Background(), &got))
+			require.Equal(t, tc.want, got)
+
+			history := s.history(run.GetID(), run.GetRunID())
+			require.Equal(t, tc.markers, changeMarkers(history, stoppedAgentKeepsBudgetChangeID))
+			r := worker.NewWorkflowReplayer()
+			r.RegisterWorkflowWithOptions(stoppedBudgetProbe(true), workflow.RegisterOptions{Name: stoppedBudgetProbeName})
+			require.NoError(t, r.ReplayWorkflowHistory(tlog.NewStructuredLogger(slog.New(slog.NewTextHandler(io.Discard, nil))), history))
 		})
 	}
 }

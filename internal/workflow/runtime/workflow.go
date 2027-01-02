@@ -241,6 +241,11 @@ type SpawnHandoff struct {
 	// Budget is the Key of the innermost loop budget the spawn runs under
 	// (loop_budget.go), so what it uses after a relaunch still counts there.
 	Budget string `json:"budget,omitempty"`
+	// OwnBudgets are the budgets a stopped sub-agent set itself, with what each
+	// has used. Filled only where its run continues as one that resumes stopped
+	// agents (stoppedAgentsSuccessorInput): a continue-as-new mid-run carries
+	// them in ResumeInput.Budgets.
+	OwnBudgets []LoopBudgetState `json:"own_budgets,omitempty"`
 }
 
 // ChatContext provides chat-level data for CEL evaluation (chat.id)
@@ -1205,7 +1210,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 		}
 		// Likewise the sub-agents that stopped on a failure, which a message
 		// can still resume, and the params the user set on single threads.
-		childTracker.seedStoppedSpawns(input.Resume.StoppedSpawns)
+		childTracker.seedStoppedSpawns(ctx, input.Resume.StoppedSpawns)
 		childTracker.seedThreadInputOverrides(input.Resume.ThreadInputs)
 		childTracker.seedBudgets(input.Resume.Budgets)
 	}
@@ -2384,7 +2389,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// run started (ResumeInput.ResumeStopped), after the live ones, so an
 	// agent whose parent was carried live finds it running.
 	if input.Resume != nil && len(input.Resume.ResumeStopped) > 0 {
-		childTracker.seedStoppedSpawns(input.Resume.ResumeStopped)
+		childTracker.seedStoppedSpawns(ctx, input.Resume.ResumeStopped)
 		for _, stopped := range input.Resume.ResumeStopped {
 			childTracker.resumeStopped(ctx, stopped.ChildThread)
 		}

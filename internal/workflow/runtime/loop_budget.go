@@ -41,7 +41,8 @@ import (
 //
 // Within a run, a sub-agent's own budget lasts until it has finished: when its
 // loop runs again, for a message, after a passing error or because it is resumed
-// after a failure, it goes on with what is left of it.
+// after a failure, it goes on with what is left of it. One that has stopped takes
+// it along when the run continues as one that resumes stopped agents.
 
 // loopBudgetChangeID gates enforcing a loop's budget (workflow.GetVersion),
 // asked once when a loop that sets one starts: a run recorded by a worker that
@@ -52,6 +53,12 @@ const loopBudgetChangeID = "loop-budget"
 // on a used-up budget (workflow.GetVersion), asked only where it changes what
 // the run does: a history recorded before it replays as it was.
 const budgetHoldsForRestartsChangeID = "budget-holds-for-restarts"
+
+// stoppedAgentKeepsBudgetChangeID gates a run taking over the budgets its
+// predecessor's stopped sub-agents set themselves (workflow.GetVersion), asked
+// only where there are any (SpawnHandoff.OwnBudgets). A worker that predates the
+// field ignores it, and the history it records replays as it was.
+const stoppedAgentKeepsBudgetChangeID = "stopped-agent-keeps-own-budget"
 
 func budgetHoldsForRestarts(ctx workflow.Context) bool {
 	return workflow.GetVersion(ctx, budgetHoldsForRestartsChangeID, workflow.DefaultVersion, 1) != workflow.DefaultVersion
@@ -616,6 +623,36 @@ func (t *ChildWorkflowTracker) seedBudgets(states []LoopBudgetState) {
 			m.parent = &budgetScope{find: func() *budgetMeter { return t.budgetNamed(state.Parent) }}
 		}
 		t.budgets = append(t.budgets, m)
+	}
+}
+
+// withOwnBudgets is handoffs, each with the budgets that stopped sub-agent set
+// itself. A run's own record of its agents stays as it is.
+func (t *ChildWorkflowTracker) withOwnBudgets(handoffs []SpawnHandoff) []SpawnHandoff {
+	out := slices.Clone(handoffs)
+	for i := range out {
+		for _, m := range t.spawnBudgets(out[i].ToolCallID) {
+			out[i].OwnBudgets = append(out[i].OwnBudgets, m.LoopBudgetState)
+		}
+	}
+	return out
+}
+
+// seedOwnBudgets restores the budgets the stopped sub-agent h set itself. What
+// it uses also counts where this run has it run (spawnBudgetScope).
+func (t *ChildWorkflowTracker) seedOwnBudgets(ctx workflow.Context, h SpawnHandoff) {
+	if len(h.OwnBudgets) == 0 ||
+		workflow.GetVersion(ctx, stoppedAgentKeepsBudgetChangeID, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
+		return
+	}
+	above := t.spawnBudgetScope(h)
+	for _, state := range h.OwnBudgets {
+		t.budgets = append(t.budgets, &budgetMeter{LoopBudgetState: state, parent: &budgetScope{find: func() *budgetMeter {
+			if m := t.budgetNamed(state.Parent); m != nil {
+				return m
+			}
+			return above.current()
+		}}})
 	}
 }
 
