@@ -1,22 +1,21 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * A GROUP IS A SCOPE (project groups, owner 2026-11-29):
+ * A FOLDER IS A SCOPE (folders, owner 2026-11-29):
  *
  *   - `?group=<id>` shows the group's projects as several, so every page
  *     across several (useShellSeveralApps: the aggregate Overview, Services, …)
  *     shows the group; `?tag=` shows the projects carrying it;
  *   - `?projects=<id>` beside it is one project zoomed into, the group kept;
- *   - who may edit: Edit group shows only for a group the viewer may edit
- *     (ProjectGroup.can_edit), and only an org owner or admin may share one
- *     with the org;
- *   - another surface's "+ New group" opens the editor (reliant:open-group-editor).
+ *   - the page bar of a folder has Share and Edit folder, which shows where
+ *     the editor has something for the viewer (useCanEditFolder);
+ *   - another surface's "+ New folder" opens the editor (reliant:open-group-editor).
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render as rtlRender, renderHook, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { ObsReadOnlyProvider } from "@/components/Forge/Observability/obsReadOnly";
 import { requestGroupEditor } from "@/lib/groupEditorRequest";
@@ -27,7 +26,7 @@ import type { Project } from "@/store/projectStore";
 
 const state = vi.hoisted(() => ({
   groups: [] as ScopeGroup[],
-  admin: false,
+  own: [] as Project[],
   navigate: vi.fn(),
   chat: undefined as { id: string; projectId: string; projectGroupId?: string } | undefined,
 }));
@@ -52,6 +51,8 @@ const catalog: ProjectCatalog = {
 };
 
 const group = (fields: Partial<ScopeGroup> & Pick<ScopeGroup, "id" | "name">): ScopeGroup => ({
+  orgId: "org",
+  createdBy: "me",
   visibility: "org",
   membership: "explicit",
   tagRule: [],
@@ -64,9 +65,24 @@ vi.mock("../../../Projects/ProjectSelector", () => ({ useSelectorCatalog: () => 
 vi.mock("@/hooks/project-group-queries", () => ({
   useProjectGroups: () => ({ groups: state.groups, available: true }),
   useProjectTagCounts: () => undefined,
-  useIsOrgAdmin: () => state.admin,
 }));
-vi.mock("@/hooks/useOrgs", () => ({ useActiveOrg: () => ({ active: { id: "org", name: "Acme", role: state.admin ? "admin" : "member" } }) }));
+vi.mock("@/hooks/useOrgs", () => ({ useActiveOrg: () => ({ active: { id: "org", name: "Acme", role: "member" }, orgs: [{ id: "org", name: "Acme" }] }) }));
+vi.mock("@/services/controlPlane/config", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/controlPlane/config")>()),
+  hasControlPlane: true,
+}));
+vi.mock("@/hooks/project-queries", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/project-queries")>()),
+  useProjects: () => ({ projects: state.own, isLoading: false, error: null, refetch: vi.fn() }),
+}));
+// The blended Overview has its own tests (BlendedOverview.test.tsx): here, what the Home puts in its header.
+vi.mock("../../../Forge/Workloads/blend/BlendedOverview", () => ({
+  BlendedOverviewPage: ({ headerActions }: { headerActions?: ReactNode }) => <div data-testid="blended-overview">{headerActions}</div>,
+}));
+// The Share dialog has its own tests (folders.test.tsx): here, what opens it.
+vi.mock("../../../Sharing/ShareDialog", () => ({
+  ShareDialog: ({ target }: { target: { group?: { id: string } } }) => <div data-testid="share-dialog" data-folder={target.group?.id} />,
+}));
 vi.mock("@/hooks/project-group-service-hooks_gen", () => {
   const mutation = () => ({ mutate: vi.fn(), isPending: false, error: null });
   return { useCreateProjectGroup: mutation, useUpdateProjectGroup: mutation, useDeleteProjectGroup: mutation };
@@ -81,11 +97,13 @@ vi.mock("@/hooks/sidebar-project-queries", async (importOriginal) => ({
 }));
 
 const { useShellProject, usePublishShellScope } = await import("../../sidebar/shellProject");
+const { ProjectsOverview } = await import("../../../Forge/Console/ProjectsOverview");
 const { useShellSeveralApps } = await import("../../../Forge/Console/severalProjects");
 const { resetShellScopeForTests, useShellChatScope } = await import("@/lib/urlState/shellScopeStore");
 const { ScopeSwitcherPanel } = await import("../ScopeSwitcher");
 const { useScopeActions } = await import("../scopeActions");
 const { GroupEditActions } = await import("../GroupEditActions");
+const { ScopeBreadcrumb } = await import("../ScopeBreadcrumb");
 const { GroupEditor, GroupEditorDialog } = await import("../GroupEditor");
 const { closeGroupEditor, useGroupEditorStore } = await import("../groupEditorStore");
 
@@ -106,7 +124,7 @@ function useShellAndPage(search: Record<string, unknown>) {
 
 beforeEach(() => {
   state.groups = [platform];
-  state.admin = false;
+  state.own = [];
   state.chat = undefined;
   resetShellScopeForTests();
 });
@@ -142,7 +160,7 @@ describe("adding a project from the scope switcher", () => {
   });
 });
 
-describe("a group scope", () => {
+describe("a folder scope", () => {
   it("opens a project's service destination without a lens", () => {
     const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
     const { result } = renderHook(() => useScopeActions("/forge/p/forge/services"), {
@@ -163,15 +181,15 @@ describe("a group scope", () => {
     expect(result.current.chatScope).toBe("projects:");
   });
 
-  it("lets an org with no groups create its first from the switcher", () => {
+  it("lets an org with no folders create its first from the switcher", () => {
     state.groups = [];
     render(<ScopeSwitcherPanel pathname="/" onClose={() => {}} />);
-    expect(screen.getByText("Groups")).toBeInTheDocument();
+    expect(screen.getByText("Folders")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("scope-new-group"));
     expect(useGroupEditorStore.getState().target).toMatchObject({ mode: "new" });
   });
 
-  it("shows the group's projects as several, and feeds the pages across them", () => {
+  it("shows the folder's projects as several, and feeds the pages across them", () => {
     const { result } = renderHook(() => useShellAndPage({ group: "g-platform" }));
     expect(result.current.shell.mode).toBe("many");
     expect(result.current.shell.ids).toEqual(["forge", "reliant", "control-plane"]);
@@ -197,7 +215,7 @@ describe("a group scope", () => {
     expect(result.current.shell.ids).toEqual(["forge", "reliant", "control-plane"]);
   });
 
-  it("?projects=<id> beside it is one project zoomed into, the group kept for the way back", () => {
+  it("?projects=<id> beside it is one project zoomed into, the folder kept for the way back", () => {
     const { result } = renderHook(() => useShellAndPage({ group: "g-platform", projects: "control-plane" }));
     expect(result.current.shell.mode).toBe("one");
     expect(result.current.shell.projectId).toBe("control-plane");
@@ -212,7 +230,7 @@ describe("a group scope", () => {
   });
 });
 
-describe("a group chat lives under its group (owner, 2026-12-16)", () => {
+describe("a folder chat lives under its folder (owner, 2026-12-16)", () => {
   /** The nav on a chat's page. */
   function onChat(search: Record<string, unknown> = {}) {
     return renderHook(() => {
@@ -222,7 +240,7 @@ describe("a group chat lives under its group (owner, 2026-12-16)", () => {
     }).result;
   }
 
-  it("opening it shows its group's lens, not its primary project", () => {
+  it("opening it shows its folder's lens, not its primary project", () => {
     state.chat = { id: "chat-g", projectId: "control-plane", projectGroupId: "g-platform" };
     const result = onChat();
     expect(result.current.shell.mode).toBe("many");
@@ -239,7 +257,7 @@ describe("a group chat lives under its group (owner, 2026-12-16)", () => {
     expect(result.current.shell.lens).toBeNull();
   });
 
-  it("a group the viewer no longer sees falls back to the primary project", () => {
+  it("a folder the viewer no longer sees falls back to the primary project", () => {
     state.chat = { id: "chat-g", projectId: "control-plane", projectGroupId: "g-deleted" };
     const result = onChat();
     expect(result.current.shell.mode).toBe("one");
@@ -259,7 +277,7 @@ describe("a group chat lives under its group (owner, 2026-12-16)", () => {
 });
 
 describe("the switcher's needs-you dots", () => {
-  it("counts a group chat toward its group, never its primary project", async () => {
+  it("counts a folder chat toward its folder, never its primary project", async () => {
     const { chatKeys } = await import("@/hooks/chat-queries");
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false } } });
     const waiting = (id: string, projectId: string, projectGroupId?: string) => ({
@@ -288,45 +306,63 @@ describe("the switcher's needs-you dots", () => {
   });
 });
 
-describe("who may edit a group", () => {
-  function onGroup(canEdit: boolean) {
-    state.groups = [{ ...platform, canEdit }];
+describe("a folder's page bar", () => {
+  function onFolder(fields: Partial<ScopeGroup>) {
+    state.groups = [{ ...platform, ...fields }];
     renderHook(() => useShellAndPage({ group: "g-platform" }));
     return render(<GroupEditActions />);
   }
 
-  it("Edit group shows for a group the viewer may edit", () => {
-    onGroup(true);
-    fireEvent.click(screen.getByTestId("scope-edit-group"));
+  it("has Share, which opens the Share dialog on the folder", () => {
+    onFolder({});
+    fireEvent.click(screen.getByRole("button", { name: "Share Platform" }));
+    expect(screen.getByTestId("share-dialog")).toHaveAttribute("data-folder", "g-platform");
+  });
+
+  it("has Share in the folder's own menu too, where a phone's bar has no room for the button", () => {
+    renderHook(() => useShellAndPage({ group: "g-platform" }));
+    render(<ScopeBreadcrumb app="forge" page={{ kind: "overview" }} env="prod" crumbs={[]} across pathname="/forge/p/forge" />);
+    fireEvent.click(screen.getByTestId("scope-crumb-lens"));
+    fireEvent.click(screen.getByTestId("scope-crumb-share-group"));
+    expect(screen.getByTestId("share-dialog")).toHaveAttribute("data-folder", "g-platform");
+  });
+
+  it("shows Edit folder to someone who may rename it", () => {
+    onFolder({ canEdit: true });
+    fireEvent.click(screen.getByRole("button", { name: "Edit folder" }));
     expect(useGroupEditorStore.getState().target).toMatchObject({ mode: "edit", group: { id: "g-platform" } });
   });
 
-  it("and is hidden for one they may not", () => {
-    onGroup(false);
+  it("shows it to someone who may not, while they have projects of their own to add", () => {
+    state.own = [{ ...row("forge").project, org_id: "org" } as Project];
+    onFolder({ canEdit: false });
+    expect(screen.getByTestId("scope-edit-group")).toBeInTheDocument();
+  });
+
+  it("and hides it from someone with none", () => {
+    onFolder({ canEdit: false });
     expect(screen.queryByTestId("scope-edit-group")).toBeNull();
+    expect(screen.getByTestId("scope-share-group")).toBeInTheDocument();
   });
 
-  it("only an org owner or admin may share a group with the org", () => {
-    state.admin = false;
-    const { unmount } = render(<GroupEditorDialog group={null} onClose={() => {}} />);
-    expect(screen.getByTestId("group-editor-visibility-org").querySelector("input")).toBeDisabled();
-    expect(screen.getByTestId("group-editor-visibility-org")).toHaveTextContent("Only an org owner or admin");
-    unmount();
-    state.admin = true;
-    render(<GroupEditorDialog group={null} onClose={() => {}} />);
-    expect(screen.getByTestId("group-editor-visibility-org").querySelector("input")).toBeEnabled();
+  it("is on the Projects page's Home of a folder too", () => {
+    renderHook(() => useShellAndPage({ group: "g-platform" }));
+    render(<ProjectsOverview />);
+    const home = screen.getByTestId("blended-overview");
+    expect(home).toContainElement(screen.getByRole("button", { name: "Share Platform" }));
+    expect(home).toContainElement(screen.getByRole("button", { name: "Edit folder" }));
   });
 
-  it("says what is missing when the person tries to save an empty group", () => {
+  it("says what is missing when the person tries to save an empty folder", () => {
     render(<GroupEditorDialog group={null} onClose={() => {}} />);
-    expect(screen.queryByText("Give the group a name.")).toBeNull();
+    expect(screen.queryByText("Give the folder a name.")).toBeNull();
     fireEvent.click(screen.getByTestId("group-editor-save"));
-    expect(screen.getByText("Give the group a name.")).toBeInTheDocument();
+    expect(screen.getByText("Give the folder a name.")).toBeInTheDocument();
     expect(screen.getByText("Pick at least one project.")).toBeInTheDocument();
   });
 });
 
-describe("another surface's + New group", () => {
+describe("another surface's + New folder", () => {
   it("opens the mounted editor, which answers the request", () => {
     render(<GroupEditor />);
     const onCreated = vi.fn();
