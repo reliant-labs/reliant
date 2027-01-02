@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Reliant Labs
-package cmd
+package usercmd
 
 import (
 	"testing"

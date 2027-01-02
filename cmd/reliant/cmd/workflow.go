@@ -384,7 +384,7 @@ format, exit codes, and --hook).`,
 			// needed.
 			daemonID := ""
 			if daemon != "" {
-				if daemonID, err = resolveTriggerDaemon(cmd.Context(), newDaemonRegistryClient(conn), daemon); err != nil {
+				if daemonID, err = usercmd.ResolveTriggerDaemon(cmd.Context(), usercmd.NewDaemonRegistryClient(conn), daemon); err != nil {
 					return err
 				}
 			}
@@ -411,7 +411,7 @@ format, exit codes, and --hook).`,
 				return fmt.Errorf("a project is required — pass --project-id or --project-path")
 			}
 
-			workflowRef := normalizeRunWorkflowRef(workflowName)
+			workflowRef := usercmd.NormalizeRunWorkflowRef(workflowName)
 
 			// Build input map: --input flags then --input-file overlay.
 			// Each value is read as the type the workflow declares for it,
@@ -548,20 +548,6 @@ format, exit codes, and --hook).`,
 // (e.g. `-i message=…` on a workflow that declares no `message` input), so
 // they are stripped when building workflow_params.
 var reservedMessageKeys = map[string]bool{"message": true, "prompt": true}
-
-// normalizeRunWorkflowRef maps bare builtin names ("forge-one-shot") to the
-// builtin://<name> refs the web app sends. Refs that already carry a scheme,
-// and names that do not match a builtin (user drafts / project workflows,
-// which StartChat resolves by slug), pass through unchanged.
-func normalizeRunWorkflowRef(name string) string {
-	if strings.Contains(name, "://") {
-		return name
-	}
-	if _, err := builtin.BuiltinWorkflowsFS.ReadFile(name + ".yaml"); err == nil {
-		return "builtin://" + name
-	}
-	return name
-}
 
 // resolveRunMessage picks the chat's first user message: explicit --message,
 // then inputs.message, then inputs.prompt, then a generic kick message
