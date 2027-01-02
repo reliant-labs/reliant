@@ -238,6 +238,12 @@ var chatPurgeSteps = []struct{ name, sql string }{
 	{"chat_thread_message_counts", `DELETE FROM chat_thread_message_counts WHERE chat_id = ANY(?0)`},
 	{"chat_message_counts_pending", `DELETE FROM chat_message_counts_pending WHERE chat_id = ANY(?0)`},
 	{"provider_backoff", `DELETE FROM provider_backoff WHERE chat_id = ANY(?0)`},
+	{"chat_holds", `DELETE FROM chat_holds WHERE chat_id = ANY(?0)`},
+	// What the chats' runs did with an organization's connections is that
+	// connection's history and stays, without chat_id. Its run_id stays too,
+	// because it groups what one run did; for a chat's main run that is the
+	// chat's own id.
+	{"connection_events", `UPDATE connection_events SET chat_id = NULL WHERE chat_id = ANY(?0)`},
 	// (integration_writes, trigger_changes and video_generation_jobs, also
 	// keyed by chat, have no chat_id index: the thinning slices take them for
 	// the whole project, one scan a slice rather than one a chat batch. A

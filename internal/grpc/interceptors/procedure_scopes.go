@@ -635,6 +635,7 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.ProjectServiceRemoveProjectFromDaemonProcedure:     fat.ScopeReliantAPI,
 	reliantv1connect.ProjectServiceRestoreProjectProcedure:              fat.ScopeReliantAPI,
 	reliantv1connect.ProjectServiceSaveProjectPromptsProcedure:          fat.ScopeReliantAPI,
+	reliantv1connect.ProjectServiceSetAppProjectProcedure:               fat.ScopeReliantAPI,
 	reliantv1connect.ProjectServiceSetProjectTagsProcedure:              fat.ScopeReliantAPI,
 	reliantv1connect.ProjectServiceTouchProjectProcedure:                fat.ScopeReliantAPI,
 	reliantv1connect.ProjectServiceUpdateProjectProcedure:               fat.ScopeReliantAPI,
@@ -716,12 +717,14 @@ var procedureScopes = map[string]fat.Scope{
 
 	// reliant.v1.SharingService
 	reliantv1connect.SharingServiceListChatMembersProcedure:          fat.ScopeReliantAPI,
+	reliantv1connect.SharingServiceListChatsGrantedToMeProcedure:     fat.ScopeReliantAPI,
 	reliantv1connect.SharingServiceListSharedChatsProcedure:          fat.ScopeReliantAPI,
 	reliantv1connect.SharingServiceListSharedProjectsProcedure:       fat.ScopeReliantAPI,
 	reliantv1connect.SharingServiceListSharedWorkflowDraftsProcedure: fat.ScopeReliantAPI,
 	reliantv1connect.SharingServiceRemoveChatMemberProcedure:         fat.ScopeReliantAPI,
+	reliantv1connect.SharingServiceSetChatAccessProcedure:            fat.ScopeReliantAPI,
 	reliantv1connect.SharingServiceSetChatMemberProcedure:            fat.ScopeReliantAPI,
-	reliantv1connect.SharingServiceSetChatVisibilityProcedure:        fat.ScopeReliantAPI,
+	reliantv1connect.SharingServiceSetChatVisibilityProcedure:        fat.ScopeReliantAPI, //nolint:staticcheck // SA1019: deprecated for clients; still served
 	reliantv1connect.SharingServiceSetProjectVisibilityProcedure:     fat.ScopeReliantAPI,
 	reliantv1connect.SharingServiceSetWorkflowDraftSharingProcedure:  fat.ScopeReliantAPI,
 

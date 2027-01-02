@@ -3,6 +3,7 @@
 package core
 
 import (
+	"strings"
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
@@ -173,6 +174,30 @@ type ConnectionEvent struct {
 	Principal *GrantPrincipal
 	// Reason is ConnectionReason*, for a denied or failed use.
 	Reason string
+	// ChatID is the chat whose run used the connection, read from the run.
+	// It is stored only for an organization's connection.
+	ChatID string
+	// PersonDeleted says the person deleted their account: the row is an
+	// organization's history, and nothing in it names them.
+	PersonDeleted bool
+}
+
+// WithoutPerson is ev as an organization keeps it once its person's account is
+// deleted: what happened, and nothing that names the person or leads to them.
+// The SQL twin over stored rows is store.EraseUserConnectionEvents.
+func (ev ConnectionEvent) WithoutPerson() ConnectionEvent {
+	ev.Actor, _, _ = strings.Cut(ev.Actor, ":")
+	// A top-level run's id is its chat's id; the node and the call lead into
+	// the run, and the grant and the principal to who made them.
+	ev.UserID, ev.ChatID, ev.RunID, ev.NodeID, ev.ToolCallID, ev.GrantID = "", "", "", "", "", ""
+	ev.Principal = nil
+	if ev.Kind == ConnectionEventDenied {
+		// Whatever the caller asked for; a sent request's host is one of the
+		// connection's own.
+		ev.Host = ""
+	}
+	ev.PersonDeleted = true
+	return ev
 }
 
 // OAuthFlow is single-use, session-bound state for one authorization.

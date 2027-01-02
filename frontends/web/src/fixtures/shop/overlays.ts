@@ -53,6 +53,7 @@ import { chatCollabOverlay } from "./overlays/chatCollab";
 import { imageScrollChatStream, imageScrollHandlers } from "./overlays/imageScroll";
 import { orgPermissionsOverlay } from "./overlays/orgPermissions";
 import { orgSharingOverlay } from "./overlays/orgSharing";
+import { sharedWithYouOverlay } from "./overlays/sharedWithYou";
 import { projectGroupsDefaultScopeOverlay, projectGroupsNewChatOverlay, projectGroupsOverlay } from "./overlays/projectGroups";
 import { chartHoverHandlers, sandboxesHandlers } from "./overlays/dashboards";
 import { overviewPortfolioOverlay } from "./overlays/portfolio";
@@ -397,6 +398,8 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
   "project-groups-new-chat": projectGroupsNewChatOverlay,
   /** Alex's projects private, the org's group "Reliant Labs" listing them, and "Design" resolving to nothing for Alex (overlays/orgSharing.ts). */
   "org-sharing": orgSharingOverlay,
+  /** Three chats Alex was invited to, one of a project they cannot see, and two shared with the org (overlays/sharedWithYou.ts). */
+  "shared-with-you": sharedWithYouOverlay,
   /** The app's Code card: shop deployed from two repositories, held by Alex's fork and a teammate's shared project. */
   "app-code-card": () => defineFixturePack({ name: "app-code-card", scenario: serve(ProjectService, { listProjectsWithApps: appCodeCatalog }) }),
   /** The Setup Guide open, six of eight done (Onboarding/OnboardingChecklist.tsx). */
@@ -492,7 +495,7 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
    * The world without it shows only GA surfaces (the hosted preview, the demo); the screenshot
    * harness names it on every page, so the GTM surfaces stay covered.
    */
-  /** Tasks and goals, granted to the shop user's org, with shop's sample of them (overlays/work.ts). */
+  /** Tasks and goals, on for the shop user's org, with shop's sample of them (overlays/work.ts). */
   "work": workOverlay,
   "early-access": () => defineFixturePack({ name: "early-access", scenario: { ...serve(GtmService, { getGtmAccess: gtmAccess(true) }), ...inboxHandlers({ gtm: true }) } }),
   /** The sidebar's chat list never answers: the harness proves settle() fails at its deadline. */

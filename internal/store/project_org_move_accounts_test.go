@@ -314,6 +314,63 @@ func TestThreadFundingPersistsAcrossAccountDeletion(t *testing.T) {
 	assert.Equal(t, 0, f.count(`SELECT count(*) FROM thread_funding`), "it goes with its thread")
 }
 
+// The source org's alerts may still be sent with a webhook's old tokens, so the
+// move ends the previous one (WebhookPreviousTokenGrace), and the renewal after
+// it keeps none, pending already or not, also once the trigger is on again.
+func TestMoveProjectOrgEndsThePreviousWebhookToken(t *testing.T) {
+	f := newCredFixture(t)
+	ctx := context.Background()
+	stage := func(id string) {
+		t.Helper()
+		_, err := store.StageTriggerWebhookPendingToken(ctx, f.env.ORM, id, []byte("new"), []byte("sealed"), true)
+		require.NoError(t, err)
+	}
+	const pending, idle, stay = "t-pending", "t-idle", "t-stay"
+	f.mvProject("p-move")
+	f.mvProject("p-stay")
+	f.mvTrigger(pending, "p-move")
+	f.mvTrigger(idle, "p-move")
+	f.mvTrigger(stay, "p-stay")
+	f.exec(`UPDATE triggers SET webhook_token_hash = 'old'`)
+	f.exec(`UPDATE triggers SET webhook_token_hash = 'current', webhook_token_previous_hash = 'old', webhook_token_previous_until = now() + interval '1 minute'`)
+	stage(pending)
+	stage(stay)
+
+	_, err := f.commit(ctx, core.ProjectOrgMoveCommit{MoveID: f.mvPrepared("p-move").ID})
+	require.NoError(t, err)
+	previous := func(id string) string {
+		t.Helper()
+		creds, err := store.GetTriggerWebhookCredentials(ctx, f.env.ORM, id)
+		require.NoError(t, err)
+		assert.Equal(t, len(creds.PreviousTokenHash) > 0, creds.PreviousTokenUntil != nil)
+		return string(creds.PreviousTokenHash)
+	}
+	assert.Empty(t, previous(pending))
+	assert.Empty(t, previous(idle))
+	assert.Equal(t, "old", previous(stay), "a trigger that did not move keeps it")
+
+	for _, id := range []string{pending, idle} {
+		moved, err := store.GetTrigger(ctx, f.env.ORM, id)
+		require.NoError(t, err)
+		resumed, err := store.ResumePausedTrigger(ctx, f.env.ORM, id, core.TriggerPausedOrgMove, moved.UpdatedAt)
+		require.NoError(t, err)
+		require.True(t, resumed)
+	}
+	stage(pending)
+	stage(idle)
+	for _, id := range []string{pending, idle, stay} {
+		require.NoError(t, store.PromoteTriggerWebhookPendingToken(ctx, f.env.ORM, id, []byte("new")))
+	}
+	assert.Empty(t, previous(pending), "the renewal pending at the move keeps nothing")
+	assert.Empty(t, previous(idle), "nor does the first one after it")
+	assert.Equal(t, "current", previous(stay))
+
+	// The move's word is settled: the next renewal keeps its predecessor again.
+	stage(idle)
+	require.NoError(t, store.PromoteTriggerWebhookPendingToken(ctx, f.env.ORM, idle, []byte("new")))
+	assert.Equal(t, "new", previous(idle))
+}
+
 // The move re-stamps every moved trigger's unattended funding for the target
 // org, as if created there (org-provider-accounts §11.3): org_only when it
 // has two or more live members, any for a solo org and when the count is

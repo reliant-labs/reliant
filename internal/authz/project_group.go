@@ -32,8 +32,9 @@ import (
 // project_group_repo_ext.go. A row read from the store says ORG either way.)
 //
 // Whether the caller can read a project of a group (readsMember below) is
-// internal/projectgroups' to say, and it is the only caller of the two
-// decisions that take it.
+// internal/projectgroups' to say. For a change (ProjectGroupEditDenial, and a
+// change to its members) it counts only a project read as their own or as
+// shared with the org: being named on one shows the folder and no more.
 
 func projectGroupResource(g *core.ProjectGroup) resource {
 	if g == nil {
@@ -48,8 +49,8 @@ func orgGroup(g *core.ProjectGroup) bool {
 }
 
 // CanSeeProjectGroup reports whether userID may see g: its name, and the
-// members of it they can read. readsMember says they can read at least one.
-// nil is false.
+// members of it they can read. readsMember says they can read at least one
+// (for a change, see above). nil is false.
 func CanSeeProjectGroup(ctx context.Context, userID string, g *core.ProjectGroup, readsMember bool) bool {
 	if g == nil {
 		return false

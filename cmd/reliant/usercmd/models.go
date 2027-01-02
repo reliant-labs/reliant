@@ -270,7 +270,7 @@ func (c modelEndpointsRPC) ListModelEndpoints(ctx context.Context, req *connect.
 
 func newModelEndpointsClient(conn *cliconn.Connection) modelEndpointsClient {
 	return modelEndpointsRPC{
-		DaemonRegistryServiceClient: newDaemonRegistryClient(conn),
+		DaemonRegistryServiceClient: NewDaemonRegistryClient(conn),
 		custom:                      reliantv1connect.NewModelEndpointServiceClient(conn.HTTPClient(), conn.ServerURL),
 	}
 }
@@ -340,7 +340,7 @@ it. Your custom endpoints (added in the app) are listed after them.`,
 func loadEndpointRows(ctx context.Context, client modelEndpointsClient, machine string) ([]endpointRow, error) {
 	resp, err := client.ListDaemons(ctx, connect.NewRequest(&reliantv1.ListDaemonsRequest{}))
 	if err != nil {
-		return nil, ExplainRegistryErr(fmt.Errorf("listing machines: %w", err))
+		return nil, explainRegistryErr(fmt.Errorf("listing machines: %w", err))
 	}
 	daemons := resp.Msg.GetDaemons()
 	if machine != "" {
@@ -520,7 +520,7 @@ func changeMachineEndpoints(cmd *cobra.Command, machine string, target endpointU
 	client := newModelEndpointsClient(conn)
 	resp, err := client.ListDaemons(ctx, connect.NewRequest(&reliantv1.ListDaemonsRequest{}))
 	if err != nil {
-		return conn.Annotate(ExplainRegistryErr(fmt.Errorf("listing machines: %w", err)))
+		return conn.Annotate(explainRegistryErr(fmt.Errorf("listing machines: %w", err)))
 	}
 	d, err := pickMachine(resp.Msg.GetDaemons(), strings.TrimSpace(machine))
 	if err != nil {

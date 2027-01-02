@@ -132,6 +132,13 @@ func (s noSignals) SignalWithRecovery(_ context.Context, workflowID, signalName 
 	return nil
 }
 
+func (s noSignals) SignalOpenRun(_ context.Context, workflowID, signalName string, _ interface{}) (bool, error) {
+	s.t.Errorf("an async answer must not signal a workflow (got %s on %s)", signalName, workflowID)
+	return false, nil
+}
+
+func (noSignals) RefuseWhileHeld(context.Context, string) error { return nil }
+
 func newAsyncAnswerFixture(t *testing.T) *asyncAnswerFixture {
 	t.Helper()
 	repo, cleanup := db.SetupTestDB(t)

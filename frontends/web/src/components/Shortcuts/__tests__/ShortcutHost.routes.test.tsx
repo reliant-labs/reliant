@@ -20,7 +20,7 @@
  */
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState, type ReactElement } from "react";
 import {
   createMemoryHistory,
@@ -50,6 +50,7 @@ import { ShortcutHost, WORKSPACE_ACTION_TTL_MS, type ShortcutOverlays } from "..
 import { lazyRoute } from "../../../lib/lazyRoute";
 import { SwitchProjectDialog } from "../../Projects/SwitchProjectDialog";
 import {
+  ADD_SELECTION_TO_CHAT,
   useShortcutLayer,
   useSuspendShortcuts,
   type ShortcutHandlers,
@@ -60,6 +61,8 @@ import { useProjectStore, type Project } from "../../../store/projectStore";
 import { useWorkspaceStateStore } from "../../../store/workspaceStateStore";
 import { ShortcutRegistry } from "../../../lib/keyboard/registry";
 import { OFF_WORKSPACE } from "../../../lib/keyboard/scope";
+import { quoteSource } from "../../../lib/quoteReply";
+import { useQuoteTarget } from "../../Chat/quoteTarget";
 
 // ── Surface ────────────────────────────────────────────────────────────────
 
@@ -621,6 +624,64 @@ describe("moving between the workspace and Settings", () => {
     await act(async () => {});
     expect(workspace.onFocusTranscript).not.toHaveBeenCalled();
     expect(pathOf(router)).toBe("/settings");
+  });
+});
+
+// ── Cmd+L: reply, add to chat, or focus the chat ───────────────────────────
+
+describe("Cmd+L in the workspace", () => {
+  const CMD_L = { key: "l", code: "KeyL", metaKey: true };
+  const write = vi.fn();
+
+  function Chat() {
+    useQuoteTarget({ chatId: "chat-1", textarea: { current: null }, text: "", write });
+    return <p {...quoteSource("chat-1", "m1")} data-testid="message-text">An answer.</p>;
+  }
+
+  beforeEach(() => {
+    write.mockClear();
+    // ModernApp brings the chat back with a handler of its own, in front of the host's.
+    workspace.onFocusChat = vi.fn();
+  });
+  afterEach(() => window.getSelection()?.removeAllRanges());
+
+  it("focuses the chat with nothing selected", async () => {
+    await mountAt("/project/p1");
+    render(<Chat />);
+    press(CMD_L);
+    expect(workspace.onFocusChat).toHaveBeenCalledOnce();
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("replies to text selected in a message", async () => {
+    await mountAt("/project/p1");
+    render(<Chat />);
+    window.getSelection()?.selectAllChildren(screen.getByTestId("message-text"));
+    press(CMD_L);
+    expect(write).toHaveBeenCalledExactlyOnceWith("> An answer.\n\n");
+    expect(workspace.onFocusChat).not.toHaveBeenCalled();
+  });
+
+  it("adds the editor's selection to the chat in the file viewer, whatever is selected in a message", async () => {
+    await mountAt("/project/p1");
+    render(
+      <>
+        <Chat />
+        <div className="monaco-editor">
+          <textarea aria-label="Editor" />
+        </div>
+      </>,
+    );
+    const taken = vi.fn((event: Event) => event.preventDefault());
+    window.addEventListener(ADD_SELECTION_TO_CHAT, taken);
+    window.getSelection()?.selectAllChildren(screen.getByTestId("message-text"));
+    screen.getByLabelText("Editor").focus();
+    press(CMD_L);
+    window.removeEventListener(ADD_SELECTION_TO_CHAT, taken);
+
+    expect(taken).toHaveBeenCalledOnce();
+    expect(write).not.toHaveBeenCalled();
+    expect(workspace.onFocusChat).not.toHaveBeenCalled();
   });
 });
 

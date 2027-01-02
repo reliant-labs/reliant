@@ -3,6 +3,8 @@ package handlers
 
 import (
 	_ "embed"
+	"slices"
+	"strings"
 )
 
 // reliantCapabilities is the "What Reliant can do" routing guide: which Reliant
@@ -24,3 +26,19 @@ import (
 //
 //go:embed guidance/reliant_capabilities.md
 var reliantCapabilities string
+
+// tasksRowStart begins the guide's Tasks row. Tasks is not every caller's, so
+// the row is sent only to a run that can use its tools.
+const tasksRowStart = "| Work on the team's board"
+
+// capabilitiesGuide is the guide as one run is sent it.
+func capabilitiesGuide(tasks bool) string {
+	guide := strings.TrimSpace(reliantCapabilities)
+	if tasks {
+		return guide
+	}
+	lines := slices.DeleteFunc(strings.Split(guide, "\n"), func(line string) bool {
+		return strings.HasPrefix(line, tasksRowStart)
+	})
+	return strings.Join(lines, "\n")
+}

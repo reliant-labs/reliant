@@ -84,8 +84,8 @@ const RELIANT_KEYS = [
   "CatalogService/ListModels", "CatalogService/SearchCatalog", "ChatService/GetChat", "ChatService/GetWorkflowExecutions", "ChatService/ListArchivedChats",
   "ChatService/ListChatProjects", "ChatService/ListChats", "ChatService/ListMessages", "ChatService/ListQueuedAgentMessages", "ConnectorService/ListConnectors",
   "DaemonRegistryService/GetMachineDrives", "DaemonRegistryService/GetMachineHistory", "DaemonRegistryService/ListDaemons", "InboxService/ListInbox", "PresetService/GetDefaultPresetsBatch", "PresetService/ListPresetsForWorkflow",
-  "ProjectGroupService/ListProjectGroups", "ProjectService/ListProjectDaemons", "ProviderAccountService/GetChatProviderAccount", "ProviderAccountService/ListProviderAccounts",
-  "SettingsService/GetPreferences", "SettingsService/GetShortcuts", "SharingService/ListSharedChats", "StreamingService/StreamOrgUpdates",
+  "ProjectGroupService/ListProjectGroups", "ProjectService/ListDeletedProjects", "ProjectService/ListProjectDaemons", "ProviderAccountService/GetChatProviderAccount", "ProviderAccountService/ListProviderAccounts",
+  "SettingsService/GetPreferences", "SettingsService/GetShortcuts", "SharingService/ListChatsGrantedToMe", "SharingService/ListSharedChats", "StreamingService/StreamOrgUpdates",
   "SystemService/Version", "WorkflowService/GetWorkflow", "MCPService/ListRecommended", "MCPService/ListServers", "ForgeService/GetEnvShape", "ForgeService/GetEnvStatus", "ForgeService/GetTopology", "ProjectService/GetProject", "ProjectService/ListProjects", "ProjectService/ListProjectsWithApps",
   "QuestionService/ListAsyncQuestions", "QuestionService/ListPendingQuestions", "RunService/LastRunPerWorkflow", "RunService/ListRuns",
   "SettingsService/GetConfigHealth", "SettingsService/GetPrivacySettings", "SettingsService/GetProviderStatuses", "SettingsService/ListSettings",
@@ -99,7 +99,7 @@ const RELIANT_KEYS = [
 ].map((k) => `reliant.v1.${k}`);
 /** GtmService: its reads and in-memory writes are exercised in gtm.test.ts, which asks each with a request that names the sample org. */
 const GTM_KEYS = GtmService.methods.map((m) => `reliant.v1.GtmService/${m.name}`);
-/** WorkService: only the gate is in the app pack (no org has Tasks); the `work` overlay answers the rest. */
+/** WorkService: only the gate is in the app pack, answering off; the `work` overlay answers the rest. */
 const WORK_KEYS = ["reliant.v1.WorkService/GetWorkAccess"];
 const CONTROL_PLANE_KEYS = [
   ...["GetCurrentUserBillingEmail", "GetCurrentUserComputeEligibility", "GetCurrentUserComputeSubscription", "GetCurrentUserComputeUsage",
@@ -165,7 +165,7 @@ describe("the app layer", () => {
     const keys = Object.keys(appLayerScenarioHandlers()).sort();
     expect(keys).toEqual([...RELIANT_KEYS, ...CONTROL_PLANE_KEYS, ...GTM_KEYS, ...WORK_KEYS].sort());
     for (const key of keys) expect(METHODS.has(key), key).toBe(true);
-    expect(RELIANT_KEYS).toHaveLength(59);
+    expect(RELIANT_KEYS).toHaveLength(61);
   });
 
   it.each([...RELIANT_KEYS, ...CONTROL_PLANE_KEYS].filter((k) => METHODS.get(k)?.methodKind === "unary"))("%s answers a schema-valid, wire-safe message", async (key) => {

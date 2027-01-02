@@ -92,6 +92,11 @@ func refused(c connect.Code) bool {
 //     would change the fixture under the rows after it.
 //   - Stream, Dedicated: not asked here.
 //
+// Every row is then asked again with the fixture's rows read the other way a
+// viewer can reach them: the project private, the chat following it, and the
+// viewer named on it (NameViewer). The answers must be the same: a name on a
+// project gives the read-only answer where a share does, and nothing more.
+//
 // requests overrides the request of an rpc (by method name); every other is
 // a new message with Fill applied. svc must have a method for every row: a
 // service that gains an rpc without a row fails
@@ -125,6 +130,16 @@ func RunService(t *testing.T, f *Fixture, svc any, service string, requests map[
 			t.Fatalf("viewertest: a request for %s/%s, which Matrix does not list", service, name)
 		}
 	}
+	askRows(t, f, svc, service, methods, names, requests)
+	t.Run("named on the private project", func(t *testing.T) {
+		f.NameViewer(t)
+		askRows(t, f, svc, service, methods, names, requests)
+	})
+}
+
+// askRows asks every rpc of names on svc and holds it to its Matrix row.
+func askRows(t *testing.T, f *Fixture, svc any, service string, methods protoreflect.MethodDescriptors, names []string, requests map[string]Request) {
+	t.Helper()
 	for _, name := range names {
 		row := Matrix[service+"/"+name]
 		if row == Stream || row == Dedicated {

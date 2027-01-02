@@ -20,7 +20,7 @@
  * swaps this composer for the read-only notice without a reload.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 
 import type { Chat } from "@/api/client";
 import { chatKeys } from "@/hooks/chat-queries";
@@ -41,6 +41,7 @@ import { ChatTextArea } from "./ChatTextArea";
 import { ComposerFrame } from "./ComposerFrame";
 import { QuestionPrompt, type QuestionAnswer } from "./QuestionPrompt";
 import { TaskPrompt } from "./TaskPrompt";
+import { useQuoteTarget } from "./quoteTarget";
 import { useCoarsePointer } from "./useCoarsePointer";
 import { detectPlatform } from "../../lib/keyboard/platform";
 
@@ -109,6 +110,18 @@ export function MemberComposer({ chat, selectedThreadId, onSent, textareaRef }: 
   const isTask = useMemo(() => isTaskAskUserMetadata(question?.metadata), [question?.metadata]);
   const [composeDuring, setComposeDuring] = useState<string | null>(null);
   const showQuestion = !!question && !!items && composeDuring !== question.questionId;
+  const boxRef = useRef<HTMLTextAreaElement>(null);
+  // Every render: the box comes and goes with a question.
+  useImperativeHandle(textareaRef, () => boxRef.current!);
+  useQuoteTarget({
+    chatId,
+    textarea: boxRef,
+    text: draft,
+    write: (text) => {
+      if (showQuestion) setComposeDuring(question.questionId);
+      setDraft(text);
+    },
+  });
   // QuestionPrompt locks itself once submitted; a new key re-arms it after a refusal.
   const [attempt, setAttempt] = useState(0);
   const [answerError, setAnswerError] = useState("");
@@ -224,7 +237,7 @@ export function MemberComposer({ chat, selectedThreadId, onSent, textareaRef }: 
           <div className="flex items-end gap-1">
             <div className="min-w-0 flex-1">
               <ChatTextArea
-                ref={textareaRef}
+                ref={boxRef}
                 value={draft}
                 onChange={setDraft}
                 onSend={() => void send()}

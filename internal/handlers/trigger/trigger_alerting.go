@@ -22,10 +22,12 @@ import (
 // webhook and every path below is the ordinary one.
 
 // AlertingProvisioner wires the control plane's alert receiver of a managed
-// webhook trigger. *triggers.Alerting satisfies it.
+// webhook trigger. *triggers.Alerting satisfies it. Provision succeeds without
+// connecting a trigger whose project has nothing to receive alerts for; the
+// trigger's health says so.
 type AlertingProvisioner interface {
 	Manages(t *core.Trigger) bool
-	Provision(ctx context.Context, t *core.Trigger) error
+	Provision(ctx context.Context, t *core.Trigger, keepPrevious bool) error
 	Retire(ctx context.Context, triggerID string) error
 }
 
@@ -35,14 +37,17 @@ func (s *Service) managed(t *core.Trigger) bool {
 }
 
 // provisionAlerting connects an enabled managed trigger to its org's alerts.
+// keepPrevious lets the token it replaces work a little longer
+// (triggers.Alerting): only for a trigger that was connected already and whose
+// token nobody asked to replace.
 //
 // Within ManageActivation it connects only once the change is committed, too
 // late for the caller to refuse it. failed then does what the caller does on an
 // error here, and returns what the agent is told.
-func (s *Service) provisionAlerting(ctx context.Context, t *core.Trigger, failed func(context.Context, error) error) error {
+func (s *Service) provisionAlerting(ctx context.Context, t *core.Trigger, keepPrevious bool, failed func(context.Context, error) error) error {
 	if queue, _ := ctx.Value(activationEffectsKey{}).(*activationEffects); queue != nil {
 		queue.connect = func(ctx context.Context) error {
-			if err := s.provisionAlerting(ctx, t, failed); err != nil {
+			if err := s.provisionAlerting(ctx, t, keepPrevious, failed); err != nil {
 				return failed(ctx, err)
 			}
 			return nil
@@ -56,7 +61,7 @@ func (s *Service) provisionAlerting(ctx context.Context, t *core.Trigger, failed
 	}
 	// Provision's error is already what the person enabling is told; its
 	// control-plane cause stays server-side.
-	return svcerr.Wrap(s.deps.Alerting.Provision(ctx, t))
+	return svcerr.Wrap(s.deps.Alerting.Provision(ctx, t, keepPrevious))
 }
 
 // resumeNotConnected switches a resumed trigger off again: an enabled trigger

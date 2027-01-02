@@ -9,6 +9,8 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/reliant-labs/forge/pkg/orm"
+
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -47,12 +49,17 @@ type ChatAttendance interface {
 // Repository is the slice of rowreads.Repo the question handlers use.
 type Repository interface {
 	GetQuestionByID(ctx context.Context, id string) (*db.Question, error)
+	// GetThread answers whether a question's thread can take a message: a
+	// missing one is svcerr.NotFound.
+	GetThread(ctx context.Context, id string) (*db.Thread, error)
+	// RunTx saves an answer and the message that carries it together.
+	RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error
 }
 
 // MessageWriter saves the user's reply after the question is authorized.
 // messagewrite.Service satisfies it.
 type MessageWriter interface {
-	SaveMessageToThread(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32) (*db.Message, error)
+	SaveMessageToThreadOnce(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32, messageID string) (*db.Message, bool, error)
 }
 
 // Resolver resolves a question and announces the chat's activity; AnswerQuestion
@@ -81,13 +88,21 @@ type Resolver interface {
 	RecordAnswerDeliveryRun(ctx context.Context, id string, recordedAt time.Time, runID *string) error
 	RetryAnswerDeliveryIn(ctx context.Context, id string, recordedAt time.Time, delay time.Duration) error
 	OwedAnswer(ctx context.Context, id string) (*store.DueAnswer, error)
+	// EnsureReply adds the message of a saved answer that has none.
+	EnsureReply(ctx context.Context, question *db.Question) error
 	ClaimDueAnswerDeliveries(ctx context.Context, limit int) ([]store.DueAnswer, error)
 }
 
 // Signaler signals a workflow run, resetting an interrupted one so the
 // signal still lands. *workflow.PauseService implements it.
 type Signaler interface {
+	// SignalOpenRun signals a run that is still open and reports whether it
+	// was; it resets none.
+	SignalOpenRun(ctx context.Context, workflowID, signalName string, signalData interface{}) (bool, error)
 	SignalWithRecovery(ctx context.Context, workflowID, signalName string, signalData interface{}, inputUpdate map[string]interface{}) error
+	// RefuseWhileHeld refuses while the chat is held, asked before a decision
+	// is saved that could then not be delivered.
+	RefuseWhileHeld(ctx context.Context, chatID string) error
 }
 
 // Messenger sends a user's message to a chat's thread: SendMessage for the

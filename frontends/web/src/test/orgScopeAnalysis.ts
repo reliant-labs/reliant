@@ -572,7 +572,7 @@ export class OrgScopeAnalysis {
         const keyOnly = ts.isPropertyAccessExpression(n.parent) && n.parent.name.text === "queryKey";
         if (gen && this.scoped.has(gen) && !keyOnly) {
           const req = n.arguments[0];
-          const opts = n.arguments[1] && ts.isObjectLiteralExpression(unwrap(n.arguments[1])) ? (unwrap(n.arguments[1]) as ts.ObjectLiteralExpression) : null;
+          const opts = queryOptionsOf(n.arguments[1]);
           out.push({
             kind: "generated",
             where: this.where(n, file),
@@ -731,6 +731,20 @@ function prop(obj: ts.ObjectLiteralExpression, name: string): ts.Node | null {
     if (ts.isMethodDeclaration(p)) return p;
   }
   return null;
+}
+
+/**
+ * A generated read's options object, or null. `optionalRead({...})`
+ * (api/optionalRead.ts) keeps the `enabled` it is given and only adds to it,
+ * so the object it wraps is the one to read.
+ */
+function queryOptionsOf(arg: ts.Expression | undefined): ts.ObjectLiteralExpression | null {
+  if (!arg) return null;
+  let options = unwrap(arg);
+  if (ts.isCallExpression(options) && ts.isIdentifier(options.expression) && options.expression.text === "optionalRead" && options.arguments[0]) {
+    options = unwrap(options.arguments[0]);
+  }
+  return ts.isObjectLiteralExpression(options) ? options : null;
 }
 
 function keepsAcrossOrgs(opts: ts.ObjectLiteralExpression | null): boolean {

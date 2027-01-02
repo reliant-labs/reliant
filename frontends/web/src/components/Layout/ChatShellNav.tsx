@@ -78,7 +78,8 @@ import { PhoneNavItem } from "../Phone/PhoneNavItem";
 import { usePhoneNeedsYou } from "../../hooks/phone-queries";
 import { useNavDrawer } from "./shell/shellFrame";
 import { SharedWithOrgSection } from "../Sharing/SharedWithOrgSection";
-import { ShareChatDialog } from "../Sharing/ShareChatDialog";
+import { SharedWithYouSection } from "../Sharing/SharedWithYouSection";
+import { ShareDialog } from "../Sharing/ShareDialog";
 import { canShareChat } from "../Sharing/shareTargets";
 import { useChatProjectFilter } from "../../hooks/useChatProjectFilter";
 import type { RunsSearch } from "../../routeSchemas";
@@ -2030,7 +2031,7 @@ export function ChatShellNav({
             ) : undefined
           }
           actions={
-            <Tooltip content="New chat in this group" side="left" delay={300}>
+            <Tooltip content="New chat in this folder" side="left" delay={300}>
               <button
                 type="button"
                 aria-label={`New chat in ${section.groupName}`}
@@ -2425,8 +2426,9 @@ export function ChatShellNav({
                       />
                     )}
 
-                    {/* Other members' shared chats, read-only; nothing when there are none. On both tabs:
-                        the shared list is not filtered by the viewer's archive. */}
+                    {/* Other members' chats: those the person was invited to, then those shared with the org;
+                        nothing when there are none. On both tabs: neither is filtered by the viewer's archive. */}
+                    {!noChatsHere && <SharedWithYouSection activeChatId={activeChatId ?? null} />}
                     {!noChatsHere && <SharedWithOrgSection activeChatId={activeChatId ?? null} />}
 
                     {listLoading && (
@@ -2527,7 +2529,7 @@ export function ChatShellNav({
           }}
         />
       )}
-      {sharingChatId && <ShareChatDialog chatId={sharingChatId} open onClose={() => setSharingChatId(null)} />}
+      {sharingChatId && <ShareDialog target={{ type: "chat", chatId: sharingChatId }} onClose={() => setSharingChatId(null)} />}
       {movingChatId && (
         <MoveChatToProjectDialog chatId={movingChatId} open onClose={() => setMovingChatId(null)} />
       )}

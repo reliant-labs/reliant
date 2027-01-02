@@ -289,6 +289,12 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 		ids = kept
 	}
 
+	// Nothing is decided in a held chat, a denial included: its run could not
+	// be told. The card stays open.
+	if err := s.deps.Signals.RefuseWhileHeld(ctx, chatID); err != nil {
+		return "", 0, 0, err
+	}
+
 	status := reliantv1.ApprovalStatus_APPROVAL_STATUS_APPROVED
 	statusName := "approved"
 	var denialReason *string
@@ -343,6 +349,11 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 			}
 			if err := s.deps.ApprovalWrites.DecideApproval(txCtx, approval.ID, int32(status), denialReason, actionTaken, metadata, decidedBy); err != nil {
 				return fmt.Errorf("failed to update approval status: %w", err)
+			}
+			if awaitedByARun(approval) {
+				if err := s.deps.Deliveries.OweDecisionDelivery(txCtx, approval.ID, time.Now().Add(decisionLease)); err != nil {
+					return err
+				}
 			}
 			// Approving a capability-grant card is what makes the grant,
 			// recorded with the approver: the card and its grants commit
@@ -401,7 +412,8 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 	}
 
 	// The decision is saved. What follows takes it to the run that waits for
-	// it, so it does not stop with a client that hangs up now.
+	// it, so it does not stop with a client that hangs up now. What it does not
+	// get to, the reconciler sends (DeliverOwedDecisions).
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), afterDecisionTimeout)
 	defer cancel()
 
@@ -488,20 +500,23 @@ func (s *Service) ownerSession(ctx context.Context, chatID string) string {
 	return auth.OwnerSession(ctx, chat.UserID)
 }
 
-// signalApproval sends a signal to the workflow using PauseService.SignalWithRecovery
+// signalApproval sends a decision to the run waiting for it, using
+// PauseService.SignalWithRecovery, and records it as sent. One that fails stays
+// owed.
 func (s *Service) signalApproval(ctx context.Context, approval *db.Approval, signalData map[string]interface{}) {
 	if approval.TemporalWorkflowID == "" {
 		logging.WarnContext(ctx, "[Approval] No temporal_workflow_id on approval, cannot signal", "approvalID", approval.ID)
 		return
 	}
-	signalName := "signal.approval." + approval.ID
-	if err := s.deps.Signals.SignalWithRecovery(ctx, approval.TemporalWorkflowID, signalName, signalData, nil); err != nil {
-		logging.WarnContext(ctx, "[Approval] Failed to signal approval resolution",
+	if err := s.deps.Signals.SignalWithRecovery(ctx, approval.TemporalWorkflowID, approvalSignalName(approval), signalData, nil); err != nil {
+		logging.WarnContext(ctx, "[Approval] Failed to signal approval resolution; the reconciler sends it",
 			"error", err,
 			"approvalID", approval.ID,
 			"temporalWorkflowID", approval.TemporalWorkflowID,
 		)
+		return
 	}
+	s.settleDecision(ctx, approval)
 }
 
 // createDenialMessage creates a tool message with denied tool results for the given chat

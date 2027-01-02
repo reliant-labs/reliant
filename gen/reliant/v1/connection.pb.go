@@ -2635,12 +2635,14 @@ type ConnectionEvent struct {
 	RunId      string `protobuf:"bytes,4,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
 	NodeId     string `protobuf:"bytes,5,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
 	ToolCallId string `protobuf:"bytes,6,opt,name=tool_call_id,json=toolCallId,proto3" json:"tool_call_id,omitempty"`
-	// "user:<id>", "worker", or "trigger:<id>".
+	// "user:<id>", "worker", or "trigger:<id>". Only "trigger" when the trigger is
+	// not of the connection's organization (reason "outside_org").
 	Actor string `protobuf:"bytes,7,opt,name=actor,proto3" json:"actor,omitempty"`
 	At    string `protobuf:"bytes,8,opt,name=at,proto3" json:"at,omitempty"`
 	// The person the event is attributed to: who acted, also on an org's
 	// connection (the member whose run used it), so an org admin can tell who
-	// used the org's account.
+	// used the org's account. Empty when nobody acted (the worker renewing the
+	// token of an organization's connection) and when person_deleted is set.
 	UserId string `protobuf:"bytes,9,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	// Host and Method are what a request the connection signed was sent to
 	// (never its path or query), and HttpStatus the response's status; set on
@@ -2657,8 +2659,29 @@ type ConnectionEvent struct {
 	// an attended agent and for events that match no principal.
 	Principal *WorkflowPrincipal `protobuf:"bytes,15,opt,name=principal,proto3" json:"principal,omitempty"`
 	// Reason says why a use was denied or failed: "not_granted",
-	// "host_not_allowed", "no_run_source", "dynamic_ref" or "unpinned_expired".
-	Reason        string `protobuf:"bytes,16,opt,name=reason,proto3" json:"reason,omitempty"`
+	// "host_not_allowed", "no_run_source", "dynamic_ref", "unpinned_expired" or
+	// "outside_org" (an organization's connection, named by a member of it in a
+	// use outside that organization). More codes may follow.
+	Reason string `protobuf:"bytes,16,opt,name=reason,proto3" json:"reason,omitempty"`
+	// ChatId is the chat whose run used the connection, set only when the
+	// caller may open that chat. The server reads it from the run when it
+	// records the use; no client states it.
+	ChatId string `protobuf:"bytes,17,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
+	// ChatTitle is that chat's current title, set only with chat_id.
+	ChatTitle string `protobuf:"bytes,18,opt,name=chat_title,json=chatTitle,proto3" json:"chat_title,omitempty"`
+	// ChatHidden says the use came from a chat the caller may not open:
+	// chat_id and chat_title are then empty. run_id is still set, as before this
+	// field, and is the chat's own id for a chat's main run; knowing an id opens
+	// nothing. False with an empty chat_id means no chat is recorded: the use
+	// had none, the chat was deleted for good, or the event is older than this
+	// field.
+	ChatHidden bool `protobuf:"varint,19,opt,name=chat_hidden,json=chatHidden,proto3" json:"chat_hidden,omitempty"`
+	// PersonDeleted says the person deleted their account. What they did with
+	// an organization's connection stays in its history; who they were does
+	// not. Every field that names them or leads to them is empty (user_id, the
+	// chat, run, node, tool call, grant and principal, and the host of a denied
+	// use), and actor is only its kind: "user", "worker" or "trigger".
+	PersonDeleted bool `protobuf:"varint,20,opt,name=person_deleted,json=personDeleted,proto3" json:"person_deleted,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2803,6 +2826,34 @@ func (x *ConnectionEvent) GetReason() string {
 		return x.Reason
 	}
 	return ""
+}
+
+func (x *ConnectionEvent) GetChatId() string {
+	if x != nil {
+		return x.ChatId
+	}
+	return ""
+}
+
+func (x *ConnectionEvent) GetChatTitle() string {
+	if x != nil {
+		return x.ChatTitle
+	}
+	return ""
+}
+
+func (x *ConnectionEvent) GetChatHidden() bool {
+	if x != nil {
+		return x.ChatHidden
+	}
+	return false
+}
+
+func (x *ConnectionEvent) GetPersonDeleted() bool {
+	if x != nil {
+		return x.PersonDeleted
+	}
+	return false
 }
 
 type ListConnectionEventsRequest struct {
@@ -4429,7 +4480,7 @@ const file_reliant_v1_connection_proto_rawDesc = "" +
 	"\fowner_org_id\x18\x02 \x01(\tH\x00R\n" +
 	"ownerOrgId\x88\x01\x01B\x0f\n" +
 	"\r_owner_org_id\"\x1a\n" +
-	"\x18DeleteConnectionResponse\"\xc2\x03\n" +
+	"\x18DeleteConnectionResponse\"\xc2\x04\n" +
 	"\x0fConnectionEvent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12#\n" +
 	"\rconnection_id\x18\x02 \x01(\tR\fconnectionId\x12\x12\n" +
@@ -4449,7 +4500,13 @@ const file_reliant_v1_connection_proto_rawDesc = "" +
 	"\aoutcome\x18\r \x01(\tR\aoutcome\x12\x19\n" +
 	"\bgrant_id\x18\x0e \x01(\tR\agrantId\x12;\n" +
 	"\tprincipal\x18\x0f \x01(\v2\x1d.reliant.v1.WorkflowPrincipalR\tprincipal\x12\x16\n" +
-	"\x06reason\x18\x10 \x01(\tR\x06reason\"\xe4\x02\n" +
+	"\x06reason\x18\x10 \x01(\tR\x06reason\x12\x17\n" +
+	"\achat_id\x18\x11 \x01(\tR\x06chatId\x12\x1d\n" +
+	"\n" +
+	"chat_title\x18\x12 \x01(\tR\tchatTitle\x12\x1f\n" +
+	"\vchat_hidden\x18\x13 \x01(\bR\n" +
+	"chatHidden\x12%\n" +
+	"\x0eperson_deleted\x18\x14 \x01(\bR\rpersonDeleted\"\xe4\x02\n" +
 	"\x1bListConnectionEventsRequest\x12\x16\n" +
 	"\x02id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\x12\x14\n" +
 	"\x05limit\x18\x02 \x01(\x05R\x05limit\x12 \n" +

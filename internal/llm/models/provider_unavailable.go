@@ -34,6 +34,16 @@ func ProviderDisplayName(driver string) string {
 	return driver
 }
 
+// UnknownModelError is a selector naming a model id the registry does not
+// have. No provider can change that, only another id, so it does not match
+// drivererrors.ErrNoServableProvider.
+type UnknownModelError struct {
+	// ID is the selector's id as given, e.g. "claude-9@codex".
+	ID string
+}
+
+func (e *UnknownModelError) Error() string { return "model not found: " + e.ID }
+
 // ProviderUnavailableError is a model that names its provider(s) — an explicit
 // "model@driver" pin — when none of them can serve the account. It matches
 // drivererrors.ErrNoServableProvider, so the workflow runtime fails the call

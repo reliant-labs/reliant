@@ -107,3 +107,47 @@ func TestStory02_AskQuestionPauseResumeCompletes(t *testing.T) {
 	assert.Equal(t, db.ChatStateIdle, h.Chat(chatID).State)
 	assert.False(t, h.LLM.Exhausted())
 }
+
+// The feedback is saved and the process dies before it tells the run. The
+// reconciler sends the answer, and the turn after it reads the feedback.
+func TestStory02_FeedbackOutlivesTheProcessThatSavedIt(t *testing.T) {
+	t.Parallel()
+
+	feedback := "Please also mention the weather. (e2e-feedback-" + shortID() + ")"
+	h := newHarness(t, NewScriptedLLM(
+		Turn{Text: "Here is my first answer."},
+		Turn{Text: "Updated answer incorporating your feedback."},
+	))
+	created := h.StartChat("builtin://agent", "Answer my question, then wait for my feedback", map[string]any{
+		"mode": "auto",
+		"ask":  true,
+	})
+	chatID, workflowID := created.Chat.Id, created.WorkflowId
+
+	q1 := h.WaitPendingQuestion(chatID)
+	h.QuestionSignals.lost.Store(true)
+	h.ResolveQuestion(q1.ID, []string{"Provide feedback"}, feedback)
+	h.QuestionSignals.lost.Store(false)
+	require.Len(t, h.LLM.StreamCalls(), 1, "the run still waits")
+
+	_, err := h.Stack.Repo.ORM().Exec(h.Ctx, `UPDATE questions SET answer_delivery_due_at = now() - interval '1 second' WHERE id = $1 AND answer_delivery_due_at IS NOT NULL`, q1.ID)
+	require.NoError(t, err)
+	_, err = h.QuestionSvc.DeliverOwedAnswers(h.Ctx)
+	require.NoError(t, err)
+
+	q2 := h.WaitPendingQuestion(chatID)
+	require.NotEqual(t, q1.ID, q2.ID)
+	h.ResolveQuestion(q2.ID, []string{"Continue"}, "")
+	h.WaitTemporalWorkflowDone(workflowID)
+	h.WaitWorkflowStatus(workflowID, db.Completed())
+
+	calls := h.LLM.StreamCalls()
+	require.Len(t, calls, 2)
+	heard := 0
+	for i := range calls[1].Messages {
+		if calls[1].Messages[i].Content().Text == feedback {
+			heard++
+		}
+	}
+	assert.Equal(t, 1, heard, "the second turn reads the feedback, once")
+}

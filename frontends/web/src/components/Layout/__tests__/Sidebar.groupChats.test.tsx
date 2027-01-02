@@ -132,6 +132,8 @@ import { ALL_PROJECTS_PICK, useShellLastPick } from "../sidebar/shellProject";
 const platform: ScopeGroup = {
   id: "g-platform",
   name: "Platform",
+  orgId: "org",
+  createdBy: "me",
   visibility: "org",
   membership: "explicit",
   tagRule: [],

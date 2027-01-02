@@ -37,10 +37,12 @@ import { connectClient } from "../lib/connect";
 import { modeInput, modelInputPath, modelOverride } from "../lib/composer-options";
 import { runControl } from "../lib/run-controls";
 import { usePalette } from "../lib/theme";
+import { useLargeText } from "../lib/large-text";
 import { questionProjection } from "../lib/surfaced-question";
 import { transcriptRows } from "../lib/transcript-rows";
 import { activeSpawns, spawnProjection } from "../lib/spawn-activity";
 import { useAttachments } from "../lib/use-attachments";
+import { useDismissUnread } from "../lib/use-dismiss-unread";
 import { webBaseUrl } from "../lib/chat-web-origin";
 import { Action } from "./action";
 import { AgentMarkdown } from "./agent-markdown";
@@ -66,9 +68,7 @@ type ContextUsageListener = (chatId: string, usage: { used: number; limit: numbe
 
 export type TranscriptNavigation = {
   canJumpToBottom: boolean;
-  canJumpToLastUserMessage: boolean;
   jumpToBottom: () => void;
-  jumpToLastUserMessage: () => void;
 };
 type NavigationListener = (chatId: string, navigation: TranscriptNavigation | null) => void;
 
@@ -152,6 +152,7 @@ function Transcript({
   transcriptJumpControls?: ReactNode;
 }) {
   const colors = usePalette();
+  const largeText = useLargeText();
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const status = useSyncExternalStore(session.subscribe, session.getConnectionStatus);
   const error = useSyncExternalStore(session.subscribe, session.getError);
@@ -162,7 +163,7 @@ function Transcript({
   const userScrolling = useRef(false);
   const [canJumpToBottom, setCanJumpToBottom] = useState(false);
   const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingJump = useRef<{ id: string; attempts: number; restore?: boolean } | null>(null);
+  const pendingJump = useRef<{ id: string; attempts: number } | null>(null);
   const cancelJump = useCallback(() => {
     if (retry.current) clearTimeout(retry.current);
     retry.current = null;
@@ -383,6 +384,11 @@ function Transcript({
 
   const canInspectToolBodies =
     !readOnly && !current.viewerAccess && !meta.isError && !meta.isPlaceholderData;
+  // Only the owner can clear unread, and placeholder metadata does not say who that is.
+  useDismissUnread(
+    chat.id,
+    active && canInspectToolBodies && !!current.unread && !state.syncPending,
+  );
   // Fold keys outlive each rebuild, so an older page does not remount a fold.
   const [foldKeys] = useState(createFoldKeys);
   const viewer = !!current.viewerAccess;
@@ -523,15 +529,14 @@ function Transcript({
       const index = messagesRef.current.findIndex((message) => message.id === id);
       if (index < 0) return;
       cancelJump();
-      pendingJump.current = { id, attempts: 0, restore: true };
+      pendingJump.current = { id, attempts: 0 };
       list.current?.scrollToIndex({ index, animated: false, viewPosition: 0 });
     },
     [cancelJump],
   );
   const cancelIndexRecovery = useCallback(
     (id: string) => {
-      const pending = pendingJump.current;
-      if (pending?.restore && pending.id === id) cancelJump();
+      if (pendingJump.current?.id === id) cancelJump();
     },
     [cancelJump],
   );
@@ -551,12 +556,7 @@ function Transcript({
     followLatest.current = atBottom;
     setCanJumpToBottom(!atBottom);
   };
-  const lastUserId = messages.findLast(
-    (message) =>
-      isPersonMessage(message) &&
-      message.kind === "message" &&
-      (!!message.body.trim() || message.attachments.length > 0),
-  )?.id;
+  const hasMessages = messages.length > 0;
   const jumpToBottom = useCallback(() => {
     cancelJump();
     cancelResize();
@@ -566,34 +566,9 @@ function Transcript({
     setCanJumpToBottom(false);
     list.current?.scrollToEnd({ animated: true });
   }, [cancelJump, cancelResize]);
-  const jumpToLastUserMessage = useCallback(() => {
-    if (!lastUserId) return;
-    const index = messagesRef.current.findIndex((message) => message.id === lastUserId);
-    if (index < 0) return;
-    cancelJump();
-    cancelResize();
-    userScrolling.current = false;
-    readingActivity.current = true;
-    followLatest.current = false;
-    setCanJumpToBottom(true);
-    pendingJump.current = { id: lastUserId, attempts: 0 };
-    list.current?.scrollToIndex({ index, animated: true, viewPosition: 0 });
-  }, [cancelJump, lastUserId, cancelResize]);
   useEffect(() => {
-    onTranscriptNavigationChange?.(chat.id, {
-      canJumpToBottom,
-      canJumpToLastUserMessage: !!lastUserId,
-      jumpToBottom,
-      jumpToLastUserMessage,
-    });
-  }, [
-    chat.id,
-    onTranscriptNavigationChange,
-    canJumpToBottom,
-    lastUserId,
-    jumpToBottom,
-    jumpToLastUserMessage,
-  ]);
+    onTranscriptNavigationChange?.(chat.id, hasMessages ? { canJumpToBottom, jumpToBottom } : null);
+  }, [chat.id, onTranscriptNavigationChange, canJumpToBottom, hasMessages, jumpToBottom]);
   useEffect(
     () => () => onTranscriptNavigationChange?.(chat.id, null),
     [chat.id, onTranscriptNavigationChange],
@@ -768,7 +743,7 @@ function Transcript({
             if (nextIndex < 0) return cancelJump();
             list.current?.scrollToIndex({
               index: nextIndex,
-              animated: !pending.restore,
+              animated: false,
               viewPosition: 0,
             });
           }, 100);
@@ -988,7 +963,7 @@ function Transcript({
                     if (next !== text) pendingSend.current = null;
                     setText(next);
                   }}
-                  style={[styles.input, { color: colors.ink }]}
+                  style={[styles.input, largeText && styles.inputStacked, { color: colors.ink }]}
                 />
                 {control ? (
                   <NativeIconButton
@@ -997,7 +972,8 @@ function Transcript({
                     hint={runBusy ? "Updating run" : undefined}
                     disabled={runBusy || sending || !canWrite}
                     onPress={() => void changeRun()}
-                    tone={canSend ? "quiet" : "primary"}
+                    // Always a filled circle; Send is the dark one once there is a draft.
+                    tone={canSend ? "default" : "primary"}
                     size={15}
                   />
                 ) : null}
@@ -1075,4 +1051,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 22,
   },
+  // A whole line of the composer row, with the buttons wrapped under it.
+  inputStacked: { flexBasis: "100%" },
 });

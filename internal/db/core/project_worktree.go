@@ -561,7 +561,7 @@ type ProjectHostedAppLink struct {
 	AppName   string
 	// HostedAppID is control-plane's app id; "" when the v1 route wrote it.
 	HostedAppID string
-	// LinkedBy is how: "checkout", "remote", "name" or "created".
+	// LinkedBy is how: "checkout", "remote", "name", "created" or "person".
 	LinkedBy string
 	// CreatedProject: the project was made for this app.
 	CreatedProject bool

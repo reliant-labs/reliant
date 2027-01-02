@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
 
@@ -36,6 +37,8 @@ import (
 //     target's (the target's config, catalog or setting wins); the rest move.
 //   - refuse: the rows move, and a conflict refuses the merge with a
 //     SAME_MACHINE blocker instead of dropping anything.
+//   - drop: the source's rows are removed, never added to the target: a
+//     decision about who may read the source is not one about the target.
 //   - left in place: the rows keep naming the source, on purpose. They are
 //     ledgers, logs or fences that record what happened where; they go when
 //     the source is purged, or outlive it as their table already allows.
@@ -70,6 +73,7 @@ const (
 	projectMergeDedupe projectMergePolicy = "merge-dedupe"
 	projectMergeRefuse projectMergePolicy = "refuse"
 	projectMergeLeave  projectMergePolicy = "left in place"
+	projectMergeDrop   projectMergePolicy = "drop"
 )
 
 // projectMergeColumn is one column holding a project id and what a merge does
@@ -141,6 +145,12 @@ var projectMergeColumns = []projectMergeColumn{
 			WHERE s.project_id = ?0 AND t.project_id = ?1 AND t.relative_path = s.relative_path`,
 			`UPDATE repos SET project_id = ?1, updated_at = NOW() WHERE project_id = ?0`,
 		},
+	},
+	{
+		table: "project_members", column: "project_id", policy: projectMergeDrop,
+		why: "The people named on the source were named to read it, not the target, whose owner has chosen " +
+			"its own. Each removal is recorded; a restore of the source does not bring them back.",
+		run: dropProjectMergeMembers,
 	},
 	{
 		table: "project_hosted_apps", column: "project_id", policy: projectMergeMove,
@@ -485,8 +495,10 @@ var projectMergeMainRepoint = []string{
 
 // projectMergeTx is one merge's transaction state.
 type projectMergeTx struct {
-	db              orm.Context
-	source, target  string
+	db             orm.Context
+	source, target string
+	// actor is who is merging.
+	actor           string
 	movedTriggerIDs []string
 }
 
@@ -584,8 +596,10 @@ func mergeProjects(ctx context.Context, db orm.Context, m core.ProjectMerge) (*c
 		OrgID      *string `bun:"org_id"`
 		Scheduled  bool    `bun:"scheduled"`
 		NoCheckout bool    `bun:"no_checkout"`
+		Shared     bool    `bun:"shared"`
 	}
-	if err := db.Bun().NewRaw(`SELECT id, name, user_id, org_id, no_checkout, delete_after IS NOT NULL AS scheduled
+	if err := db.Bun().NewRaw(`SELECT id, name, user_id, org_id, no_checkout, delete_after IS NOT NULL AS scheduled,
+		visibility IS NOT DISTINCT FROM 'org' AS shared
 		FROM projects WHERE id IN (?0, ?1) ORDER BY id FOR UPDATE`, m.SourceID, m.TargetID).
 		Scan(ctx, &locked); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("lock the projects: %w", err)
@@ -644,7 +658,16 @@ func mergeProjects(ctx context.Context, db orm.Context, m core.ProjectMerge) (*c
 		return nil, err
 	}
 
-	tx := &projectMergeTx{db: db, source: m.SourceID, target: m.TargetID}
+	// A chat keeps following only when both projects are shared with the org:
+	// otherwise those with the source, as their own or attached, become
+	// private before they move.
+	if !locked[0].Shared || !locked[1].Shared {
+		if _, err := makeFollowingChatsPrivate(ctx, db, m.SourceID, m.ActorUserID, core.ShareActionUnshare, time.Now()); err != nil {
+			return nil, err
+		}
+	}
+
+	tx := &projectMergeTx{db: db, source: m.SourceID, target: m.TargetID, actor: m.ActorUserID}
 	for _, col := range projectMergeColumns {
 		if col.run != nil {
 			if err := col.run(ctx, tx); err != nil {
@@ -899,6 +922,20 @@ func isAre(n int) string {
 		return "is"
 	}
 	return "are"
+}
+
+// dropProjectMergeMembers carries out the project_members policy
+// (projectMergeColumns), recording each removal in share_events.
+func dropProjectMergeMembers(ctx context.Context, m *projectMergeTx) error {
+	return m.exec(ctx, `
+WITH dropped AS (
+    DELETE FROM project_members pm USING projects p
+    WHERE p.id = pm.project_id AND pm.project_id = ?0
+    RETURNING pm.user_id, p.org_id, p.user_id AS owner_user_id
+)
+INSERT INTO share_events (id, org_id, resource_kind, resource_id, owner_user_id, actor_user_id, action, target_user_id, created_at)
+SELECT gen_random_uuid()::text, org_id, 'project', ?0, owner_user_id, ?1, ?2, user_id, NOW()
+FROM dropped WHERE org_id IS NOT NULL`, m.source, m.actor, string(core.ShareActionRevoke))
 }
 
 // mergeProjectWorktrees carries out the worktrees policy (projectMergeColumns).

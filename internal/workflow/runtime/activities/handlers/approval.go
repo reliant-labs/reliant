@@ -129,6 +129,19 @@ type ApprovalResolveInput struct {
 // ApprovalResolveOutput is the output from the ApprovalResolve activity.
 type ApprovalResolveOutput struct {
 	Success bool `json:"success"`
+	// Decision is the person's decision that was saved first, which the close
+	// kept; nil when there was none.
+	Decision *ApprovalDecision `json:"decision,omitempty"`
+}
+
+// ApprovalDecision is what a person decided about an approval, as the run that
+// waits for it is told.
+type ApprovalDecision struct {
+	Status                string `json:"status"`
+	ActionTaken           string `json:"action_taken,omitempty"`
+	DenialReason          string `json:"denial_reason,omitempty"`
+	ConnectionID          string `json:"connection_id,omitempty"`
+	ChangeApprovalGrantID string `json:"change_approval_grant_id,omitempty"`
 }
 
 // ============================================================================
@@ -490,11 +503,11 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 // ApprovalResolveActivity resolves an approval record in the DB. Used by the workflow
 // when the signal timer expires (timeout case).
 type ApprovalResolveActivity struct {
-	repo ApprovalResolveStore
+	repo ApprovalCloser
 }
 
 // NewApprovalResolveActivity creates a new ApprovalResolveActivity
-func NewApprovalResolveActivity(repo ApprovalResolveStore) *ApprovalResolveActivity {
+func NewApprovalResolveActivity(repo ApprovalCloser) *ApprovalResolveActivity {
 	return &ApprovalResolveActivity{repo: repo}
 }
 
@@ -521,7 +534,7 @@ func (a *ApprovalResolveActivity) Category() schema.ActivityCategory {
 // Execute closes the approval the run stopped waiting on: "timeout" (its
 // timer fired) is EXPIRED, anything else ("interrupted") CANCELLED. The close
 // is announced on the chat feed, or clients keep showing it as pending. A
-// person's decision that landed first is kept.
+// person's decision that landed first is kept and answered.
 func (a *ApprovalResolveActivity) Execute(ctx context.Context, input ApprovalResolveInput) (ApprovalResolveOutput, error) {
 	if a.repo == nil {
 		return ApprovalResolveOutput{}, fmt.Errorf("approval resolution store is not configured")
@@ -532,11 +545,43 @@ func (a *ApprovalResolveActivity) Execute(ctx context.Context, input ApprovalRes
 		"status", input.Status)
 
 	status, reason := approvalCloseFor(input.Status)
-	if _, err := a.repo.ResolvePendingApproval(ctx, input.ApprovalID, status, reason, input.Status); err != nil {
-		return ApprovalResolveOutput{}, fmt.Errorf("failed to resolve approval: %w", err)
+	closed, err := a.repo.ResolvePendingApproval(ctx, input.ApprovalID, status, reason, input.Status)
+	if err != nil {
+		return ApprovalResolveOutput{}, cardNotClosed(ctx, input.ApprovalID, fmt.Errorf("failed to resolve approval: %w", err))
 	}
+	if closed {
+		return ApprovalResolveOutput{Success: true}, nil
+	}
+	existing, err := a.repo.GetApproval(ctx, input.ApprovalID)
+	if err != nil {
+		return ApprovalResolveOutput{}, cardNotClosed(ctx, input.ApprovalID, fmt.Errorf("failed to read the approval's decision: %w", err))
+	}
+	return ApprovalResolveOutput{Success: true, Decision: personsDecision(existing)}, nil
+}
 
-	return ApprovalResolveOutput{Success: true}, nil
+// personsDecision is the decision a person made on a, or nil: an approval the
+// system closed (an earlier attempt of this activity, say) has none.
+func personsDecision(a *db.Approval) *ApprovalDecision {
+	if a == nil {
+		return nil
+	}
+	switch a.Status {
+	case int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_APPROVED), int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_DENIED):
+	default:
+		return nil
+	}
+	d := &ApprovalDecision{
+		Status:                approvalStatusString(a.Status),
+		ConnectionID:          a.ApprovedConnectionID(),
+		ChangeApprovalGrantID: a.ChangeApprovalGrantID(),
+	}
+	if a.ActionTaken != nil {
+		d.ActionTaken = *a.ActionTaken
+	}
+	if a.DenialReason != nil {
+		d.DenialReason = *a.DenialReason
+	}
+	return d
 }
 
 // approvalCloseFor maps the reason a run stopped waiting on an approval to

@@ -309,15 +309,69 @@ func (t *loadToolTool) searchTools(rctx *rctx.ToolContext, caps *Capabilities, q
 		fmt.Fprintf(&sb, "- **%s** [%s] (%s)\n", r.Name, strings.Join(tags, ", "), status)
 	}
 
+	// The list is names only, and "task" names both the shared board and the
+	// private checklist.
+	if slices.ContainsFunc(results, func(r ToolSearchResult) bool { return slices.Contains(r.Tags, TagWork) }) {
+		sb.WriteString("\nThe work tools are the organization's shared tasks and goals (T-123), which its members see; add_task and list_tasks are this chat's private checklist. Load all of them with load_tool(name=\"tag:work\").")
+	}
 	sb.WriteString("\nUse load_tool with name to load a specific tool.")
 	return NewTextResponse(sb.String())
 }
 
+// searchAlias is the words a person says for a tag's tools that their names and
+// tag do not carry.
+type searchAlias struct {
+	// own are the words for what these tools are: a match ranks like a name
+	// match, so the tag's tools are listed together, in registry order.
+	own []string
+	// borrowed are words that usually mean something else (a GitHub issue): a
+	// match on one ranks after every name match.
+	borrowed []string
+}
+
+var searchAliases = map[ToolTag]searchAlias{
+	TagWork: {
+		own:      []string{"task", "tasks", "board", "backlog", "goal", "goals"},
+		borrowed: []string{"ticket", "tickets", "issue", "issues"},
+	},
+}
+
+// aliasMatch reports whether every word of q is an alias of one of def's tags,
+// and whether any of them is a borrowed one. Every word, so "github issue"
+// does not turn up tools that are not GitHub's.
+func aliasMatch(def ToolDefinition, q string) (matched, borrowed bool) {
+	words := strings.Fields(q)
+	if len(words) == 0 {
+		return false, false
+	}
+	for _, tag := range def.Tags {
+		alias, ok := searchAliases[tag]
+		if !ok {
+			continue
+		}
+		matched, borrowed = true, false
+		for _, w := range words {
+			switch {
+			case slices.Contains(alias.own, w):
+			case slices.Contains(alias.borrowed, w):
+				borrowed = true
+			default:
+				matched = false
+			}
+		}
+		if matched {
+			return true, borrowed
+		}
+	}
+	return false, false
+}
+
 // SearchTools searches the built-in registry and the turn's connected MCP
-// tools by keyword. Registry tools match on name or tag; MCP tools on name,
-// which carries the server name (mcp__chrome-devtools__take_screenshot) —
-// their descriptions are not part of the capability set, which carries names
-// only.
+// tools by keyword. Registry tools match on name, tag or alias
+// (searchAliases); MCP tools on name, which carries the server name
+// (mcp__chrome-devtools__take_screenshot) — their descriptions are not part of
+// the capability set, which carries names only. Tools found only by a borrowed
+// alias come last.
 //
 // Discovery must agree with enforcement (Capabilities.Searchable): a tool the
 // set could never grant — outside loadable_tools, needing a machine on a
@@ -331,6 +385,7 @@ func SearchTools(query string, caps *Capabilities) []ToolSearchResult {
 	q := strings.ToLower(query)
 
 	var results []ToolSearchResult
+	last := map[string]bool{}
 	for _, def := range GetToolRegistry() {
 		matched := strings.Contains(strings.ToLower(def.Name), q)
 		for _, tag := range def.Tags {
@@ -338,9 +393,11 @@ func SearchTools(query string, caps *Capabilities) []ToolSearchResult {
 				matched = true
 			}
 		}
-		if !matched || !caps.Searchable(def.Name) {
+		aliased, borrowed := aliasMatch(def, q)
+		if (!matched && !aliased) || !caps.Searchable(def.Name) {
 			continue
 		}
+		last[def.Name] = !matched && borrowed
 		minPerm := MinimumPermissionForTool(def.Name)
 		results = append(results, ToolSearchResult{
 			Name:              def.Name,
@@ -363,6 +420,8 @@ func SearchTools(query string, caps *Capabilities) []ToolSearchResult {
 			PermissionAllowed: true,
 		})
 	}
+
+	sort.SliceStable(results, func(i, j int) bool { return !last[results[i].Name] && last[results[j].Name] })
 
 	return results
 }

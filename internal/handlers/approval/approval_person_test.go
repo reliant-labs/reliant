@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"
@@ -22,6 +23,11 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	approval "github.com/reliant-labs/reliant/internal/handlers/approval"
 )
+
+// freeChat is the signaler of a chat nothing holds.
+func freeChat() *approval.MockSignaler {
+	return &approval.MockSignaler{RefuseWhileHeldFunc: func(context.Context, string) error { return nil }}
+}
 
 // personRepo is a repository holding one pending approval in a chat the
 // test user owns, recording what the handler reads and writes.
@@ -119,7 +125,7 @@ func TestDecisionsRefuseCredentialsSoftwareHolds(t *testing.T) {
 			t.Run(d.name+" with "+cred.String(), func(t *testing.T) {
 				t.Parallel()
 				repo, approvals, writes := personRepo(), personApprovals(), personWrites()
-				svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{Repo: repo, ApprovalWrites: writes, Approvals: approvals, Chats: personChats()}))
+				svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{Repo: repo, ApprovalWrites: writes, Deliveries: personDeliveries(), Approvals: approvals, Chats: personChats()}))
 
 				err := d.call(svc, asCaller(cred))
 
@@ -144,7 +150,7 @@ func TestDecisionsAcceptAPerson(t *testing.T) {
 			t.Run(d.name+" with "+cred.String(), func(t *testing.T) {
 				t.Parallel()
 				repo, approvals, writes := personRepo(), personApprovals(), personWrites()
-				svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{Repo: repo, ApprovalWrites: writes, Approvals: approvals, Chats: personChats()}))
+				svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{Repo: repo, ApprovalWrites: writes, Deliveries: personDeliveries(), Approvals: approvals, Chats: personChats(), Signals: freeChat()}))
 
 				require.NoError(t, d.call(svc, asCaller(cred)))
 				require.NotZero(t, writes.CallCount("DecideApproval"))
@@ -158,7 +164,7 @@ func TestDecisionsAcceptAPerson(t *testing.T) {
 func TestListApprovalsAcceptsAnAccessToken(t *testing.T) {
 	t.Parallel()
 	repo, approvals := personRepo(), personApprovals()
-	svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{Repo: repo, ApprovalWrites: personWrites(), Approvals: approvals, Chats: personChats()}))
+	svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{Repo: repo, ApprovalWrites: personWrites(), Deliveries: personDeliveries(), Approvals: approvals, Chats: personChats()}))
 
 	_, err := svc.ListApprovalsByChat(asCaller(auth.CredentialAccessToken),
 		connect.NewRequest(&pb.ListApprovalsByChatRequest{ChatId: "chat-1"}))
@@ -202,7 +208,7 @@ func TestDecisionsCredentialMatrix(t *testing.T) {
 			t.Run(tc.name+"/"+d.name, func(t *testing.T) {
 				t.Parallel()
 				repo, approvals, writes := personRepo(), personApprovals(), personWrites()
-				svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{Repo: repo, ApprovalWrites: writes, Approvals: approvals, Chats: personChats()}))
+				svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{Repo: repo, ApprovalWrites: writes, Deliveries: personDeliveries(), Approvals: approvals, Chats: personChats(), Signals: freeChat()}))
 
 				err := d.call(svc, tc.ctx)
 
@@ -246,7 +252,7 @@ func TestDecisionsRefuseAnIntrospectedWildcard(t *testing.T) {
 		t.Run(d.name, func(t *testing.T) {
 			t.Parallel()
 			repo, approvals, writes := personRepo(), personApprovals(), personWrites()
-			svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{Repo: repo, ApprovalWrites: writes, Approvals: approvals, Chats: personChats()}))
+			svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{Repo: repo, ApprovalWrites: writes, Deliveries: personDeliveries(), Approvals: approvals, Chats: personChats()}))
 
 			err := d.call(svc, asToken(p))
 
@@ -255,5 +261,14 @@ func TestDecisionsRefuseAnIntrospectedWildcard(t *testing.T) {
 			require.Equal(t, auth.ReasonMachineCredentialCannotDecide, svcerr.ToConnect(err).Meta().Get(svcerr.ReasonHeader))
 			require.Zero(t, writes.CallCount("DecideApproval"), "nothing is written for a refused caller")
 		})
+	}
+}
+
+// personDeliveries records and settles the debt of a decision, which these tests
+// do not look at.
+func personDeliveries() *approval.MockDecisionDeliveries {
+	return &approval.MockDecisionDeliveries{
+		OweDecisionDeliveryFunc:    func(context.Context, string, time.Time) error { return nil },
+		SettleDecisionDeliveryFunc: func(context.Context, string) error { return nil },
 	}
 }

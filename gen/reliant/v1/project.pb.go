@@ -605,6 +605,11 @@ type Project struct {
 	NoCheckout bool `protobuf:"varint,23,opt,name=no_checkout,json=noCheckout,proto3" json:"no_checkout,omitempty"`
 	// Reliant's private backing project for general conversations.
 	SystemGeneralChat bool `protobuf:"varint,24,opt,name=system_general_chat,json=systemGeneralChat,proto3" json:"system_general_chat,omitempty"`
+	// True when a new chat the caller starts here may follow the project
+	// (StartChatRequest.start_access, SharingService.SetChatAccess): the
+	// deployment allows it and the project is shared with its organization.
+	// Never true for a viewer's read.
+	NewChatsCanFollow bool `protobuf:"varint,26,opt,name=new_chats_can_follow,json=newChatsCanFollow,proto3" json:"new_chats_can_follow,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -803,6 +808,13 @@ func (x *Project) GetNoCheckout() bool {
 func (x *Project) GetSystemGeneralChat() bool {
 	if x != nil {
 		return x.SystemGeneralChat
+	}
+	return false
+}
+
+func (x *Project) GetNewChatsCanFollow() bool {
+	if x != nil {
+		return x.NewChatsCanFollow
 	}
 	return false
 }
@@ -5488,9 +5500,12 @@ type ProjectOrgMoveBlockers struct {
 	BackgroundProcesses int32 `protobuf:"varint,4,opt,name=background_processes,json=backgroundProcesses,proto3" json:"background_processes,omitempty"`
 	// Names of the hosted apps the project owns. An app stays in its
 	// organization, so the project moves only once it owns none.
-	HostedApps    []string `protobuf:"bytes,5,rep,name=hosted_apps,json=hostedApps,proto3" json:"hosted_apps,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	HostedApps []string `protobuf:"bytes,5,rep,name=hosted_apps,json=hostedApps,proto3" json:"hosted_apps,omitempty"`
+	// Those of hosted_apps already scheduled for deletion. Each still blocks
+	// the move until it is purged, because its deletion can be cancelled.
+	ScheduledHostedApps []*ProjectOrgMoveScheduledApp `protobuf:"bytes,6,rep,name=scheduled_hosted_apps,json=scheduledHostedApps,proto3" json:"scheduled_hosted_apps,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *ProjectOrgMoveBlockers) Reset() {
@@ -5558,6 +5573,67 @@ func (x *ProjectOrgMoveBlockers) GetHostedApps() []string {
 	return nil
 }
 
+func (x *ProjectOrgMoveBlockers) GetScheduledHostedApps() []*ProjectOrgMoveScheduledApp {
+	if x != nil {
+		return x.ScheduledHostedApps
+	}
+	return nil
+}
+
+// ProjectOrgMoveScheduledApp is an owned app scheduled for deletion.
+type ProjectOrgMoveScheduledApp struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// RFC 3339: when it may be purged.
+	PurgeAfter    string `protobuf:"bytes,2,opt,name=purge_after,json=purgeAfter,proto3" json:"purge_after,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProjectOrgMoveScheduledApp) Reset() {
+	*x = ProjectOrgMoveScheduledApp{}
+	mi := &file_reliant_v1_project_proto_msgTypes[76]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProjectOrgMoveScheduledApp) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProjectOrgMoveScheduledApp) ProtoMessage() {}
+
+func (x *ProjectOrgMoveScheduledApp) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_project_proto_msgTypes[76]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProjectOrgMoveScheduledApp.ProtoReflect.Descriptor instead.
+func (*ProjectOrgMoveScheduledApp) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{76}
+}
+
+func (x *ProjectOrgMoveScheduledApp) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ProjectOrgMoveScheduledApp) GetPurgeAfter() string {
+	if x != nil {
+		return x.PurgeAfter
+	}
+	return ""
+}
+
 // ProjectOrgMoveBlockedChat is one chat whose activity refuses the move.
 type ProjectOrgMoveBlockedChat struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
@@ -5571,7 +5647,7 @@ type ProjectOrgMoveBlockedChat struct {
 
 func (x *ProjectOrgMoveBlockedChat) Reset() {
 	*x = ProjectOrgMoveBlockedChat{}
-	mi := &file_reliant_v1_project_proto_msgTypes[76]
+	mi := &file_reliant_v1_project_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5583,7 +5659,7 @@ func (x *ProjectOrgMoveBlockedChat) String() string {
 func (*ProjectOrgMoveBlockedChat) ProtoMessage() {}
 
 func (x *ProjectOrgMoveBlockedChat) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_project_proto_msgTypes[76]
+	mi := &file_reliant_v1_project_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5596,7 +5672,7 @@ func (x *ProjectOrgMoveBlockedChat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectOrgMoveBlockedChat.ProtoReflect.Descriptor instead.
 func (*ProjectOrgMoveBlockedChat) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_project_proto_rawDescGZIP(), []int{76}
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *ProjectOrgMoveBlockedChat) GetChatId() string {
@@ -5669,7 +5745,7 @@ type ProjectOrgMoveEffects struct {
 
 func (x *ProjectOrgMoveEffects) Reset() {
 	*x = ProjectOrgMoveEffects{}
-	mi := &file_reliant_v1_project_proto_msgTypes[77]
+	mi := &file_reliant_v1_project_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5681,7 +5757,7 @@ func (x *ProjectOrgMoveEffects) String() string {
 func (*ProjectOrgMoveEffects) ProtoMessage() {}
 
 func (x *ProjectOrgMoveEffects) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_project_proto_msgTypes[77]
+	mi := &file_reliant_v1_project_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5694,7 +5770,7 @@ func (x *ProjectOrgMoveEffects) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectOrgMoveEffects.ProtoReflect.Descriptor instead.
 func (*ProjectOrgMoveEffects) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_project_proto_rawDescGZIP(), []int{77}
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *ProjectOrgMoveEffects) GetChats() int32 {
@@ -5804,7 +5880,7 @@ type ProjectOrgMoveTriggerSetup struct {
 
 func (x *ProjectOrgMoveTriggerSetup) Reset() {
 	*x = ProjectOrgMoveTriggerSetup{}
-	mi := &file_reliant_v1_project_proto_msgTypes[78]
+	mi := &file_reliant_v1_project_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5816,7 +5892,7 @@ func (x *ProjectOrgMoveTriggerSetup) String() string {
 func (*ProjectOrgMoveTriggerSetup) ProtoMessage() {}
 
 func (x *ProjectOrgMoveTriggerSetup) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_project_proto_msgTypes[78]
+	mi := &file_reliant_v1_project_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5829,7 +5905,7 @@ func (x *ProjectOrgMoveTriggerSetup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectOrgMoveTriggerSetup.ProtoReflect.Descriptor instead.
 func (*ProjectOrgMoveTriggerSetup) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_project_proto_rawDescGZIP(), []int{78}
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *ProjectOrgMoveTriggerSetup) GetTriggerId() string {
@@ -5872,7 +5948,7 @@ type ProjectOrgMoveMachine struct {
 
 func (x *ProjectOrgMoveMachine) Reset() {
 	*x = ProjectOrgMoveMachine{}
-	mi := &file_reliant_v1_project_proto_msgTypes[79]
+	mi := &file_reliant_v1_project_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5884,7 +5960,7 @@ func (x *ProjectOrgMoveMachine) String() string {
 func (*ProjectOrgMoveMachine) ProtoMessage() {}
 
 func (x *ProjectOrgMoveMachine) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_project_proto_msgTypes[79]
+	mi := &file_reliant_v1_project_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5897,7 +5973,7 @@ func (x *ProjectOrgMoveMachine) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectOrgMoveMachine.ProtoReflect.Descriptor instead.
 func (*ProjectOrgMoveMachine) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_project_proto_rawDescGZIP(), []int{79}
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *ProjectOrgMoveMachine) GetDaemonId() string {
@@ -5957,7 +6033,7 @@ type ProjectOrgMove struct {
 
 func (x *ProjectOrgMove) Reset() {
 	*x = ProjectOrgMove{}
-	mi := &file_reliant_v1_project_proto_msgTypes[80]
+	mi := &file_reliant_v1_project_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5969,7 +6045,7 @@ func (x *ProjectOrgMove) String() string {
 func (*ProjectOrgMove) ProtoMessage() {}
 
 func (x *ProjectOrgMove) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_project_proto_msgTypes[80]
+	mi := &file_reliant_v1_project_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5982,7 +6058,7 @@ func (x *ProjectOrgMove) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectOrgMove.ProtoReflect.Descriptor instead.
 func (*ProjectOrgMove) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_project_proto_rawDescGZIP(), []int{80}
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *ProjectOrgMove) GetId() string {
@@ -6079,7 +6155,7 @@ type ProjectOrgMoveCounts struct {
 
 func (x *ProjectOrgMoveCounts) Reset() {
 	*x = ProjectOrgMoveCounts{}
-	mi := &file_reliant_v1_project_proto_msgTypes[81]
+	mi := &file_reliant_v1_project_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6091,7 +6167,7 @@ func (x *ProjectOrgMoveCounts) String() string {
 func (*ProjectOrgMoveCounts) ProtoMessage() {}
 
 func (x *ProjectOrgMoveCounts) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_project_proto_msgTypes[81]
+	mi := &file_reliant_v1_project_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6104,7 +6180,7 @@ func (x *ProjectOrgMoveCounts) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectOrgMoveCounts.ProtoReflect.Descriptor instead.
 func (*ProjectOrgMoveCounts) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_project_proto_rawDescGZIP(), []int{81}
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *ProjectOrgMoveCounts) GetChats() int32 {
@@ -6178,7 +6254,7 @@ type MoveProjectToOrgRequest struct {
 
 func (x *MoveProjectToOrgRequest) Reset() {
 	*x = MoveProjectToOrgRequest{}
-	mi := &file_reliant_v1_project_proto_msgTypes[82]
+	mi := &file_reliant_v1_project_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6190,7 +6266,7 @@ func (x *MoveProjectToOrgRequest) String() string {
 func (*MoveProjectToOrgRequest) ProtoMessage() {}
 
 func (x *MoveProjectToOrgRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_project_proto_msgTypes[82]
+	mi := &file_reliant_v1_project_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6203,7 +6279,7 @@ func (x *MoveProjectToOrgRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MoveProjectToOrgRequest.ProtoReflect.Descriptor instead.
 func (*MoveProjectToOrgRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_project_proto_rawDescGZIP(), []int{82}
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *MoveProjectToOrgRequest) GetProjectId() string {
@@ -6243,7 +6319,7 @@ type MoveProjectToOrgResponse struct {
 
 func (x *MoveProjectToOrgResponse) Reset() {
 	*x = MoveProjectToOrgResponse{}
-	mi := &file_reliant_v1_project_proto_msgTypes[83]
+	mi := &file_reliant_v1_project_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6255,7 +6331,7 @@ func (x *MoveProjectToOrgResponse) String() string {
 func (*MoveProjectToOrgResponse) ProtoMessage() {}
 
 func (x *MoveProjectToOrgResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_project_proto_msgTypes[83]
+	mi := &file_reliant_v1_project_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6268,7 +6344,7 @@ func (x *MoveProjectToOrgResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MoveProjectToOrgResponse.ProtoReflect.Descriptor instead.
 func (*MoveProjectToOrgResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_project_proto_rawDescGZIP(), []int{83}
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *MoveProjectToOrgResponse) GetMove() *ProjectOrgMove {
@@ -6287,7 +6363,7 @@ type GetProjectOrgMoveRequest struct {
 
 func (x *GetProjectOrgMoveRequest) Reset() {
 	*x = GetProjectOrgMoveRequest{}
-	mi := &file_reliant_v1_project_proto_msgTypes[84]
+	mi := &file_reliant_v1_project_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6299,7 +6375,7 @@ func (x *GetProjectOrgMoveRequest) String() string {
 func (*GetProjectOrgMoveRequest) ProtoMessage() {}
 
 func (x *GetProjectOrgMoveRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_project_proto_msgTypes[84]
+	mi := &file_reliant_v1_project_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6312,7 +6388,7 @@ func (x *GetProjectOrgMoveRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetProjectOrgMoveRequest.ProtoReflect.Descriptor instead.
 func (*GetProjectOrgMoveRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_project_proto_rawDescGZIP(), []int{84}
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *GetProjectOrgMoveRequest) GetMoveId() string {
@@ -6331,7 +6407,7 @@ type GetProjectOrgMoveResponse struct {
 
 func (x *GetProjectOrgMoveResponse) Reset() {
 	*x = GetProjectOrgMoveResponse{}
-	mi := &file_reliant_v1_project_proto_msgTypes[85]
+	mi := &file_reliant_v1_project_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6343,7 +6419,7 @@ func (x *GetProjectOrgMoveResponse) String() string {
 func (*GetProjectOrgMoveResponse) ProtoMessage() {}
 
 func (x *GetProjectOrgMoveResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_project_proto_msgTypes[85]
+	mi := &file_reliant_v1_project_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6356,7 +6432,7 @@ func (x *GetProjectOrgMoveResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetProjectOrgMoveResponse.ProtoReflect.Descriptor instead.
 func (*GetProjectOrgMoveResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_project_proto_rawDescGZIP(), []int{85}
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *GetProjectOrgMoveResponse) GetMove() *ProjectOrgMove {
@@ -6378,7 +6454,7 @@ type ListProjectOrgMovesRequest struct {
 
 func (x *ListProjectOrgMovesRequest) Reset() {
 	*x = ListProjectOrgMovesRequest{}
-	mi := &file_reliant_v1_project_proto_msgTypes[86]
+	mi := &file_reliant_v1_project_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6390,7 +6466,7 @@ func (x *ListProjectOrgMovesRequest) String() string {
 func (*ListProjectOrgMovesRequest) ProtoMessage() {}
 
 func (x *ListProjectOrgMovesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_project_proto_msgTypes[86]
+	mi := &file_reliant_v1_project_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6403,7 +6479,7 @@ func (x *ListProjectOrgMovesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProjectOrgMovesRequest.ProtoReflect.Descriptor instead.
 func (*ListProjectOrgMovesRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_project_proto_rawDescGZIP(), []int{86}
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *ListProjectOrgMovesRequest) GetOrgId() string {
@@ -6436,7 +6512,7 @@ type ListProjectOrgMovesResponse struct {
 
 func (x *ListProjectOrgMovesResponse) Reset() {
 	*x = ListProjectOrgMovesResponse{}
-	mi := &file_reliant_v1_project_proto_msgTypes[87]
+	mi := &file_reliant_v1_project_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6448,7 +6524,7 @@ func (x *ListProjectOrgMovesResponse) String() string {
 func (*ListProjectOrgMovesResponse) ProtoMessage() {}
 
 func (x *ListProjectOrgMovesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_project_proto_msgTypes[87]
+	mi := &file_reliant_v1_project_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6461,7 +6537,7 @@ func (x *ListProjectOrgMovesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProjectOrgMovesResponse.ProtoReflect.Descriptor instead.
 func (*ListProjectOrgMovesResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_project_proto_rawDescGZIP(), []int{87}
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *ListProjectOrgMovesResponse) GetMoves() []*ProjectOrgMove {
@@ -6482,7 +6558,7 @@ type ListProjectsWithAppsRequest struct {
 
 func (x *ListProjectsWithAppsRequest) Reset() {
 	*x = ListProjectsWithAppsRequest{}
-	mi := &file_reliant_v1_project_proto_msgTypes[88]
+	mi := &file_reliant_v1_project_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6494,7 +6570,7 @@ func (x *ListProjectsWithAppsRequest) String() string {
 func (*ListProjectsWithAppsRequest) ProtoMessage() {}
 
 func (x *ListProjectsWithAppsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_project_proto_msgTypes[88]
+	mi := &file_reliant_v1_project_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6507,7 +6583,7 @@ func (x *ListProjectsWithAppsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProjectsWithAppsRequest.ProtoReflect.Descriptor instead.
 func (*ListProjectsWithAppsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_project_proto_rawDescGZIP(), []int{88}
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *ListProjectsWithAppsRequest) GetOrgId() string {
@@ -6544,7 +6620,7 @@ type ListProjectsWithAppsResponse struct {
 
 func (x *ListProjectsWithAppsResponse) Reset() {
 	*x = ListProjectsWithAppsResponse{}
-	mi := &file_reliant_v1_project_proto_msgTypes[89]
+	mi := &file_reliant_v1_project_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6556,7 +6632,7 @@ func (x *ListProjectsWithAppsResponse) String() string {
 func (*ListProjectsWithAppsResponse) ProtoMessage() {}
 
 func (x *ListProjectsWithAppsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_project_proto_msgTypes[89]
+	mi := &file_reliant_v1_project_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6569,7 +6645,7 @@ func (x *ListProjectsWithAppsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProjectsWithAppsResponse.ProtoReflect.Descriptor instead.
 func (*ListProjectsWithAppsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_project_proto_rawDescGZIP(), []int{89}
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *ListProjectsWithAppsResponse) GetOrgId() string {
@@ -6616,7 +6692,7 @@ type ProjectWithApps struct {
 
 func (x *ProjectWithApps) Reset() {
 	*x = ProjectWithApps{}
-	mi := &file_reliant_v1_project_proto_msgTypes[90]
+	mi := &file_reliant_v1_project_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6628,7 +6704,7 @@ func (x *ProjectWithApps) String() string {
 func (*ProjectWithApps) ProtoMessage() {}
 
 func (x *ProjectWithApps) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_project_proto_msgTypes[90]
+	mi := &file_reliant_v1_project_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6641,7 +6717,7 @@ func (x *ProjectWithApps) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectWithApps.ProtoReflect.Descriptor instead.
 func (*ProjectWithApps) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_project_proto_rawDescGZIP(), []int{90}
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *ProjectWithApps) GetProject() *Project {
@@ -6689,7 +6765,7 @@ type ProjectRepoSummary struct {
 
 func (x *ProjectRepoSummary) Reset() {
 	*x = ProjectRepoSummary{}
-	mi := &file_reliant_v1_project_proto_msgTypes[91]
+	mi := &file_reliant_v1_project_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6701,7 +6777,7 @@ func (x *ProjectRepoSummary) String() string {
 func (*ProjectRepoSummary) ProtoMessage() {}
 
 func (x *ProjectRepoSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_project_proto_msgTypes[91]
+	mi := &file_reliant_v1_project_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6714,7 +6790,7 @@ func (x *ProjectRepoSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectRepoSummary.ProtoReflect.Descriptor instead.
 func (*ProjectRepoSummary) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_project_proto_rawDescGZIP(), []int{91}
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *ProjectRepoSummary) GetId() string {
@@ -6756,7 +6832,7 @@ type ProjectCheckout struct {
 
 func (x *ProjectCheckout) Reset() {
 	*x = ProjectCheckout{}
-	mi := &file_reliant_v1_project_proto_msgTypes[92]
+	mi := &file_reliant_v1_project_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6768,7 +6844,7 @@ func (x *ProjectCheckout) String() string {
 func (*ProjectCheckout) ProtoMessage() {}
 
 func (x *ProjectCheckout) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_project_proto_msgTypes[92]
+	mi := &file_reliant_v1_project_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6781,7 +6857,7 @@ func (x *ProjectCheckout) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectCheckout.ProtoReflect.Descriptor instead.
 func (*ProjectCheckout) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_project_proto_rawDescGZIP(), []int{92}
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *ProjectCheckout) GetDaemonId() string {
@@ -6827,7 +6903,7 @@ type ProjectApp struct {
 
 func (x *ProjectApp) Reset() {
 	*x = ProjectApp{}
-	mi := &file_reliant_v1_project_proto_msgTypes[93]
+	mi := &file_reliant_v1_project_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6839,7 +6915,7 @@ func (x *ProjectApp) String() string {
 func (*ProjectApp) ProtoMessage() {}
 
 func (x *ProjectApp) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_project_proto_msgTypes[93]
+	mi := &file_reliant_v1_project_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6852,7 +6928,7 @@ func (x *ProjectApp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectApp.ProtoReflect.Descriptor instead.
 func (*ProjectApp) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_project_proto_rawDescGZIP(), []int{93}
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *ProjectApp) GetName() string {
@@ -6918,7 +6994,7 @@ type HostedApp struct {
 
 func (x *HostedApp) Reset() {
 	*x = HostedApp{}
-	mi := &file_reliant_v1_project_proto_msgTypes[94]
+	mi := &file_reliant_v1_project_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6930,7 +7006,7 @@ func (x *HostedApp) String() string {
 func (*HostedApp) ProtoMessage() {}
 
 func (x *HostedApp) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_project_proto_msgTypes[94]
+	mi := &file_reliant_v1_project_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6943,7 +7019,7 @@ func (x *HostedApp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostedApp.ProtoReflect.Descriptor instead.
 func (*HostedApp) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_project_proto_rawDescGZIP(), []int{94}
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *HostedApp) GetName() string {
@@ -7014,7 +7090,7 @@ type HostedAppSource struct {
 
 func (x *HostedAppSource) Reset() {
 	*x = HostedAppSource{}
-	mi := &file_reliant_v1_project_proto_msgTypes[95]
+	mi := &file_reliant_v1_project_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7026,7 +7102,7 @@ func (x *HostedAppSource) String() string {
 func (*HostedAppSource) ProtoMessage() {}
 
 func (x *HostedAppSource) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_project_proto_msgTypes[95]
+	mi := &file_reliant_v1_project_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7039,7 +7115,7 @@ func (x *HostedAppSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostedAppSource.ProtoReflect.Descriptor instead.
 func (*HostedAppSource) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_project_proto_rawDescGZIP(), []int{95}
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *HostedAppSource) GetRemote() string {
@@ -7083,7 +7159,7 @@ type SetProjectTagsRequest struct {
 
 func (x *SetProjectTagsRequest) Reset() {
 	*x = SetProjectTagsRequest{}
-	mi := &file_reliant_v1_project_proto_msgTypes[96]
+	mi := &file_reliant_v1_project_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7095,7 +7171,7 @@ func (x *SetProjectTagsRequest) String() string {
 func (*SetProjectTagsRequest) ProtoMessage() {}
 
 func (x *SetProjectTagsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_project_proto_msgTypes[96]
+	mi := &file_reliant_v1_project_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7108,7 +7184,7 @@ func (x *SetProjectTagsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetProjectTagsRequest.ProtoReflect.Descriptor instead.
 func (*SetProjectTagsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_project_proto_rawDescGZIP(), []int{96}
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *SetProjectTagsRequest) GetProjectId() string {
@@ -7135,7 +7211,7 @@ type SetProjectTagsResponse struct {
 
 func (x *SetProjectTagsResponse) Reset() {
 	*x = SetProjectTagsResponse{}
-	mi := &file_reliant_v1_project_proto_msgTypes[97]
+	mi := &file_reliant_v1_project_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7147,7 +7223,7 @@ func (x *SetProjectTagsResponse) String() string {
 func (*SetProjectTagsResponse) ProtoMessage() {}
 
 func (x *SetProjectTagsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_project_proto_msgTypes[97]
+	mi := &file_reliant_v1_project_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7160,7 +7236,7 @@ func (x *SetProjectTagsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetProjectTagsResponse.ProtoReflect.Descriptor instead.
 func (*SetProjectTagsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_project_proto_rawDescGZIP(), []int{97}
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *SetProjectTagsResponse) GetTags() []string {
@@ -7181,7 +7257,7 @@ type ListProjectTagsRequest struct {
 
 func (x *ListProjectTagsRequest) Reset() {
 	*x = ListProjectTagsRequest{}
-	mi := &file_reliant_v1_project_proto_msgTypes[98]
+	mi := &file_reliant_v1_project_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7193,7 +7269,7 @@ func (x *ListProjectTagsRequest) String() string {
 func (*ListProjectTagsRequest) ProtoMessage() {}
 
 func (x *ListProjectTagsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_project_proto_msgTypes[98]
+	mi := &file_reliant_v1_project_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7206,7 +7282,7 @@ func (x *ListProjectTagsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProjectTagsRequest.ProtoReflect.Descriptor instead.
 func (*ListProjectTagsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_project_proto_rawDescGZIP(), []int{98}
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *ListProjectTagsRequest) GetOrgId() string {
@@ -7228,7 +7304,7 @@ type ProjectTagCount struct {
 
 func (x *ProjectTagCount) Reset() {
 	*x = ProjectTagCount{}
-	mi := &file_reliant_v1_project_proto_msgTypes[99]
+	mi := &file_reliant_v1_project_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7240,7 +7316,7 @@ func (x *ProjectTagCount) String() string {
 func (*ProjectTagCount) ProtoMessage() {}
 
 func (x *ProjectTagCount) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_project_proto_msgTypes[99]
+	mi := &file_reliant_v1_project_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7253,7 +7329,7 @@ func (x *ProjectTagCount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectTagCount.ProtoReflect.Descriptor instead.
 func (*ProjectTagCount) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_project_proto_rawDescGZIP(), []int{99}
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *ProjectTagCount) GetTag() string {
@@ -7280,7 +7356,7 @@ type ListProjectTagsResponse struct {
 
 func (x *ListProjectTagsResponse) Reset() {
 	*x = ListProjectTagsResponse{}
-	mi := &file_reliant_v1_project_proto_msgTypes[100]
+	mi := &file_reliant_v1_project_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7292,7 +7368,7 @@ func (x *ListProjectTagsResponse) String() string {
 func (*ListProjectTagsResponse) ProtoMessage() {}
 
 func (x *ListProjectTagsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_project_proto_msgTypes[100]
+	mi := &file_reliant_v1_project_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7305,7 +7381,7 @@ func (x *ListProjectTagsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProjectTagsResponse.ProtoReflect.Descriptor instead.
 func (*ListProjectTagsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_project_proto_rawDescGZIP(), []int{100}
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *ListProjectTagsResponse) GetTags() []*ProjectTagCount {
@@ -7327,7 +7403,7 @@ type PreviewProjectMergeRequest struct {
 
 func (x *PreviewProjectMergeRequest) Reset() {
 	*x = PreviewProjectMergeRequest{}
-	mi := &file_reliant_v1_project_proto_msgTypes[101]
+	mi := &file_reliant_v1_project_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7339,7 +7415,7 @@ func (x *PreviewProjectMergeRequest) String() string {
 func (*PreviewProjectMergeRequest) ProtoMessage() {}
 
 func (x *PreviewProjectMergeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_project_proto_msgTypes[101]
+	mi := &file_reliant_v1_project_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7352,7 +7428,7 @@ func (x *PreviewProjectMergeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewProjectMergeRequest.ProtoReflect.Descriptor instead.
 func (*PreviewProjectMergeRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_project_proto_rawDescGZIP(), []int{101}
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *PreviewProjectMergeRequest) GetSourceProjectId() string {
@@ -7382,7 +7458,7 @@ type PreviewProjectMergeResponse struct {
 
 func (x *PreviewProjectMergeResponse) Reset() {
 	*x = PreviewProjectMergeResponse{}
-	mi := &file_reliant_v1_project_proto_msgTypes[102]
+	mi := &file_reliant_v1_project_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7394,7 +7470,7 @@ func (x *PreviewProjectMergeResponse) String() string {
 func (*PreviewProjectMergeResponse) ProtoMessage() {}
 
 func (x *PreviewProjectMergeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_project_proto_msgTypes[102]
+	mi := &file_reliant_v1_project_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7407,7 +7483,7 @@ func (x *PreviewProjectMergeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewProjectMergeResponse.ProtoReflect.Descriptor instead.
 func (*PreviewProjectMergeResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_project_proto_rawDescGZIP(), []int{102}
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *PreviewProjectMergeResponse) GetCounts() *ProjectMergeCounts {
@@ -7444,7 +7520,7 @@ type ProjectMergeCounts struct {
 
 func (x *ProjectMergeCounts) Reset() {
 	*x = ProjectMergeCounts{}
-	mi := &file_reliant_v1_project_proto_msgTypes[103]
+	mi := &file_reliant_v1_project_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7456,7 +7532,7 @@ func (x *ProjectMergeCounts) String() string {
 func (*ProjectMergeCounts) ProtoMessage() {}
 
 func (x *ProjectMergeCounts) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_project_proto_msgTypes[103]
+	mi := &file_reliant_v1_project_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7469,7 +7545,7 @@ func (x *ProjectMergeCounts) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectMergeCounts.ProtoReflect.Descriptor instead.
 func (*ProjectMergeCounts) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_project_proto_rawDescGZIP(), []int{103}
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *ProjectMergeCounts) GetChats() int32 {
@@ -7530,7 +7606,7 @@ type ProjectMergeBlocker struct {
 
 func (x *ProjectMergeBlocker) Reset() {
 	*x = ProjectMergeBlocker{}
-	mi := &file_reliant_v1_project_proto_msgTypes[104]
+	mi := &file_reliant_v1_project_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7542,7 +7618,7 @@ func (x *ProjectMergeBlocker) String() string {
 func (*ProjectMergeBlocker) ProtoMessage() {}
 
 func (x *ProjectMergeBlocker) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_project_proto_msgTypes[104]
+	mi := &file_reliant_v1_project_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7555,7 +7631,7 @@ func (x *ProjectMergeBlocker) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProjectMergeBlocker.ProtoReflect.Descriptor instead.
 func (*ProjectMergeBlocker) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_project_proto_rawDescGZIP(), []int{104}
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{105}
 }
 
 func (x *ProjectMergeBlocker) GetKind() ProjectMergeBlockerKind {
@@ -7596,7 +7672,7 @@ type MergeProjectsRequest struct {
 
 func (x *MergeProjectsRequest) Reset() {
 	*x = MergeProjectsRequest{}
-	mi := &file_reliant_v1_project_proto_msgTypes[105]
+	mi := &file_reliant_v1_project_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7608,7 +7684,7 @@ func (x *MergeProjectsRequest) String() string {
 func (*MergeProjectsRequest) ProtoMessage() {}
 
 func (x *MergeProjectsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_project_proto_msgTypes[105]
+	mi := &file_reliant_v1_project_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7621,7 +7697,7 @@ func (x *MergeProjectsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MergeProjectsRequest.ProtoReflect.Descriptor instead.
 func (*MergeProjectsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_project_proto_rawDescGZIP(), []int{105}
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *MergeProjectsRequest) GetSourceProjectId() string {
@@ -7650,7 +7726,7 @@ type MergeProjectsResponse struct {
 
 func (x *MergeProjectsResponse) Reset() {
 	*x = MergeProjectsResponse{}
-	mi := &file_reliant_v1_project_proto_msgTypes[106]
+	mi := &file_reliant_v1_project_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7662,7 +7738,7 @@ func (x *MergeProjectsResponse) String() string {
 func (*MergeProjectsResponse) ProtoMessage() {}
 
 func (x *MergeProjectsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_project_proto_msgTypes[106]
+	mi := &file_reliant_v1_project_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7675,7 +7751,7 @@ func (x *MergeProjectsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MergeProjectsResponse.ProtoReflect.Descriptor instead.
 func (*MergeProjectsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_project_proto_rawDescGZIP(), []int{106}
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{107}
 }
 
 func (x *MergeProjectsResponse) GetProject() *Project {
@@ -7692,12 +7768,122 @@ func (x *MergeProjectsResponse) GetCounts() *ProjectMergeCounts {
 	return nil
 }
 
+type SetAppProjectRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The app's name (forge.yaml `name`): its identity in its organization.
+	AppName string `protobuf:"bytes,1,opt,name=app_name,json=appName,proto3" json:"app_name,omitempty"`
+	// The project to hold it, one of the caller's own. Its organization is the
+	// app's.
+	ProjectId string `protobuf:"bytes,2,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	// The project that holds the app now, as the caller last saw it; empty when
+	// none does.
+	ExpectedProjectId string `protobuf:"bytes,3,opt,name=expected_project_id,json=expectedProjectId,proto3" json:"expected_project_id,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *SetAppProjectRequest) Reset() {
+	*x = SetAppProjectRequest{}
+	mi := &file_reliant_v1_project_proto_msgTypes[108]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetAppProjectRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetAppProjectRequest) ProtoMessage() {}
+
+func (x *SetAppProjectRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_project_proto_msgTypes[108]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetAppProjectRequest.ProtoReflect.Descriptor instead.
+func (*SetAppProjectRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{108}
+}
+
+func (x *SetAppProjectRequest) GetAppName() string {
+	if x != nil {
+		return x.AppName
+	}
+	return ""
+}
+
+func (x *SetAppProjectRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *SetAppProjectRequest) GetExpectedProjectId() string {
+	if x != nil {
+		return x.ExpectedProjectId
+	}
+	return ""
+}
+
+type SetAppProjectResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The project that holds the app now.
+	Project       *Project `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetAppProjectResponse) Reset() {
+	*x = SetAppProjectResponse{}
+	mi := &file_reliant_v1_project_proto_msgTypes[109]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetAppProjectResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetAppProjectResponse) ProtoMessage() {}
+
+func (x *SetAppProjectResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_project_proto_msgTypes[109]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetAppProjectResponse.ProtoReflect.Descriptor instead.
+func (*SetAppProjectResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_project_proto_rawDescGZIP(), []int{109}
+}
+
+func (x *SetAppProjectResponse) GetProject() *Project {
+	if x != nil {
+		return x.Project
+	}
+	return nil
+}
+
 var File_reliant_v1_project_proto protoreflect.FileDescriptor
 
 const file_reliant_v1_project_proto_rawDesc = "" +
 	"\n" +
 	"\x18reliant/v1/project.proto\x12\n" +
-	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x15reliant/v1/chat.proto\x1a\x17reliant/v1/common.proto\"\x81\b\n" +
+	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x15reliant/v1/chat.proto\x1a\x17reliant/v1/common.proto\"\xb2\b\n" +
 	"\aProject\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x12\n" +
@@ -7731,7 +7917,8 @@ const file_reliant_v1_project_proto_rawDesc = "" +
 	"\x04tags\x18\x16 \x03(\tR\x04tags\x12\x1f\n" +
 	"\vno_checkout\x18\x17 \x01(\bR\n" +
 	"noCheckout\x12.\n" +
-	"\x13system_general_chat\x18\x18 \x01(\bR\x11systemGeneralChatB\x0e\n" +
+	"\x13system_general_chat\x18\x18 \x01(\bR\x11systemGeneralChat\x12/\n" +
+	"\x14new_chats_can_follow\x18\x1a \x01(\bR\x11newChatsCanFollowB\x0e\n" +
 	"\f_descriptionB\x11\n" +
 	"\x0f_default_branchB\r\n" +
 	"\v_remote_urlB\x15\n" +
@@ -8117,7 +8304,7 @@ const file_reliant_v1_project_proto_rawDesc = "" +
 	"\vfrom_org_id\x18\x01 \x01(\tR\tfromOrgId\x12\x1a\n" +
 	"\tto_org_id\x18\x02 \x01(\tR\atoOrgId\x12>\n" +
 	"\bblockers\x18\x03 \x01(\v2\".reliant.v1.ProjectOrgMoveBlockersR\bblockers\x12;\n" +
-	"\aeffects\x18\x04 \x01(\v2!.reliant.v1.ProjectOrgMoveEffectsR\aeffects\"\xe7\x01\n" +
+	"\aeffects\x18\x04 \x01(\v2!.reliant.v1.ProjectOrgMoveEffectsR\aeffects\"\xc3\x02\n" +
 	"\x16ProjectOrgMoveBlockers\x12;\n" +
 	"\x05chats\x18\x01 \x03(\v2%.reliant.v1.ProjectOrgMoveBlockedChatR\x05chats\x12\x1f\n" +
 	"\vchats_total\x18\x02 \x01(\x05R\n" +
@@ -8125,7 +8312,12 @@ const file_reliant_v1_project_proto_rawDesc = "" +
 	"\tlive_runs\x18\x03 \x01(\x05R\bliveRuns\x121\n" +
 	"\x14background_processes\x18\x04 \x01(\x05R\x13backgroundProcesses\x12\x1f\n" +
 	"\vhosted_apps\x18\x05 \x03(\tR\n" +
-	"hostedApps\"\x80\x01\n" +
+	"hostedApps\x12Z\n" +
+	"\x15scheduled_hosted_apps\x18\x06 \x03(\v2&.reliant.v1.ProjectOrgMoveScheduledAppR\x13scheduledHostedApps\"Q\n" +
+	"\x1aProjectOrgMoveScheduledApp\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1f\n" +
+	"\vpurge_after\x18\x02 \x01(\tR\n" +
+	"purgeAfter\"\x80\x01\n" +
 	"\x19ProjectOrgMoveBlockedChat\x12\x17\n" +
 	"\achat_id\x18\x01 \x01(\tR\x06chatId\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x124\n" +
@@ -8297,7 +8489,14 @@ const file_reliant_v1_project_proto_rawDesc = "" +
 	"\x11target_project_id\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x0ftargetProjectId\"~\n" +
 	"\x15MergeProjectsResponse\x12-\n" +
 	"\aproject\x18\x01 \x01(\v2\x13.reliant.v1.ProjectR\aproject\x126\n" +
-	"\x06counts\x18\x02 \x01(\v2\x1e.reliant.v1.ProjectMergeCountsR\x06counts*\xa4\x02\n" +
+	"\x06counts\x18\x02 \x01(\v2\x1e.reliant.v1.ProjectMergeCountsR\x06counts\"\x92\x01\n" +
+	"\x14SetAppProjectRequest\x12\"\n" +
+	"\bapp_name\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\aappName\x12&\n" +
+	"\n" +
+	"project_id\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\tprojectId\x12.\n" +
+	"\x13expected_project_id\x18\x03 \x01(\tR\x11expectedProjectId\"F\n" +
+	"\x15SetAppProjectResponse\x12-\n" +
+	"\aproject\x18\x01 \x01(\v2\x13.reliant.v1.ProjectR\aproject*\xa4\x02\n" +
 	"\x17ProjectMachineMoveCheck\x12*\n" +
 	"&PROJECT_MACHINE_MOVE_CHECK_UNSPECIFIED\x10\x00\x12&\n" +
 	"\"PROJECT_MACHINE_MOVE_CHECK_CHECKED\x10\x01\x12.\n" +
@@ -8350,7 +8549,7 @@ const file_reliant_v1_project_proto_rawDesc = "" +
 	"\x17ProjectMergeBlockerKind\x12*\n" +
 	"&PROJECT_MERGE_BLOCKER_KIND_UNSPECIFIED\x10\x00\x12+\n" +
 	"'PROJECT_MERGE_BLOCKER_KIND_RUNNING_WORK\x10\x01\x12+\n" +
-	"'PROJECT_MERGE_BLOCKER_KIND_SAME_MACHINE\x10\x022\xab*\n" +
+	"'PROJECT_MERGE_BLOCKER_KIND_SAME_MACHINE\x10\x022\xe0+\n" +
 	"\x0eProjectService\x12\x9b\x01\n" +
 	"\rCreateProject\x12 .reliant.v1.CreateProjectRequest\x1a!.reliant.v1.CreateProjectResponse\"E\xa2\xbb\x18A:?\n" +
 	"\x06create\x125\n" +
@@ -8439,7 +8638,11 @@ const file_reliant_v1_project_proto_rawDesc = "" +
 	"\bset_tags\x12\x15\n" +
 	"\aproject\x12\n" +
 	"project_id\x12_\n" +
-	"\x0fListProjectTags\x12\".reliant.v1.ListProjectTagsRequest\x1a#.reliant.v1.ListProjectTagsResponse\"\x03\x90\x02\x01B:Z8github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1b\x06proto3"
+	"\x0fListProjectTags\x12\".reliant.v1.ListProjectTagsRequest\x1a#.reliant.v1.ListProjectTagsResponse\"\x03\x90\x02\x01\x12\xb2\x01\n" +
+	"\rSetAppProject\x12 .reliant.v1.SetAppProjectRequest\x1a!.reliant.v1.SetAppProjectResponse\"\\\xa2\xbb\x18X:V\n" +
+	"\aset_app\x12,\n" +
+	"\aproject\x12\n" +
+	"project_id\x1a\x15response.project.name*\bapp_name*\x13expected_project_idB:Z8github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1b\x06proto3"
 
 var (
 	file_reliant_v1_project_proto_rawDescOnce sync.Once
@@ -8454,7 +8657,7 @@ func file_reliant_v1_project_proto_rawDescGZIP() []byte {
 }
 
 var file_reliant_v1_project_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
-var file_reliant_v1_project_proto_msgTypes = make([]protoimpl.MessageInfo, 107)
+var file_reliant_v1_project_proto_msgTypes = make([]protoimpl.MessageInfo, 110)
 var file_reliant_v1_project_proto_goTypes = []any{
 	(ProjectMachineMoveCheck)(0),                // 0: reliant.v1.ProjectMachineMoveCheck
 	(ProjectAppDeletionStatus)(0),               // 1: reliant.v1.ProjectAppDeletionStatus
@@ -8540,43 +8743,46 @@ var file_reliant_v1_project_proto_goTypes = []any{
 	(*PreviewProjectOrgMoveRequest)(nil),        // 81: reliant.v1.PreviewProjectOrgMoveRequest
 	(*PreviewProjectOrgMoveResponse)(nil),       // 82: reliant.v1.PreviewProjectOrgMoveResponse
 	(*ProjectOrgMoveBlockers)(nil),              // 83: reliant.v1.ProjectOrgMoveBlockers
-	(*ProjectOrgMoveBlockedChat)(nil),           // 84: reliant.v1.ProjectOrgMoveBlockedChat
-	(*ProjectOrgMoveEffects)(nil),               // 85: reliant.v1.ProjectOrgMoveEffects
-	(*ProjectOrgMoveTriggerSetup)(nil),          // 86: reliant.v1.ProjectOrgMoveTriggerSetup
-	(*ProjectOrgMoveMachine)(nil),               // 87: reliant.v1.ProjectOrgMoveMachine
-	(*ProjectOrgMove)(nil),                      // 88: reliant.v1.ProjectOrgMove
-	(*ProjectOrgMoveCounts)(nil),                // 89: reliant.v1.ProjectOrgMoveCounts
-	(*MoveProjectToOrgRequest)(nil),             // 90: reliant.v1.MoveProjectToOrgRequest
-	(*MoveProjectToOrgResponse)(nil),            // 91: reliant.v1.MoveProjectToOrgResponse
-	(*GetProjectOrgMoveRequest)(nil),            // 92: reliant.v1.GetProjectOrgMoveRequest
-	(*GetProjectOrgMoveResponse)(nil),           // 93: reliant.v1.GetProjectOrgMoveResponse
-	(*ListProjectOrgMovesRequest)(nil),          // 94: reliant.v1.ListProjectOrgMovesRequest
-	(*ListProjectOrgMovesResponse)(nil),         // 95: reliant.v1.ListProjectOrgMovesResponse
-	(*ListProjectsWithAppsRequest)(nil),         // 96: reliant.v1.ListProjectsWithAppsRequest
-	(*ListProjectsWithAppsResponse)(nil),        // 97: reliant.v1.ListProjectsWithAppsResponse
-	(*ProjectWithApps)(nil),                     // 98: reliant.v1.ProjectWithApps
-	(*ProjectRepoSummary)(nil),                  // 99: reliant.v1.ProjectRepoSummary
-	(*ProjectCheckout)(nil),                     // 100: reliant.v1.ProjectCheckout
-	(*ProjectApp)(nil),                          // 101: reliant.v1.ProjectApp
-	(*HostedApp)(nil),                           // 102: reliant.v1.HostedApp
-	(*HostedAppSource)(nil),                     // 103: reliant.v1.HostedAppSource
-	(*SetProjectTagsRequest)(nil),               // 104: reliant.v1.SetProjectTagsRequest
-	(*SetProjectTagsResponse)(nil),              // 105: reliant.v1.SetProjectTagsResponse
-	(*ListProjectTagsRequest)(nil),              // 106: reliant.v1.ListProjectTagsRequest
-	(*ProjectTagCount)(nil),                     // 107: reliant.v1.ProjectTagCount
-	(*ListProjectTagsResponse)(nil),             // 108: reliant.v1.ListProjectTagsResponse
-	(*PreviewProjectMergeRequest)(nil),          // 109: reliant.v1.PreviewProjectMergeRequest
-	(*PreviewProjectMergeResponse)(nil),         // 110: reliant.v1.PreviewProjectMergeResponse
-	(*ProjectMergeCounts)(nil),                  // 111: reliant.v1.ProjectMergeCounts
-	(*ProjectMergeBlocker)(nil),                 // 112: reliant.v1.ProjectMergeBlocker
-	(*MergeProjectsRequest)(nil),                // 113: reliant.v1.MergeProjectsRequest
-	(*MergeProjectsResponse)(nil),               // 114: reliant.v1.MergeProjectsResponse
-	(v1.ResourceVisibility)(0),                  // 115: reliant.v1.ResourceVisibility
-	(v1.FileChangeStatus)(0),                    // 116: reliant.v1.FileChangeStatus
-	(v1.ChatActivity)(0),                        // 117: reliant.v1.ChatActivity
+	(*ProjectOrgMoveScheduledApp)(nil),          // 84: reliant.v1.ProjectOrgMoveScheduledApp
+	(*ProjectOrgMoveBlockedChat)(nil),           // 85: reliant.v1.ProjectOrgMoveBlockedChat
+	(*ProjectOrgMoveEffects)(nil),               // 86: reliant.v1.ProjectOrgMoveEffects
+	(*ProjectOrgMoveTriggerSetup)(nil),          // 87: reliant.v1.ProjectOrgMoveTriggerSetup
+	(*ProjectOrgMoveMachine)(nil),               // 88: reliant.v1.ProjectOrgMoveMachine
+	(*ProjectOrgMove)(nil),                      // 89: reliant.v1.ProjectOrgMove
+	(*ProjectOrgMoveCounts)(nil),                // 90: reliant.v1.ProjectOrgMoveCounts
+	(*MoveProjectToOrgRequest)(nil),             // 91: reliant.v1.MoveProjectToOrgRequest
+	(*MoveProjectToOrgResponse)(nil),            // 92: reliant.v1.MoveProjectToOrgResponse
+	(*GetProjectOrgMoveRequest)(nil),            // 93: reliant.v1.GetProjectOrgMoveRequest
+	(*GetProjectOrgMoveResponse)(nil),           // 94: reliant.v1.GetProjectOrgMoveResponse
+	(*ListProjectOrgMovesRequest)(nil),          // 95: reliant.v1.ListProjectOrgMovesRequest
+	(*ListProjectOrgMovesResponse)(nil),         // 96: reliant.v1.ListProjectOrgMovesResponse
+	(*ListProjectsWithAppsRequest)(nil),         // 97: reliant.v1.ListProjectsWithAppsRequest
+	(*ListProjectsWithAppsResponse)(nil),        // 98: reliant.v1.ListProjectsWithAppsResponse
+	(*ProjectWithApps)(nil),                     // 99: reliant.v1.ProjectWithApps
+	(*ProjectRepoSummary)(nil),                  // 100: reliant.v1.ProjectRepoSummary
+	(*ProjectCheckout)(nil),                     // 101: reliant.v1.ProjectCheckout
+	(*ProjectApp)(nil),                          // 102: reliant.v1.ProjectApp
+	(*HostedApp)(nil),                           // 103: reliant.v1.HostedApp
+	(*HostedAppSource)(nil),                     // 104: reliant.v1.HostedAppSource
+	(*SetProjectTagsRequest)(nil),               // 105: reliant.v1.SetProjectTagsRequest
+	(*SetProjectTagsResponse)(nil),              // 106: reliant.v1.SetProjectTagsResponse
+	(*ListProjectTagsRequest)(nil),              // 107: reliant.v1.ListProjectTagsRequest
+	(*ProjectTagCount)(nil),                     // 108: reliant.v1.ProjectTagCount
+	(*ListProjectTagsResponse)(nil),             // 109: reliant.v1.ListProjectTagsResponse
+	(*PreviewProjectMergeRequest)(nil),          // 110: reliant.v1.PreviewProjectMergeRequest
+	(*PreviewProjectMergeResponse)(nil),         // 111: reliant.v1.PreviewProjectMergeResponse
+	(*ProjectMergeCounts)(nil),                  // 112: reliant.v1.ProjectMergeCounts
+	(*ProjectMergeBlocker)(nil),                 // 113: reliant.v1.ProjectMergeBlocker
+	(*MergeProjectsRequest)(nil),                // 114: reliant.v1.MergeProjectsRequest
+	(*MergeProjectsResponse)(nil),               // 115: reliant.v1.MergeProjectsResponse
+	(*SetAppProjectRequest)(nil),                // 116: reliant.v1.SetAppProjectRequest
+	(*SetAppProjectResponse)(nil),               // 117: reliant.v1.SetAppProjectResponse
+	(v1.ResourceVisibility)(0),                  // 118: reliant.v1.ResourceVisibility
+	(v1.FileChangeStatus)(0),                    // 119: reliant.v1.FileChangeStatus
+	(v1.ChatActivity)(0),                        // 120: reliant.v1.ChatActivity
 }
 var file_reliant_v1_project_proto_depIdxs = []int32{
-	115, // 0: reliant.v1.Project.visibility:type_name -> reliant.v1.ResourceVisibility
+	118, // 0: reliant.v1.Project.visibility:type_name -> reliant.v1.ResourceVisibility
 	3,   // 1: reliant.v1.ProjectDaemon.install_state:type_name -> reliant.v1.ProjectInstallState
 	10,  // 2: reliant.v1.ProjectDaemon.nested_repos:type_name -> reliant.v1.ProjectDaemonNestedRepo
 	3,   // 3: reliant.v1.ProjectDaemonNestedRepo.install_state:type_name -> reliant.v1.ProjectInstallState
@@ -8601,7 +8807,7 @@ var file_reliant_v1_project_proto_depIdxs = []int32{
 	8,   // 22: reliant.v1.ListDeletedProjectsResponse.projects:type_name -> reliant.v1.Project
 	8,   // 23: reliant.v1.UpdateProjectMetadataResponse.project:type_name -> reliant.v1.Project
 	43,  // 24: reliant.v1.GetProjectGitBranchesResponse.branches:type_name -> reliant.v1.GitBranch
-	116, // 25: reliant.v1.FileChange.status:type_name -> reliant.v1.FileChangeStatus
+	119, // 25: reliant.v1.FileChange.status:type_name -> reliant.v1.FileChangeStatus
 	50,  // 26: reliant.v1.GetProjectChangesResponse.files:type_name -> reliant.v1.FileChange
 	53,  // 27: reliant.v1.GetProjectPromptsResponse.prompts:type_name -> reliant.v1.Prompt
 	53,  // 28: reliant.v1.SaveProjectPromptsRequest.prompts:type_name -> reliant.v1.Prompt
@@ -8614,117 +8820,121 @@ var file_reliant_v1_project_proto_depIdxs = []int32{
 	68,  // 35: reliant.v1.ListRepositoriesForDaemonResponse.repositories:type_name -> reliant.v1.DaemonRepository
 	9,   // 36: reliant.v1.AttachProjectToDaemonResponse.project_daemon:type_name -> reliant.v1.ProjectDaemon
 	83,  // 37: reliant.v1.PreviewProjectOrgMoveResponse.blockers:type_name -> reliant.v1.ProjectOrgMoveBlockers
-	85,  // 38: reliant.v1.PreviewProjectOrgMoveResponse.effects:type_name -> reliant.v1.ProjectOrgMoveEffects
-	84,  // 39: reliant.v1.ProjectOrgMoveBlockers.chats:type_name -> reliant.v1.ProjectOrgMoveBlockedChat
-	117, // 40: reliant.v1.ProjectOrgMoveBlockedChat.activity:type_name -> reliant.v1.ChatActivity
-	86,  // 41: reliant.v1.ProjectOrgMoveEffects.triggers_needing_setup:type_name -> reliant.v1.ProjectOrgMoveTriggerSetup
-	87,  // 42: reliant.v1.ProjectOrgMoveEffects.machines:type_name -> reliant.v1.ProjectOrgMoveMachine
-	4,   // 43: reliant.v1.ProjectOrgMove.state:type_name -> reliant.v1.ProjectOrgMoveState
-	89,  // 44: reliant.v1.ProjectOrgMove.counts:type_name -> reliant.v1.ProjectOrgMoveCounts
-	88,  // 45: reliant.v1.MoveProjectToOrgResponse.move:type_name -> reliant.v1.ProjectOrgMove
-	88,  // 46: reliant.v1.GetProjectOrgMoveResponse.move:type_name -> reliant.v1.ProjectOrgMove
-	88,  // 47: reliant.v1.ListProjectOrgMovesResponse.moves:type_name -> reliant.v1.ProjectOrgMove
-	98,  // 48: reliant.v1.ListProjectsWithAppsResponse.projects:type_name -> reliant.v1.ProjectWithApps
-	102, // 49: reliant.v1.ListProjectsWithAppsResponse.unlinked_apps:type_name -> reliant.v1.HostedApp
-	5,   // 50: reliant.v1.ListProjectsWithAppsResponse.hosted_apps_state:type_name -> reliant.v1.HostedAppsState
-	8,   // 51: reliant.v1.ProjectWithApps.project:type_name -> reliant.v1.Project
-	99,  // 52: reliant.v1.ProjectWithApps.repos:type_name -> reliant.v1.ProjectRepoSummary
-	101, // 53: reliant.v1.ProjectWithApps.apps:type_name -> reliant.v1.ProjectApp
-	100, // 54: reliant.v1.ProjectWithApps.checkouts:type_name -> reliant.v1.ProjectCheckout
-	3,   // 55: reliant.v1.ProjectCheckout.install_state:type_name -> reliant.v1.ProjectInstallState
-	6,   // 56: reliant.v1.ProjectApp.link:type_name -> reliant.v1.ProjectAppLink
-	102, // 57: reliant.v1.ProjectApp.hosted:type_name -> reliant.v1.HostedApp
-	103, // 58: reliant.v1.HostedApp.sources:type_name -> reliant.v1.HostedAppSource
-	107, // 59: reliant.v1.ListProjectTagsResponse.tags:type_name -> reliant.v1.ProjectTagCount
-	111, // 60: reliant.v1.PreviewProjectMergeResponse.counts:type_name -> reliant.v1.ProjectMergeCounts
-	112, // 61: reliant.v1.PreviewProjectMergeResponse.blockers:type_name -> reliant.v1.ProjectMergeBlocker
-	100, // 62: reliant.v1.ProjectMergeCounts.checkouts:type_name -> reliant.v1.ProjectCheckout
-	7,   // 63: reliant.v1.ProjectMergeBlocker.kind:type_name -> reliant.v1.ProjectMergeBlockerKind
-	8,   // 64: reliant.v1.MergeProjectsResponse.project:type_name -> reliant.v1.Project
-	111, // 65: reliant.v1.MergeProjectsResponse.counts:type_name -> reliant.v1.ProjectMergeCounts
-	17,  // 66: reliant.v1.ProjectService.CreateProject:input_type -> reliant.v1.CreateProjectRequest
-	19,  // 67: reliant.v1.ProjectService.ListProjects:input_type -> reliant.v1.ListProjectsRequest
-	21,  // 68: reliant.v1.ProjectService.GetProject:input_type -> reliant.v1.GetProjectRequest
-	23,  // 69: reliant.v1.ProjectService.UpdateProject:input_type -> reliant.v1.UpdateProjectRequest
-	25,  // 70: reliant.v1.ProjectService.DeleteProject:input_type -> reliant.v1.DeleteProjectRequest
-	29,  // 71: reliant.v1.ProjectService.RestoreProject:input_type -> reliant.v1.RestoreProjectRequest
-	31,  // 72: reliant.v1.ProjectService.PurgeProjectNow:input_type -> reliant.v1.PurgeProjectNowRequest
-	33,  // 73: reliant.v1.ProjectService.ListDeletedProjects:input_type -> reliant.v1.ListDeletedProjectsRequest
-	35,  // 74: reliant.v1.ProjectService.TouchProject:input_type -> reliant.v1.TouchProjectRequest
-	37,  // 75: reliant.v1.ProjectService.GetProjectMetadata:input_type -> reliant.v1.GetProjectMetadataRequest
-	39,  // 76: reliant.v1.ProjectService.UpdateProjectMetadata:input_type -> reliant.v1.UpdateProjectMetadataRequest
-	41,  // 77: reliant.v1.ProjectService.GetProjectGitInfo:input_type -> reliant.v1.GetProjectGitInfoRequest
-	44,  // 78: reliant.v1.ProjectService.GetProjectGitBranches:input_type -> reliant.v1.GetProjectGitBranchesRequest
-	46,  // 79: reliant.v1.ProjectService.GetProjectInitStatus:input_type -> reliant.v1.GetProjectInitStatusRequest
-	48,  // 80: reliant.v1.ProjectService.InitializeProject:input_type -> reliant.v1.InitializeProjectRequest
-	51,  // 81: reliant.v1.ProjectService.GetProjectChanges:input_type -> reliant.v1.GetProjectChangesRequest
-	54,  // 82: reliant.v1.ProjectService.GetProjectPrompts:input_type -> reliant.v1.GetProjectPromptsRequest
-	56,  // 83: reliant.v1.ProjectService.SaveProjectPrompts:input_type -> reliant.v1.SaveProjectPromptsRequest
-	58,  // 84: reliant.v1.ProjectService.InitializeGitRepo:input_type -> reliant.v1.InitializeGitRepoRequest
-	60,  // 85: reliant.v1.ProjectService.ListProjectDaemonsForDaemon:input_type -> reliant.v1.ListProjectDaemonsForDaemonRequest
-	62,  // 86: reliant.v1.ProjectService.ListProjectDaemons:input_type -> reliant.v1.ListProjectDaemonsRequest
-	64,  // 87: reliant.v1.ProjectService.MarkProjectInstalled:input_type -> reliant.v1.MarkProjectInstalledRequest
-	66,  // 88: reliant.v1.ProjectService.CreateProjectFromRepo:input_type -> reliant.v1.CreateProjectFromRepoRequest
-	69,  // 89: reliant.v1.ProjectService.ListRepositoriesForDaemon:input_type -> reliant.v1.ListRepositoriesForDaemonRequest
-	71,  // 90: reliant.v1.ProjectService.PullProjectOnDaemon:input_type -> reliant.v1.PullProjectOnDaemonRequest
-	73,  // 91: reliant.v1.ProjectService.RemoveProjectFromDaemon:input_type -> reliant.v1.RemoveProjectFromDaemonRequest
-	75,  // 92: reliant.v1.ProjectService.AttachProjectToDaemon:input_type -> reliant.v1.AttachProjectToDaemonRequest
-	77,  // 93: reliant.v1.ProjectService.DetachProjectFromDaemon:input_type -> reliant.v1.DetachProjectFromDaemonRequest
-	79,  // 94: reliant.v1.ProjectService.RecloneProjectOnDaemon:input_type -> reliant.v1.RecloneProjectOnDaemonRequest
-	81,  // 95: reliant.v1.ProjectService.PreviewProjectOrgMove:input_type -> reliant.v1.PreviewProjectOrgMoveRequest
-	90,  // 96: reliant.v1.ProjectService.MoveProjectToOrg:input_type -> reliant.v1.MoveProjectToOrgRequest
-	92,  // 97: reliant.v1.ProjectService.GetProjectOrgMove:input_type -> reliant.v1.GetProjectOrgMoveRequest
-	94,  // 98: reliant.v1.ProjectService.ListProjectOrgMoves:input_type -> reliant.v1.ListProjectOrgMovesRequest
-	96,  // 99: reliant.v1.ProjectService.ListProjectsWithApps:input_type -> reliant.v1.ListProjectsWithAppsRequest
-	109, // 100: reliant.v1.ProjectService.PreviewProjectMerge:input_type -> reliant.v1.PreviewProjectMergeRequest
-	113, // 101: reliant.v1.ProjectService.MergeProjects:input_type -> reliant.v1.MergeProjectsRequest
-	11,  // 102: reliant.v1.ProjectService.PreviewProjectMachineMove:input_type -> reliant.v1.PreviewProjectMachineMoveRequest
-	104, // 103: reliant.v1.ProjectService.SetProjectTags:input_type -> reliant.v1.SetProjectTagsRequest
-	106, // 104: reliant.v1.ProjectService.ListProjectTags:input_type -> reliant.v1.ListProjectTagsRequest
-	18,  // 105: reliant.v1.ProjectService.CreateProject:output_type -> reliant.v1.CreateProjectResponse
-	20,  // 106: reliant.v1.ProjectService.ListProjects:output_type -> reliant.v1.ListProjectsResponse
-	22,  // 107: reliant.v1.ProjectService.GetProject:output_type -> reliant.v1.GetProjectResponse
-	24,  // 108: reliant.v1.ProjectService.UpdateProject:output_type -> reliant.v1.UpdateProjectResponse
-	26,  // 109: reliant.v1.ProjectService.DeleteProject:output_type -> reliant.v1.DeleteProjectResponse
-	30,  // 110: reliant.v1.ProjectService.RestoreProject:output_type -> reliant.v1.RestoreProjectResponse
-	32,  // 111: reliant.v1.ProjectService.PurgeProjectNow:output_type -> reliant.v1.PurgeProjectNowResponse
-	34,  // 112: reliant.v1.ProjectService.ListDeletedProjects:output_type -> reliant.v1.ListDeletedProjectsResponse
-	36,  // 113: reliant.v1.ProjectService.TouchProject:output_type -> reliant.v1.TouchProjectResponse
-	38,  // 114: reliant.v1.ProjectService.GetProjectMetadata:output_type -> reliant.v1.GetProjectMetadataResponse
-	40,  // 115: reliant.v1.ProjectService.UpdateProjectMetadata:output_type -> reliant.v1.UpdateProjectMetadataResponse
-	42,  // 116: reliant.v1.ProjectService.GetProjectGitInfo:output_type -> reliant.v1.GetProjectGitInfoResponse
-	45,  // 117: reliant.v1.ProjectService.GetProjectGitBranches:output_type -> reliant.v1.GetProjectGitBranchesResponse
-	47,  // 118: reliant.v1.ProjectService.GetProjectInitStatus:output_type -> reliant.v1.GetProjectInitStatusResponse
-	49,  // 119: reliant.v1.ProjectService.InitializeProject:output_type -> reliant.v1.InitializeProjectResponse
-	52,  // 120: reliant.v1.ProjectService.GetProjectChanges:output_type -> reliant.v1.GetProjectChangesResponse
-	55,  // 121: reliant.v1.ProjectService.GetProjectPrompts:output_type -> reliant.v1.GetProjectPromptsResponse
-	57,  // 122: reliant.v1.ProjectService.SaveProjectPrompts:output_type -> reliant.v1.SaveProjectPromptsResponse
-	59,  // 123: reliant.v1.ProjectService.InitializeGitRepo:output_type -> reliant.v1.InitializeGitRepoResponse
-	61,  // 124: reliant.v1.ProjectService.ListProjectDaemonsForDaemon:output_type -> reliant.v1.ListProjectDaemonsForDaemonResponse
-	63,  // 125: reliant.v1.ProjectService.ListProjectDaemons:output_type -> reliant.v1.ListProjectDaemonsResponse
-	65,  // 126: reliant.v1.ProjectService.MarkProjectInstalled:output_type -> reliant.v1.MarkProjectInstalledResponse
-	67,  // 127: reliant.v1.ProjectService.CreateProjectFromRepo:output_type -> reliant.v1.CreateProjectFromRepoResponse
-	70,  // 128: reliant.v1.ProjectService.ListRepositoriesForDaemon:output_type -> reliant.v1.ListRepositoriesForDaemonResponse
-	72,  // 129: reliant.v1.ProjectService.PullProjectOnDaemon:output_type -> reliant.v1.PullProjectOnDaemonResponse
-	74,  // 130: reliant.v1.ProjectService.RemoveProjectFromDaemon:output_type -> reliant.v1.RemoveProjectFromDaemonResponse
-	76,  // 131: reliant.v1.ProjectService.AttachProjectToDaemon:output_type -> reliant.v1.AttachProjectToDaemonResponse
-	78,  // 132: reliant.v1.ProjectService.DetachProjectFromDaemon:output_type -> reliant.v1.DetachProjectFromDaemonResponse
-	80,  // 133: reliant.v1.ProjectService.RecloneProjectOnDaemon:output_type -> reliant.v1.RecloneProjectOnDaemonResponse
-	82,  // 134: reliant.v1.ProjectService.PreviewProjectOrgMove:output_type -> reliant.v1.PreviewProjectOrgMoveResponse
-	91,  // 135: reliant.v1.ProjectService.MoveProjectToOrg:output_type -> reliant.v1.MoveProjectToOrgResponse
-	93,  // 136: reliant.v1.ProjectService.GetProjectOrgMove:output_type -> reliant.v1.GetProjectOrgMoveResponse
-	95,  // 137: reliant.v1.ProjectService.ListProjectOrgMoves:output_type -> reliant.v1.ListProjectOrgMovesResponse
-	97,  // 138: reliant.v1.ProjectService.ListProjectsWithApps:output_type -> reliant.v1.ListProjectsWithAppsResponse
-	110, // 139: reliant.v1.ProjectService.PreviewProjectMerge:output_type -> reliant.v1.PreviewProjectMergeResponse
-	114, // 140: reliant.v1.ProjectService.MergeProjects:output_type -> reliant.v1.MergeProjectsResponse
-	12,  // 141: reliant.v1.ProjectService.PreviewProjectMachineMove:output_type -> reliant.v1.PreviewProjectMachineMoveResponse
-	105, // 142: reliant.v1.ProjectService.SetProjectTags:output_type -> reliant.v1.SetProjectTagsResponse
-	108, // 143: reliant.v1.ProjectService.ListProjectTags:output_type -> reliant.v1.ListProjectTagsResponse
-	105, // [105:144] is the sub-list for method output_type
-	66,  // [66:105] is the sub-list for method input_type
-	66,  // [66:66] is the sub-list for extension type_name
-	66,  // [66:66] is the sub-list for extension extendee
-	0,   // [0:66] is the sub-list for field type_name
+	86,  // 38: reliant.v1.PreviewProjectOrgMoveResponse.effects:type_name -> reliant.v1.ProjectOrgMoveEffects
+	85,  // 39: reliant.v1.ProjectOrgMoveBlockers.chats:type_name -> reliant.v1.ProjectOrgMoveBlockedChat
+	84,  // 40: reliant.v1.ProjectOrgMoveBlockers.scheduled_hosted_apps:type_name -> reliant.v1.ProjectOrgMoveScheduledApp
+	120, // 41: reliant.v1.ProjectOrgMoveBlockedChat.activity:type_name -> reliant.v1.ChatActivity
+	87,  // 42: reliant.v1.ProjectOrgMoveEffects.triggers_needing_setup:type_name -> reliant.v1.ProjectOrgMoveTriggerSetup
+	88,  // 43: reliant.v1.ProjectOrgMoveEffects.machines:type_name -> reliant.v1.ProjectOrgMoveMachine
+	4,   // 44: reliant.v1.ProjectOrgMove.state:type_name -> reliant.v1.ProjectOrgMoveState
+	90,  // 45: reliant.v1.ProjectOrgMove.counts:type_name -> reliant.v1.ProjectOrgMoveCounts
+	89,  // 46: reliant.v1.MoveProjectToOrgResponse.move:type_name -> reliant.v1.ProjectOrgMove
+	89,  // 47: reliant.v1.GetProjectOrgMoveResponse.move:type_name -> reliant.v1.ProjectOrgMove
+	89,  // 48: reliant.v1.ListProjectOrgMovesResponse.moves:type_name -> reliant.v1.ProjectOrgMove
+	99,  // 49: reliant.v1.ListProjectsWithAppsResponse.projects:type_name -> reliant.v1.ProjectWithApps
+	103, // 50: reliant.v1.ListProjectsWithAppsResponse.unlinked_apps:type_name -> reliant.v1.HostedApp
+	5,   // 51: reliant.v1.ListProjectsWithAppsResponse.hosted_apps_state:type_name -> reliant.v1.HostedAppsState
+	8,   // 52: reliant.v1.ProjectWithApps.project:type_name -> reliant.v1.Project
+	100, // 53: reliant.v1.ProjectWithApps.repos:type_name -> reliant.v1.ProjectRepoSummary
+	102, // 54: reliant.v1.ProjectWithApps.apps:type_name -> reliant.v1.ProjectApp
+	101, // 55: reliant.v1.ProjectWithApps.checkouts:type_name -> reliant.v1.ProjectCheckout
+	3,   // 56: reliant.v1.ProjectCheckout.install_state:type_name -> reliant.v1.ProjectInstallState
+	6,   // 57: reliant.v1.ProjectApp.link:type_name -> reliant.v1.ProjectAppLink
+	103, // 58: reliant.v1.ProjectApp.hosted:type_name -> reliant.v1.HostedApp
+	104, // 59: reliant.v1.HostedApp.sources:type_name -> reliant.v1.HostedAppSource
+	108, // 60: reliant.v1.ListProjectTagsResponse.tags:type_name -> reliant.v1.ProjectTagCount
+	112, // 61: reliant.v1.PreviewProjectMergeResponse.counts:type_name -> reliant.v1.ProjectMergeCounts
+	113, // 62: reliant.v1.PreviewProjectMergeResponse.blockers:type_name -> reliant.v1.ProjectMergeBlocker
+	101, // 63: reliant.v1.ProjectMergeCounts.checkouts:type_name -> reliant.v1.ProjectCheckout
+	7,   // 64: reliant.v1.ProjectMergeBlocker.kind:type_name -> reliant.v1.ProjectMergeBlockerKind
+	8,   // 65: reliant.v1.MergeProjectsResponse.project:type_name -> reliant.v1.Project
+	112, // 66: reliant.v1.MergeProjectsResponse.counts:type_name -> reliant.v1.ProjectMergeCounts
+	8,   // 67: reliant.v1.SetAppProjectResponse.project:type_name -> reliant.v1.Project
+	17,  // 68: reliant.v1.ProjectService.CreateProject:input_type -> reliant.v1.CreateProjectRequest
+	19,  // 69: reliant.v1.ProjectService.ListProjects:input_type -> reliant.v1.ListProjectsRequest
+	21,  // 70: reliant.v1.ProjectService.GetProject:input_type -> reliant.v1.GetProjectRequest
+	23,  // 71: reliant.v1.ProjectService.UpdateProject:input_type -> reliant.v1.UpdateProjectRequest
+	25,  // 72: reliant.v1.ProjectService.DeleteProject:input_type -> reliant.v1.DeleteProjectRequest
+	29,  // 73: reliant.v1.ProjectService.RestoreProject:input_type -> reliant.v1.RestoreProjectRequest
+	31,  // 74: reliant.v1.ProjectService.PurgeProjectNow:input_type -> reliant.v1.PurgeProjectNowRequest
+	33,  // 75: reliant.v1.ProjectService.ListDeletedProjects:input_type -> reliant.v1.ListDeletedProjectsRequest
+	35,  // 76: reliant.v1.ProjectService.TouchProject:input_type -> reliant.v1.TouchProjectRequest
+	37,  // 77: reliant.v1.ProjectService.GetProjectMetadata:input_type -> reliant.v1.GetProjectMetadataRequest
+	39,  // 78: reliant.v1.ProjectService.UpdateProjectMetadata:input_type -> reliant.v1.UpdateProjectMetadataRequest
+	41,  // 79: reliant.v1.ProjectService.GetProjectGitInfo:input_type -> reliant.v1.GetProjectGitInfoRequest
+	44,  // 80: reliant.v1.ProjectService.GetProjectGitBranches:input_type -> reliant.v1.GetProjectGitBranchesRequest
+	46,  // 81: reliant.v1.ProjectService.GetProjectInitStatus:input_type -> reliant.v1.GetProjectInitStatusRequest
+	48,  // 82: reliant.v1.ProjectService.InitializeProject:input_type -> reliant.v1.InitializeProjectRequest
+	51,  // 83: reliant.v1.ProjectService.GetProjectChanges:input_type -> reliant.v1.GetProjectChangesRequest
+	54,  // 84: reliant.v1.ProjectService.GetProjectPrompts:input_type -> reliant.v1.GetProjectPromptsRequest
+	56,  // 85: reliant.v1.ProjectService.SaveProjectPrompts:input_type -> reliant.v1.SaveProjectPromptsRequest
+	58,  // 86: reliant.v1.ProjectService.InitializeGitRepo:input_type -> reliant.v1.InitializeGitRepoRequest
+	60,  // 87: reliant.v1.ProjectService.ListProjectDaemonsForDaemon:input_type -> reliant.v1.ListProjectDaemonsForDaemonRequest
+	62,  // 88: reliant.v1.ProjectService.ListProjectDaemons:input_type -> reliant.v1.ListProjectDaemonsRequest
+	64,  // 89: reliant.v1.ProjectService.MarkProjectInstalled:input_type -> reliant.v1.MarkProjectInstalledRequest
+	66,  // 90: reliant.v1.ProjectService.CreateProjectFromRepo:input_type -> reliant.v1.CreateProjectFromRepoRequest
+	69,  // 91: reliant.v1.ProjectService.ListRepositoriesForDaemon:input_type -> reliant.v1.ListRepositoriesForDaemonRequest
+	71,  // 92: reliant.v1.ProjectService.PullProjectOnDaemon:input_type -> reliant.v1.PullProjectOnDaemonRequest
+	73,  // 93: reliant.v1.ProjectService.RemoveProjectFromDaemon:input_type -> reliant.v1.RemoveProjectFromDaemonRequest
+	75,  // 94: reliant.v1.ProjectService.AttachProjectToDaemon:input_type -> reliant.v1.AttachProjectToDaemonRequest
+	77,  // 95: reliant.v1.ProjectService.DetachProjectFromDaemon:input_type -> reliant.v1.DetachProjectFromDaemonRequest
+	79,  // 96: reliant.v1.ProjectService.RecloneProjectOnDaemon:input_type -> reliant.v1.RecloneProjectOnDaemonRequest
+	81,  // 97: reliant.v1.ProjectService.PreviewProjectOrgMove:input_type -> reliant.v1.PreviewProjectOrgMoveRequest
+	91,  // 98: reliant.v1.ProjectService.MoveProjectToOrg:input_type -> reliant.v1.MoveProjectToOrgRequest
+	93,  // 99: reliant.v1.ProjectService.GetProjectOrgMove:input_type -> reliant.v1.GetProjectOrgMoveRequest
+	95,  // 100: reliant.v1.ProjectService.ListProjectOrgMoves:input_type -> reliant.v1.ListProjectOrgMovesRequest
+	97,  // 101: reliant.v1.ProjectService.ListProjectsWithApps:input_type -> reliant.v1.ListProjectsWithAppsRequest
+	110, // 102: reliant.v1.ProjectService.PreviewProjectMerge:input_type -> reliant.v1.PreviewProjectMergeRequest
+	114, // 103: reliant.v1.ProjectService.MergeProjects:input_type -> reliant.v1.MergeProjectsRequest
+	11,  // 104: reliant.v1.ProjectService.PreviewProjectMachineMove:input_type -> reliant.v1.PreviewProjectMachineMoveRequest
+	105, // 105: reliant.v1.ProjectService.SetProjectTags:input_type -> reliant.v1.SetProjectTagsRequest
+	107, // 106: reliant.v1.ProjectService.ListProjectTags:input_type -> reliant.v1.ListProjectTagsRequest
+	116, // 107: reliant.v1.ProjectService.SetAppProject:input_type -> reliant.v1.SetAppProjectRequest
+	18,  // 108: reliant.v1.ProjectService.CreateProject:output_type -> reliant.v1.CreateProjectResponse
+	20,  // 109: reliant.v1.ProjectService.ListProjects:output_type -> reliant.v1.ListProjectsResponse
+	22,  // 110: reliant.v1.ProjectService.GetProject:output_type -> reliant.v1.GetProjectResponse
+	24,  // 111: reliant.v1.ProjectService.UpdateProject:output_type -> reliant.v1.UpdateProjectResponse
+	26,  // 112: reliant.v1.ProjectService.DeleteProject:output_type -> reliant.v1.DeleteProjectResponse
+	30,  // 113: reliant.v1.ProjectService.RestoreProject:output_type -> reliant.v1.RestoreProjectResponse
+	32,  // 114: reliant.v1.ProjectService.PurgeProjectNow:output_type -> reliant.v1.PurgeProjectNowResponse
+	34,  // 115: reliant.v1.ProjectService.ListDeletedProjects:output_type -> reliant.v1.ListDeletedProjectsResponse
+	36,  // 116: reliant.v1.ProjectService.TouchProject:output_type -> reliant.v1.TouchProjectResponse
+	38,  // 117: reliant.v1.ProjectService.GetProjectMetadata:output_type -> reliant.v1.GetProjectMetadataResponse
+	40,  // 118: reliant.v1.ProjectService.UpdateProjectMetadata:output_type -> reliant.v1.UpdateProjectMetadataResponse
+	42,  // 119: reliant.v1.ProjectService.GetProjectGitInfo:output_type -> reliant.v1.GetProjectGitInfoResponse
+	45,  // 120: reliant.v1.ProjectService.GetProjectGitBranches:output_type -> reliant.v1.GetProjectGitBranchesResponse
+	47,  // 121: reliant.v1.ProjectService.GetProjectInitStatus:output_type -> reliant.v1.GetProjectInitStatusResponse
+	49,  // 122: reliant.v1.ProjectService.InitializeProject:output_type -> reliant.v1.InitializeProjectResponse
+	52,  // 123: reliant.v1.ProjectService.GetProjectChanges:output_type -> reliant.v1.GetProjectChangesResponse
+	55,  // 124: reliant.v1.ProjectService.GetProjectPrompts:output_type -> reliant.v1.GetProjectPromptsResponse
+	57,  // 125: reliant.v1.ProjectService.SaveProjectPrompts:output_type -> reliant.v1.SaveProjectPromptsResponse
+	59,  // 126: reliant.v1.ProjectService.InitializeGitRepo:output_type -> reliant.v1.InitializeGitRepoResponse
+	61,  // 127: reliant.v1.ProjectService.ListProjectDaemonsForDaemon:output_type -> reliant.v1.ListProjectDaemonsForDaemonResponse
+	63,  // 128: reliant.v1.ProjectService.ListProjectDaemons:output_type -> reliant.v1.ListProjectDaemonsResponse
+	65,  // 129: reliant.v1.ProjectService.MarkProjectInstalled:output_type -> reliant.v1.MarkProjectInstalledResponse
+	67,  // 130: reliant.v1.ProjectService.CreateProjectFromRepo:output_type -> reliant.v1.CreateProjectFromRepoResponse
+	70,  // 131: reliant.v1.ProjectService.ListRepositoriesForDaemon:output_type -> reliant.v1.ListRepositoriesForDaemonResponse
+	72,  // 132: reliant.v1.ProjectService.PullProjectOnDaemon:output_type -> reliant.v1.PullProjectOnDaemonResponse
+	74,  // 133: reliant.v1.ProjectService.RemoveProjectFromDaemon:output_type -> reliant.v1.RemoveProjectFromDaemonResponse
+	76,  // 134: reliant.v1.ProjectService.AttachProjectToDaemon:output_type -> reliant.v1.AttachProjectToDaemonResponse
+	78,  // 135: reliant.v1.ProjectService.DetachProjectFromDaemon:output_type -> reliant.v1.DetachProjectFromDaemonResponse
+	80,  // 136: reliant.v1.ProjectService.RecloneProjectOnDaemon:output_type -> reliant.v1.RecloneProjectOnDaemonResponse
+	82,  // 137: reliant.v1.ProjectService.PreviewProjectOrgMove:output_type -> reliant.v1.PreviewProjectOrgMoveResponse
+	92,  // 138: reliant.v1.ProjectService.MoveProjectToOrg:output_type -> reliant.v1.MoveProjectToOrgResponse
+	94,  // 139: reliant.v1.ProjectService.GetProjectOrgMove:output_type -> reliant.v1.GetProjectOrgMoveResponse
+	96,  // 140: reliant.v1.ProjectService.ListProjectOrgMoves:output_type -> reliant.v1.ListProjectOrgMovesResponse
+	98,  // 141: reliant.v1.ProjectService.ListProjectsWithApps:output_type -> reliant.v1.ListProjectsWithAppsResponse
+	111, // 142: reliant.v1.ProjectService.PreviewProjectMerge:output_type -> reliant.v1.PreviewProjectMergeResponse
+	115, // 143: reliant.v1.ProjectService.MergeProjects:output_type -> reliant.v1.MergeProjectsResponse
+	12,  // 144: reliant.v1.ProjectService.PreviewProjectMachineMove:output_type -> reliant.v1.PreviewProjectMachineMoveResponse
+	106, // 145: reliant.v1.ProjectService.SetProjectTags:output_type -> reliant.v1.SetProjectTagsResponse
+	109, // 146: reliant.v1.ProjectService.ListProjectTags:output_type -> reliant.v1.ListProjectTagsResponse
+	117, // 147: reliant.v1.ProjectService.SetAppProject:output_type -> reliant.v1.SetAppProjectResponse
+	108, // [108:148] is the sub-list for method output_type
+	68,  // [68:108] is the sub-list for method input_type
+	68,  // [68:68] is the sub-list for extension type_name
+	68,  // [68:68] is the sub-list for extension extendee
+	0,   // [0:68] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_project_proto_init() }
@@ -8745,20 +8955,20 @@ func file_reliant_v1_project_proto_init() {
 	file_reliant_v1_project_proto_msgTypes[56].OneofWrappers = []any{}
 	file_reliant_v1_project_proto_msgTypes[58].OneofWrappers = []any{}
 	file_reliant_v1_project_proto_msgTypes[67].OneofWrappers = []any{}
-	file_reliant_v1_project_proto_msgTypes[77].OneofWrappers = []any{}
-	file_reliant_v1_project_proto_msgTypes[79].OneofWrappers = []any{}
-	file_reliant_v1_project_proto_msgTypes[86].OneofWrappers = []any{}
-	file_reliant_v1_project_proto_msgTypes[88].OneofWrappers = []any{}
-	file_reliant_v1_project_proto_msgTypes[94].OneofWrappers = []any{}
-	file_reliant_v1_project_proto_msgTypes[98].OneofWrappers = []any{}
-	file_reliant_v1_project_proto_msgTypes[104].OneofWrappers = []any{}
+	file_reliant_v1_project_proto_msgTypes[78].OneofWrappers = []any{}
+	file_reliant_v1_project_proto_msgTypes[80].OneofWrappers = []any{}
+	file_reliant_v1_project_proto_msgTypes[87].OneofWrappers = []any{}
+	file_reliant_v1_project_proto_msgTypes[89].OneofWrappers = []any{}
+	file_reliant_v1_project_proto_msgTypes[95].OneofWrappers = []any{}
+	file_reliant_v1_project_proto_msgTypes[99].OneofWrappers = []any{}
+	file_reliant_v1_project_proto_msgTypes[105].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_project_proto_rawDesc), len(file_reliant_v1_project_proto_rawDesc)),
 			NumEnums:      8,
-			NumMessages:   107,
+			NumMessages:   110,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

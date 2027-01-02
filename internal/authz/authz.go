@@ -98,6 +98,23 @@
 // run (the workflows table) is authorized through its chat, which every run
 // has, and inherits the chat's org.
 //
+// ── NAMED PEOPLE ON A PROJECT ─────────────────────────────────────────
+//
+// A project's owner may name people who read it (project_members; control-plane
+// docs/design/per-person-sharing.md §2.1), whether or not it is shared with the
+// org. A named person reads the project, its team memory, and the chats that
+// follow it (stored 'project'), as a VIEWER, and nothing more: never a write, a
+// new chat in it or a private chat in it. The grant admits them only as a chat
+// grant does: a live member of the project's org, acting as a person, through
+// no credential bound to another org, at a site that serves viewers. It is read
+// uncached from Grants, once per decision, or once per list
+// (PrefetchProjectGrants). The org as a whole learns nothing of it:
+// ProjectVisibility, ChatVisibility, OrgReaderChatAccess and the org feed see
+// a project shared with named people as private. Where a viewer of an
+// org-shared project may do more than read it, a named person may not
+// (ReadsProjectByGrantOnly). Only this package and internal/store read a
+// project_members row (guard_test).
+//
 // ── END USERS ─────────────────────────────────────────────────────────
 //
 // A Reliant Engine end user (engine_end_users; dev-docs/design/reliant-engine.md
@@ -387,6 +404,11 @@ type resource struct {
 	// chatID is the chat's id, set only for a chat: the one kind that has
 	// per-person grants (chat_members, grants.go).
 	chatID string
+	// projectID is the project whose named people (project_members,
+	// grants.go) also read the row: a project's own id, or, for a chat that
+	// follows its project, that project's while both are in one org. ""
+	// otherwise. Only readDecision reads it, as it does visibility.
+	projectID string
 	// visibility is VisibilityOrg for a row its owner shared with its org.
 	// Only denyRead reads it; deny (the write rule) and memberDeny never do.
 	visibility core.Visibility
@@ -492,7 +514,9 @@ func credentialReaches(ctx context.Context, userID, bound, org string) bool {
 // member of the row's org, holding a person credential (WithCredentialKind),
 // through no credential bound to another org, on a read site that serves
 // viewers (WithViewerReads), who either reads a row its owner shared with its
-// org or holds a grant on the chat (chat_members, any level). nil allows. A
+// org, holds a grant on the chat (chat_members, any level), or was named on
+// the project (project_members: the project itself, or a chat that follows
+// it). nil allows. A
 // row that is not shared, read by someone holding no grant, answers exactly
 // what deny answers, so sharing and grants change nothing for anyone else. A
 // non-owner's refusal is ErrDenied, or ErrMembershipUnavailable when
@@ -522,7 +546,7 @@ func readDecision(ctx context.Context, userID string, r resource, level bool) (A
 		return AccessNone, ErrDenied
 	}
 	shared := r.visibility == core.VisibilityOrg
-	if !shared && r.chatID == "" {
+	if !shared && r.chatID == "" && r.projectID == "" {
 		return AccessNone, ErrDenied
 	}
 	if !servesViewers(ctx) || !personCredential(ctx) {
@@ -530,20 +554,29 @@ func readDecision(ctx context.Context, userID string, r resource, level bool) (A
 	}
 	if bound, ok := boundOrg(ctx); ok && bound != r.orgID {
 		logging.InfoContext(ctx, "[authz] a credential bound to another org; denying a shared read", "user_id", userID, "credential_org", bound, "org_id", r.orgID)
-		recordCredentialRefusal(ctx, r.orgID)
+		// The edge tells the caller which org refused them. A project not
+		// shared with its org is not one to tell of: whether they were
+		// named on it is not asked yet.
+		if shared || r.chatID != "" {
+			recordCredentialRefusal(ctx, r.orgID)
+		}
 		return AccessNone, ErrDenied
 	}
 	var role core.ChatMemberRole
 	if !shared {
-		// A private chat reads only through a grant, asked first: a caller
-		// who holds none is refused exactly as before grants existed, and
-		// membership is never asked about them.
+		// A row not shared with the org reads only through a grant, asked
+		// first: a caller who holds none is refused exactly as before grants
+		// existed, and membership is never asked about them. The chat's own
+		// grant carries its level; failing that, being named on the project
+		// (the row's own, or the one a chat follows) reads as a viewer.
 		var err error
 		if role, err = chatGrant(ctx, userID, r); err != nil {
 			return AccessNone, err
 		}
 		if role == "" {
-			return AccessNone, ErrDenied
+			if err := namedOnProject(ctx, userID, r.projectID); err != nil {
+				return AccessNone, err
+			}
 		}
 	}
 	if err := liveMember(ctx, userID, r.orgID, "a shared read"); err != nil {
@@ -710,12 +743,14 @@ func chatResource[C chatRecord](chat C) resource {
 		if c != nil && !c.ProjectDeleted {
 			return resource{present: true, ownerUserID: c.UserID, orgID: orgOf(c.OrgID), chatID: c.ID,
 				visibility: chatVisibility(c.Visibility, c.OrgID, c.ProjectVisibility, c.ProjectOrgID),
+				projectID:  followedProject(c.Visibility, c.ProjectID, c.OrgID, c.ProjectOrgID),
 				endUserID:  orgOf(c.EndUserID)}
 		}
 	case *core.ChatRow:
 		if c != nil && !c.ProjectDeleted {
 			return resource{present: true, ownerUserID: c.UserID, orgID: orgOf(c.OrgID), chatID: c.ID,
 				visibility: chatVisibility(c.Visibility, c.OrgID, c.ProjectVisibility, c.ProjectOrgID),
+				projectID:  followedProject(c.Visibility, c.ProjectID, c.OrgID, c.ProjectOrgID),
 				endUserID:  orgOf(c.EndUserID)}
 		}
 	}
@@ -742,19 +777,37 @@ func chatVisibility(stored core.Visibility, org *string, project core.Visibility
 // sharedInOrg reports whether a project is shared with the org a chat of it is
 // in: shared, and the two orgs one.
 func sharedInOrg(project core.Visibility, chatOrg, projectOrg *string) bool {
-	return project == core.VisibilityOrg && orgOf(chatOrg) != "" && orgOf(chatOrg) == orgOf(projectOrg)
+	return project == core.VisibilityOrg && sameOrg(chatOrg, projectOrg)
+}
+
+// sameOrg reports whether a chat and its project are in one org. A project
+// whose facts were not read has none.
+func sameOrg(chatOrg, projectOrg *string) bool {
+	return orgOf(chatOrg) != "" && orgOf(chatOrg) == orgOf(projectOrg)
+}
+
+// followedProject is the project whose named people read a chat stored with
+// visibility stored: its own, when the chat follows it (VisibilityProject) and
+// both are in one org. "" for any other chat, so a name on a project never
+// reaches a private chat in it.
+func followedProject(stored core.Visibility, projectID string, chatOrg, projectOrg *string) string {
+	if stored != core.VisibilityProject || !sameOrg(chatOrg, projectOrg) {
+		return ""
+	}
+	return projectID
 }
 
 // CanReadChat reports whether userID may see chat and what hangs off it:
 // its messages, runs, plans, tasks, questions and live stream: its owner, a
-// member holding a grant on it at any level, or, once shared with its org, a
-// viewer (see denyRead). nil is false.
+// member holding a grant on it at any level, or a viewer: anyone in its org
+// once shared with it, and, for a chat that follows its project, a person
+// named on that project (see denyRead). nil is false.
 func CanReadChat[C chatRecord](ctx context.Context, userID string, chat C) bool {
 	return denyRead(ctx, userID, chatResource(chat)) == nil
 }
 
 // SharedChatsFor is the chats of chats userID reads as a viewer: shared with
-// an org they are a live member of, and not their own. The shared list's
+// an org they are a live member of, or with them, and not their own. The shared list's
 // filter; its rows are always answered in the viewer's shape.
 func SharedChatsFor[C chatRecord](ctx context.Context, userID string, chats []C) []C {
 	return Visible(ctx, userID, chats, func(ctx context.Context, userID string, c C) bool {
@@ -782,11 +835,10 @@ func ChatFollowsProject[C chatRecord](chat C) bool {
 	return false
 }
 
-// ChatProjectShared reports whether someone who reads chat and is not its
-// owner (a viewer, a member) reads its project too: the project is shared with
-// the chat's org. It is false while the project's facts were not read, so an
-// answer that names the project only when it is true fails closed. nil is
-// false.
+// ChatProjectShared reports whether chat's project is shared with the chat's
+// org. It is false while the project's facts were not read. nil is false. To
+// say whether one reader reads the project, ask ChatReadsProject: a person
+// named on it does, shared or not.
 func ChatProjectShared[C chatRecord](chat C) bool {
 	switch c := any(chat).(type) {
 	case *core.Chat:
@@ -795,6 +847,39 @@ func ChatProjectShared[C chatRecord](chat C) bool {
 		return c != nil && !c.ProjectDeleted && sharedInOrg(c.ProjectVisibility, c.OrgID, c.ProjectOrgID)
 	}
 	return false
+}
+
+// ChatReadsProject reports whether userID, who reads chat and is not its owner
+// (a viewer, a member), reads its project too: it is shared with the chat's
+// org, or they were named on it, decided as any read of that project is. An
+// answer names the project only when this is true. It is false while the
+// project's facts were not read, and when the grant cannot be read (logged),
+// so the answer fails closed. nil is false.
+func ChatReadsProject[C chatRecord](ctx context.Context, userID string, chat C) bool {
+	if ChatProjectShared(chat) {
+		return true
+	}
+	// The project as the chat's facts describe it. Who owns it is not among
+	// them, so this asks about a grant alone.
+	r := chatProjectResource(chat)
+	return r.present && denyRead(ctx, userID, r) == nil
+}
+
+// chatProjectResource is chat's project as the chat's facts describe it, for a
+// reader asking about a grant on it: absent when the project is deleted, was
+// not read, or is another org's.
+func chatProjectResource[C chatRecord](chat C) resource {
+	switch c := any(chat).(type) {
+	case *core.Chat:
+		if c != nil && !c.ProjectDeleted && sameOrg(c.OrgID, c.ProjectOrgID) {
+			return resource{present: true, orgID: orgOf(c.ProjectOrgID), projectID: c.ProjectID}
+		}
+	case *core.ChatRow:
+		if c != nil && !c.ProjectDeleted && sameOrg(c.OrgID, c.ProjectOrgID) {
+			return resource{present: true, orgID: orgOf(c.ProjectOrgID), projectID: c.ProjectID}
+		}
+	}
+	return resource{}
 }
 
 // CanOwnChat reports whether userID is chat's owner, and may still act as
@@ -911,9 +996,10 @@ func projectResource(p *core.Project) resource {
 	return liveProjectResource(p)
 }
 
-// CanReadProject reports whether userID may see project: its owner, or, once
-// shared with its org, a viewer (see denyRead). A viewer sees the project
-// card and its shared chats, never an unshared chat in it. nil is false.
+// CanReadProject reports whether userID may see project: its owner, or a
+// viewer: anyone in its org once shared with it, or a person named on it (see
+// denyRead). A viewer sees the project card and its shared and following
+// chats, never a private chat in it. nil is false.
 func CanReadProject(ctx context.Context, userID string, project *core.Project) bool {
 	return denyRead(ctx, userID, projectResource(project)) == nil
 }
@@ -925,9 +1011,19 @@ func SharedProjectsFor(ctx context.Context, userID string, projects []*core.Proj
 	})
 }
 
-// ProjectVisibility is who besides its owner may read project, for display.
+// ProjectVisibility is who besides its owner may read project, for display:
+// its org or nobody. People named on it are not part of it.
 func ProjectVisibility(project *core.Project) core.Visibility {
 	return projectResource(project).visibility
+}
+
+// ReadsProjectByGrantOnly reports whether access, a read of project already
+// decided (ReadProjectAccess), is one only being named on the project gives:
+// not the owner's, and the project is not shared with its org. A site where a
+// viewer of an org-shared project may do more than read it asks this, so that a
+// named person stays a reader.
+func ReadsProjectByGrantOnly(access Access, project *core.Project) bool {
+	return access != AccessOwner && ProjectVisibility(project) != core.VisibilityOrg
 }
 
 // CanWriteProject reports whether userID may change project or run work in

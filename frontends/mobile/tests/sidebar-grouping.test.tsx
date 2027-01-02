@@ -74,7 +74,8 @@ it("shows general chats newest-first without their backing project or workspace"
   ).toEqual(["Newer general", "Older general", "Project chat"]);
   expect(labels).not.toContain("Project");
   expect(labels).not.toContain("Backing workspace");
-  expect(labels.filter((label) => label === "Unknown workspace")).toHaveLength(1);
+  // A chat with no workspace is not filed under an unknown one.
+  expect(labels).not.toContain("Unknown workspace");
   const row = tree.root.findAll(
     (node) => node.props.accessibilityState?.selected && typeof node.props.onPress === "function",
   )[0];

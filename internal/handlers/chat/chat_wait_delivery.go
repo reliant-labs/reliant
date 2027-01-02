@@ -130,6 +130,9 @@ func (s *Service) DeliverWaitResult(ctx context.Context, waitID string) (WaitDel
 			"chatID", chat.ID, "waitID", wait.ID)
 		return WaitCancelledArchived, nil
 	}
+	if err := s.refuseWhileHeld(ctx, chat.ID); err != nil {
+		return WaitNothingOwed, fmt.Errorf("deliver wait %s: %w", wait.ID, err)
+	}
 	if err := s.settleCompaction(ctx, chat); err != nil {
 		return WaitNothingOwed, fmt.Errorf("deliver wait %s: %w", wait.ID, err)
 	}

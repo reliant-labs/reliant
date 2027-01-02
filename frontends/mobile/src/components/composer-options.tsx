@@ -5,6 +5,7 @@ import { Keyboard, Platform, Pressable, StyleSheet, Text, View } from "react-nat
 import type { Chat } from "../gen/reliant/v1/chat_pb";
 import type { ModelInfo } from "../gen/reliant/v1/catalog_pb";
 import { catalog, presets, workflows } from "../lib/chats";
+import { useLargeText } from "../lib/large-text";
 import {
   modeInput,
   modelInputPath,
@@ -62,6 +63,10 @@ export function ComposerOptions({
   children?: ReactNode;
 }) {
   const colors = usePalette();
+  // At large text sizes the field takes a line of its own (see the composer's
+  // input) and the buttons share the line under it. Only styles change, so the
+  // field is never remounted and keeps its draft and focus.
+  const stacked = useLargeText();
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState<Page>("root");
   const afterDismiss = useRef<(() => void) | null>(null);
@@ -140,7 +145,7 @@ export function ComposerOptions({
   const chosenId =
     chosen && typeof chosen === "object" && !Array.isArray(chosen) ? chosen.id : chosen;
   const modelValue =
-    choices.find((c) => JSON.stringify(chosen) === c.key)?.label ||
+    choices.find((c) => JSON.stringify(chosen) === c.key)?.name ||
     modelLabelForId(chosenId, [
       ...(models.data?.models ?? []),
       ...(models.data?.unavailableModels ?? []),
@@ -149,9 +154,9 @@ export function ComposerOptions({
   const modeValue = mode?.choices.includes(String(currentMode))
     ? modeLabel(String(currentMode))
     : "Default";
-  const openPage = (target: Page) => {
+  const openMenu = () => {
     Keyboard.dismiss();
-    setPage(target);
+    setPage("root");
     setOpen(true);
   };
   const close = () => {
@@ -225,47 +230,19 @@ export function ComposerOptions({
   );
   return (
     <>
-      <View style={styles.composerRow}>
+      <View style={[styles.composerRow, stacked && styles.composerStacked]}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Chat options"
           accessibilityState={{ disabled, expanded: open }}
           disabled={disabled}
-          onPress={() => openPage("root")}
-          style={styles.button}
+          onPress={openMenu}
+          style={[styles.button, stacked && styles.buttonStacked]}
         >
           <NativeIcon name="plus" size={20} color={colors.quiet} />
         </Pressable>
         {children}
       </View>
-      {canConfigure && (mode || path) ? (
-        <View style={styles.quickSettings}>
-          {mode ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Mode: ${modeValue}`}
-              accessibilityState={{ disabled }}
-              disabled={disabled}
-              onPress={() => openPage("mode")}
-              style={[styles.quickSetting, { borderColor: colors.border }]}
-            >
-              <Text style={[styles.quickText, { color: colors.quiet }]}>Mode: {modeValue}</Text>
-            </Pressable>
-          ) : null}
-          {path ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Model: ${modelValue}`}
-              accessibilityState={{ disabled }}
-              disabled={disabled}
-              onPress={() => openPage("model")}
-              style={[styles.quickSetting, { borderColor: colors.border }]}
-            >
-              <Text style={[styles.quickText, { color: colors.quiet }]}>Model: {modelValue}</Text>
-            </Pressable>
-          ) : null}
-        </View>
-      ) : null}
       <ChatSheet
         visible={open && !disabled}
         onClose={close}
@@ -422,18 +399,10 @@ export function ComposerOptions({
 
 const styles = StyleSheet.create({
   composerRow: { flexDirection: "row", alignItems: "flex-end", gap: 2 },
-  quickSettings: { flexDirection: "row", flexWrap: "wrap", paddingHorizontal: 4, gap: 4 },
-  quickSetting: {
-    minHeight: 44,
-    minWidth: 44,
-    maxWidth: "100%",
-    justifyContent: "center",
-    paddingHorizontal: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 12,
-  },
-  quickText: { fontSize: 13 },
+  composerStacked: { flexWrap: "wrap", justifyContent: "flex-end" },
   button: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
+  // Out of the flow, at the start of the line the other buttons wrap onto.
+  buttonStacked: { position: "absolute", start: 0, bottom: 0 },
   root: { gap: 12 },
   attachments: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   attachment: {

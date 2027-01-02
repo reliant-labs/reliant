@@ -10,6 +10,11 @@
 
 import { hasControlPlane } from "@/services/controlPlane/config";
 
+/** The org's name for `orgId`, else a generic one. */
+export function orgNameOf(orgs: readonly { id: string; name: string }[], orgId: string | undefined): string {
+  return orgs.find((org) => org.id === orgId)?.name ?? "your organization";
+}
+
 /** Whether sharing is wired up at all: it goes through the control plane. */
 export function sharingAvailable(): boolean {
   return hasControlPlane;
@@ -33,6 +38,14 @@ export function canShareChat(chat: { orgId?: string; viewerAccess?: boolean } | 
  */
 export function canShareProject(project: { org_id?: string; viewer_access?: boolean } | null | undefined): boolean {
   return sharingAvailable() && !!project && !project.viewer_access && !!project.org_id;
+}
+
+/**
+ * Whether a folder has a Share button: it shares the projects in it with the
+ * folder's org, so there must be one, and a control plane to share through.
+ */
+export function canShareFolder(group: { orgId: string | null }): boolean {
+  return sharingAvailable() && !!group.orgId;
 }
 
 /**

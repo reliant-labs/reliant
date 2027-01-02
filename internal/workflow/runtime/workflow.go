@@ -18,6 +18,7 @@ import (
 	"go.temporal.io/sdk/workflow"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/dbconn"
 	"github.com/reliant-labs/reliant/internal/preset"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	workflow_constants "github.com/reliant-labs/reliant/internal/workflow"
@@ -3372,7 +3373,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 						Err:          stepEvent.Error,
 					}
 					if summary := extractLLMErrorSummary(errStr); summary != "" {
-						exhaustion.Summary = summary + ". Workflow paused — send a message to retry."
+						exhaustion.Summary = pausedSummary(summary)
 					}
 					_ = workflow.ExecuteActivity(errorCtx, "WorkflowError", exhaustion.payload()).Get(ctx, &errorResult)
 
@@ -5913,17 +5914,18 @@ func executeAskUserInline(
 
 	// STEP 4: On timeout, resolve in DB
 	if action == "timeout" {
-		resolveCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
-			StartToCloseTimeout: 30 * time.Second,
-			RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: 3},
-		})
-		var resolveOutput map[string]interface{}
-		if err := workflow.ExecuteActivity(resolveCtx, "QuestionResolve", map[string]interface{}{
+		var closed closedQuestion
+		if err := workflow.ExecuteActivity(closeCardContext(ctx), "QuestionResolve", map[string]interface{}{
 			"question_id":   createOutput.QuestionID,
 			"response_data": "",
-		}).Get(ctx, &resolveOutput); err != nil {
+		}).Get(ctx, &closed); err != nil {
 			logger.Warn("[AskUser] Failed to resolve question as timeout",
 				"questionID", createOutput.QuestionID, "error", err)
+		} else if closed.Answer != nil && takesSavedDecision(ctx) {
+			return map[string]interface{}{
+				"tool_call_id": toolCallID,
+				"content":      formatAskUserResult("reply", *closed.Answer, task),
+			}
 		}
 		content := "The user did not respond in time."
 		if task {
@@ -6885,7 +6887,9 @@ func getStringInput(inputs map[string]interface{}, key string, defaultVal string
 // humanizeRetryError extracts a clean, actionable error message from a retry exhaustion error.
 func humanizeRetryError(stepID string, err error) string {
 	errStr := err.Error()
-	lower := strings.ToLower(errStr)
+	// Matched without Temporal's frames: their event ids and worker identity
+	// (a pid, a host name) can hold a "403" or "dns" that says nothing.
+	lower := strings.ToLower(cleanTemporalError(errStr))
 
 	var hint string
 	switch {
@@ -6893,6 +6897,10 @@ func humanizeRetryError(stepID string, err error) string {
 		hint = writeCutOffSummary(errStr)
 	case isFirstTokenTimeout(lower):
 		hint = firstTokenTimeoutSummary
+	case dbconn.UnavailableText(lower):
+		// Before the network patterns: the database's own "connection refused"
+		// says nothing about the user's connection.
+		hint = strings.TrimSuffix(databaseUnavailableSummary, retryingSuffix)
 	case strings.Contains(lower, "no such host") || strings.Contains(lower, "dns"):
 		hint = "DNS resolution failed — check your internet connection and DNS settings"
 	case strings.Contains(lower, "429") || strings.Contains(lower, "rate limit") || strings.Contains(lower, "too many requests"):

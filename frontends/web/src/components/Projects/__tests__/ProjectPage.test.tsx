@@ -41,10 +41,10 @@ vi.mock("@/hooks/project-catalog-queries", () => ({
   useProjectCatalog: () => ({ catalog: state.catalog, isLoading: false, error: null, refetch: vi.fn() }),
 }));
 vi.mock("@/hooks/useOrgs", () => ({ useActiveOrg: () => ({ active: { name: "Acme" }, orgs: [{ id: "acme", name: "Acme" }], canSwitch: false }) }));
-// Sharing goes through the control plane; the share dialog has its own tests (ShareProjectDialog.test.tsx).
+// Sharing goes through the control plane; the share dialog has its own tests (ShareDialog.test.tsx).
 vi.mock("@/services/controlPlane/config", () => ({ hasControlPlane: true }));
-vi.mock("../../Sharing/ShareProjectDialog", () => ({
-  ShareProjectDialog: ({ project }: { project: { id: string } }) => <div data-testid="share-project-dialog" data-project={project.id} />,
+vi.mock("../../Sharing/ShareDialog", () => ({
+  ShareDialog: ({ target }: { target: { project: { id: string } } }) => <div data-testid="share-dialog" data-project={target.project.id} />,
 }));
 vi.mock("@/hooks/sidebar-project-queries", () => ({
   useSidebarProjectPrefs: () => ({ prefs: { pinned: new Set(), hidden: new Set(), showAll: false }, writable: true, setHidden: vi.fn() }),
@@ -125,6 +125,19 @@ beforeEach(() => {
 });
 
 describe("a project's page", () => {
+  it("offers to move an app the project holds, from Overview and from Settings", () => {
+    const row = state.catalog!.rows.find((r) => r.key === "shop");
+    if (row?.kind !== "project") throw new Error("no shop project");
+    row.apps[0].owns = true;
+    const view = render(<ProjectPageBody tab="overview" />);
+    expect(within(screen.getByTestId("project-apps")).getByRole("button", { name: "Actions for shop" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Actions for docs" })).not.toBeInTheDocument();
+    view.unmount();
+
+    render(<ProjectPageBody tab="settings" />);
+    expect(within(screen.getByTestId("project-settings-apps")).getByRole("button", { name: "Actions for shop" })).toBeInTheDocument();
+  });
+
   it("shows its apps, its code and where it is checked out", () => {
     render(<ProjectPageBody tab="overview" />);
     expect(screen.getByTestId("project-page-name")).toHaveTextContent("shop");
@@ -197,14 +210,14 @@ describe("sharing from the project's header", () => {
     render(<ProjectPageBody tab="overview" />);
     expect(screen.getByTestId("project-share-state")).toHaveTextContent("Private");
     fireEvent.click(screen.getByTestId("project-share"));
-    expect(screen.getByTestId("share-project-dialog")).toHaveAttribute("data-project", "shop");
+    expect(screen.getByTestId("share-dialog")).toHaveAttribute("data-project", "shop");
   });
 
   it("says a shared project is shared with the org, on every tab", () => {
     withProjects(project("shop", { orgId: "acme", visibility: ResourceVisibility.ORG }));
     render(<ProjectPageBody tab="settings" />);
     expect(screen.getByTestId("project-share-state")).toHaveTextContent("Shared with Acme");
-    expect(screen.getByTestId("project-share")).toHaveTextContent("Shared");
+    expect(screen.getByRole("button", { name: "Share shop" })).toHaveTextContent(/^Share$/);
   });
 
   it("offers a viewer of a shared project nothing, and a project of no org nothing", () => {

@@ -414,8 +414,10 @@ describe("ItemDialog", () => {
           if (refuse) throw new ConnectError("down", Code.Unavailable);
           return { item: { ...post, status: GtmItemStatus.DRAFT, revision: 4 } };
         },
-        // No project can be read: the ask falls back to a prompt to copy.
-        "ProjectService.ListProjects": { error: new ConnectError("down", Code.Unavailable) },
+        // No project can be read: the ask falls back to a prompt to copy. A
+        // refusal, which the app's query client does not retry: its 1s and 2s
+        // retries of an outage outlast this test's wait on an idle host.
+        "ProjectService.ListProjects": { error: new ConnectError("not allowed", Code.PermissionDenied) },
       });
       fireEvent.change(why(), { target: { value: "Too formal." } });
       const rewrite = screen.getByRole("button", { name: "Send back and ask for a rewrite" });

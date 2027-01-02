@@ -49,8 +49,12 @@ export const ERROR_REASONS = [
   /** The machine refused new work in a worktree for a moment while it finalizes that worktree's recovery (ErrRecoveryFinalizing). Retry shortly; the machine is up. */
   "worktree_recovering",
   // ── reliant: handlers ──
+  /** A create past what an organization, or one task or goal, may hold; the message says what is full (internal/work). ResourceExhausted. */
+  "work_limit",
   /** SendMessage on a chat whose root run has not started (handlers/chat). */
   "chat_not_started",
+  /** The chat is held for a reason the message names, and starts or continues no run (internal/chathold). Nothing was saved. FailedPrecondition. */
+  "chat_held",
   /** Input to a live run in which no agent is running right now; nothing was queued (handlers/chat run_recipient.go). */
   "run_no_listening_agent",
   /** Input to a run with several agents running in parallel that names none of them; the message lists them (handlers/chat run_recipient.go). */
@@ -96,6 +100,8 @@ export const ERROR_REASONS = [
   "not_a_directory",
   /** Archiving a workspace a sub-agent is still running in; the message names it, SUB_AGENT_CHAT_HEADER its chat (handlers/worktree subagent_guard.go). FailedPrecondition. */
   "worktree_subagent_running",
+  /** Adding a folder or repository a deleted, still restorable project of the caller's holds (handlers/project reusableProject). FailedPrecondition. */
+  "project_scheduled_for_deletion",
   // ── reliant: client version floor (internal/errreason.UpgradeRequired) ──
   /** This app is older than the minimum the server serves; it must reload or update. FailedPrecondition. */
   "upgrade_required",

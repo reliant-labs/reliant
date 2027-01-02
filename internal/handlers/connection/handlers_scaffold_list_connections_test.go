@@ -22,7 +22,7 @@ func TestListConnections_Generated(t *testing.T) {
 	t.Parallel()
 
 	// The integration filter names no integration.
-	svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Connections: &connection.StubConnections{
+	svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Chats: &connection.StubChats{}, Connections: &connection.StubConnections{
 		ListFunc: func(context.Context, string, string) ([]*core.Connection, error) {
 			return nil, &connections.Error{Code: connections.CodeInvalidArgument, Message: "unknown integration"}
 		},

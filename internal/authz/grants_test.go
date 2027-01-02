@@ -39,6 +39,14 @@ func (failingGrants) ChatMemberRole(context.Context, string, string) (core.ChatM
 	return "", errors.New("database down")
 }
 
+func (grantTable) ProjectGrants(context.Context, string, []string) (map[string]bool, error) {
+	return nil, nil
+}
+
+func (failingGrants) ProjectGrants(context.Context, string, []string) (map[string]bool, error) {
+	return nil, errors.New("database down")
+}
+
 // granted: on chat c1, vic holds view, rita reply, max manage; olga (another
 // org's member) and remi (removed) hold manage rows the decision must ignore.
 var granted = grantTable{"c1": {

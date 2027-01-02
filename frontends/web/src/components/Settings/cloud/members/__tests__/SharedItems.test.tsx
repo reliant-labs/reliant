@@ -2,8 +2,8 @@
  * Settings › Members › Shared, over the real generated clients on a mock
  * transport.
  *
- * Pinned: every member gets the tab, with their own projects and groups and a
- * button that shares or stops sharing them; no control on it lands on Home.
+ * Pinned: every member gets the tab, with their own projects and a button that
+ * shares or stops sharing each; no control on it lands on Home.
  * An admin or owner also sees the chats and projects other members shared
  * with the org being looked at, with whose each is; "Make private" asks first, then sets PRIVATE (the server records the
  * admin unshare) and re-reads the list; a refusal shows its words; empty
@@ -24,7 +24,6 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 vi.mock("@/lib/toast-manager", () => ({ toast: { success: (m: string) => toastSuccess(m), error: vi.fn() } }));
 
 import { ResourceVisibility } from "@/gen/reliant/v1/common_pb";
-import { ProjectGroupMembership } from "@/gen/reliant/v1/project_group_pb";
 import { setTransport } from "@/lib/connect";
 import { mockTransport } from "@/lib/test-utils";
 import { renderWithQuery } from "@/test/renderWithQuery";
@@ -62,7 +61,6 @@ function setup(role = "admin", overrides: Handlers = {}) {
   ];
   const calls = {
     listMine: vi.fn((_req: unknown) => ({ projects: mine })),
-    updateGroup: vi.fn((req: unknown) => ({ sharedProjectIds: (req as { shareProjectIds: string[] }).shareProjectIds })),
     listChats: vi.fn((_req: unknown) => ({ chats })),
     listProjects: vi.fn((_req: unknown) => ({ projects: [{ id: "p1", name: "shop", userId: "ext_bob", sharedAt: "2026-01-01T00:00:00Z" }] })),
     setChat: vi.fn((_req: unknown) => {
@@ -82,23 +80,6 @@ function setup(role = "admin", overrides: Handlers = {}) {
       "OrganizationService.ListInvitations": { response: { invitations: [] } },
       "AccessTokenService.ListOrgMemberGrants": { response: { members: [], grantable: [] } },
       "ProjectService.ListProjects": calls.listMine,
-      "ProjectGroupService.ListProjectGroups": {
-        response: {
-          groups: [
-            {
-              id: "g1",
-              orgId: ORG,
-              name: "Reliant Labs",
-              visibility: ResourceVisibility.ORG,
-              membership: ProjectGroupMembership.EXPLICIT,
-              memberProjectIds: ["own-private", "own-shared"],
-              canEdit: true,
-            },
-            { id: "g2", orgId: ORG, name: "Someone else's", visibility: ResourceVisibility.ORG, canEdit: false },
-          ],
-        },
-      },
-      "ProjectGroupService.UpdateProjectGroup": calls.updateGroup,
       "SharingService.ListSharedChats": calls.listChats,
       "SharingService.ListSharedProjects": calls.listProjects,
       "SharingService.SetChatVisibility": calls.setChat,
@@ -128,8 +109,10 @@ describe("Settings › Members › Shared", () => {
   it("gives a plain member their own projects, and nobody else's shares", async () => {
     const { calls } = setup("member");
     await openShared();
-    await userEvent.click(await screen.findByRole("button", { name: "Share reliant with Acme" }));
-    await userEvent.click(within(await screen.findByRole("dialog")).getByTestId("share-project-confirm"));
+    await userEvent.click(await screen.findByRole("button", { name: "Share reliant" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("radio", { name: /Everyone in Acme/ }));
+    await userEvent.click(within(dialog).getByTestId("share-project-confirm"));
     await waitFor(() =>
       expect(calls.setProject).toHaveBeenCalledWith(expect.objectContaining({ projectId: "own-private", visibility: ResourceVisibility.ORG })),
     );
@@ -147,35 +130,20 @@ describe("Settings › Members › Shared", () => {
     expect(within(mine).getByTestId("your-project-row-own-shared")).toHaveTextContent("Shared with Acme");
     expect(within(mine).queryByTestId("your-project-row-elsewhere")).toBeNull();
 
-    await userEvent.click(within(privateRow).getByRole("button", { name: "Share reliant with Acme" }));
+    await userEvent.click(within(privateRow).getByRole("button", { name: "Share reliant" }));
     let dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("radio", { name: /Everyone in Acme/ }));
     expect(dialog).toHaveTextContent("Members cannot see");
     expect(calls.setProject).not.toHaveBeenCalled();
     await userEvent.click(within(dialog).getByTestId("share-project-confirm"));
     await waitFor(() => expect(privateRow).toHaveTextContent("Shared with Acme"));
 
-    await userEvent.click(within(mine).getByRole("button", { name: "Stop sharing forge with Acme" }));
+    await userEvent.click(within(mine).getByRole("button", { name: "Share forge" }));
     dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("radio", { name: /Only you/ }));
     await userEvent.click(within(dialog).getByTestId("share-project-confirm"));
     await waitFor(() =>
       expect(calls.setProject).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: "own-shared", visibility: ResourceVisibility.PRIVATE })),
-    );
-  });
-
-  it("says how much of a shared group is private, and shares it from here", async () => {
-    const { calls } = setup("member");
-    await openShared();
-    const row = await screen.findByTestId("your-group-row-g1");
-    await waitFor(() => expect(row).toHaveTextContent("Everyone in Acme sees this group · 1 project of yours in it is private"));
-    expect(screen.queryByTestId("your-group-row-g2")).toBeNull();
-
-    await userEvent.click(within(row).getByRole("button", { name: "Share 1 project…" }));
-    const dialog = await screen.findByRole("dialog");
-    expect(dialog).toHaveTextContent("Members see each project read-only");
-    expect(calls.updateGroup).not.toHaveBeenCalled();
-    await userEvent.click(within(dialog).getByTestId("group-share-confirm"));
-    await waitFor(() =>
-      expect(calls.updateGroup).toHaveBeenCalledWith(expect.objectContaining({ groupId: "g1", shareProjectIds: ["own-private"], shareAddedProjects: true })),
     );
   });
 

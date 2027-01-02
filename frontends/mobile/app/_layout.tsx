@@ -1,4 +1,5 @@
-import { Stack, useRouter, useSegments } from "expo-router";
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter, useSegments } from "expo-router";
+import { useColorScheme } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "../src/lib/query-client";
@@ -10,6 +11,7 @@ import { useAuth } from "../src/lib/auth/use-auth";
 import { setupQueryLifecycle } from "../src/lib/query-lifecycle";
 import { initNativeTelemetry } from "../src/lib/telemetry";
 import { startNotificationRouting } from "../src/lib/notification-routing";
+import { usePalette } from "../src/lib/theme";
 import { useEffect } from "react";
 
 // Dev only: forward console output and uncaught errors to Metro, which prints
@@ -38,8 +40,27 @@ function AuthGate() {
   return null;
 }
 
+// Without a theme the router draws every native header and its buttons light,
+// whatever the system appearance is.
+function useNavigationTheme() {
+  const c = usePalette();
+  const base = useColorScheme() === "dark" ? DarkTheme : DefaultTheme;
+  return {
+    ...base,
+    colors: {
+      ...base.colors,
+      primary: c.action,
+      background: c.background,
+      card: c.background,
+      text: c.ink,
+      border: c.border,
+    },
+  };
+}
+
 export default function RootLayout() {
   const isDev = process.env.NODE_ENV === "development";
+  const theme = useNavigationTheme();
   // AppState -> focusManager, network state -> onlineManager (see query-lifecycle).
   useEffect(() => setupQueryLifecycle(queryClient), []);
   useEffect(() => startNotificationRouting(), []);
@@ -49,11 +70,16 @@ export default function RootLayout() {
       <EventBusProvider devMode={isDev}>
         <AuthContextProvider>
           <AuthGate />
-          <Stack>
-            <Stack.Screen name="sign-in" options={{ headerShown: false, statusBarStyle: "light" }} />
+          <ThemeProvider value={theme}>
+            <Stack>
+              <Stack.Screen
+                name="sign-in"
+                options={{ headerShown: false, statusBarStyle: "light" }}
+              />
 
-            <Stack.Screen name="(workspace)" options={{ headerShown: false }} />
-          </Stack>
+              <Stack.Screen name="(workspace)" options={{ headerShown: false }} />
+            </Stack>
+          </ThemeProvider>
           <StatusBar style="auto" />
         </AuthContextProvider>
       </EventBusProvider>
