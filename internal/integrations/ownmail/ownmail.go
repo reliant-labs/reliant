@@ -17,8 +17,11 @@ import (
 	"strings"
 )
 
-// Notice is what a tool says when it left such a mail out, and every search.
+// Notice is what a tool says when it left such a mail out.
 const Notice = "Reliant's own sign-in mails aren't shown to agents."
+
+// SearchNotice is what every search says, whether or not it left one out.
+const SearchNotice = Notice + " A conversation that couldn't be checked is left out too."
 
 // SenderDomain is the domain Reliant's mail is sent from.
 const SenderDomain = "auth.reliantlabs.io"

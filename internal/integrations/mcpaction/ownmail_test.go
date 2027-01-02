@@ -6,10 +6,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
@@ -304,6 +307,11 @@ func TestSearchPagesAreTheSameWithoutOwnMail(t *testing.T) {
 			}
 			assert.Equal(t, pages(1, view, query, []map[string]any{ann(1)}),
 				pages(1, view, query, trailing))
+			// Skipped 50 at a time, and none behind them is passed over.
+			many := append(slices.Repeat([]map[string]any{own}, 2*maxSearchPage+20), plain...)
+			for _, size := range []int{1, 2} {
+				assert.Equal(t, pages(size, view, query, plain), pages(size, view, query, many))
+			}
 		}
 	}
 }
@@ -369,6 +377,177 @@ func TestSearchChecksMixedThreadsOutsideRecentWindow(t *testing.T) {
 			assert.Equal(t, []string{"search_threads", "get_thread"}, toolsCalled(srv))
 		})
 	}
+}
+
+// quickReads makes a read that fails end at once.
+func quickReads(t *testing.T) {
+	t.Helper()
+	timeout, pause := readTimeout, readPause
+	readTimeout, readPause = time.Second, time.Millisecond
+	t.Cleanup(func() { readTimeout, readPause = timeout, pause })
+}
+
+// What a search makes of a conversation it has to read: one that cannot be
+// judged is left out, and the answer is that of a search that found nothing.
+func TestSearchReadsAConversationItIsShownInPart(t *testing.T) {
+	quickReads(t)
+	text := func(v any) mcptest.Step {
+		raw, err := json.Marshal(v)
+		require.NoError(t, err)
+		return mcptest.Text(string(raw))
+	}
+	thread := func(messages ...any) mcptest.Step { return text(map[string]any{"id": "t1", "messages": messages}) }
+	found := text(map[string]any{"threads": []any{map[string]any{"id": "t1", "messageCount": 3, "messages": []any{annsMail()}}}})
+	ordinary := thread(annsMail(), annsMail())
+	unavailable := mcptest.HTTPError(http.StatusServiceUnavailable, "", nil)
+	nothing := gmailCall(t, mcptest.NewScripted(t, text(map[string]any{})), gmailIntegration, "search_threads", map[string]any{"query": "lunch"})
+	require.False(t, nothing.IsError, nothing.Content)
+	assert.Contains(t, nothing.Content, "couldn't be checked")
+
+	for name, tc := range map[string]struct {
+		reads []mcptest.Step
+		shown bool
+	}{
+		"with a draft, which the read leaves out": {[]mcptest.Step{ordinary}, true},
+		"with a withheld mail":                    {[]mcptest.Step{thread(annsMail(), ownMail())}, false},
+		"unavailable once":                        {[]mcptest.Step{unavailable, ordinary}, true},
+		"rate limited once":                       {[]mcptest.Step{mcptest.RateLimited(0), ordinary}, true},
+		"no answer once":                          {[]mcptest.Step{mcptest.Stall(), ordinary}, true},
+		"a dropped connection once":               {[]mcptest.Step{mcptest.Reset(), ordinary}, true},
+		"a tool error once":                       {[]mcptest.Step{mcptest.ToolError("Try again."), ordinary}, true},
+		"unavailable twice":                       {[]mcptest.Step{unavailable, unavailable}, false},
+		"gone":                                    {[]mcptest.Step{mcptest.HTTPError(http.StatusNotFound, "", nil)}, false},
+		"no messages":                             {[]mcptest.Step{thread()}, false},
+		"a message without its sender":            {[]mcptest.Step{thread(annsMail(), map[string]any{"id": "x"})}, false},
+		"no object":                               {[]mcptest.Step{mcptest.Text("Ann: lunch?")}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := mcptest.NewScripted(t, append([]mcptest.Step{found}, tc.reads...)...)
+			res := gmailCall(t, srv, gmailIntegration, "search_threads", map[string]any{"query": "lunch"})
+			require.False(t, res.IsError, res.Content)
+			assert.Len(t, srv.Calls(), 1+len(tc.reads))
+			if tc.shown {
+				assert.Contains(t, res.Content, "Lunch")
+				assert.Contains(t, res.Content, ownmail.SearchNotice)
+				return
+			}
+			assert.Equal(t, nothing.Content, res.Content)
+			assert.Equal(t, nothing.Data, res.Data)
+		})
+	}
+}
+
+// longThreads is n conversations that a search shows in part, and the
+// get_thread that reads them as messages, counting the most at once.
+func longThreads(n int, messages ...any) ([]map[string]any, mcptest.Tool, *atomic.Int32) {
+	threads := make([]map[string]any, n)
+	for i := range threads {
+		threads[i] = map[string]any{"id": fmt.Sprintf("long%d", i), "messageCount": 9, "messages": []any{annsMail()}}
+	}
+	var now, most atomic.Int32
+	return threads, mcptest.Tool{Name: "get_thread", Handler: func(_ context.Context, args map[string]any) (*mcp.CallToolResult, error) {
+		running := now.Add(1)
+		defer now.Add(-1)
+		for had := most.Load(); running > had && !most.CompareAndSwap(had, running); had = most.Load() {
+		}
+		answer := map[string]any{"id": args["threadId"], "messages": messages}
+		raw, err := json.Marshal(answer)
+		return &mcp.CallToolResult{StructuredContent: answer, Content: []mcp.Content{&mcp.TextContent{Text: string(raw)}}}, err
+	}}, &most
+}
+
+func reads(srv *mcptest.Server) int {
+	n := 0
+	for _, tool := range toolsCalled(srv) {
+		if tool == "get_thread" {
+			n++
+		}
+	}
+	return n
+}
+
+// Each conversation keeps its own verdict, and the order is Gmail's.
+func TestSearchReadsInParallel(t *testing.T) {
+	threads, _, _ := longThreads(maxSearchPage)
+	var want []any
+	for i := range threads {
+		if i%3 != 0 {
+			want = append(want, threads[i]["id"])
+		}
+	}
+	_, readThread, most := longThreads(0)
+	read := readThread.Handler
+	readThread.Handler = func(ctx context.Context, args map[string]any) (*mcp.CallToolResult, error) {
+		if _, err := read(ctx, args); err != nil {
+			return nil, err
+		}
+		i, _ := strconv.Atoi(strings.TrimPrefix(args["threadId"].(string), "long"))
+		messages := []any{annsMail()}
+		if i%3 == 0 {
+			messages = append(messages, ownMail())
+		}
+		return answering("", map[string]any{"messages": messages}, true).Handler(ctx, args)
+	}
+	srv := mcptest.NewServer(t, mailbox(threads...), readThread)
+	res := gmailCall(t, srv, gmailIntegration, "search_threads", map[string]any{"query": "lunch", "pageSize": maxSearchPage})
+	require.False(t, res.IsError, res.Content)
+	var got []any
+	for _, e := range res.Data["threads"].([]any) {
+		got = append(got, e.(map[string]any)["id"])
+	}
+	assert.Equal(t, want, got)
+	assert.Equal(t, maxSearchPage, reads(srv), "each is read once")
+	assert.LessOrEqual(t, int(most.Load()), parallelReads)
+}
+
+// Whether anything follows is known from the first conversation that does.
+func TestSearchLooksAheadNoFurtherThanNeeded(t *testing.T) {
+	threads, readThread, _ := longThreads(maxSearchPage, annsMail())
+	first := map[string]any{"id": "first", "messageCount": 1, "messages": []any{annsMail()}}
+	srv := mcptest.NewServer(t, mailbox(append([]map[string]any{first}, threads...)...), readThread)
+	res := gmailCall(t, srv, gmailIntegration, "search_threads", map[string]any{"query": "lunch", "pageSize": 1})
+	require.False(t, res.IsError, res.Content)
+	assert.Equal(t, "after 1", res.Data["nextPageToken"])
+	assert.Equal(t, 1, reads(srv))
+}
+
+// Past the limits the answer is the same whatever the search matched.
+func TestSearchPastItsLimits(t *testing.T) {
+	threads, readThread, _ := longThreads(maxSearchReads+1, annsMail(), ownMail())
+	srv := mcptest.NewServer(t, mailbox(threads...), readThread)
+	res := gmailCall(t, srv, gmailIntegration, "search_threads", map[string]any{"query": "lunch"})
+	assert.True(t, res.IsError)
+	assert.Equal(t, tooBroad, res.Content)
+	assert.Equal(t, maxSearchReads, reads(srv))
+
+	own := map[string]any{"id": "own", "messageCount": 1, "messages": []any{ownMail()}}
+	srv = mcptest.NewServer(t, mailbox(slices.Repeat([]map[string]any{own}, maxSearchCalls*maxSearchPage)...))
+	res = gmailCall(t, srv, gmailIntegration, "search_threads", map[string]any{"query": "lunch"})
+	assert.True(t, res.IsError)
+	assert.Equal(t, tooBroad, res.Content)
+	assert.Len(t, srv.Calls(), maxSearchCalls)
+}
+
+// A call that is cancelled ends as one, not as a search that found less.
+func TestSearchEndsWithItsCall(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	threads, readThread, _ := longThreads(1, annsMail())
+	ended := make(chan struct{})
+	readThread.Handler = func(context.Context, map[string]any) (*mcp.CallToolResult, error) {
+		cancel()
+		<-ended
+		return nil, context.Canceled
+	}
+	srv := mcptest.NewServer(t, mailbox(threads...), readThread)
+	m, a := testManifest(t, srv.URL, options{})
+	m.Id, a.McpTool = gmailIntegration, gmailSearch
+	res, err := run(ctx, httpaction.ExecutorCall{
+		Manifest: m, Action: a, Params: map[string]any{"query": "lunch"}, Credential: staticCred{tok: token}, Runner: runner(srv),
+	})
+	close(ended)
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Nil(t, res)
+	assert.Equal(t, 1, reads(srv))
 }
 
 func TestOtherIntegrationsAreUntouched(t *testing.T) {
