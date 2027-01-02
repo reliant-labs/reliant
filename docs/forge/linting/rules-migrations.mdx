@@ -24,7 +24,7 @@ database:
 | `destructive-change` | error | A migration that drops or rewrites data (`DROP`, `TRUNCATE`, a column type change or a rename), which another migration cannot undo |
 | `unsafe-add-not-null-column` | error | Adding a `NOT NULL` column without a `DEFAULT`, which fails on a table with rows |
 | `set-not-null-without-backfill` | error | A `SET NOT NULL` on a column with no earlier `UPDATE` in the same file, which fails if any row is null |
-| `volatile-default` | warning | A volatile `DEFAULT` such as `now()` in `ADD COLUMN`, which rewrites the whole table under a lock |
+| `volatile-default` | warning | A volatile `DEFAULT` such as `gen_random_uuid()` in `ADD COLUMN`, which rewrites the whole table under a lock |
 | `no-down-migration` | error | A `*.down.sql` file, which forge never runs and which only looks like a safety net |
 | `duplicate-migration-version` | error | Two migration files that claim the same version number |
 | `non-timestamp-migration-version` | error | A new migration versioned `0007_x` instead of a UTC timestamp, which can sort below the applied version and be skipped |
@@ -87,7 +87,7 @@ ALTER TABLE orders ALTER COLUMN status SET NOT NULL;
 
 ### `volatile-default`
 
-`ADD COLUMN … DEFAULT now()` (also `current_timestamp`, `clock_timestamp()`, `gen_random_uuid()`, `random()`) is evaluated once per existing row and rewrites the table under an `ACCESS EXCLUSIVE` lock. It does not apply to `CREATE TABLE`, which has no rows yet.
+`ADD COLUMN … DEFAULT gen_random_uuid()` (also `uuid_generate_v4()`, `clock_timestamp()`, `random()`) is evaluated once per existing row and rewrites the table under an `ACCESS EXCLUSIVE` lock. `now()` and `current_timestamp` are not flagged: Postgres evaluates them once for the whole statement, so the table is not rewritten. The rule does not apply to `CREATE TABLE`, which has no rows yet.
 
 ```sql
 -- bad

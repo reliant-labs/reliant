@@ -37,10 +37,12 @@ import { connectClient } from "../lib/connect";
 import { modeInput, modelInputPath, modelOverride } from "../lib/composer-options";
 import { runControl } from "../lib/run-controls";
 import { usePalette } from "../lib/theme";
+import { useLargeText } from "../lib/large-text";
 import { questionProjection } from "../lib/surfaced-question";
 import { transcriptRows } from "../lib/transcript-rows";
 import { activeSpawns, spawnProjection } from "../lib/spawn-activity";
 import { useAttachments } from "../lib/use-attachments";
+import { useDismissUnread } from "../lib/use-dismiss-unread";
 import { webBaseUrl } from "../lib/chat-web-origin";
 import { Action } from "./action";
 import { AgentMarkdown } from "./agent-markdown";
@@ -150,6 +152,7 @@ function Transcript({
   transcriptJumpControls?: ReactNode;
 }) {
   const colors = usePalette();
+  const largeText = useLargeText();
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const status = useSyncExternalStore(session.subscribe, session.getConnectionStatus);
   const error = useSyncExternalStore(session.subscribe, session.getError);
@@ -381,6 +384,11 @@ function Transcript({
 
   const canInspectToolBodies =
     !readOnly && !current.viewerAccess && !meta.isError && !meta.isPlaceholderData;
+  // Only the owner can clear unread, and placeholder metadata does not say who that is.
+  useDismissUnread(
+    chat.id,
+    active && canInspectToolBodies && !!current.unread && !state.syncPending,
+  );
   // Fold keys outlive each rebuild, so an older page does not remount a fold.
   const [foldKeys] = useState(createFoldKeys);
   const viewer = !!current.viewerAccess;
@@ -955,7 +963,7 @@ function Transcript({
                     if (next !== text) pendingSend.current = null;
                     setText(next);
                   }}
-                  style={[styles.input, { color: colors.ink }]}
+                  style={[styles.input, largeText && styles.inputStacked, { color: colors.ink }]}
                 />
                 {control ? (
                   <NativeIconButton
@@ -1043,4 +1051,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 22,
   },
+  // A whole line of the composer row, with the buttons wrapped under it.
+  inputStacked: { flexBasis: "100%" },
 });

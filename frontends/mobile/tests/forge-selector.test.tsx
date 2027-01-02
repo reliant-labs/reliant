@@ -50,7 +50,7 @@ it("loads only on expansion, requires explicit choices, and clears them on refre
   });
   expect(memberships).not.toHaveBeenCalled();
   await act(async () => {
-    button(tree, "Forge app and environment").props.onPress();
+    button(tree, "Vulnerabilities and test runs").props.onPress();
   });
   expect(envs).not.toHaveBeenCalled();
   expect(button(tree, "App service").props.accessibilityState.selected).toBe(false);
@@ -93,7 +93,7 @@ it("never offers app A environments after choosing app B, even before cleanup", 
     tree = create(<ForgeSelector org={org} />);
   });
   await act(async () => {
-    button(tree, "Forge app and environment").props.onPress();
+    button(tree, "Vulnerabilities and test runs").props.onPress();
   });
   await act(async () => {
     button(tree, "App A").props.onPress();
@@ -136,7 +136,7 @@ it("aborts reads and ignores late results when identity changes", async () => {
     tree = create(<ForgeSelector org={org} />);
   });
   await act(async () => {
-    button(tree, "Forge app and environment").props.onPress();
+    button(tree, "Vulnerabilities and test runs").props.onPress();
   });
   const signal = apps.mock.calls[0][2];
   await act(async () => {

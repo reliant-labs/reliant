@@ -4,6 +4,7 @@ package daemonruntime
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/testkit"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -47,8 +49,12 @@ func TestReadRepoHeads(t *testing.T) {
 	// docs: a repo with no .reliant directory is not reported.
 	writeFile(t, filepath.Join(root, "docs", ".git", "HEAD"), "ref: refs/heads/main\n")
 
-	heads := readRepoHeads(root, []string{"forge", "control-plane", "docs"})
+	heads := readRepoHeads(t.Context(), root, []string{"forge", "control-plane", "docs"})
 	require.Len(t, heads, 3)
+	for i := range heads {
+		assert.NotEmpty(t, heads[i].dirtyInputs)
+		heads[i].dirtyInputs = ""
+	}
 	assert.Equal(t, repoHead{repo: "", dir: root, branch: "main", commit: shaA, defaultBranch: "main"}, heads[0])
 	assert.Equal(t, repoHead{repo: "control-plane", dir: cp, branch: "feat/x", commit: shaB, defaultBranch: "main"}, heads[1])
 	assert.Equal(t, repoHead{repo: "forge", dir: forge, commit: shaB}, heads[2])
@@ -56,7 +62,7 @@ func TestReadRepoHeads(t *testing.T) {
 	// A commit moves the snapshot's version, so the watcher sends it.
 	before := string(headsVersion(heads))
 	writeFile(t, filepath.Join(root, ".git", "refs", "heads", "main"), shaB+"\n")
-	assert.NotEqual(t, before, string(headsVersion(readRepoHeads(root, []string{"forge", "control-plane", "docs"}))))
+	assert.NotEqual(t, before, string(headsVersion(readRepoHeads(t.Context(), root, []string{"forge", "control-plane", "docs"}))))
 }
 
 // Dirty is .reliant's own state: an untracked or modified file under it, and
@@ -81,7 +87,7 @@ func TestRepoStatesReportsDirtyReliantDir(t *testing.T) {
 	// .reliant files' stats.
 	states := func() (bool, string) {
 		t.Helper()
-		s := repoStates(ctx, dir, readRepoHeads(dir, nil))
+		s := repoStates(ctx, dir, readRepoHeads(ctx, dir, nil))
 		require.Len(t, s, 1)
 		require.Empty(t, s[0].GetError())
 		return s[0].GetDirty(), s[0].GetBranch()
@@ -154,7 +160,7 @@ func TestRepoStatesVersionMovesOnlyWithTheReportedState(t *testing.T) {
 	ctx := context.Background()
 	version := func() string {
 		t.Helper()
-		heads := readRepoHeads(root, nil)
+		heads := readRepoHeads(t.Context(), root, nil)
 		return string(headsVersion(heads)) + string(statesVersion(repoStates(ctx, root, heads)))
 	}
 	before := version()
@@ -199,7 +205,7 @@ func TestRepoStatesRetriesAFailedDirtyRead(t *testing.T) {
 	t.Cleanup(func() { reliantDirDirtyFn, repoDirtyRetryMin = origFn, origMin })
 
 	ctx := context.Background()
-	heads := readRepoHeads(root, nil)
+	heads := readRepoHeads(t.Context(), root, nil)
 	failed := repoStates(ctx, root, heads)
 	require.Len(t, failed, 1)
 	assert.Contains(t, failed[0].GetError(), "signal: killed")
@@ -222,4 +228,52 @@ func TestRepoStatesRetriesAFailedDirtyRead(t *testing.T) {
 
 	repoStates(ctx, root, heads)
 	assert.Equal(t, 2, calls, "a good read is kept")
+}
+
+// A .git directory with no HEAD (a file watcher leaves one in a home
+// directory) is not a checkout, so nothing under .reliant is walked for it.
+func TestReadRepoHeadsIgnoresAGitDirWithoutHEAD(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, ".git", ".watchman-cookie"), "")
+	writeFile(t, filepath.Join(root, ".reliant", "config.yaml"), "a: b\n")
+	assert.Empty(t, readRepoHeads(t.Context(), root, nil))
+}
+
+// The fingerprint moves with a project's .reliant files, keeps one size
+// however many there are, and leaves out Reliant's own data.
+func TestDirtyInputsIsBoundedAndSkipsReliantData(t *testing.T) {
+	home, project := t.TempDir(), t.TempDir()
+	projectconfig.UseUserConfigDirForTest(t, filepath.Join(home, ".reliant"))
+	inputs := func(dir string) string {
+		t.Helper()
+		git := filepath.Join(dir, ".git")
+		return dirtyInputs(t.Context(), dir, git, git)
+	}
+
+	writeFile(t, filepath.Join(project, ".reliant", "config.yaml"), "a: b\n")
+	one := inputs(project)
+	for i := range 50 {
+		writeFile(t, filepath.Join(project, ".reliant", "workflows", fmt.Sprintf("w%d.yaml", i)), "name: w\n")
+	}
+	many := inputs(project)
+	assert.NotEqual(t, one, many)
+	assert.Len(t, many, len(one))
+
+	writeFile(t, filepath.Join(project, ".reliant", "worktrees", "x", "main.go"), "package main\n")
+	assert.Equal(t, many, inputs(project), "a worktree is not the project's config")
+
+	writeFile(t, filepath.Join(home, ".reliant", "config.yaml"), "a: b\n")
+	before := inputs(home)
+	writeFile(t, filepath.Join(home, ".reliant", "scratch", "notes.txt"), "x\n")
+	assert.Equal(t, before, inputs(home), "the user config directory is not walked")
+}
+
+// A canceled snapshot fails rather than reporting a half-read state.
+func TestBuildProjectSnapshotStopsWhenCanceled(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err := buildProjectSnapshotContext(ctx, t.TempDir())
+	require.ErrorIs(t, err, context.Canceled)
 }

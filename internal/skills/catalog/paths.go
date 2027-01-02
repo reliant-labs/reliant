@@ -1,7 +1,10 @@
 // Copyright (c) 2025 Reliant Labs
 package catalog
 
-import "sort"
+import (
+	"path/filepath"
+	"sort"
+)
 
 // SkillPathsForProject returns every path a skill in projectPath is
 // addressable by — reliant's embedded builtins, forge's skills under the emit
@@ -89,6 +92,10 @@ func WorkflowSkillPaths(projectPath string) []string {
 		add(builtinSkillPathsOnly())
 	}
 	add(ForgeFrameworkSkillPaths())
+	// A workflow may name a server-handed skill: its run gets it.
+	for _, p := range serverSkillPaths {
+		add([]string{filepath.ToSlash(filepath.Dir(p))})
+	}
 
 	sort.Strings(paths)
 	return paths

@@ -3193,7 +3193,10 @@ func buildProjectSnapshotContext(ctx context.Context, projectPath string) (*reli
 	repoMemories, repoMemoriesBytes := collectRepoMemories(projectPath)
 	fileMemories, fileMemoriesBytes := collectFileMemories(projectPath)
 	nestedRepos, nestedComplete := discoverRepoSourcesScan(ctx, projectPath)
-	heads := readRepoHeads(projectPath, nestedRepos)
+	heads := readRepoHeads(ctx, projectPath, nestedRepos)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	states := repoStates(ctx, projectPath, heads)
 	forgeName, forgeApps, forgeVersion := snapshotForgeFacts(ctx, projectPath)
 	isGitRepo := checkoutIsGitRepo(projectPath, nestedRepos, nestedComplete)

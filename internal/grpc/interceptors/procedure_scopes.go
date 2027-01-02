@@ -635,6 +635,7 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.ProjectServiceRemoveProjectFromDaemonProcedure:     fat.ScopeReliantAPI,
 	reliantv1connect.ProjectServiceRestoreProjectProcedure:              fat.ScopeReliantAPI,
 	reliantv1connect.ProjectServiceSaveProjectPromptsProcedure:          fat.ScopeReliantAPI,
+	reliantv1connect.ProjectServiceSetAppProjectProcedure:               fat.ScopeReliantAPI,
 	reliantv1connect.ProjectServiceSetProjectTagsProcedure:              fat.ScopeReliantAPI,
 	reliantv1connect.ProjectServiceTouchProjectProcedure:                fat.ScopeReliantAPI,
 	reliantv1connect.ProjectServiceUpdateProjectProcedure:               fat.ScopeReliantAPI,

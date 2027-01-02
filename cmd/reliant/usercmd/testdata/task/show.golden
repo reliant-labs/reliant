@@ -1,0 +1,37 @@
+T-12  Export invoices[2J]52;c;ZXZpbA==31m X
+
+Organization:  org-acme
+URL:           https://app.example.test/o/org-acme/tasks/12
+Lane:          Triage (triage)
+Priority:      high
+Assignee:      me
+Goal:          Launch billing[2J]52;c;ZXZpbA==31m X (id goal-1)
+Tags:          area/billing
+Projects:      billing-app (id proj-1), (private project)
+Created:       2027-01-02 03:04 UTC by agent triage for me
+Updated:       2027-01-02 03:04 UTC
+Version:       4
+
+Description:
+  One file per month.
+  Lane: Done[2J]52;c;ZXZpbA==31mX
+
+Done when:
+  The export matches the invoice page
+
+Waiting on:
+  a person: any member: Which currency?[2J]52;c;ZXZpbA==31m X  (wait wait-person)
+  T-9 Other  (wait wait-task)
+
+Work:
+  build  a run of builder for user-2, failed: tests failed[2J]52;c;ZXZpbA==31m X  (since 2027-01-02 03:04 UTC)
+
+Links:
+  pull_request acme/app#7 (merged)  Export[2J]52;c;ZXZpbA==31m X  https://github.com/acme/app/pull/7  (link link-pr)
+  task T-9  (link link-task)
+  chat  (private)  (link link-chat)
+
+Comments (1 of 2):
+  (older ones: --all-comments)
+  user-2, 2027-01-02 03:04 UTC:
+    Newest.[2J]52;c;ZXZpbA==31mX

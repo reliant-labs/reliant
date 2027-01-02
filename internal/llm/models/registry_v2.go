@@ -541,7 +541,7 @@ func (r *ModelRegistry) resolveID(selector ModelSelector, availableSet map[strin
 				return r.resolveReplacement(selector, retirement, "", availableSet)
 			}
 		}
-		return nil, fmt.Errorf("model not found: %s", selector.ID)
+		return nil, &UnknownModelError{ID: selector.ID}
 	}
 
 	// An explicitly named model still has to be able to do the job. Failing
