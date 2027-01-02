@@ -491,6 +491,10 @@ const (
 	// Both projects are checked out on one machine (two folders): a project
 	// has one checkout per machine. Detach one of them from it first.
 	ProjectMergeBlockerKind_PROJECT_MERGE_BLOCKER_KIND_SAME_MACHINE ProjectMergeBlockerKind = 2
+	// Someone owns the source project and not the target, so the merge would
+	// take the project from them. Make them an owner of the target, or remove
+	// them from the source, then merge.
+	ProjectMergeBlockerKind_PROJECT_MERGE_BLOCKER_KIND_OTHER_OWNERS ProjectMergeBlockerKind = 3
 )
 
 // Enum value maps for ProjectMergeBlockerKind.
@@ -499,11 +503,13 @@ var (
 		0: "PROJECT_MERGE_BLOCKER_KIND_UNSPECIFIED",
 		1: "PROJECT_MERGE_BLOCKER_KIND_RUNNING_WORK",
 		2: "PROJECT_MERGE_BLOCKER_KIND_SAME_MACHINE",
+		3: "PROJECT_MERGE_BLOCKER_KIND_OTHER_OWNERS",
 	}
 	ProjectMergeBlockerKind_value = map[string]int32{
 		"PROJECT_MERGE_BLOCKER_KIND_UNSPECIFIED":  0,
 		"PROJECT_MERGE_BLOCKER_KIND_RUNNING_WORK": 1,
 		"PROJECT_MERGE_BLOCKER_KIND_SAME_MACHINE": 2,
+		"PROJECT_MERGE_BLOCKER_KIND_OTHER_OWNERS": 3,
 	}
 )
 
@@ -8545,11 +8551,12 @@ const file_reliant_v1_project_proto_rawDesc = "" +
 	"\x1cPROJECT_APP_LINK_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bPROJECT_APP_LINK_NOT_HOSTED\x10\x01\x12\x19\n" +
 	"\x15PROJECT_APP_LINK_NAME\x10\x02\x12\x1b\n" +
-	"\x17PROJECT_APP_LINK_SOURCE\x10\x03*\x9f\x01\n" +
+	"\x17PROJECT_APP_LINK_SOURCE\x10\x03*\xcc\x01\n" +
 	"\x17ProjectMergeBlockerKind\x12*\n" +
 	"&PROJECT_MERGE_BLOCKER_KIND_UNSPECIFIED\x10\x00\x12+\n" +
 	"'PROJECT_MERGE_BLOCKER_KIND_RUNNING_WORK\x10\x01\x12+\n" +
-	"'PROJECT_MERGE_BLOCKER_KIND_SAME_MACHINE\x10\x022\xe0+\n" +
+	"'PROJECT_MERGE_BLOCKER_KIND_SAME_MACHINE\x10\x02\x12+\n" +
+	"'PROJECT_MERGE_BLOCKER_KIND_OTHER_OWNERS\x10\x032\xe0+\n" +
 	"\x0eProjectService\x12\x9b\x01\n" +
 	"\rCreateProject\x12 .reliant.v1.CreateProjectRequest\x1a!.reliant.v1.CreateProjectResponse\"E\xa2\xbb\x18A:?\n" +
 	"\x06create\x125\n" +
