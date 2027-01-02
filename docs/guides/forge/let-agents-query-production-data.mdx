@@ -114,7 +114,7 @@ The seam is that your migrations are the schema. `forge generate` decides, colum
 ## What this does not do
 
 - It never writes. Data fixes belong in a migration or application code, reviewed like any change.
-- On dev it reads as your app's own role. `db query dev` connects with the dev `DATABASE_URL` (`current_user` is `postgres`), so secret columns are readable there. To check the role before you ship, ask Postgres: `select has_column_privilege('forge_ro', 'tasks', 'api_key', 'SELECT')` returned `false` on the local stack.
+- On dev it can read as your app's own role. `db query dev` connects with the dev `DATABASE_URL` and switches to `forge_ro`, so secret columns stay hidden there too. Until the migrator has applied that role's grants, it reads as the app's role and says so on stderr; `--app-role` does that on purpose. To check the role before you ship, ask Postgres: `select has_column_privilege('forge_ro', 'tasks', 'api_key', 'SELECT')` returned `false` on the local stack.
 - It doesn't let an unattended run into an audited environment. Production is `audited` by default, which admits people only. An organization automation token is refused. A machine token works only on an environment whose `data_access` is `open`, and only with the `db:query` scope. See [Managed Postgres](/hosting/managed-postgres#read-the-data-safely).
 - The [forge MCP server](/hosting/observability/agents#it-speaks-mcp) has no query tool. An agent in another harness needs a shell with `reliant forge` signed in.
 - It caps each query: one at a time per person per environment, 30 a minute, 200 rows by default (10,000 at most) and a 5-second timeout (30 at most).
