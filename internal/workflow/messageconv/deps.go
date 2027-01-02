@@ -20,6 +20,9 @@ type AttachmentReader interface {
 // context windows, plus the attachments those blocks point at.
 type Store interface {
 	AttachmentReader
+	// GetAttachmentsByIDs reads the attachments among ids that exist, without
+	// their Content.
+	GetAttachmentsByIDs(ctx context.Context, ids []string) ([]*db.Attachment, error)
 	ListContentBlocks(ctx context.Context, messageID string) ([]*db.MessageContentBlock, error)
 	ListContentBlocksForMessages(ctx context.Context, messageIDs []string) ([]*db.MessageContentBlock, error)
 	GetContextWindow(ctx context.Context, id string) (*db.ContextWindow, error)
