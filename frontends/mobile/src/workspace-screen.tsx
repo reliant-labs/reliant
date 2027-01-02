@@ -49,6 +49,7 @@ import { NativeIconButton } from "../src/components/native-icon";
 import { NewChat, type NewChatHandle } from "../src/components/new-chat";
 import { ReadOnlyLanding } from "../src/components/read-only-landing";
 import { RunDetailPanel } from "../src/components/run-detail-panel";
+import { ShareChatSheet } from "../src/components/share-chat-sheet";
 import { TranscriptJumpControls } from "../src/components/transcript-jump-controls";
 import { ProjectPicker, RunsPanel } from "../src/components/workspace-panels";
 import { WorkspaceSidebar } from "../src/components/workspace-sidebar";
@@ -1221,6 +1222,12 @@ function Agents({
         />
       ) : null}
       {chatMenu.element}
+      <ShareChatSheet
+        chat={commands.sharingChat}
+        orgName={organizations.find((org) => org.id === commands.sharingChat?.orgId)?.name}
+        onClose={commands.closeSharing}
+        onConfirm={commands.setShared}
+      />
       <ChatSheet
         visible={!!renaming}
         onClose={() => setRenaming(undefined)}
@@ -1333,6 +1340,11 @@ function Agents({
                   !chatDetails.isError
                     ? contextUsage.usage
                     : null
+                }
+                onCompact={
+                  headerChat.state === ChatState.ARCHIVED
+                    ? undefined
+                    : () => void commands.compact(headerChat.id)
                 }
                 readOnly={readOnly || chatDetails.isError}
                 onRenamed={renamed}

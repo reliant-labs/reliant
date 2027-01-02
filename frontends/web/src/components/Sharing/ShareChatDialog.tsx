@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useState } from "react";
+import { SHARED_CHAT_DOES_NOT_SEE, SHARED_CHAT_SEES, shareChatWords } from "@reliantlabs/app-core/chat-sharing";
 import { Check, X } from "lucide-react";
 
 import Button from "@/components/forge-ui/button";
@@ -18,19 +19,7 @@ import { useSetChatShared } from "@/hooks/sharing-queries";
 import { useActiveOrg } from "@/hooks/useOrgs";
 import { toast } from "@/lib/toast-manager";
 
-/** What a member of the org can see of a shared chat, and what they cannot. */
-export const SHARED_CHAT_SEES = [
-  "The conversation, as it happens",
-  "Each tool call and its input: commands, file paths and edits",
-  "Plans, tasks and questions",
-  "What was said in voice calls",
-] as const;
-
-export const SHARED_CHAT_DOES_NOT_SEE = [
-  "Tool results: file contents and command output",
-  "Your machine, workspace or local path",
-  "Anything they could act with: they cannot send, approve or answer",
-] as const;
+export { SHARED_CHAT_DOES_NOT_SEE, SHARED_CHAT_SEES };
 
 interface ShareChatDialogProps {
   chatId: string;
@@ -44,6 +33,7 @@ export function ShareChatDialog({ chatId, open, onClose }: ShareChatDialogProps)
   const org = orgs.find((o) => o.id === chat?.orgId);
   const orgName = org?.name ?? "your organization";
   const shared = chat?.visibility === ResourceVisibility.ORG;
+  const words = shareChatWords(orgName, shared);
   const sharing = useSetChatShared();
   const [error, setError] = useState("");
 
@@ -56,11 +46,10 @@ export function ShareChatDialog({ chatId, open, onClose }: ShareChatDialogProps)
     try {
       if (shared) {
         await sharing.unshare(chatId);
-        toast.success("Stopped sharing");
       } else {
         await sharing.share(chatId);
-        toast.success(`Shared with ${orgName}`);
       }
+      toast.success(words.done);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not change who can read this chat");
@@ -71,12 +60,8 @@ export function ShareChatDialog({ chatId, open, onClose }: ShareChatDialogProps)
     <Modal
       open={open}
       onClose={onClose}
-      title={shared ? `Stop sharing with ${orgName}?` : `Share with ${orgName}`}
-      description={
-        shared
-          ? `Members of ${orgName} will no longer see this chat. You can share it again at any time.`
-          : `Every member of ${orgName} will be able to open this chat and follow it live, read-only. Anyone who leaves ${orgName} loses access.`
-      }
+      title={words.title}
+      description={words.description}
       size="md"
       footer={
         <div className="flex justify-end gap-2">
@@ -89,7 +74,7 @@ export function ShareChatDialog({ chatId, open, onClose }: ShareChatDialogProps)
             disabled={!chat || sharing.isPending}
             data-testid="share-chat-confirm"
           >
-            {sharing.isPending ? "Saving…" : shared ? "Stop sharing" : `Share with ${orgName}`}
+            {sharing.isPending ? "Saving…" : words.confirm}
           </Button>
         </div>
       }
@@ -101,12 +86,7 @@ export function ShareChatDialog({ chatId, open, onClose }: ShareChatDialogProps)
             <DisclosureList title="Members cannot see" items={SHARED_CHAT_DOES_NOT_SEE} kind="hidden" />
           </div>
         )}
-        {!shared && (
-          <p className="text-xs text-muted-foreground">
-            Tool inputs are shared as written, so a secret typed into a command is visible. An admin of {orgName} can
-            make the chat private again.
-          </p>
-        )}
+        {words.note && <p className="text-xs text-muted-foreground">{words.note}</p>}
         {error && (
           <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive-ink">
             {error}

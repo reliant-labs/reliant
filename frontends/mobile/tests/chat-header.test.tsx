@@ -2,6 +2,7 @@ import { expect, it, jest } from "@jest/globals";
 import { act, create } from "react-test-renderer";
 import { Platform, TextInput } from "react-native";
 import { ChatHeader } from "../src/components/chat-header";
+import { ChatSheet } from "../src/components/chat-sheet";
 import {
   ChatState,
   WorkflowState,
@@ -232,4 +233,42 @@ it("closes the rename form with Cancel and the details with Done", async () => {
   await act(async () => rows(tree, "Rename chat")[0].props.onPress());
   expect(mockCloseLabel).toBe("Cancel");
   await act(async () => tree.unmount());
+});
+
+it("compacts from the context figure once the sheet has closed", () => {
+  const onCompact = jest.fn();
+  let tree!: ReturnType<typeof create>;
+  const render = (used: number, props: object = {}) => (
+    <ChatHeader
+      chat={{ id: "1" } as Chat}
+      title="Chat"
+      contextUsage={{ used, limit: 100000 }}
+      onCompact={onCompact}
+      {...props}
+    />
+  );
+  act(() => {
+    tree = create(render(12000));
+  });
+  act(() => {
+    tree.root.findByProps({ accessibilityLabel: "Chat details" }).props.onPress();
+  });
+  const rows = () => tree.root.findAllByProps({ accessibilityLabel: "Compact context" });
+  expect(JSON.stringify(tree.toJSON())).toContain("continues from a summary");
+  for (const hidden of [
+    render(0),
+    render(12000, { readOnly: true }),
+    render(12000, { chat: { id: "1", viewerAccess: true } as Chat }),
+    render(12000, { contextUsage: null }),
+    render(12000, { onCompact: undefined }),
+  ]) {
+    act(() => tree.update(hidden));
+    expect(rows()).toHaveLength(0);
+  }
+  act(() => tree.update(render(12000)));
+  act(() => rows()[0].props.onPress());
+  expect(rows()).toHaveLength(0);
+  expect(onCompact).not.toHaveBeenCalled();
+  act(() => tree.root.findByType(ChatSheet).props.onDismiss());
+  expect(onCompact).toHaveBeenCalledTimes(1);
 });
