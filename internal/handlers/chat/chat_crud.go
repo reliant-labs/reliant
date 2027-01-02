@@ -189,6 +189,10 @@ func (s *Service) startChat(
 		// Attached projects are written with the chat, against the machine
 		// it was pinned to, before its first turn (chat_projects.go).
 		spec.OnChatCreated = s.attachStartProjects(userID, msg.GetAttachedProjectIds())
+		// Unset is private, for every client. The launcher decides whether
+		// an ask to follow is granted (authz.NewChatVisibility).
+		spec.FollowProject = msg.GetStartAccess() == reliantv1.ChatStartAccess_CHAT_START_ACCESS_FOLLOW_PROJECT
+		spec.AttachedProjectIDs = msg.GetAttachedProjectIds()
 		// A Reliant Engine run for one of the app's end users: the run
 		// service resolved it in the app's org and put it on ctx
 		// (runstart.WithEndUser); no request field can name one.

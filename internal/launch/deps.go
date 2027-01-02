@@ -8,6 +8,8 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 
+	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
+
 	"github.com/reliant-labs/reliant/internal/chatselection"
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -73,6 +75,24 @@ type Deps struct {
 	// pins nothing: the chat runs wherever default resolution points on each
 	// call.
 	Pinner ChatPinner
+	// ChatFollow is the switch that lets a new chat follow its project
+	// (chat_follow.enabled). nil is off.
+	//
+	// forge:optional-dep
+	ChatFollow *configv1.ChatFollowConfig
+	// Follow reads and locks the projects such a chat is decided from
+	// (store.ShareEventExtStore). Without one, every new chat is private: the
+	// worker's launchers have none, because nothing they start is a person's
+	// chat start.
+	//
+	// forge:optional-dep
+	Follow ProjectFollowLocks
+}
+
+// ProjectFollowLocks reads which projects are shared, holding their rows
+// until the transaction ends. store.ShareEventExtStore satisfies it.
+type ProjectFollowLocks interface {
+	LockSharedProjects(ctx context.Context, projectIDs []string) ([]*core.Project, error)
 }
 
 // WorkflowLoader reads a launch's root workflow row by id; inside the launch

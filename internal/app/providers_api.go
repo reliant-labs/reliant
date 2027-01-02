@@ -50,6 +50,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/dblock"
 	"github.com/reliant-labs/reliant/internal/gitcredentialclient"
 	grpcserver "github.com/reliant-labs/reliant/internal/grpc"
+	"github.com/reliant-labs/reliant/internal/handlers/approval"
 	"github.com/reliant-labs/reliant/internal/handlers/change_attribution"
 	"github.com/reliant-labs/reliant/internal/handlers/chat"
 	"github.com/reliant-labs/reliant/internal/handlers/chat_trace"
@@ -1888,6 +1889,8 @@ type WorkflowReconcilerDeps struct {
 	// Answers sends the recorded answers to workflows' questions that are
 	// still owed.
 	Answers *question.Service
+	// Decisions sends the saved approval decisions that are still owed.
+	Decisions *approval.Service
 	// PRLinks links chats to the pull requests their background commands
 	// opened, when the commands end.
 	PRLinks chatprlinks.Service
@@ -1989,6 +1992,9 @@ func NewWorkflowReconciler(d WorkflowReconcilerDeps) (*WorkflowReconciler, error
 	r.SetQueuedDelivery(d.Queued)
 	if d.Answers != nil {
 		r.SetOwedAnswers(d.Answers)
+	}
+	if d.Decisions != nil {
+		r.SetOwedDecisions(d.Decisions)
 	}
 	r.SetBackgroundProcessDaemons(backgroundProcessDaemons{router: d.Router.NATSDaemonRouter, repo: store.NewDaemonAttachmentExtStore(d.DB)})
 	if d.Activity != nil {

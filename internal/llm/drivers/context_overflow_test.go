@@ -113,3 +113,38 @@ func TestBaseDriver_MarksContextOverflow(t *testing.T) {
 	_, err := d.SendMessages(context.Background(), nil, nil, nil)
 	assert.ErrorIs(t, err, drivererrors.ErrContextOverflow)
 }
+
+// The workflow runtime decides by status whether a failed call is retried and
+// cannot import the SDKs' types, so baseDriver records the status for it, on
+// the stream and on SendMessages. The wrapper's "status 503" is the control:
+// the text alone would be read as that.
+func TestBaseDriver_RecordsTheSDKStatus(t *testing.T) {
+	t.Parallel()
+	for name, sdkErr := range map[string]error{
+		"anthropic": anthropicError(t, 401, `{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}`),
+		"openai":    openaiError(t, 401, `{"error":{"message":"Incorrect API key provided","code":"invalid_api_key"}}`),
+		"gemini":    genai.APIError{Code: 401, Status: "UNAUTHENTICATED", Message: "no credentials"},
+		"gemini by pointer": &genai.APIError{Code: 401, Status: "UNAUTHENTICATED",
+			Message: "no credentials"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			failure := fmt.Errorf("gave up after status 503: %w", sdkErr)
+			require.Equal(t, 503, drivererrors.StatusOf(failure))
+			d := &baseDriver{client: &scriptedClient{events: []llm.DriverEvent{{Type: llm.EventError, Error: failure}}}}
+
+			var got error
+			for ev := range d.StreamResponse(context.Background(), nil, nil, nil) {
+				if ev.Type == llm.EventError {
+					got = ev.Error
+				}
+			}
+			require.Error(t, got)
+			assert.Equal(t, 401, drivererrors.StatusOf(got))
+			assert.Equal(t, failure.Error(), got.Error(), "the text stays the provider's")
+
+			_, err := d.SendMessages(context.Background(), nil, nil, nil)
+			assert.Equal(t, 401, drivererrors.StatusOf(err))
+		})
+	}
+}

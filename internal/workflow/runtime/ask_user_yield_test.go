@@ -38,6 +38,8 @@ type askUserYieldRun struct {
 	resolved   []map[string]interface{}
 	// resolveReply is what the fake QuestionResolve answers.
 	resolveReply map[string]interface{}
+	// resolveErr, when set, is asked first whether that fails.
+	resolveErr func() error
 }
 
 func newAskUserYieldRun(t *testing.T) *askUserYieldRun {
@@ -62,6 +64,11 @@ func newAskUserYieldRun(t *testing.T) *askUserYieldRun {
 	r.env.RegisterActivityWithOptions(
 		func(_ context.Context, input map[string]interface{}) (map[string]interface{}, error) {
 			r.resolved = append(r.resolved, input)
+			if r.resolveErr != nil {
+				if err := r.resolveErr(); err != nil {
+					return nil, err
+				}
+			}
 			return r.resolveReply, nil
 		},
 		activity.RegisterOptions{Name: "QuestionResolve"},

@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -79,6 +80,9 @@ type Service struct {
 	// answers are the owed deliveries of recorded answers
 	// (answer_delivery.go); nil on a Service built with New alone.
 	answers answerDeliveries
+	// replies are the messages that carry answers (reply.go); nil as answers
+	// is.
+	replies *replies
 }
 
 // New returns a Service over s and chats that announces through activity and
@@ -99,6 +103,7 @@ func NewFromRepo(r chatupdates.Repository) *Service {
 func Publishing(h chatupdates.Handle, pub core.UpdatePublisher) *Service {
 	s := New(store.NewQuestionExtStore(h), store.NewChatsWithActivityExtStore(h), chatactivity.NewFromORM(h, h, pub), chatupdates.NewFromORM(h, h, pub))
 	s.answers = store.NewQuestionAnswerDeliveryExtStore(h)
+	s.replies = &replies{threads: store.NewThreadExtStore(h), writer: messagewrite.Publishing(h, pub), lookup: store.NewQuestionExtStore(h)}
 	return s
 }
 

@@ -846,6 +846,10 @@ func builtinToolDefinitions() []ToolDefinition {
 		// stop_change_arm only stops, and only a change opted in to Autopilot
 		// stopping it (change_arm_stop.go): autopilot-oncall's arm_stop node.
 		{ToolStopChangeArm, (*ToolsFactory).StopChangeArm, nil, PlacementServer, false},
+		// An environment's status page notices, listed and drafted through the
+		// control plane's StatusService as the user (status_notice_tools.go).
+		// Loaded on demand; it publishes nothing.
+		{ToolManageStatusNotice, (*ToolsFactory).ManageStatusNotice, nil, PlacementServer, false},
 		// The hosted secrets the user may use, by name, never by value,
 		// through the control plane's ListUsableSecrets as the user
 		// (list_secrets.go). Loaded on demand; orchestrator tier; offered
