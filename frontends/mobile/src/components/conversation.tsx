@@ -1,7 +1,7 @@
 import type { JsonValue } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FAILED_SEND_PREFIX } from "@reliantlabs/sdk/client";
+import { FAILED_SEND_PREFIX, isLocalOnlyMessageId } from "@reliantlabs/sdk/client";
 import { isPersonMessage } from "@reliantlabs/app-core/transcript-message";
 import { createFoldKeys, liveFoldIndex } from "@reliantlabs/app-core/transcript-timeline";
 import {
@@ -50,6 +50,7 @@ import { AttachmentControls } from "./attachment-controls";
 import { ChatActions } from "./chat-actions";
 import { ChatRunningIndicator } from "./chat-running-indicator";
 import { ComposerOptions, type ModelSelection } from "./composer-options";
+import { MessageActions } from "./message-actions";
 import { MessageAttachment } from "./message-attachment";
 import { NativeIconButton } from "./native-icon";
 import { WorkActivityFold } from "./work-activity";
@@ -82,6 +83,7 @@ export function Conversation({
   onSessionChange,
   onTranscriptNavigationChange,
   transcriptJumpControls,
+  onBranch,
 }: {
   chat: Chat;
   review?: { focus: ReviewFocus };
@@ -92,6 +94,7 @@ export function Conversation({
   onSessionChange?: (chatId: string, session: ReturnType<typeof openConversation> | null) => void;
   onTranscriptNavigationChange?: NavigationListener;
   transcriptJumpControls?: ReactNode;
+  onBranch?: (chatId: string, messageId: string) => void;
 }) {
   const chatId = chat.id;
   const [session, setSession] = useState<ReturnType<typeof openConversation>>();
@@ -126,6 +129,7 @@ export function Conversation({
       onContextUsage={onContextUsage}
       onTranscriptNavigationChange={onTranscriptNavigationChange}
       transcriptJumpControls={transcriptJumpControls}
+      onBranch={onBranch}
     />
   ) : null;
 }
@@ -140,6 +144,7 @@ function Transcript({
   onContextUsage,
   onTranscriptNavigationChange,
   transcriptJumpControls,
+  onBranch,
 }: {
   session: ReturnType<typeof openConversation>;
   chat: Chat;
@@ -150,6 +155,7 @@ function Transcript({
   onContextUsage?: ContextUsageListener;
   onTranscriptNavigationChange?: NavigationListener;
   transcriptJumpControls?: ReactNode;
+  onBranch?: (chatId: string, messageId: string) => void;
 }) {
   const colors = usePalette();
   const largeText = useLargeText();
@@ -647,6 +653,17 @@ function Transcript({
     }
   }
 
+  // Only its owner can branch a chat, from a message the server holds.
+  const canBranch = canConfigure && !current.generalChat;
+  const savedIds = useMemo(
+    () =>
+      new Set(
+        state.messages.flatMap(({ id }) =>
+          isLocalOnlyMessageId(id) || state.streaming[id] ? [] : [id],
+        ),
+      ),
+    [state.messages, state.streaming],
+  );
   const liveIndex = liveFoldIndex(messages, running, (message) => !!message.work);
   const liveWorkId = messages[liveIndex]?.work?.id;
   const showRunLabel = activity !== ChatActivity.ERROR && !liveWorkId;
@@ -828,7 +845,18 @@ function Transcript({
                   )}
                 </View>
               ) : null}
-              {time ? <Text style={[styles.meta, { color: colors.quiet }]}>{time}</Text> : null}
+              {time || (item.role === MessageRole.USER && !item.work) ? (
+                <MessageActions
+                  time={time}
+                  text={item.prose}
+                  trailing={isYou}
+                  onBranch={
+                    onBranch && canBranch && savedIds.has(item.messageId)
+                      ? () => onBranch(chat.id, item.messageId)
+                      : undefined
+                  }
+                />
+              ) : null}
               {item.unconfirmed ? (
                 <Text style={{ color: colors.danger }}>Send unconfirmed</Text>
               ) : null}
@@ -1015,7 +1043,6 @@ const styles = StyleSheet.create({
   notice: { paddingHorizontal: 16, paddingVertical: 8, fontSize: 13 },
   empty: { textAlign: "center", padding: 24 },
   message: { gap: 6, maxWidth: "100%" },
-  meta: { fontSize: 12, paddingTop: 2 },
   attachments: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   trailingAttachments: { justifyContent: "flex-end" },
 

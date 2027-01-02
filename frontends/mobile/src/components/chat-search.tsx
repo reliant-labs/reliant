@@ -2,7 +2,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-
 import type { Chat } from "../gen/reliant/v1/chat_pb";
 import { usePalette } from "../lib/theme";
 import { NativeIcon } from "./native-icon";
-import { ChatRow } from "./workspace-sidebar";
+import { ChatRow, type ChatMenuHandler } from "./workspace-sidebar";
 
 export type ChatSearchProps = {
   query: string;
@@ -15,6 +15,7 @@ export type ChatSearchProps = {
   onRetry?: () => void;
   scopeLabel?: string;
   projectNames?: ReadonlyMap<string, string>;
+  onMenu?: ChatMenuHandler;
 };
 
 export function ChatSearch({
@@ -28,6 +29,7 @@ export function ChatSearch({
   onRetry,
   scopeLabel,
   projectNames,
+  onMenu,
 }: ChatSearchProps) {
   const c = usePalette();
   return (
@@ -86,6 +88,7 @@ export function ChatSearch({
                 key={chat.id}
                 chat={chat}
                 open={open}
+                onMenu={onMenu}
                 projectName={projectNames?.get(chat.projectId)}
               />
             ))

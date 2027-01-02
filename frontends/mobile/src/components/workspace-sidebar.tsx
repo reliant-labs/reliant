@@ -7,8 +7,8 @@ import {
   type SectionGroup,
 } from "@reliantlabs/app-core/project-group-chats";
 import type { SFSymbol } from "expo-symbols";
-import type { ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useRef, type ComponentRef, type ReactNode } from "react";
+import { findNodeHandle, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { ChatActivity, type Chat } from "../gen/reliant/v1/chat_pb";
 import type { WorktreeSummary } from "../gen/reliant/v1/worktree_pb";
 import { activityLabel, chatRecency } from "../lib/agent-history";
@@ -21,6 +21,9 @@ import { ArchivedChats } from "./archived-chats";
 import { ChatListOptions, type SidebarViewControls } from "./chat-list-options";
 import { NativeIcon, NativeIconButton } from "./native-icon";
 import type { RecentMachineMenu } from "./recent-machine-filter";
+
+/** Open a chat's menu, beside the row it was asked from. */
+export type ChatMenuHandler = (chat: Chat, anchor?: number) => void;
 
 const ALL_PROJECTS: GroupSectionScope = { mode: "all" };
 
@@ -52,6 +55,7 @@ export type WorkspaceSidebarProps = {
   scopeProjectIds?: readonly string[];
   pinned?: ReadonlySet<string>;
   orgId?: string;
+  onMenu?: ChatMenuHandler;
 };
 
 export function ChatRow({
@@ -59,12 +63,16 @@ export function ChatRow({
   selected,
   open,
   projectName,
+  onMenu,
 }: {
   chat: Chat;
   selected?: boolean;
   open: (chat: Chat) => void;
   projectName?: string;
+  /** Holding the row asks for its menu. A chat shared with the person has none. */
+  onMenu?: ChatMenuHandler;
 }) {
+  const anchor = useRef<ComponentRef<typeof View>>(null);
   const c = usePalette();
   const largeText = useLargeText();
   const status = activityLabel[chat.activity];
@@ -77,11 +85,18 @@ export function ChatRow({
         : chat.activity === ChatActivity.AWAITING_INPUT
           ? c.attention
           : c.quiet;
+  const hasMenu = !!onMenu && !chat.viewerAccess;
+  const showMenu = () => onMenu?.(chat, findNodeHandle(anchor.current) ?? undefined);
   return (
     <Pressable
+      ref={anchor}
       accessibilityRole="button"
       accessibilityState={{ selected: !!selected }}
+      // A screen reader offers the held menu by name.
+      accessibilityActions={hasMenu ? [{ name: "menu", label: "Chat actions" }] : undefined}
+      onAccessibilityAction={hasMenu ? showMenu : undefined}
       onPress={() => open(chat)}
+      onLongPress={hasMenu ? showMenu : undefined}
       style={({ pressed }) => [
         styles.chatRow,
         largeText && styles.chatRowStacked,
@@ -237,6 +252,7 @@ export function WorkspaceSidebar({
   scopeProjectIds,
   pinned,
   orgId,
+  onMenu,
 }: WorkspaceSidebarProps) {
   const c = usePalette();
   const { show, sort, folded } = controls?.view ?? DEFAULT_SIDEBAR_VIEW;
@@ -257,7 +273,13 @@ export function WorkspaceSidebar({
     onToggle: controls ? () => controls.toggleFolded(key) : undefined,
   });
   const row = (chat: Chat) => (
-    <ChatRow key={chat.id} chat={chat} selected={chat.id === selected} open={open} />
+    <ChatRow
+      key={chat.id}
+      chat={chat}
+      selected={chat.id === selected}
+      open={open}
+      onMenu={onMenu}
+    />
   );
   const archivedHere = (chat: Chat) => {
     const group = chatGroupOf(chat, groups);
@@ -335,6 +357,7 @@ export function WorkspaceSidebar({
             projectNames={projectNames}
             selected={selected}
             open={open}
+            onMenu={onMenu}
           />
         ) : (
           <>

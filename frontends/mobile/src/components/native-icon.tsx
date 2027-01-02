@@ -45,6 +45,8 @@ const fallback: Partial<Record<SFSymbol, string>> = {
   "ellipsis.bubble": "…",
   photo: "▧",
   doc: "▤",
+  trash: "×",
+  archivebox: "▤",
 };
 
 // Android draws Material Symbols, to match the Material tab bar beside them.
@@ -113,6 +115,10 @@ const material: Partial<Record<SFSymbol, AndroidSymbol>> = {
   "gauge.with.dots.needle.33percent": "speed",
   ladybug: "bug_report",
   tag: "sell",
+  trash: "delete",
+  archivebox: "archive",
+  "envelope.badge": "mark_email_unread",
+  "arrow.triangle.branch": "call_split",
 };
 
 export function NativeIcon({
