@@ -242,7 +242,9 @@ func TestListHeldLiveChats(t *testing.T) {
 	assert.False(t, one().Overdue, "counted from the end of the hold")
 
 	// The root run has stopped and its compaction goes on.
+	execOrFatal(t, env, `UPDATE projects SET delete_after = NULL`) // a deleted project takes no new run
 	convWorkflow(t, env, "other", "chat-1", core.WorkflowStateActive, 0)
+	scheduleSeedProject(t, env)
 	execOrFatal(t, env, `UPDATE chats SET workflow_id = 'run-1'`)
 	execOrFatal(t, env, `UPDATE workflows SET state = 3, stop_reason = 3 WHERE id = 'run-1'`)
 	assert.False(t, one().RootLive)
@@ -250,4 +252,48 @@ func TestListHeldLiveChats(t *testing.T) {
 	got, err = store.ListHeldLiveChats(ctx, env.ORM, "")
 	require.NoError(t, err)
 	assert.Empty(t, got, "nothing runs")
+}
+
+// A branch that waits for its first message has no run to pause, however long
+// it is held. One whose start has been recorded has.
+func TestListHeldLiveChats_NeverStarted(t *testing.T) {
+	t.Parallel()
+	env := holdWorld(t)
+	ctx := context.Background()
+	execOrFatal(t, env, `UPDATE workflows SET state = 1 WHERE id = 'run-1'`)
+	require.True(t, setHold(t, env, "chat-1"))
+	got, err := store.ListHeldLiveChats(ctx, env.ORM, "")
+	require.NoError(t, err)
+	assert.Empty(t, got)
+
+	execOrFatal(t, env, `UPDATE chats SET run_id = 'first' WHERE id = 'chat-1'`)
+	got, err = store.ListHeldLiveChats(ctx, env.ORM, "")
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.True(t, got[0].RootLive)
+}
+
+// The count tells which chats keep a place on a pool's machine, paused or not.
+func TestCountProjectChatsToHold_OnPool(t *testing.T) {
+	t.Parallel()
+	env := holdWorld(t)
+	onPool := func() int {
+		t.Helper()
+		n, err := store.CountProjectChatsToHold(context.Background(), env.ORM)
+		require.NoError(t, err)
+		require.Equal(t, 1, n.Chats)
+		return n.OnPool
+	}
+	assert.Zero(t, onPool())
+	execOrFatal(t, env, `INSERT INTO machine_pools (id, user_id, name, selector, min_members, max_members, max_runs_per_member) VALUES ('pool', $1, 'pool', '{"kind": "test"}', 0, 1, 1)`, storetest.SeedUserID)
+
+	execOrFatal(t, env, `UPDATE chats SET machine_pool_id = 'pool', active_daemon_id = 'm' WHERE id = 'chat-1'`)
+	assert.Equal(t, 1, onPool(), "a trigger placed it there")
+	execOrFatal(t, env, `UPDATE workflows SET state = 3, stop_reason = 3 WHERE id = 'run-1'`)
+	assert.Equal(t, 1, onPool(), "paused")
+
+	execOrFatal(t, env, `UPDATE chats SET machine_pool_id = NULL WHERE id = 'chat-1'`)
+	assert.Zero(t, onPool(), "on a machine of its own")
+	execOrFatal(t, env, `INSERT INTO run_machine_placements (workflow_id, user_id, chat_id, machine_pool_id, daemon_id) VALUES ('run-1', $1, 'chat-1', 'pool', 'm')`, storetest.SeedUserID)
+	assert.Equal(t, 1, onPool(), "its run was placed there")
 }

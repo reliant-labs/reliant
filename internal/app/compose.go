@@ -3354,6 +3354,7 @@ func (g *Graph) newChatHolds() (*ChatHolds, error) {
 		Reconciler: g.ServerProcessConfig.GetReconciler(),
 		Publisher:  g.UpdatePublisher(),
 		DB:         g.ORM(),
+		Temporal:   g.TemporalClient(),
 		Router:     g.WorkerDaemonRouter(),
 		Pause:      g.PauseService(),
 		Runs:       g.RunLifecycle(),

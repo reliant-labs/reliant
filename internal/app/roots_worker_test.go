@@ -55,6 +55,9 @@ func TestWorkerStopsTakingWorkFirst(t *testing.T) {
 		// The task claim sweep (internal/worksweep): a claim a pass does
 		// not reach keeps its lease for the next worker's.
 		"work_claim_sweep",
+		// The chat holds (internal/holdsweep): a chat a pass does not reach
+		// is the next worker's.
+		"chat_holds",
 		// The deleted-project purge (internal/db/project_schedule.go).
 		"project_purge",
 		"project_app_deletions",

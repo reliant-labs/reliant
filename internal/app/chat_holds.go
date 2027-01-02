@@ -30,6 +30,7 @@ type ChatHoldsDeps struct {
 	// Publisher is where the updates its writes commit go out (the hubs).
 	Publisher core.UpdatePublisher
 	DB        catalogreads.DB
+	Temporal  *TemporalClient
 	Router    *WorkerDaemonRouter
 	Pause     *v2workflow.PauseService
 	Runs      *runs.Service
@@ -51,7 +52,9 @@ func NewChatHolds(d ChatHoldsDeps) (*ChatHolds, error) {
 		Runs:      d.Pause,
 		ChatLocks: d.Runs,
 		ToolCalls: threads.New(threads.Deps{
-			Repo: rowreads.Publishing(d.DB, d.Publisher), Chats: chataccess.NewFromORM(d.DB), ToolCanceler: d.Router.NATSDaemonRouter,
+			Repo: rowreads.Publishing(d.DB, d.Publisher), Chats: chataccess.NewFromORM(d.DB),
+			Messages: store.NewMessageExtStore(d.DB), Senders: store.NewThreadExtStore(d.DB),
+			Signaler: d.Temporal.Client, ToolCanceler: d.Router.NATSDaemonRouter,
 		}),
 		Compactions: d.Runs,
 		Locks:       d.Locks,

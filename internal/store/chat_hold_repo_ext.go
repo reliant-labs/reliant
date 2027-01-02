@@ -144,7 +144,8 @@ SELECT count(*) AS chats,
   count(*) FILTER (WHERE EXISTS (SELECT 1 FROM workflows w WHERE w.chat_id = c.id AND w.state IN (1, 2))) AS live,
   count(*) FILTER (WHERE EXISTS (SELECT 1 FROM workflows w WHERE w.chat_id = c.id AND w.state = 3 AND w.stop_reason = 3)) AS paused,
   count(*) FILTER (WHERE c.queued_for_machine_at IS NOT NULL) AS queued,
-  count(*) FILTER (WHERE c.queued_for_machine_selector IS NOT NULL) AS on_pool
+  count(*) FILTER (WHERE EXISTS (SELECT 1 FROM chats ch WHERE ch.id = c.id AND ch.machine_pool_id IS NOT NULL AND ch.active_daemon_id IS NOT NULL AND `+liveRootSQL+`)
+    OR EXISTS (SELECT 1 FROM run_machine_placements p WHERE p.chat_id = c.id AND p.machine_pool_id IS NOT NULL AND `+livePlacementSQL+`)) AS on_pool
 FROM projects p JOIN chats c ON c.project_id = p.id
 WHERE p.delete_after IS NOT NULL AND p.purge_started_at IS NULL AND `+chatHasWorkSQL).Scan(ctx, &n); err != nil {
 		return core.HoldCount{}, fmt.Errorf("count the chats to hold: %w", err)

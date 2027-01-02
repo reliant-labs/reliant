@@ -138,10 +138,14 @@ func (w *world) TryLock(context.Context, dblock.Key) (func(), bool, error) {
 	return func() {}, !w.taken, nil
 }
 
+func (w *world) deps(mode Mode) Deps {
+	return Deps{Mode: mode, Store: w, Chats: w, Runs: w, ChatLocks: w, ToolCalls: w, Compactions: w, Locks: w,
+		Overdue: func(n int) { w.overdue = n }}
+}
+
 func (w *world) sweeper(t *testing.T, mode Mode) *Sweeper {
 	t.Helper()
-	s, err := New(Deps{Mode: mode, Store: w, Chats: w, Runs: w, ChatLocks: w, ToolCalls: w, Compactions: w, Locks: w,
-		Overdue: func(n int) { w.overdue = n }})
+	s, err := New(w.deps(mode))
 	require.NoError(t, err)
 	return s
 }
@@ -280,6 +284,8 @@ func TestPass_Modes(t *testing.T) {
 
 	_, err := ParseMode("enable")
 	assert.Error(t, err)
-	_, err = New(Deps{Mode: On})
+	incomplete := w.deps(On)
+	incomplete.Overdue = nil
+	_, err = New(incomplete)
 	assert.Error(t, err)
 }

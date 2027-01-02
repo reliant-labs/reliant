@@ -27,7 +27,7 @@ type HeldLiveChat struct {
 	// when none is recorded.
 	WorkflowID, RunID string
 	// RootLive is false when only something beside the root run is live, as a
-	// compaction.
+	// compaction, and for a root run that was never started.
 	RootLive bool
 	// Lasting: a reason still applies.
 	Lasting bool
@@ -42,7 +42,8 @@ type HeldLiveChat struct {
 }
 
 // HoldCount is how many chats there is a reason to hold, by what they run. A
-// chat counts once in each kind that fits it.
+// chat counts once in each kind that fits it. OnPool is those that take up a
+// place on a machine of a pool, which a paused run keeps.
 type HoldCount struct {
 	Chats, Live, Paused, Queued, OnPool int
 }
