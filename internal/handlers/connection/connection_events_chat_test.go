@@ -53,7 +53,7 @@ func (h *chatHistory) exec(query string, args ...any) {
 // as is a request of user, signed in to the app, whose grants are the stored
 // ones.
 func (h *chatHistory) as(user string, m authz.Membership) context.Context {
-	ctx := authz.WithGrants(authz.WithMembership(asConnUser(user), m), ormstore.NewChatMemberExtStore(h.repo.ORM()))
+	ctx := authz.WithGrants(authz.WithMembership(asConnUser(user), m), ormstore.NewGrants(h.repo.ORM()))
 	return auth.WithCredential(ctx, auth.CredentialSession)
 }
 
@@ -170,6 +170,10 @@ type failingGrants struct{}
 
 func (failingGrants) ChatMemberRole(context.Context, string, string) (core.ChatMemberRole, error) {
 	return "", errors.New("the database is down")
+}
+
+func (failingGrants) ProjectGrants(context.Context, string, []string) (map[string]bool, error) {
+	return nil, errors.New("the database is down")
 }
 
 // chatMembershipOutage answers the history's own checks, the first membership
