@@ -41,7 +41,7 @@ func StatusOf(err error) int {
 		return 0
 	}
 	text := err.Error()
-	status := 0
+	var status int
 	var known *statusError
 	if errors.As(err, &known) {
 		status = known.status
