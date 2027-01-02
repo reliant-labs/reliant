@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/reliant-labs/reliant/internal/attachment"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
 	"github.com/reliant-labs/reliant/internal/models/message"
@@ -86,6 +87,12 @@ func (t *ReadAttachmentTool) Execute(rctx *rctx.ToolContext, params ReadAttachme
 
 	if strings.ToLower(filepath.Ext(att.Filename)) == ".pdf" {
 		return t.readPDF(att, params.Pages)
+	}
+
+	// A video's bytes as text would only flood the conversation.
+	if attachment.AttachmentType(att.AttachmentType).IsVideo() {
+		return NewTextErrorResponse(fmt.Sprintf("Attachment %s (%s) is a video, which cannot be read here. "+
+			"Use save_attachment to copy the file into the workspace.", params.AttachmentID, att.Filename)), nil
 	}
 
 	// Non-PDF: return the raw content as text. Text attachments are already

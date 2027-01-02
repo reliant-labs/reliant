@@ -120,7 +120,7 @@ describe("machine uploads from the chat composer", () => {
 
     const failed = await settled(store);
     expect(failed.error).toBe(
-      'File type ".zip" is not supported. Supported: images (jpg, png, gif, webp) and text files (md, txt, json, code files, etc.) Update Reliant on laptop to send it files chat can\'t attach.',
+      'File type ".zip" is not supported. Supported: images (jpg, png, gif, webp), videos (mp4, webm, mov), PDFs and text files (md, txt, json, code files, etc.) Update Reliant on laptop to send it files chat can\'t attach.',
     );
   });
 });

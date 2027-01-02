@@ -15,7 +15,6 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/attachment"
 	"github.com/reliant-labs/reliant/internal/authortag"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -793,19 +792,24 @@ func (s *Service) buildUserContentBlocks(ctx context.Context, messageID string, 
 	}
 
 	// Create attachment blocks. Each id must name an attachment the chat may
-	// hold (GetAttachmentsForChat). One that is missing or not usable here
-	// becomes a note in its place, the same for both so the message never
-	// says which, rather than failing the save: a mailbox drain or a
-	// workflow's save step that failed on it would retry the same ids forever
-	// and wedge the thread.
+	// hold (GetAttachmentsForChat). One that is missing, not usable here or of
+	// a type no message holds becomes a note in its place, the same for all so
+	// the message never says which, rather than failing the save: a mailbox
+	// drain or a workflow's save step that failed on it would retry the same
+	// ids forever and wedge the thread.
 	usable, err := s.attachmentsFor(ctx, opts.ChatID, opts.Attachments, held)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read the message's attachments: %w", err)
 	}
 	for _, attachmentID := range opts.Attachments {
 		att := usable[attachmentID]
-		if att == nil {
-			slog.WarnContext(ctx, "SaveMessage: attachment withheld from the message: missing, or not usable in this chat",
+		var blockType reliantv1.ContentBlockType
+		known := false
+		if att != nil {
+			blockType, known = core.AttachmentBlockType(att.AttachmentType)
+		}
+		if !known {
+			slog.WarnContext(ctx, "SaveMessage: attachment withheld from the message: missing, not usable in this chat, or of a type no message holds",
 				"attachment_id", attachmentID, "chat_id", opts.ChatID)
 			note := core.UnavailableAttachmentNote(attachmentID)
 			blocks = append(blocks, db.MessageContentBlock{
@@ -820,18 +824,6 @@ func (s *Service) buildUserContentBlocks(ctx context.Context, messageID string, 
 			})
 			position++
 			continue
-		}
-
-		var blockType reliantv1.ContentBlockType
-		switch att.AttachmentType {
-		case string(attachment.TypeImage):
-			blockType = reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_IMAGE
-		case string(attachment.TypeFileReference):
-			blockType = reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_FILE_REFERENCE
-		case "document":
-			blockType = reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_DOCUMENT
-		default:
-			return nil, fmt.Errorf("invalid attachment type %q for attachment %s", att.AttachmentType, attachmentID)
 		}
 
 		attachmentRef := attachmentID
@@ -1055,20 +1047,12 @@ func (s *Service) buildToolContentBlocks(ctx context.Context, messageID string, 
 // It BUILDS rather than writes (it used to end in CreateContentBlock), because
 // every block for a message is now inserted by one atomic statement.
 func toolAttachmentBlock(ctx context.Context, messageID string, att *db.Attachment, position int, timestamp time.Time) (db.MessageContentBlock, bool) {
-	// A generated video rides in an IMAGE-typed block like an image does: the
-	// block type only says "render this attachment", and the UI splits the two
-	// by MIME. Replay to the model drops it (see messageconv.ContentBlockToPart).
-	// An image a tool presented to the user (TypeDisplay) is rendered the same
-	// way and dropped from replay the same way. A document (a PDF the view or
-	// read_attachment tool returned) gets a DOCUMENT block, which the history
-	// reload folds back into its tool result (messageconv.foldToolResultMedia).
-	var blockType reliantv1.ContentBlockType
-	switch att.AttachmentType {
-	case string(attachment.TypeImage), string(attachment.TypeVideo), string(attachment.TypeDisplay):
-		blockType = reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_IMAGE
-	case string(attachment.TypeDocument):
-		blockType = reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_DOCUMENT
-	default:
+	// A document (a PDF the view or read_attachment tool returned) gets a
+	// DOCUMENT block, which the history reload folds back into its tool result
+	// (messageconv.foldToolResultMedia). A file reference is a file only its id
+	// reaches (chatattach.storedType), so a tool message shows none.
+	blockType, known := core.AttachmentBlockType(att.AttachmentType)
+	if !known || blockType == reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_FILE_REFERENCE {
 		slog.WarnContext(ctx, "[SaveMessage] Tool result attachment is not an image, video or document; skipping its content block",
 			"attachment_id", att.ID, "attachment_type", att.AttachmentType, "message_id", messageID)
 		return db.MessageContentBlock{}, false
