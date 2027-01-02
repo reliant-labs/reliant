@@ -105,6 +105,69 @@ func TestScratch_AgentKeepFileWrittenDuringThePass(t *testing.T) {
 	}
 }
 
+// A tool can write an ancestor's .keep while only the app/worktree is leased.
+// The first process check after parking must see it before deleting any content.
+func TestScratch_KeepFileWrittenAfterParking(t *testing.T) {
+	requireSafeRemoval(t)
+	t.Parallel()
+	for _, kind := range []string{"output", "worktree"} {
+		for _, ancestor := range []string{"chat", "agent"} {
+			t.Run(kind+"/"+ancestor, func(t *testing.T) {
+				t.Parallel()
+				h := newHarness(t)
+				chat := h.chat("c1")
+				agent := filepath.Join(chat, keptAgentID)
+				var target, content string
+				if kind == "output" {
+					target = filepath.Join(agent, "app/node_modules")
+					content = filepath.Join(target, "x/index.js")
+					write(t, agent, "app/package.json", "{}")
+					write(t, target, "x/index.js", "generated")
+				} else {
+					main := pushedClone(t, t.TempDir(), filepath.Join(t.TempDir(), "main"))
+					target = filepath.Join(agent, "wt-clean")
+					gitRun(t, main, "worktree", "add", "-q", "--detach", target, "main")
+					content = filepath.Join(target, ".git")
+				}
+				h.age(chat, 3*day)
+				if kind == "worktree" {
+					h.ageWorktree(target, 3*day)
+				}
+				// Fresh loose work forces per-unit stripping, not a chat lease.
+				write(t, agent, "log.txt", "running")
+				h.age(filepath.Join(agent, "log.txt"), time.Hour)
+				keepDir := chat
+				if ancestor == "agent" {
+					keepDir = agent
+				}
+				trashRoot := filepath.Join(h.r.ScratchRoot, TrashDir)
+				parkedChecks, use := 0, h.r.ProcessUse
+				h.r.ProcessUse = func(ctx context.Context, paths []string) error {
+					for _, p := range paths {
+						if filepath.Dir(filepath.Dir(p)) == trashRoot {
+							parkedChecks++
+							if parkedChecks == 1 {
+								require.False(t, exists(target), "the target has moved")
+								write(t, keepDir, KeepFile, "")
+							}
+						}
+					}
+					return use(ctx, paths)
+				}
+
+				h.pass()
+				require.Positive(t, parkedChecks, "the regression reaches the post-parking check")
+				require.True(t, exists(filepath.Join(keepDir, KeepFile)))
+				require.True(t, exists(content), "parked content is restored, not deleted")
+				require.False(t, exists(trashRoot), "nothing stays parked")
+				if kind == "worktree" {
+					require.Contains(t, gitRun(t, target, "worktree", "list", "--porcelain"), "worktree "+target)
+				}
+			})
+		}
+	}
+}
+
 // The .keep is read once more right before each deletion: here it is written
 // after every other check of the pass.
 func TestScratch_AgentKeepFileIsReadRightBeforeDeleting(t *testing.T) {

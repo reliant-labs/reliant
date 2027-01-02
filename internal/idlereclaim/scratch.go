@@ -456,7 +456,7 @@ func (r *Reclaimer) stripScratch(ctx context.Context, dir string, s dirScan, e *
 			// caller holds, or the unit, under one of its own.
 			if err := r.underLease(ctx, record, r.ScratchRoot, func(ctx context.Context) error {
 				return keepingMtime(filepath.Dir(t), r.ScratchRoot, func() error {
-					return worktreereclaim.RemoveInventoriedOutput(ctx, t, floor, now, r.quarantine(ctx, record, func(ctx context.Context) error {
+					return worktreereclaim.RemoveInventoriedOutput(ctx, t, floor, now, r.scratchQuarantine(ctx, record, t, func(ctx context.Context) error {
 						if r.kept(t) {
 							return errKeptMeanwhile
 						}
@@ -519,7 +519,7 @@ func (r *Reclaimer) stripScratch(ctx context.Context, dir string, s dirScan, e *
 				if r.kept(root.Path) {
 					return errKeptMeanwhile
 				}
-				return keepingMtime(filepath.Dir(root.Path), r.ScratchRoot, func() error { return removeWorktree(ctx, root.Path, r.quarantine(ctx, guard, nil)) })
+				return keepingMtime(filepath.Dir(root.Path), r.ScratchRoot, func() error { return removeWorktree(ctx, root.Path, r.scratchQuarantine(ctx, guard, root.Path, nil)) })
 			})
 			if err != nil {
 				e.Held = append(e.Held, rel+": removing the git worktree: "+err.Error())
