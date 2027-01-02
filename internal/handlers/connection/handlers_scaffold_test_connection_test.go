@@ -20,7 +20,7 @@ func TestTestConnection_Generated(t *testing.T) {
 	t.Parallel()
 
 	// The caller owns no connection.
-	svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Connections: &connection.StubConnections{
+	svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Chats: &connection.StubChats{}, Connections: &connection.StubConnections{
 		TestFunc: func(context.Context, string, string) (*connections.TestResult, error) {
 			return nil, &connections.Error{Code: connections.CodeNotFound, Message: "connection not found"}
 		},

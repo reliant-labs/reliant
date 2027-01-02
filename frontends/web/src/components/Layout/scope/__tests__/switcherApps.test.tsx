@@ -10,7 +10,8 @@
  *     leads to them there, searched for what is typed;
  *   - a group the viewer may edit has a Share button on its row, which opens
  *     the group's share step and sends the editor's request;
- *   - a project shared with the org says so.
+ *   - a project shared with the org says so, and each of the viewer's own has
+ *     Share, which opens its Share dialog over the switcher.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -53,12 +54,22 @@ vi.mock("@/hooks/project-group-service-hooks_gen", () => ({
   useUpdateProjectGroup: () => ({ mutate: state.update, isPending: false, error: null }),
   useDeleteProjectGroup: () => ({ mutate: vi.fn(), isPending: false, error: null }),
 }));
+// The Share dialog has its own tests (Sharing/__tests__/ShareDialog.test.tsx): here, what opens it.
+vi.mock("../../../Sharing/ShareDialog", () => ({
+  ShareDialog: ({ target, onClose }: { target: { project: { id: string } }; onClose: () => void }) => (
+    <div data-testid="share-dialog" data-project={target.project.id}>
+      <button type="button" onClick={onClose}>
+        close the dialog
+      </button>
+    </div>
+  ),
+}));
 vi.mock("@/hooks/sidebar-project-queries", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/sidebar-project-queries")>()),
   useSidebarProjectPrefs: () => ({ prefs: { filter: [], pinned: state.pinned, hidden: state.hidden, showUngrouped: false, defaultScope: "" }, writable: true, loadFailed: false }),
 }));
 
-const { ScopeSwitcherPanel } = await import("../ScopeSwitcher");
+const { ScopeSwitcherPanel, ScopeSwitcherDialog } = await import("../ScopeSwitcher");
 const { GroupEditor } = await import("../GroupEditor");
 const { closeGroupEditor } = await import("../groupEditorStore");
 const { useShellLastPick } = await import("../../sidebar/shellProject");
@@ -323,5 +334,29 @@ describe("sharing a group from its row", () => {
     state.groups = [{ ...labs, ...fields }];
     switcherWithEditor();
     expect(screen.queryByTestId("scope-group-share-labs")).toBeNull();
+  });
+});
+
+describe("sharing a project from its row", () => {
+  beforeEach(memberWorld);
+
+  it("opens the Share dialog in the switcher's place, and closing it closes the switcher", () => {
+    const onClose = vi.fn();
+    render(<ScopeSwitcherDialog open onClose={onClose} pathname="/" />);
+    // The viewer's own project has Share; a teammate's doesn't.
+    expect(screen.queryByTestId("scope-project-share-design")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Share notes" }));
+    expect(screen.getByTestId("share-dialog")).toHaveAttribute("data-project", "notes");
+    expect(screen.queryByTestId("scope-switcher")).toBeNull();
+    // The row was not picked underneath, and the overlay stays for the dialog.
+    expect(state.navigate).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "close the dialog" }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("offers no Share where its host opens no dialog", () => {
+    panel();
+    expect(screen.queryByTestId("scope-project-share-notes")).toBeNull();
   });
 });

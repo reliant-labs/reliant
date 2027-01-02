@@ -714,12 +714,14 @@ message ConnectionEvent {
   string run_id = 4;
   string node_id = 5;
   string tool_call_id = 6;
-  // "user:<id>", "worker", or "trigger:<id>".
+  // "user:<id>", "worker", or "trigger:<id>". Only "trigger" when the trigger is
+  // not of the connection's organization (reason "outside_org").
   string actor = 7;
   string at = 8;
   // The person the event is attributed to: who acted, also on an org's
   // connection (the member whose run used it), so an org admin can tell who
-  // used the org's account.
+  // used the org's account. Empty when nobody acted (the worker renewing the
+  // token of an organization's connection) and when person_deleted is set.
   string user_id = 9;
   // Host and Method are what a request the connection signed was sent to
   // (never its path or query), and HttpStatus the response's status; set on
@@ -736,8 +738,29 @@ message ConnectionEvent {
   // an attended agent and for events that match no principal.
   WorkflowPrincipal principal = 15;
   // Reason says why a use was denied or failed: "not_granted",
-  // "host_not_allowed", "no_run_source", "dynamic_ref" or "unpinned_expired".
+  // "host_not_allowed", "no_run_source", "dynamic_ref", "unpinned_expired" or
+  // "outside_org" (an organization's connection, named by a member of it in a
+  // use outside that organization). More codes may follow.
   string reason = 16;
+  // ChatId is the chat whose run used the connection, set only when the
+  // caller may open that chat. The server reads it from the run when it
+  // records the use; no client states it.
+  string chat_id = 17;
+  // ChatTitle is that chat's current title, set only with chat_id.
+  string chat_title = 18;
+  // ChatHidden says the use came from a chat the caller may not open:
+  // chat_id and chat_title are then empty. run_id is still set, as before this
+  // field, and is the chat's own id for a chat's main run; knowing an id opens
+  // nothing. False with an empty chat_id means no chat is recorded: the use
+  // had none, the chat was deleted for good, or the event is older than this
+  // field.
+  bool chat_hidden = 19;
+  // PersonDeleted says the person deleted their account. What they did with
+  // an organization's connection stays in its history; who they were does
+  // not. Every field that names them or leads to them is empty (user_id, the
+  // chat, run, node, tool call, grant and principal, and the host of a denied
+  // use), and actor is only its kind: "user", "worker" or "trigger".
+  bool person_deleted = 20;
 }
 
 message ListConnectionEventsRequest {

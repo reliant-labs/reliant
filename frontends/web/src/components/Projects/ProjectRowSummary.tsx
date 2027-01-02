@@ -29,6 +29,8 @@ export interface ProjectRowSummaryProps {
   className?: string;
   /** On the chips' group: a page that lays them out itself at some widths hides them here (`max-sm:hidden`). */
   chipsClassName?: string;
+  /** At phone width, the checkout goes under the repos: for a row whose own controls leave one line no room for both. */
+  stackMetaOnPhone?: boolean;
 }
 
 /** The repos line: names (or the folder for a project with none listed). */
@@ -51,7 +53,7 @@ export function checkoutText(row: ProjectCatalogRow): string {
   return installed.length === 1 ? `On ${first}` : `On ${first} +${installed.length - 1}`;
 }
 
-export function ProjectRowSummary({ row, pinned = false, interactiveChips = false, maxChips = 3, className, chipsClassName }: ProjectRowSummaryProps) {
+export function ProjectRowSummary({ row, pinned = false, interactiveChips = false, maxChips = 3, className, chipsClassName, stackMetaOnPhone = false }: ProjectRowSummaryProps) {
   const apps = row.kind === "project" ? row.apps : [row.app];
   const shown = apps.slice(0, maxChips);
   const more = apps.length - shown.length;
@@ -64,7 +66,7 @@ export function ProjectRowSummary({ row, pinned = false, interactiveChips = fals
           <span className="truncate text-ui font-medium text-foreground">{row.name}</span>
           {pinned ? <Pin aria-label="Pinned" className="h-3 w-3 shrink-0 text-muted-foreground" /> : null}
         </span>
-        <span className="flex min-w-0 items-center gap-1.5 text-meta text-muted-foreground">
+        <span className={cn("flex min-w-0 items-center gap-1.5 text-meta text-muted-foreground", stackMetaOnPhone && "max-sm:flex-col max-sm:items-start max-sm:gap-0")}>
           {row.kind === "project" && row.partial ? (
             <span className="truncate">{row.project.path}</span>
           ) : row.kind === "project" && hasNoCodeYet(row) ? (
@@ -75,8 +77,8 @@ export function ProjectRowSummary({ row, pinned = false, interactiveChips = fals
             </span>
           ) : row.kind === "project" ? (
             <>
-              <span className="truncate">{reposText(row)}</span>
-              <span aria-hidden>·</span>
+              <span className="max-w-full truncate">{reposText(row)}</span>
+              <span aria-hidden className={cn(stackMetaOnPhone && "max-sm:hidden")}>·</span>
               <span className="flex shrink-0 items-center gap-1" data-testid="row-checkout" data-has-checkout={row.hasCheckout}>
                 {row.shared ? <Users aria-hidden className="h-3 w-3" /> : <HardDrive aria-hidden className={cn("h-3 w-3", !row.hasCheckout && "opacity-50")} />}
                 {checkoutText(row)}

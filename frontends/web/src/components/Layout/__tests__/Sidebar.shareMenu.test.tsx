@@ -36,8 +36,8 @@ vi.mock("../../../services/controlPlane/config", async (importOriginal) => {
     },
   };
 });
-vi.mock("../../Sharing/ShareChatDialog", () => ({
-  ShareChatDialog: ({ chatId }: { chatId: string }) => <div role="dialog" aria-label={`Share chat ${chatId}`} />,
+vi.mock("../../Sharing/ShareDialog", () => ({
+  ShareDialog: ({ target }: { target: { chatId: string } }) => <div role="dialog" aria-label={`Share chat ${target.chatId}`} />,
 }));
 // The context menu as plain items, so a test can choose one.
 vi.mock("../../forge-ui/context_menu", () => ({

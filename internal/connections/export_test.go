@@ -3,10 +3,12 @@
 package connections
 
 import (
+	"context"
 	"sync"
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/vault"
 )
 
 // SetBrokerClock replaces the clock the broker stamps and checks flow expiry
@@ -48,6 +50,20 @@ func OpenGrantGateForAuditTests(r *Resolver) {
 // exists. The refusal itself is tested through the default gate.
 func OpenTestGateForAuditTests(s *Service) {
 	s.testGate = func(*core.Connection) error { return nil }
+}
+
+// WaitForRefusals returns once every refusal r recorded so far is written or
+// given up.
+func WaitForRefusals(r *Resolver) { r.refusals.writing.Wait() }
+
+// SetRefusalClock replaces the clock the per-person limit on recorded refusals
+// refills by.
+func SetRefusalClock(r *Resolver, now func() time.Time) { r.refusals.now = now }
+
+// OwnedToken is the token a resolved use of owner's connection gets.
+func OwnedToken(ctx context.Context, s *TokenSource, owner core.ConnectionOwner, id string) (vault.Secret, error) {
+	tok, _, err := s.token(ctx, owner, id)
+	return tok, err
 }
 
 // ResetUnpinnedMeter makes the connections.unpinned_use counter be built again

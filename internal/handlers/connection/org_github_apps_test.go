@@ -28,7 +28,7 @@ func TestListConnections_SynthesizesTheOrgsGitHubAppInstallations(t *testing.T) 
 			{InstallationID: 7, AccountLogin: "acme-labs", AccountType: "Organization", Suspended: true},
 		}, nil
 	}}
-	svc := NewTestConnection(t, WithConnectionDeps(Deps{Connections: f.conns, OrgGitHubApps: apps}))
+	svc := NewTestConnection(t, WithConnectionDeps(Deps{Chats: &StubChats{}, Connections: f.conns, OrgGitHubApps: apps}))
 	members := orgMembership{"org-1": {"dana": true}}
 	as := func(user string) context.Context { return authz.WithMembership(asConnUser(user), members) }
 	org := "org-1"
