@@ -147,7 +147,7 @@ what is left. The declines are recorded with `forge project disown --absent`.
 | `gen/` as its own module, joined by a `replace` and `go.work` | `gen/` is part of the root module | **Keep.** `go install …/cmd/reliant@<version>` refuses a module whose go.mod has a `replace`. The one reliant has, for `sdk/go`, already needs `scripts/sdk-release-pin.sh` at every release. control-plane also imports `gen/reliant/...`. |
 | `internal/app/auth.go`, `internal/middleware/middleware.go` | `internal/auth`, the `NewUserAuth` provider, `internal/middleware/claims.go` | **Keep** (`auth.go` declined). Authentication is a product seam: JWTs, API keys and `rlat_` tokens, per audience. |
 | `cmd/<bin>/cmd/metrics.go`, `internal/metrics` | metrics declared in `internal/observability` and the packages that own them | **Keep** (declined). They add a `reliant metrics` command to a CLI surface pinned by tests. |
-| `cmd/<bin>/cmd/commands.go` and `usercmd` | `preview-url`, `providers`, `integrations`, `project`, `worktree`, `chat`, `machine`, `preview` and `models` in `cmd/reliant/usercmd`, every other command in `cmd/reliant/cmd` | **Adopting, in slices, where it makes the tests lighter**, below. Command names, flags and exit codes stay. |
+| `cmd/<bin>/cmd/commands.go` and `usercmd` | `preview-url`, `providers`, `integrations`, `project`, `worktree`, `chat`, `machine`, `preview`, `models`, `mcp`, `task`, `trigger` and `wait` in `cmd/reliant/usercmd`, every other command in `cmd/reliant/cmd` | **Adopted where it makes the tests lighter**, below. Command names, flags and exit codes stay. |
 | Listeners, chain and auth in `internal/app/providers.go`; interceptors in `internal/middleware` | `internal/grpc`: 3,176 non-test lines in 21 files, and its `interceptors` package | **Adopt in four moves**, below: two before connect v2, two with or after it. |
 | Generated config in `internal/config` | generated `internal/config`; the hand-written product config is `internal/projectconfig` | **Adopted.** `pkg/config` re-exports `Roots` and `RootNamed`, which three of control-plane's tests call. |
 | `deploy/kcl/{staging,prod}`, `base/env.k`, ingress, k3d files | `dev`, `desktop`, `preview`, `release` | **Keep.** control-plane deploys reliant's workloads. |
@@ -186,11 +186,19 @@ move with it and are not rewritten twice:
 `cmd/reliant/cmd` and 627 in that of `cmd/reliant/usercmd` with `preview-url`
 alone (measured). What each family does to that number decides whether it moves:
 
-- **Move:** `providers`, `integrations`, `project`, `worktree`, `chat`, `machine`,
-  `preview` and `models` (done), and `mcp`. With all of them `usercmd` would link
-  about 870 packages (estimated from the imports of their non-test files).
-- **Decide after those:** `trigger`, `workflow` and `wait`, which would raise it
-  to about 1,490 (estimated the same way).
+- **Moved:** `providers`, `integrations`, `project`, `worktree`, `chat`, `machine`,
+  `preview`, `models`, `mcp`, `trigger` and `wait`. With all of them, and `task`,
+  which was written there, the test binary of `usercmd` links 987 packages
+  (measured the same way on 2027-01-02; that of `cmd` links 2,935). `trigger`
+  reads a stored trigger's definition through `internal/triggers/triggerspec`:
+  `internal/triggers` itself would add about 490 packages.
+- **Keep in `cmd`: `workflow`.** Moving it would add about 520 packages to the
+  test binary of `usercmd`, so to the tests of every other command there
+  (measured). They come mainly from the scenario runner
+  (`internal/workflow/scenario/runner`, about 510 by itself). `internal/launch`
+  and `internal/llm/tools`, which it also imports, bring most of the same
+  packages, so no single small move takes them out. What `workflow run` shares
+  with `trigger`, it takes from `usercmd`.
 - **Keep in `cmd`:** `secret`, `auth` and `daemon`. Each imports
   `internal/toolexec/daemonruntime`, which links 2,585 packages by itself
   (measured), so moving one would undo nearly all of the gain. `db` imports
@@ -208,7 +216,7 @@ clients, the refusal of an old CLI) is in `cmd/reliant/cliconn`, which commands 
 off the machine's real login.
 
 `TestUserCommandsDoNotLinkTheServerGraph` fails when `usercmd` or `cliconn`
-reaches `internal/app`, `cmd/reliant/cmd` or `daemonruntime`.
+reaches `internal/app`, `cmd/reliant/cmd`, `daemonruntime` or `internal/triggers`.
 
 The `usercmd` moves do not depend on v2 and can go at any time.
 

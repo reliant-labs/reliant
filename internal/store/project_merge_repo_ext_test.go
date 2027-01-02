@@ -445,6 +445,29 @@ func TestMergeProjectsMovesEverythingOntoTheTarget(t *testing.T) {
 	}
 }
 
+// TestMergeProjectsDropsTheSourcesNamedPeople: the people named on the source
+// (project_members) are named on nothing after the merge, each removal
+// recorded; the target keeps its own.
+func TestMergeProjectsDropsTheSourcesNamedPeople(t *testing.T) {
+	f := newMergeFixture(t, "org-a", "org-a")
+	name := func(project, userID string) {
+		f.exec(`INSERT INTO project_members (project_id, user_id, granted_by) VALUES ($1, $2, $3)`, project, userID, mergeOwner)
+	}
+	name(mergeSource, "sam")
+	name(mergeSource, "tess")
+	name(mergeTarget, "tess")
+	if _, err := f.merge(); err != nil {
+		t.Fatalf("MergeProjects: %v", err)
+	}
+	if got := f.str(`SELECT string_agg(project_id || ':' || user_id, ',') FROM project_members`); got != mergeTarget+":tess" {
+		t.Errorf("project_members = %q, want the target's alone", got)
+	}
+	if n := f.count(`SELECT count(*) FROM share_events WHERE resource_kind = 'project' AND resource_id = $1
+		AND action = 'revoke' AND target_user_id IN ('sam', 'tess') AND org_id = 'org-a'`, mergeSource); n != 2 {
+		t.Errorf("%d removals recorded, want 2", n)
+	}
+}
+
 // TestMergeProjectsMovesTheSourcesMainWorktreeIntoATargetWithNone: a target
 // with no main worktree takes the source's.
 func TestMergeProjectsMovesTheSourcesMainWorktreeIntoATargetWithNone(t *testing.T) {

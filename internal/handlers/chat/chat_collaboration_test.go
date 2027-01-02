@@ -154,7 +154,7 @@ func (f *collabFixture) service() *Service {
 // org's membership and the chat grants the API process carries.
 func (f *collabFixture) as(userID string) context.Context {
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, userID)
-	ctx = authz.WithGrants(authz.WithMembership(ctx, collabMembers{}), store.NewChatMemberExtStore(f.repo.ORM()))
+	ctx = authz.WithGrants(authz.WithMembership(ctx, collabMembers{}), store.NewGrants(f.repo.ORM()))
 	return auth.WithCredential(ctx, auth.CredentialSession)
 }
 

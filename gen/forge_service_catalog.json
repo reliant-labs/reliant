@@ -745,6 +745,7 @@
         "SecretExecResolver",
         "SecretLister",
         "Sessions",
+        "StatusNoticeController",
         "StoredConfigProvider",
         "StreamingHub",
         "SyncingChecks",
@@ -104590,6 +104591,18 @@
       "implementation_candidates": []
     },
     {
+      "id": "StatusNoticeController",
+      "name": "StatusNoticeController",
+      "kind": "provider",
+      "type": "github.com/reliant-labs/reliant/internal/llm/tools.StatusNoticeController",
+      "source": {
+        "path": "internal/app/providers_worker.go",
+        "symbol": "NewStatusNoticeController"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "StoredConfigProvider",
       "name": "StoredConfigProvider",
       "kind": "provider",
@@ -111541,6 +111554,19 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "StatusNoticeController",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "StoredConfigProvider",
       "field": "DB",
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
@@ -113926,6 +113952,19 @@
       ],
       "providers": [
         "SecretLister"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkerToolsFactory",
+      "field": "StatusNoticeController",
+      "interface": "github.com/reliant-labs/reliant/internal/llm/tools.StatusNoticeController",
+      "methods": [],
+      "candidates": [
+        "StatusNoticeController"
+      ],
+      "providers": [
+        "StatusNoticeController"
       ],
       "resolution": "composition_expression"
     },

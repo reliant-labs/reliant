@@ -13,13 +13,16 @@ var serverGraphFreeCommands = []string{
 	"cmd/reliant/usercmd",
 }
 
-// serverGraphPackages are the packages that bring the server graph, or close
-// to all of it, into a test build: the composition graph, the command tree
-// that links it, and the daemon's runtime, which links about as much alone.
+// serverGraphPackages are the packages that bring the server graph, or a large
+// part of it, into a test build: the composition graph, the command tree that
+// links it, the daemon's runtime, which links about as much alone, and the
+// trigger service, which adds about 500 packages (a command takes what it
+// needs of triggers from internal/triggers/triggerspec).
 var serverGraphPackages = map[string]bool{
 	temporalGuardReliantModule + "/internal/app":                    true,
 	temporalGuardReliantModule + "/cmd/reliant/cmd":                 true,
 	temporalGuardReliantModule + "/internal/toolexec/daemonruntime": true,
+	temporalGuardReliantModule + "/internal/triggers":               true,
 }
 
 // TestUserCommandsDoNotLinkTheServerGraph walks what each package and its

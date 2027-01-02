@@ -252,6 +252,47 @@ func TestProjectDirHeal_LeavesAFolderThatLivesOnAnotherMachine(t *testing.T) {
 	require.NotContains(t, router.mkdired, elsewhere.Path)
 }
 
+// A machine whose own row puts the project elsewhere keeps it there: no empty
+// folder at the creation path, and no row moved onto one. A row at the
+// creation path keeps its own default branch.
+func TestProjectDirHeal_NeverOverrulesTheMachinesCheckout(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+
+	userID := "user-heal-" + uuid.NewString()
+	ctx := context.Background()
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	main, trunk := "main", "trunk"
+	machine := &db.Daemon{ID: "laptop-" + uuid.NewString(), UserID: userID, CreatedAt: now, UpdatedAt: now}
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, machine))
+	notes := func(name string) *db.Project {
+		p := &db.Project{ID: uuid.NewString(), UserID: userID, Name: name, DefaultBranch: &main,
+			Path:      "/home/workspace/projects/" + name + "-" + uuid.NewString(),
+			CreatedAt: now, UpdatedAt: now, LastActive: now}
+		require.NoError(t, rowreads.Of(repo).CreateProject(ctx, p))
+		return p
+	}
+	elsewhere, atCreation := notes("elsewhere"), notes("at-creation")
+	const ownPath = "/Users/me/notes"
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(ctx, elsewhere.ID, machine.ID, ownPath, &trunk))
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(ctx, atCreation.ID, machine.ID, atCreation.Path, &trunk))
+
+	router := &mkdirRecordingRouter{}
+	require.NoError(t, newProjectService(t, rowreads.WithRepo(repo), router).ensureProjectDirsOnDaemon(userID, machine.ID))
+
+	router.mu.Lock()
+	defer router.mu.Unlock()
+	require.Equal(t, []string{atCreation.Path}, router.mkdired)
+	rowOf := func(p *db.Project) *core.ProjectDaemon {
+		rows, err := rowreads.Of(repo).ListProjectDaemonsForProject(ctx, p.ID)
+		require.NoError(t, err)
+		require.Len(t, rows, 1)
+		return rows[0]
+	}
+	require.Equal(t, ownPath, rowOf(elsewhere).Path)
+	require.Equal(t, &trunk, rowOf(atCreation).DefaultBranch)
+}
+
 // Deps.Router is optional. Without one, a heal mkdir reports errNoDaemonRouter
 // instead of panicking, whatever machine it names.
 func TestProjectDirHeal_WithoutARouterReportsIt(t *testing.T) {

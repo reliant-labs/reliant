@@ -83,6 +83,8 @@ var appProjectColumns = []appProjectColumn{
 		why: "Only a person's calls write one. No index leads with the project; the table is small."},
 	{table: "command_favorites", column: "project_id", keeps: AppProjectKeptHasContent,
 		why: "Only a person's calls write one. No index leads with the project; the table is small."},
+	{table: "project_members", column: "project_id", keeps: AppProjectKeptHasContent,
+		why: "Its owner named a person to read it. A deploy names nobody."},
 	{table: "project_group_members", column: "project_id", keeps: AppProjectKeptHasContent,
 		why: "Somebody put the project into a group."},
 	{table: "work_task_projects", column: "project_id", keeps: AppProjectKeptHasContent,

@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package cmd
+package usercmd
 
 import (
 	"context"
@@ -8,7 +8,6 @@ import (
 
 	"connectrpc.com/connect"
 
-	"github.com/reliant-labs/reliant/cmd/reliant/usercmd"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/integrations/ghdelegated"
 )
@@ -76,7 +75,7 @@ func triggerConnectionLabel(t *reliantv1.Trigger, c *reliantv1.Connection) strin
 	if c.GetOwnerKind() == reliantv1.ConnectionOwnerKind_CONNECTION_OWNER_KIND_ORG {
 		label += ", the organization's"
 	}
-	if status := usercmd.ConnectionStatusLabel(c.GetStatus()); status != "active" {
+	if status := connectionStatusLabel(c.GetStatus()); status != "active" {
 		label += ", " + status
 		if reason := c.GetStatusReason(); reason != "" {
 			label += " (" + reason + ")"

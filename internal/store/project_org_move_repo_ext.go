@@ -330,6 +330,21 @@ INSERT INTO share_events (id, org_id, resource_kind, resource_id, owner_user_id,
 SELECT gen_random_uuid()::text, cleared.org_id, 'chat', cleared.chat_id, ?2, ?3, ?4, cleared.user_id, ?5
 FROM cleared WHERE cleared.org_id IS NOT NULL`
 
+	// moveProjectOrgProjectMembersSQL removes everyone named on the project
+	// (project_members), recording each in share_events, as 'moved' and naming
+	// whom it was about, in the org they were named in. It runs before the
+	// project is restamped, while it still names that org (and before the
+	// table's own trigger on that update would remove them unrecorded).
+	moveProjectOrgProjectMembersSQL = `
+WITH cleared AS (
+    DELETE FROM project_members m USING projects p
+    WHERE p.id = m.project_id AND m.project_id = ?0 AND p.org_id IS DISTINCT FROM ?1
+    RETURNING m.user_id, p.org_id
+)
+INSERT INTO share_events (id, org_id, resource_kind, resource_id, owner_user_id, actor_user_id, action, target_user_id, created_at)
+SELECT gen_random_uuid()::text, cleared.org_id, 'project', ?0, ?2, ?3, ?4, cleared.user_id, ?5
+FROM cleared WHERE cleared.org_id IS NOT NULL`
+
 	// moveProjectOrgChatsSQL restamps the rest of the project's chats,
 	// archived included. visibility is not in its SET list, so no per-row
 	// sharing trigger fires for the private majority. Neither updated_at
@@ -521,6 +536,18 @@ func MoveProjectOrg(ctx context.Context, db orm.Context, c core.ProjectOrgMoveCo
 	at = at.UTC()
 	counts := move.Counts
 	counts.Chats = chats
+
+	// The people named on it, while it still names the source org.
+	named, err := db.Bun().NewRaw(moveProjectOrgProjectMembersSQL, move.ProjectID, move.ToOrgID,
+		move.OwnerUserID, move.ActorUserID, string(core.ShareActionMoved), at).Exec(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("clear the project's members: %w", err)
+	}
+	people, err := named.RowsAffected()
+	if err != nil {
+		return nil, err
+	}
+	counts.SharesCleared += int(people)
 
 	// The project.
 	var old []struct {
@@ -786,7 +813,8 @@ SELECT
     (SELECT count(*) FROM workflows w WHERE w.chat_id IN (SELECT c.id FROM chats c WHERE c.project_id = ?0)) AS runs,
     (SELECT count(*) FROM chats c WHERE c.project_id = ?0 AND c.visibility IS NOT NULL)
         + (SELECT count(*) FROM projects p WHERE p.id = ?0 AND p.visibility IS NOT NULL)
-        + (SELECT count(*) FROM chat_members m JOIN chats c ON c.id = m.chat_id WHERE c.project_id = ?0) AS shares,
+        + (SELECT count(*) FROM chat_members m JOIN chats c ON c.id = m.chat_id WHERE c.project_id = ?0)
+        + (SELECT count(*) FROM project_members m WHERE m.project_id = ?0) AS shares,
     (SELECT COALESCE(p.forge_project_name, '') FROM projects p WHERE p.id = ?0) AS forge_project_name`
 
 // projectOrgMoveMachinesSQL is every machine the project is attached to or
