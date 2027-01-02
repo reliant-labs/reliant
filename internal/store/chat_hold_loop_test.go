@@ -139,16 +139,29 @@ func TestProjectHold_AgainstARestoreAtTheSameMoment(t *testing.T) {
 }
 
 // A pause is marked only while a reason applies, so a restore in between keeps
-// it from being sent.
+// it from being sent, also when the hold stays because of an earlier pause.
 func TestProjectHold_NoPauseAfterTheRestore(t *testing.T) {
 	t.Parallel()
-	env := holdWorld(t)
-	ctx := context.Background()
-	require.True(t, setHold(t, env, "chat-1"))
-	require.NoError(t, restoreSeedProject(t, env))
-	sent, err := store.MarkHoldPauseSent(ctx, env.ORM, "chat-1")
-	require.NoError(t, err)
-	assert.False(t, sent)
+	for name, pausedBefore := range map[string]bool{"the hold is gone": false, "the hold stays": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			env := holdWorld(t)
+			ctx := context.Background()
+			mark := func() bool {
+				t.Helper()
+				sent, err := store.MarkHoldPauseSent(ctx, env.ORM, "chat-1")
+				require.NoError(t, err)
+				return sent
+			}
+			require.True(t, setHold(t, env, "chat-1"))
+			if pausedBefore {
+				require.True(t, mark())
+			}
+			require.NoError(t, restoreSeedProject(t, env))
+			assert.False(t, mark())
+			assert.Equal(t, pausedBefore, len(holdsOf(t, env, "chat-1")) == 1)
+		})
+	}
 }
 
 // A hold that an older release's restore left behind ends at the next pass.
