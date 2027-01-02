@@ -54,7 +54,7 @@ func (p *baseDriver) SendMessages(ctx context.Context, prompts []string, message
 	ctx, span := llm.StartGenAISpan(ctx, p.client.Name(), p.model, false)
 	defer span.End()
 	resp, err := p.client.SendMessages(ctx, prompts, p.forRequest(ctx, messages), tools)
-	err = markContextOverflow(err)
+	err = markProviderError(err)
 	span.RecordResponse(resp, "")
 	span.RecordError(err)
 	return resp, err
@@ -79,10 +79,10 @@ func (p *baseDriver) SendMessages(ctx context.Context, prompts []string, message
 // (forRequest), so no driver can send a history the provider would refuse on
 // every later turn.
 //
-// And where a provider's context-window refusal is marked as
-// drivererrors.ErrContextOverflow (markContextOverflow), so every driver's
-// overflow is recognised by identity rather than each consumer re-reading
-// provider text.
+// And where a provider's error is marked with what its SDK type says
+// (markProviderError): a context-window refusal as
+// drivererrors.ErrContextOverflow, and the HTTP status, so consumers need not
+// re-read provider text for either.
 func (p *baseDriver) StreamResponse(ctx context.Context, prompts []string, messages []message.Message, tools []tools.Tool) <-chan llm.DriverEvent {
 	ch := make(chan llm.DriverEvent)
 	ctx, span := llm.StartGenAISpan(ctx, p.client.Name(), p.model, true)
@@ -98,7 +98,7 @@ func (p *baseDriver) StreamResponse(ctx context.Context, prompts []string, messa
 			// Enrich the event with the model used
 			event.Model = p.model
 			if event.Type == llm.EventError {
-				event.Error = markContextOverflow(event.Error)
+				event.Error = markProviderError(event.Error)
 			}
 			span.Observe(event)
 			if !deliverEvent(ctx, ch, event) {

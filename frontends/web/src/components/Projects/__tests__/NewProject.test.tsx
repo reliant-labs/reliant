@@ -203,11 +203,24 @@ describe("where it goes", () => {
     expect(state.listed.map((l) => l.path)).not.toContain("");
   });
 
+  it("warns about a colon in the folder's path, and still creates the project there", async () => {
+    open();
+    await waitFor(() => expect(createButton()).toBeEnabled());
+    expect(screen.queryByTestId("new-project-colon")).toBeNull();
+    fireEvent.click(screen.getByTestId("new-project-change"));
+    fireEvent.change(screen.getByTestId("new-project-path"), { target: { value: "/Users/sam/a:b" } });
+    expect(screen.getByTestId("new-project-colon")).toHaveTextContent("This path contains a colon");
+    await waitFor(() => expect(createButton()).toBeEnabled());
+    await submit();
+    await waitFor(() => expect(sent().path).toBe("/Users/sam/a:b"));
+  });
+
   it("writes a Windows path on a Windows machine, and refuses a path of the other kind", async () => {
     state.home = "C:\\Users\\sam";
     open();
     await waitFor(() => expect(createButton()).toBeEnabled());
     await submit();
+    expect(screen.queryByTestId("new-project-colon")).toBeNull();
     await waitFor(() => expect(sent().path).toBe("C:\\Users\\sam\\Projects\\my-app"));
   });
 

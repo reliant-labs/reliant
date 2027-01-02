@@ -228,6 +228,8 @@ func (s *Service) projectBelongsToUser(ctx context.Context, projectID string, us
 }
 
 // projectToProto is the project as its owner reads it (projectproto.Project).
-func projectToProto(p *db.Project) *reliantv1.Project {
-	return projectproto.Project(p)
+func (s *Service) projectToProto(p *db.Project) *reliantv1.Project {
+	out := projectproto.Project(p)
+	out.NewChatsCanFollow = projectproto.NewChatsCanFollow(s.deps.ChatFollow.GetEnabled(), p)
+	return out
 }

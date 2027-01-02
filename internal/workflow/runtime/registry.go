@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"reflect"
 	"sort"
 	"strings"
@@ -31,6 +32,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/dbconn"
 	"github.com/reliant-labs/reliant/internal/errclass"
 	"github.com/reliant-labs/reliant/internal/llm/drivererrors"
+	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/machinepool"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
@@ -247,9 +249,8 @@ func classifyError(err error) error {
 	// already shrank the request and resent it before giving up, so resending
 	// it again cannot succeed: terminal, and typed so the workflow side still
 	// knows what it was after Go identity is lost to serialization. Decided by
-	// identity before the text rules below: the streaming-429 rule matches
-	// "429" anywhere in the text, and a token count can contain it
-	// ("prompt is too long: 204291 tokens").
+	// identity before the text rules below, which would end it without that
+	// type.
 	if errors.Is(err, drivererrors.ErrContextOverflow) {
 		return temporal.NewApplicationErrorWithOptions(err.Error(), ContextOverflowErrType,
 			temporal.ApplicationErrorOptions{NonRetryable: true, Cause: err})
@@ -285,6 +286,14 @@ func classifyError(err error) error {
 		return temporal.NewNonRetryableApplicationError(err.Error(), "TerminalError", err)
 	}
 
+	// No model has the requested id: only another id changes that. By
+	// identity, because the message quotes the id, which may contain text a
+	// rule below reads ("404").
+	var unknownModel *models.UnknownModelError
+	if errors.As(err, &unknownModel) {
+		return temporal.NewNonRetryableApplicationError(err.Error(), "TerminalError", err)
+	}
+
 	// SDK-level JSON parsing errors during streaming accumulation
 	// These occur when the API sends malformed partial JSON chunks
 	//
@@ -311,11 +320,15 @@ func classifyError(err error) error {
 	// statuses as transient lets Temporal back off and retry until provisioning
 	// lands (typically seconds). 400/401/403 are deliberately excluded: a bad
 	// request / auth failure is genuinely terminal and falls through below.
+	// The status is the one the provider answered with, never digits found in
+	// the text: a port, a request id or a token count can hold "429", and a
+	// refused sign-in would then be retried instead of shown.
 	if strings.Contains(errStr, "stream llm response") || strings.Contains(errStr, "failed to stream") {
-		for _, status := range []string{"404", "408", "409", "425", "429", "500", "502", "503", "504"} {
-			if strings.Contains(errStr, status) {
-				return err // Transient upstream LLM failure - Temporal will retry
-			}
+		switch drivererrors.StatusOf(err) {
+		case http.StatusNotFound, http.StatusRequestTimeout, http.StatusConflict, http.StatusTooEarly,
+			http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusBadGateway,
+			http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+			return err // Transient upstream LLM failure - Temporal will retry
 		}
 	}
 

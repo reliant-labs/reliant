@@ -525,6 +525,35 @@ service ProjectService {
   rpc ListProjectTags(ListProjectTagsRequest) returns (ListProjectTagsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
+
+  // SetAppProject makes project_id the project that holds the org's app
+  // app_name, the org being project_id's. It changes no one's access to the
+  // app, redeploys nothing and deletes nothing. An app scheduled for
+  // deletion may be given too: its deletion is unchanged.
+  //
+  // Only a person signed in to the app may ask, who owns project_id and
+  // either owns the project that holds the app now, or is an owner or admin
+  // of the organization when none does. An app held by someone else's
+  // project is PERMISSION_DENIED when the caller may read that project, and
+  // NOT_FOUND otherwise. ABORTED when the app is no longer in
+  // expected_project_id.
+  // forge:custom — moves an app's owning link between the caller's own projects
+  rpc SetAppProject(SetAppProjectRequest) returns (SetAppProjectResponse) {
+    option (forge.v1.method) = {
+      activity: {
+        verb: "set_app"
+        target: {
+          kind: "project"
+          id: "project_id"
+          label: "response.project.name"
+        }
+        detail: [
+          "app_name",
+          "expected_project_id"
+        ]
+      }
+    };
+  }
 }
 
 // Project represents a project in the system
@@ -597,6 +626,11 @@ message Project {
   bool no_checkout = 23;
   // Reliant's private backing project for general conversations.
   bool system_general_chat = 24;
+  // True when a new chat the caller starts here may follow the project
+  // (StartChatRequest.start_access, SharingService.SetChatAccess): the
+  // deployment allows it and the project is shared with its organization.
+  // Never true for a viewer's read.
+  bool new_chats_can_follow = 26;
 }
 
 // ProjectDaemon records that a daemon has a local clone of a project.
@@ -1381,6 +1415,16 @@ message ProjectOrgMoveBlockers {
   // Names of the hosted apps the project owns. An app stays in its
   // organization, so the project moves only once it owns none.
   repeated string hosted_apps = 5;
+  // Those of hosted_apps already scheduled for deletion. Each still blocks
+  // the move until it is purged, because its deletion can be cancelled.
+  repeated ProjectOrgMoveScheduledApp scheduled_hosted_apps = 6;
+}
+
+// ProjectOrgMoveScheduledApp is an owned app scheduled for deletion.
+message ProjectOrgMoveScheduledApp {
+  string name = 1;
+  // RFC 3339: when it may be purged.
+  string purge_after = 2;
 }
 
 // ProjectOrgMoveBlockedChat is one chat whose activity refuses the move.
@@ -1753,4 +1797,20 @@ message MergeProjectsResponse {
   Project project = 1;
   // What moved.
   ProjectMergeCounts counts = 2;
+}
+
+message SetAppProjectRequest {
+  // The app's name (forge.yaml `name`): its identity in its organization.
+  string app_name = 1 [(buf.validate.field).string.min_len = 1];
+  // The project to hold it, one of the caller's own. Its organization is the
+  // app's.
+  string project_id = 2 [(buf.validate.field).string.min_len = 1];
+  // The project that holds the app now, as the caller last saw it; empty when
+  // none does.
+  string expected_project_id = 3;
+}
+
+message SetAppProjectResponse {
+  // The project that holds the app now.
+  Project project = 1;
 }

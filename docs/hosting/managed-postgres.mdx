@@ -41,11 +41,12 @@ Before you push, `forge lint --migration-safety` flags migrations that are risky
 
 A hosted database is built for continuous WAL archiving plus a daily base backup, written to object storage. On Reliant's production platform, backups are kept for 7 days, so you can restore to any moment in that window. Each database writes its archive with its own workload identity, which can reach only that database's own stream. No shared backup credential exists in your namespace.
 
-Three conditions limit that promise:
+Four conditions limit that promise:
 
 - **The platform's backup storage has to be ready.** Backups are switched on by the platform once its backup bucket exists. Until then a database reports that its backups are not active, and has none. Turning them on restarts a single-instance database once.
 - **Claimable databases aren't backed up.** A [deploy without an account](/forge/deploy-without-an-account) has one Postgres with no backups. Only databases in an account's environments are backed up.
 - **The window is 7 days.** You can't restore to a moment older than that.
+- **The window runs on while the database is stopped.** No backups are taken during a [stop](/guides/hosting/stop-hosted-environment), and restore points older than the window are deleted when the database starts again. After a stop longer than the window, only the last full backup before the stop and the changes after it are left.
 
 ### How backup health is tracked
 

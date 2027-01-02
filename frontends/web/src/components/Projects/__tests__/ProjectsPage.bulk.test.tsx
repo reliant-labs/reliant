@@ -36,6 +36,10 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
     </a>
   ),
 }));
+vi.mock("@/hooks/project-queries", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/project-queries")>()),
+  useDeletedProjects: () => ({ projects: [], failed: false, refetch: vi.fn() }),
+}));
 vi.mock("@/hooks/project-catalog-queries", () => ({
   useProjectCatalog: () => ({ catalog: state.catalog, isLoading: false, error: null, refetch: vi.fn() }),
 }));

@@ -15,9 +15,20 @@ type Read =
   | { appsForOrg: string }
   | { environmentsForApp: { orgId: string; project: string } }
   | { vulnerabilitySummary: EnvironmentScope }
-  | { recentTestRuns: EnvironmentScope };
+  | { recentTestRuns: EnvironmentScope }
+  | { dashboards: EnvironmentScope }
+  | { productOverview: { orgId: string; project: string; source: OverviewSource } }
+  | { overviewPanel: EnvironmentScope & { days: number; panel: OverviewPanel } };
 
 export type EnvironmentScope = { orgId: string; project: string; environmentId: string };
+/** The app's own release copy of the Overview, or the one every app gets. */
+export type OverviewSource = "generated" | "builtin";
+/** A statement the control plane itself served, sent back for it to run. */
+export type OverviewPanel = { id: string; sql: string; unit: string };
+
+export const PRODUCT_OVERVIEW = "product-overview";
+const filled = (...values: unknown[]) =>
+  values.every((value) => typeof value === "string" && value.trim());
 
 export class ControlPlaneReadError extends Error {
   constructor(
@@ -26,15 +37,21 @@ export class ControlPlaneReadError extends Error {
       | "unauthenticated"
       | "session-changed"
       | "not-configured"
+      /** The organization has no observability store yet: nothing is broken. */
+      | "not-set-up"
       | "unavailable",
   ) {
     super(kind === "session-changed" ? "Session changed" : kind);
   }
 }
 
+// The server gives one of these statements 20 seconds, after a wait for its turn.
+const PANEL_TIMEOUT_MS = 30_000;
+
 export async function controlPlaneRead(read: Read, signal: AbortSignal): Promise<unknown> {
   let method: string;
   let requestBody = "{}";
+  let timeout = 10_000;
   if (
     read === "controlplane.v1.OrganizationService/ListMyOrganizations" ||
     read === "controlplane.v1.DaemonService/ListDaemons"
@@ -59,7 +76,7 @@ export async function controlPlaneRead(read: Read, signal: AbortSignal): Promise
   ) {
     method = "controlplane.v1.IssuesService/ListIssues";
     requestBody = JSON.stringify({
-      scope: { orgId: read.issuesForOrg, timeRange: { relative: { last: "3600s" } } },
+      scope: { orgId: read.issuesForOrg, timeRange: { relative: { last: "86400s" } } },
       sort: "ISSUE_SORT_LAST_SEEN_DESC",
       pageSize: 50,
     });
@@ -123,6 +140,57 @@ export async function controlPlaneRead(read: Read, signal: AbortSignal): Promise
         ? { orgId, project, environmentId }
         : { orgId, project, environmentId, pageSize: 50 },
     );
+  } else if (
+    typeof read === "object" &&
+    read !== null &&
+    "dashboards" in read &&
+    filled(read.dashboards?.orgId, read.dashboards?.project, read.dashboards?.environmentId)
+  ) {
+    method = "controlplane.v1.DashboardService/ListDashboards";
+    const { orgId, project, environmentId } = read.dashboards;
+    requestBody = JSON.stringify({ orgId, projectId: project, envId: environmentId });
+  } else if (
+    typeof read === "object" &&
+    read !== null &&
+    "productOverview" in read &&
+    filled(read.productOverview?.orgId, read.productOverview?.project)
+  ) {
+    method = "controlplane.v1.DashboardService/GetDashboard";
+    const { orgId, project, source } = read.productOverview;
+    requestBody = JSON.stringify({
+      orgId,
+      ref: {
+        source: source === "generated" ? "DASHBOARD_SOURCE_GENERATED" : "DASHBOARD_SOURCE_BUILTIN",
+        projectId: project,
+        key: PRODUCT_OVERVIEW,
+      },
+    });
+  } else if (
+    typeof read === "object" &&
+    read !== null &&
+    "overviewPanel" in read &&
+    filled(
+      read.overviewPanel?.orgId,
+      read.overviewPanel?.project,
+      read.overviewPanel?.environmentId,
+      read.overviewPanel?.panel?.id,
+      read.overviewPanel?.panel?.sql,
+    ) &&
+    read.overviewPanel.days >= 1 &&
+    read.overviewPanel.days <= 30
+  ) {
+    method = "controlplane.v1.ObservabilityService/QueryPanel";
+    timeout = PANEL_TIMEOUT_MS;
+    const { orgId, project, environmentId, days, panel } = read.overviewPanel;
+    requestBody = JSON.stringify({
+      scope: {
+        orgId,
+        projectId: project,
+        envIds: [environmentId],
+        timeRange: { relative: { last: `${days * 86_400}s` } },
+      },
+      panel: { id: panel.id, kind: "sql", sql: panel.sql, unit: panel.unit },
+    });
   } else {
     throw new Error("Invalid control-plane read");
   }
@@ -138,7 +206,7 @@ export async function controlPlaneRead(read: Read, signal: AbortSignal): Promise
     };
   });
   signal.addEventListener("abort", interrupt);
-  const timer = setTimeout(interrupt, 10_000);
+  const timer = setTimeout(interrupt, timeout);
   try {
     if (signal.aborted) throw new Error("Control-plane lookup interrupted");
     return await Promise.race([
@@ -179,6 +247,15 @@ export async function controlPlaneRead(read: Read, signal: AbortSignal): Promise
           if (controller.signal.aborted || epoch !== getIdentityEpoch())
             throw new ControlPlaneReadError("session-changed");
           if (code === "permission_denied") throw new ControlPlaneReadError("denied");
+          // The same rule as the web console: its store comes with the first deploy.
+          if (
+            code === "failed_precondition" &&
+            typeof read === "object" &&
+            ["issuesForOrg", "dashboards", "productOverview", "overviewPanel"].some(
+              (kind) => kind in read,
+            )
+          )
+            throw new ControlPlaneReadError("not-set-up");
           if (
             (response.status === 503 || code === "unavailable") &&
             response.headers?.get("x-forge-error-reason") === "observability_not_configured"

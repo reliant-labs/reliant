@@ -25,6 +25,7 @@ import (
 	"path/filepath"
 	"sort"
 
+	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/integrations/catalog"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 )
@@ -98,7 +99,7 @@ func generate() ([]byte, error) {
 	// projecting it here keeps a renamed tag from silently matching nothing.
 	buf.WriteString("\n")
 	buf.WriteString("// generatedKnownTags is the public tool-tag vocabulary, projected from the\n")
-	buf.WriteString("// registry's TagDescriptions less its feature-gated tags.\n")
+	buf.WriteString("// registry's TagDescriptions less those no surface without a caller names.\n")
 	buf.WriteString("var generatedKnownTags = []string{\n")
 	for _, tag := range knownTags() {
 		fmt.Fprintf(&buf, "\t%q,\n", tag)
@@ -117,11 +118,21 @@ func generate() ([]byte, error) {
 	}
 	buf.WriteString("}\n")
 
-	// The feature-gated tags (every carrier gated): valid in a filter, never
-	// listed in a message.
+	// The Public features, whose tools a message may name.
 	buf.WriteString("\n")
-	buf.WriteString("// generatedFeatureGatedTags are the tags every carrier of which is\n")
-	buf.WriteString("// feature-gated (tools.FeatureGatedTags).\n")
+	buf.WriteString("// generatedPublicFeatures are the features every org is offered\n")
+	buf.WriteString("// (featuregate.Public).\n")
+	buf.WriteString("var generatedPublicFeatures = []string{\n")
+	for _, f := range featuregate.Public {
+		fmt.Fprintf(&buf, "\t%q,\n", string(f))
+	}
+	buf.WriteString("}\n")
+
+	// The hidden tags (every carrier gated behind a feature that is not
+	// Public): valid in a filter, never listed in a message.
+	buf.WriteString("\n")
+	buf.WriteString("// generatedFeatureGatedTags are the tags a surface that knows no caller\n")
+	buf.WriteString("// never names (tools.FeatureGatedTags).\n")
 	buf.WriteString("var generatedFeatureGatedTags = []string{\n")
 	for _, tag := range tools.FeatureGatedTags() {
 		fmt.Fprintf(&buf, "\t%q,\n", tag)
@@ -139,11 +150,19 @@ func generate() ([]byte, error) {
 // the same list TestTagDescriptionsAreComplete keeps complete — rather than
 // from the tags tools happen to carry, because a tag with no carrier today
 // (tag:mcp expands against the chat's live MCP tools, not the static
-// registry) is still a tag a workflow may legitimately name. A feature-gated
-// tag (every carrier gated: tag:gtm) is left out, so no message lists it to a
-// caller who is not entitled; generatedFeatureGatedTags carries it instead.
+// registry) is still a tag a workflow may legitimately name. A tag whose every
+// carrier is gated behind a feature that is not Public (tag:gtm) is left out,
+// so no message lists it to a caller who is not entitled;
+// generatedFeatureGatedTags carries it instead.
 func knownTags() []string {
-	return (*tools.Capabilities)(nil).KnownTags()
+	var known []string
+	for tag := range tools.TagDescriptions {
+		if !tools.TagHiddenWithoutCaller(tag) {
+			known = append(known, string(tag))
+		}
+	}
+	sort.Strings(known)
+	return known
 }
 
 // featureGatedNames is every feature-gated tool, sorted.

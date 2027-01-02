@@ -43,6 +43,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/reliant-labs/forge/pkg/crud"
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/uptrace/bun"
@@ -163,8 +165,18 @@ func ListWorktreeIDsWithRunningChat(ctx context.Context, db orm.Context, worktre
 // State is IDLE (the column DEFAULT).
 func InsertChat(ctx context.Context, db orm.Context, chat *core.Chat) error {
 	return withChatWorktreeAdmission(ctx, db, chat.ID, chat.WorktreeID, func(ctx context.Context) error {
-		if err := CreateChat(ctx, db, chatToRow(chat)); err != nil {
+		row := chatToRow(chat)
+		if err := CreateChat(ctx, db, row); err != nil {
 			return fmt.Errorf("failed to create chat: %w", recoveryAdmissionError(err))
+		}
+		// A chat born shared is recorded as every share is.
+		if row.Visibility != nil && row.OrgID != nil {
+			if err := CreateShareEvent(ctx, db, &ShareEvent{
+				ID: uuid.NewString(), OrgID: *row.OrgID, ResourceKind: string(core.ShareKindChat), ResourceID: chat.ID,
+				OwnerUserID: chat.UserID, ActorUserID: chat.UserID, Action: string(core.ShareActionShare), CreatedAt: time.Now().UTC(),
+			}); err != nil {
+				return fmt.Errorf("failed to record the chat's share: %w", err)
+			}
 		}
 		return StartChatInboxNote(ctx, db, chat.ID)
 	})
@@ -457,6 +469,10 @@ UPDATE chats SET
     active_daemon_id = ?2,
     no_machine = no_machine AND ?2::text IS NULL,
     org_id = COALESCE(org_id, ?7::text, (SELECT p.org_id FROM projects p WHERE p.id = ?0)),
+    -- A chat that followed the old project does not follow the new one: in
+    -- the same UPDATE, so the org feed never sees it as the new project's.
+    visibility = NULLIF(visibility, 'project'),
+    shared_at = CASE WHEN visibility = 'project' THEN NULL ELSE shared_at END,
     updated_at = NOW()
 WHERE id = ?3
   AND project_id = ?4
@@ -488,6 +504,11 @@ func MoveChatToProject(ctx context.Context, db orm.Context, m ChatMove) (moved b
 		// The statement below re-decides the org IS NOT DISTINCT FROM under
 		// the owner's org lock, which is taken before the chat's row lock
 		// (org_lock.go) by the caller's transaction (db.MoveChatToProject).
+		// Read under the chat's row lock, which the admission above holds.
+		followed, err := followingChat(ctx, db, m.ChatID)
+		if err != nil {
+			return err
+		}
 		var ids []string
 		if err := db.Bun().NewRaw(moveChatToProjectSQL,
 			m.ToProjectID, m.WorktreeID, m.DaemonID, m.ChatID, m.FromProjectID,
@@ -499,6 +520,14 @@ func MoveChatToProject(ctx context.Context, db orm.Context, m ChatMove) (moved b
 			return nil
 		}
 		moved = true
+		if followed != nil {
+			if err := CreateShareEvent(ctx, db, &ShareEvent{
+				ID: uuid.NewString(), OrgID: followed.OrgID, ResourceKind: string(core.ShareKindChat), ResourceID: m.ChatID,
+				OwnerUserID: followed.UserID, ActorUserID: m.UserID, Action: string(core.ShareActionUnshare), CreatedAt: time.Now().UTC(),
+			}); err != nil {
+				return fmt.Errorf("share: recording the moved chat made private: %w", err)
+			}
+		}
 		if _, err := db.Bun().NewRaw(moveChatPlansSQL, m.ToProjectID, m.FromProjectID, m.ChatID).Exec(ctx); err != nil {
 			return fmt.Errorf("failed to move the chat's plans: %w", err)
 		}
@@ -821,13 +850,14 @@ func SetChatPausedForMachine(ctx context.Context, db orm.Context, chatID string,
 // listChatsQueuedForMachineSQL lists chats holding a message queued for their
 // machine, oldest first. An empty user id lists every user's (the delivery
 // sweep); otherwise one user's (a machine of theirs just connected).
-// Archived chats are left alone.
+// Archived and held chats are left alone.
 const listChatsQueuedForMachineSQL = `
 SELECT id, user_id, active_daemon_id, queued_for_machine_at, queued_for_machine_selector
 FROM chats
 WHERE queued_for_machine_at IS NOT NULL
   AND end_user_id IS NULL
   AND state IS DISTINCT FROM 3
+  AND NOT EXISTS (SELECT 1 FROM chat_holds h WHERE h.chat_id = chats.id)
   AND (?0::text = '' OR user_id = ?0::text)
 ORDER BY queued_for_machine_at ASC, id ASC
 LIMIT ?1`
@@ -870,7 +900,7 @@ func ListChatsQueuedForMachine(ctx context.Context, db orm.Context, userID strin
 // still read paused (STOPPED/PAUSED): a marker left behind by a run that
 // ended since is not a chat to resume. An empty user id lists every user's
 // (the sweep); otherwise one user's (a machine of theirs just connected).
-// Archived chats are left alone.
+// Archived and held chats are left alone.
 const listChatsPausedForMachineSQL = `
 SELECT c.id, c.user_id, c.workflow_id, c.active_daemon_id, c.paused_for_machine_at
 FROM chats c
@@ -879,6 +909,7 @@ WHERE c.paused_for_machine_at IS NOT NULL
   AND c.end_user_id IS NULL
   AND c.state IS DISTINCT FROM 3
   AND w.state = 3 AND w.stop_reason = 3
+  AND NOT EXISTS (SELECT 1 FROM chat_holds h WHERE h.chat_id = c.id)
   AND (?0::text = '' OR c.user_id = ?0::text)
 ORDER BY c.paused_for_machine_at ASC, c.id ASC
 LIMIT ?1`
@@ -1041,6 +1072,10 @@ func chatToRow(chat *core.Chat) *Chat {
 		GeneralChat:    chat.GeneralChat,
 		// Insert only, like app_name: whether a call started the chat.
 		PhoneChat: chat.PhoneChat,
+		// Insert only: a new chat may follow its project
+		// (authz.NewChatVisibility). Changing it later is the share rpcs'.
+		Visibility: visibilityColumn(chat.Visibility),
+		SharedAt:   chat.SharedAt,
 		// Insert only: set on a branch, from what it was branched from.
 		HistoryUnattended: chat.HistoryUnattended,
 		// Insert only, like app_name: the Engine end user the chat was
@@ -1055,6 +1090,15 @@ func chatToRow(chat *core.Chat) *Chat {
 		row.NoMachine, row.ActiveDaemonID, row.MachinePoolID = true, nil, nil
 	}
 	return row
+}
+
+// visibilityColumn is v as stored: private is NULL.
+func visibilityColumn(v core.Visibility) *string {
+	if v == core.VisibilityPrivate {
+		return nil
+	}
+	s := string(v)
+	return &s
 }
 
 // hasEndUser reports whether a chat was started for an Engine end user: any
@@ -1154,4 +1198,18 @@ func ChatPersonTurnAt(ctx context.Context, db orm.Context, chatID string) (*time
 	}
 	t := at[0].UTC()
 	return &t, nil
+}
+
+// ReleaseEndedChatHolds ends the hold on chatID if every reason for it has
+// ended, and leaves it alone while one still applies. The chat's owner
+// continuing the chat calls it. ended_at is asked of the deleted row itself
+// too: a reason that applies again meanwhile updates its row, and only that
+// condition is checked again against the updated one.
+func ReleaseEndedChatHolds(ctx context.Context, db orm.Context, chatID string) error {
+	if _, err := db.Bun().NewRaw(`
+DELETE FROM chat_holds WHERE chat_id = ?0 AND ended_at IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM chat_holds h WHERE h.chat_id = ?0 AND h.ended_at IS NULL)`, chatID).Exec(ctx); err != nil {
+		return fmt.Errorf("failed to release the chat: %w", err)
+	}
+	return nil
 }

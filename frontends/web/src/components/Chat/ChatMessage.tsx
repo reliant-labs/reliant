@@ -14,7 +14,7 @@ import { ContentBlockType, DisplayStyle, MessageRole } from "../../gen/reliant/v
 import { SpokenText, SpokenMarker } from "../Voice/SpokenMarker";
 import { isLiveTurn } from "../Voice/liveTranscript";
 import { useComposerOnCall } from "../Voice/ComposerCallBar";
-import { GitBranch, FolderSync, Copy, Check, MoreHorizontal, ThumbsUp, ThumbsDown } from "lucide-react";
+import { GitBranch, FolderSync, Copy, Check, MoreHorizontal, Reply, ThumbsUp, ThumbsDown } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { tabSwitchProfiler } from "../../lib/tabSwitchProfiler";
 import { ToolExecution, type ToolResultData } from "./ToolExecution";
@@ -40,6 +40,10 @@ import { viewerSafeMessage } from "../../lib/viewerResults";
 import { MessageActionsSheet, type MessageActionsSheetAction } from "./MessageActionsSheet";
 import { useMessageFeedback, type MessageFeedbackValue } from "./messageFeedback";
 import { CodeContextPill } from "./CodeContextPill";
+import { MessageQuote } from "./MessageQuote";
+import { ReplyToPartDialog } from "./ReplyToPartDialog";
+import { useCanQuote } from "./quoteTarget";
+import { quoteSource, splitQuotes } from "../../lib/quoteReply";
 import { FailedSendStatus } from "./FailedSendStatus";
 import { UndeliveredStatus } from "./UndeliveredStatus";
 import { clientIdOfFailedSend, rowIdOfUndelivered } from "../../lib/pendingSends";
@@ -134,6 +138,8 @@ async function fullBodiesOfExecutions(
  * not the bubble, so a taller cap leaves the tail unreachable.
  */
 const USER_MESSAGE_CLAMP_CLASS = "line-clamp-[8]";
+/** The same eight lines for a message with a quote: a line clamp does not count a code block's lines. */
+const USER_MESSAGE_QUOTE_CLAMP_CLASS = "max-h-[8lh] overflow-hidden";
 const USER_MESSAGE_EXPANDED_CLASS = "max-h-[50vh] overflow-y-auto";
 
 /**
@@ -339,6 +345,8 @@ function ChatMessageComponent({
     threadId: message.thread,
   });
   const [showActionsSheet, setShowActionsSheet] = useState(false);
+  const canReply = useCanQuote(chatId);
+  const [replyingToPart, setReplyingToPart] = useState(false);
   // On a phone, pressing and holding a message opens its actions sheet: the
   // touch stand-in for the desktop toolbar. Wired before the early returns
   // (Rules of Hooks); the handlers are spread onto the message only on mobile.
@@ -504,6 +512,10 @@ function ChatMessageComponent({
       segments: processed.segments,
     };
   }, [message, approvals, toolResultsByCallId, isViewer]);
+
+  // A person's message, with what they quoted in it apart.
+  const userParts = useMemo(() => (isUser && parsed.text ? splitQuotes(parsed.text) : []), [isUser, parsed.text]);
+  const hasQuote = userParts.some((part) => part.quote);
 
   // The segments this row renders: all of them, or the slice's.
   const visibleSegments = (() => {
@@ -776,16 +788,17 @@ function ChatMessageComponent({
     if (!text) return null;
     if (spoken) {
       return (
-        <SpokenText
-          key={`${message.id}-seg-${segIdx}`}
-          messageId={message.id}
-          text={text}
-          className={cn(isMobile ? MOBILE_PROSE_TYPE_CLASS : DESKTOP_PROSE_TYPE_CLASS, "max-w-[80ch]")}
-        />
+        <div key={`${message.id}-seg-${segIdx}`} {...quoteSource(chatId, message.id, true)}>
+          <SpokenText
+            messageId={message.id}
+            text={text}
+            className={cn(isMobile ? MOBILE_PROSE_TYPE_CLASS : DESKTOP_PROSE_TYPE_CLASS, "max-w-[80ch]")}
+          />
+        </div>
       );
     }
     return (
-      <div key={`${message.id}-seg-${segIdx}`} className="w-full">
+      <div key={`${message.id}-seg-${segIdx}`} className="w-full" {...quoteSource(chatId, message.id)}>
         {text.trim().startsWith("Error:") ? (
           <ErrorMessage content={text} />
         ) : (
@@ -976,6 +989,13 @@ function ChatMessageComponent({
     { value: 1, label: "Good response", icon: ThumbsUp },
     { value: 0, label: "Bad response", icon: ThumbsDown },
   ];
+  // What "Reply to part" picks from: the message's words as written, all of
+  // them, since the actions stand for the whole message.
+  const replyText = isUser
+    ? parsed.text
+    : parsed.segments.flatMap((segment) => (segment.kind === "text" && segment.text.trim() ? [segment.text] : [])).join("\n\n") ||
+      parsed.text;
+  const canReplyToPart = canReply && !!replyText?.trim();
   // Mobile-only: the bottom sheet substitute for the actions row. Built from
   // the same handlers the desktop buttons call, so branch/copy behavior never
   // diverges between surfaces — only the affordance to reach them does.
@@ -987,6 +1007,17 @@ function ChatMessageComponent({
           icon: copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />,
           onSelect: () => void handleCopy(),
         },
+        ...(canReplyToPart
+          ? [
+              {
+                key: "reply-to-part",
+                label: "Reply to part",
+                icon: <Reply className="h-4 w-4" />,
+                // Once this sheet is gone: each of the two locks the page's scrolling.
+                onSelect: () => requestAnimationFrame(() => setReplyingToPart(true)),
+              },
+            ]
+          : []),
         ...(canBranch ? [{
           key: "branch",
           label: "Branch in place",
@@ -1025,6 +1056,23 @@ function ChatMessageComponent({
         type="button"
       >
         {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+      </button>
+    </Tooltip>
+  );
+
+  const replyButton = canReplyToPart && (
+    <Tooltip content="Reply to part" side="top" delay={300} triggerClassName="inline-flex">
+      <button
+        onClick={(e) => {
+          e.stopPropagation();
+          setReplyingToPart(true);
+        }}
+        aria-label="Reply to part of message"
+        aria-haspopup="dialog"
+        className={ACTION_ICON_BUTTON_CLASS}
+        type="button"
+      >
+        <Reply className="h-3.5 w-3.5" />
       </button>
     </Tooltip>
   );
@@ -1111,6 +1159,7 @@ function ChatMessageComponent({
       )}
     >
       {copyButton}
+      {replyButton}
       {branchButton}
       {feedbackButtons}
       {timestamp}
@@ -1143,6 +1192,7 @@ function ChatMessageComponent({
         )}
       >
         {copyButton}
+        {replyButton}
         {!isUser && branchButton}
         {timestamp}
       </div>
@@ -1157,6 +1207,7 @@ function ChatMessageComponent({
       )}
     >
       {copyButton}
+      {replyButton}
       {timestamp}
     </div>
   );
@@ -1168,7 +1219,8 @@ function ChatMessageComponent({
     <div className="user-message-content w-full cursor-default rounded-2xl bg-bubble px-3 py-1 text-ui text-foreground">
       {parsed.text && (
         <div className="line-clamp-1 whitespace-pre-wrap break-words">
-          {renderTextWithContextPills(parsed.text, chatWorktreeId)}
+          {/* The one line is the person's own words, not what they quoted. */}
+          {renderTextWithContextPills(userParts.find((part) => !part.quote)?.text ?? parsed.text, chatWorktreeId)}
         </div>
       )}
     </div>
@@ -1196,13 +1248,26 @@ function ChatMessageComponent({
         >
           <div
             ref={contentRef}
+            {...quoteSource(chatId, message.id, true)}
             className={cn(
               proseTypeClass,
               "whitespace-pre-wrap break-words",
-              !isMobile && (isExpanded ? USER_MESSAGE_EXPANDED_CLASS : USER_MESSAGE_CLAMP_CLASS),
+              !isMobile && (isExpanded
+                  ? USER_MESSAGE_EXPANDED_CLASS
+                  : hasQuote
+                    ? USER_MESSAGE_QUOTE_CLAMP_CLASS
+                    : USER_MESSAGE_CLAMP_CLASS),
             )}
           >
-            {renderTextWithContextPills(parsed.text, chatWorktreeId)}
+            {hasQuote
+              ? userParts.map((part, index) =>
+                  part.quote ? (
+                    <MessageQuote key={index} text={part.text} worktreeId={chatWorktreeId ?? undefined} />
+                  ) : (
+                    <div key={index}>{renderTextWithContextPills(part.text, chatWorktreeId)}</div>
+                  ),
+                )
+              : renderTextWithContextPills(parsed.text, chatWorktreeId)}
           </div>
           {!isMobile && (isOverflowing || isExpanded) && (
             <button
@@ -1291,6 +1356,10 @@ function ChatMessageComponent({
 
       {floatingActions}
       {mobileActionsRow}
+
+      {replyingToPart && chatId && replyText && (
+        <ReplyToPartDialog chatId={chatId} text={replyText} onClose={() => setReplyingToPart(false)} />
+      )}
 
       {/* Branch options menu and its modals */}
       {branchUi}

@@ -14,7 +14,9 @@ import {
   ProjectOrgMoveState,
   type ProjectOrgMoveBlockers,
   type ProjectOrgMoveEffects,
+  type ProjectOrgMoveScheduledApp,
 } from "@/gen/reliant/v1/project_pb";
+import { formatAbsoluteTime } from "@/lib/relativeTime";
 import type { MyOrg } from "@/services/controlPlane/orgs";
 
 /** The orgs a project in `fromOrgId` can move to: every other org the caller belongs to. */
@@ -74,7 +76,7 @@ function plural(n: number, one: string, many = `${one}s`): string {
  * own words. "" when nothing blocks.
  */
 export function blockerSentence(b: ProjectOrgMoveBlockers | undefined): string {
-  return [runningWorkSentence(b), ownedAppsSentence(b?.hostedApps ?? [])].filter(Boolean).join(" ");
+  return [runningWorkSentence(b), ownedAppsSentence(b?.hostedApps ?? [], b?.scheduledHostedApps ?? [])].filter(Boolean).join(" ");
 }
 
 /** "2 chats and 1 background process are still active." "" when nothing runs. */
@@ -89,10 +91,37 @@ function runningWorkSentence(b: ProjectOrgMoveBlockers | undefined): string {
   return `${parts.join(" and ")} ${total === 1 ? "is" : "are"} still active. A project moves only when nothing in it is running.`;
 }
 
-function ownedAppsSentence(apps: string[]): string {
+/**
+ * The apps that refuse the move. A deleted one still blocks until it is purged,
+ * because its deletion can be cancelled; it may be given to another project.
+ */
+function ownedAppsSentence(apps: string[], scheduled: ProjectOrgMoveScheduledApp[]): string {
   if (apps.length === 0) return "";
-  const [what, them] = apps.length === 1 ? ["the app", "it"] : ["the apps", "them"];
-  return `This project owns ${what} ${apps.join(", ")}, which can't move with it. Give ${them} to another project, or delete ${them}, then move the project.`;
+  const purgeAfter = new Map(scheduled.map((a) => [a.name, a.purgeAfter]));
+  const live = apps.filter((a) => !purgeAfter.has(a));
+  const what = apps.length === 1 ? "the app" : "the apps";
+  const owns = `This project owns ${what} ${apps.join(", ")}, which can't move with it.`;
+  const [them, theyAre] = live.length === 1 ? ["it", "it is"] : ["them", "they are"];
+  const remove = `or delete ${them} and wait until ${theyAre} purged, 7 days later`;
+  if (live.length === apps.length) return `${owns} Give ${them} to another project, ${remove}, then move the project.`;
+  const parts = [owns];
+  if (live.length > 0) parts.push(`Give ${live.join(", ")} to another project, ${remove}.`);
+  for (const name of apps) {
+    const at = purgeAfter.get(name);
+    if (at === undefined) continue;
+    parts.push(
+      `${name} is scheduled for deletion and blocks the move until it is purged, on or after ${formatAbsoluteTime(at)}, unless you give it to another project.`,
+    );
+  }
+  return `${parts.join(" ")} Then move the project.`;
+}
+
+/** Why a move that was aborted did not happen, from the detail the server recorded. */
+export function abortedSentence(detail: string): string {
+  if (!detail) return "The project was not moved. Nothing changed.";
+  // The move's last check records the refusal's code, not a sentence.
+  if (detail === "owns_hosted_app") return "The project was not moved: it owns an app, which can't move with it. Nothing changed.";
+  return `The project was not moved: ${detail}`;
 }
 
 /**

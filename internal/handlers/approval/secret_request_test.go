@@ -14,6 +14,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/reliant-labs/forge/pkg/testkit"
+
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/auth"
@@ -66,8 +67,8 @@ func secretCardService(t *testing.T, withReconciler bool) (*Service, *db.TestDB,
 	rec := &fakeReconciler{repo: repo}
 	deps := Deps{
 		Logger: testkit.DiscardLogger(), Config: &config.Config{},
-		Repo: rowreads.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()),
-		Signals: &MockSignaler{}, Connections: &MockProposalConnections{},
+		Repo: rowreads.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Deliveries: store.NewApprovalDecisionDeliveryExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()),
+		Signals: &MockSignaler{RefuseWhileHeldFunc: func(context.Context, string) error { return nil }}, Connections: &MockProposalConnections{},
 	}
 	if withReconciler {
 		deps.SecretRequests = rec

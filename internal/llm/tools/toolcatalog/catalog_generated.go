@@ -4876,6 +4876,7 @@ var generatedToolParams = map[string]ToolParams{
 	},
 	"link_work_task": {
 		Bindable: map[string]struct{}{
+			"goal":           {},
 			"kind":           {},
 			"ref":            {},
 			"remove_link_id": {},
@@ -5145,11 +5146,14 @@ var generatedToolParams = map[string]ToolParams{
 	},
 	"list_work_goals": {
 		Bindable: map[string]struct{}{
-			"goal":           {},
-			"include_closed": {},
-			"page_size":      {},
-			"page_token":     {},
-			"tag":            {},
+			"comment_id":         {},
+			"comment_page_token": {},
+			"goal":               {},
+			"include_closed":     {},
+			"page_size":          {},
+			"page_token":         {},
+			"tag":                {},
+			"text_offset":        {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -5212,6 +5216,29 @@ var generatedToolParams = map[string]ToolParams{
 			"reserved_min_priority": {},
 			"reserved_slots":        {},
 			"selector":              {},
+		},
+		Unbindable: map[string]string{},
+	},
+	"manage_status_notice": {
+		Bindable: map[string]struct{}{
+			"action":            {},
+			"body":              {},
+			"component_ids":     {},
+			"ends_at":           {},
+			"environment":       {},
+			"expected_revision": {},
+			"impact":            {},
+			"incident_id":       {},
+			"incidents_page":    {},
+			"include_past":      {},
+			"maintenance_id":    {},
+			"maintenance_page":  {},
+			"silence_alerts":    {},
+			"started_at":        {},
+			"starts_at":         {},
+			"status":            {},
+			"title":             {},
+			"update_id":         {},
 		},
 		Unbindable: map[string]string{},
 	},
@@ -6225,7 +6252,7 @@ var generatedToolParams = map[string]ToolParams{
 }
 
 // generatedKnownTags is the public tool-tag vocabulary, projected from the
-// registry's TagDescriptions less its feature-gated tags.
+// registry's TagDescriptions less those no surface without a caller names.
 var generatedKnownTags = []string{
 	"analysis",
 	"coding:core",
@@ -6243,6 +6270,7 @@ var generatedKnownTags = []string{
 	"search",
 	"shell",
 	"web",
+	"work",
 	"workflow",
 }
 
@@ -6564,9 +6592,14 @@ var generatedFeatureGated = map[string]string{
 	"wait_for":                                                   "wait",
 }
 
-// generatedFeatureGatedTags are the tags every carrier of which is
-// feature-gated (tools.FeatureGatedTags).
+// generatedPublicFeatures are the features every org is offered
+// (featuregate.Public).
+var generatedPublicFeatures = []string{
+	"work",
+}
+
+// generatedFeatureGatedTags are the tags a surface that knows no caller
+// never names (tools.FeatureGatedTags).
 var generatedFeatureGatedTags = []string{
 	"gtm",
-	"work",
 }

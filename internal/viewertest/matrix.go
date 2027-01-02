@@ -41,8 +41,9 @@ func (v Viewer) String() string {
 // (authz.WithViewerReads, internal/authz shareGuard.viewerReadSites); every
 // other rpc gives a viewer exactly what it gives an outsider.
 //
-// The rows hold however the chat is shared: on its own, or following its
-// project (Fixture.FollowProject).
+// The rows hold however the chat is shared: on its own, following its
+// project (Fixture.FollowProject), or following a private project the viewer
+// is named on (Fixture.NameViewer, which RunService asks every row under too).
 var Matrix = map[string]Viewer{
 	// The transcript, its run and its plan: the read-only chat.
 	"reliant.v1.ChatService/GetChat":               Answered,
@@ -233,6 +234,8 @@ var Matrix = map[string]Viewer{
 	"reliant.v1.ProjectService/RecloneProjectOnDaemon":    AsOutsider,
 	"reliant.v1.ProjectService/RemoveProjectFromDaemon":   AsOutsider,
 	"reliant.v1.ProjectService/SaveProjectPrompts":        AsOutsider,
+	// An app is moved only into a project of the caller's own.
+	"reliant.v1.ProjectService/SetAppProject": AsOutsider,
 	// Tags are the owner's to set (and an org admin's on a shared project);
 	// a viewer of a shared project is NOT_FOUND.
 	"reliant.v1.ProjectService/SetProjectTags":                 AsOutsider,

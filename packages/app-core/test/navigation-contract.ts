@@ -18,14 +18,14 @@ const path: readonly Field[] = ["path"];
 const none: readonly Field[] = [];
 
 // What each client takes from the definition today. A new destination does not
-// typecheck until both say. Native's empty and path-only entries are what #7187
-// adds: its tab bar, Product analytics' screen and Help.
+// typecheck until both say. Native's tab names, Product analytics heading and
+// Help are on its four-tab shell (reliant-labs/control-plane#7187).
 const presents = {
-  agents: { web: label, native: none },
-  observe: { web: label, native: none },
-  insights: { web: label, native: none },
+  agents: { web: label, native: label },
+  observe: { web: label, native: label },
+  insights: { web: label, native: label },
   // Web's footer holds Settings and Help directly.
-  more: { web: none, native: none },
+  more: { web: none, native: label },
   chats: { web: both, native: both },
   inbox: { web: both, native: both },
   runs: { web: both, native: both },
@@ -34,9 +34,9 @@ const presents = {
   releases: { web: both, native: both },
   vulnerabilities: { web: both, native: both },
   "test-runs": { web: both, native: both },
-  analytics: { web: both, native: path },
+  analytics: { web: both, native: both },
   settings: { web: both, native: both },
-  help: { web: label, native: none },
+  help: { web: label, native: label },
 } satisfies Record<ContractId, Record<NavigationClient, readonly Field[]>>;
 
 const markLabel = (id: string) => `«${id}»`;

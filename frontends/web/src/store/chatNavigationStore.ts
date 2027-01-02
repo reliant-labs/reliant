@@ -33,6 +33,7 @@ import { idsOfScope } from "../lib/urlState/shellScope";
 import { oneProjectOf, shellScopeNow, useShellScopeStore } from "../lib/urlState/shellScopeStore";
 import { create } from "zustand";
 import { ChatState } from "../gen/reliant/v1/chat_pb";
+import { activityNeedsAttention } from "@reliantlabs/app-core/chat-visibility";
 import { isWorkspaceClosed, workspaceOfChat } from "../lib/chatWorkspace";
 import { logger } from "../lib/logger";
 import { useWorkspaceStateStore } from "./workspaceStateStore";
@@ -53,24 +54,10 @@ import { DEFAULT_SIDEBAR_PROJECT_PREFS, sidebarProjectPrefsFor } from "../lib/si
 import { sortChats } from "../lib/chatListOrder";
 import { effectiveMachineFilter, filterChatsByMachine, machineResolver } from "../lib/sidebarMachineFilter";
 
-/**
- * Whether a chat is blocked on the user.
- *
- * Three ways a chat can want you, and they are deliberately treated alike by
- * the triage shortcut and the sidebar's "Needs Attention" sort: it is waiting
- * on a question or approval you can answer, it failed and needs a decision, or
- * it has said something you have not read. Agents still running elsewhere in
- * the chat (Chat.working_threads) do not change it: a chat that needs your
- * input needs it whatever else is going on. Kept in one place so the shortcut
- * and the list can never disagree about what is waiting.
- */
-export function activityNeedsAttention(activity: ChatActivity, unread: boolean): boolean {
-  return (
-    activity === ChatActivity.AWAITING_INPUT ||
-    activity === ChatActivity.ERROR ||
-    unread
-  );
-}
+// The rule itself is shared with native (app-core). The sidebar's "Needs
+// Attention" sort and the triage shortcut both read it, so they cannot disagree
+// about what is waiting.
+export { activityNeedsAttention };
 
 export function chatNeedsAttention(
   chat: Chat,

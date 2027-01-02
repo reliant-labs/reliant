@@ -8,12 +8,19 @@
  */
 
 import { useEffect, useMemo } from "react";
+import { Code, ConnectError } from "@connectrpc/connect";
 
 import { useMembers } from "@/components/Settings/cloud/members/useMembers";
 import type { ChatMemberRole } from "@/gen/reliant/v1/sharing_pb";
-import { useListChatMembers, useRemoveChatMember, useSetChatMember } from "@/hooks/sharing-service-hooks_gen";
+import {
+  useListChatMembers,
+  useListChatsGrantedToMe,
+  useRemoveChatMember,
+  useSetChatMember,
+} from "@/hooks/sharing-service-hooks_gen";
 import type { OrgMember } from "@/services/controlPlane/members";
 import { hasControlPlane } from "@/services/controlPlane/config";
+import { shouldRetryQuery } from "@/lib/queryRetry";
 
 /**
  * ListChatMembers for `chatId`, read only for a chat of an org (a chat with
@@ -33,6 +40,29 @@ export function useChatMembers(chatId: string | null | undefined, orgId: string 
       retry: false,
     },
   );
+}
+
+/**
+ * The chats of `orgId` the person was invited to (ListChatsGrantedToMe), most
+ * recently active first: empty for a server without the rpc, one with
+ * invitations off, and a person no longer in the org. Nothing announces a new
+ * invitation, so a refocus re-reads it.
+ */
+export function useChatsGrantedToMe(orgId: string | null) {
+  const query = useListChatsGrantedToMe(
+    { orgId: orgId ?? undefined },
+    {
+      enabled: hasControlPlane && !!orgId,
+      refetchOnWindowFocus: true,
+      retry: (failures, error) => !isRefusal(error) && shouldRetryQuery(failures, error),
+    },
+  );
+  // A refusal is an answer: what an earlier read listed is not shown after it.
+  return isRefusal(query.error) ? [] : (query.data?.chats ?? []);
+}
+
+function isRefusal(error: unknown): boolean {
+  return error instanceof ConnectError && (error.code === Code.Unimplemented || error.code === Code.PermissionDenied);
 }
 
 /**

@@ -48,7 +48,7 @@ func (s *Service) ListProjects(
 
 	protoProjects := make([]*reliantv1.Project, len(projects))
 	for i, p := range projects {
-		protoProjects[i] = projectToProto(p)
+		protoProjects[i] = s.projectToProto(p)
 	}
 
 	return connect.NewResponse(&reliantv1.ListProjectsResponse{

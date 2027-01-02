@@ -168,7 +168,7 @@ upload_run; echo "rc=$?"
 // this list with it.
 var gateLanes = map[string][]string{
 	// scripts/release-gate.sh: its none lanes (none_lane) and test lanes.
-	"release": {"build", "docs", "e2e", "frontend", "generate", "integration", "lint", "npm", "test-electron", "unit", "vet", "webbuild"},
+	"release": {"build", "docs", "e2e", "frontend", "generate", "integration", "lint", "npm", "test-electron", "test-mobile", "unit", "vet", "webbuild"},
 	// scripts/merge-gate.sh: its phases (phase_lane) and the test phase's
 	// lanes (tools/test-affected run -capture).
 	"merge": {"build", "docs", "generate", "golangci", "lint", "migorder", "migsafety", "pgtest", "plan", "pnpm", "prewarm", "projectlint", "proto", "short", "testbuild", "typecheck", "web-affected", "webbuild"},

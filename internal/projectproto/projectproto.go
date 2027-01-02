@@ -65,6 +65,12 @@ func Project(p *core.Project) *reliantv1.Project {
 	return proto
 }
 
+// NewChatsCanFollow is Project.new_chats_can_follow as p's owner reads it:
+// allowed (chat_follow.enabled) and p shared with its org.
+func NewChatsCanFollow(allowed bool, p *core.Project) bool {
+	return allowed && !p.SystemGeneralChat && p.DeleteAfter == nil && authz.ProjectVisibility(p) == core.VisibilityOrg
+}
+
 // ForViewer reshapes out, a project as its owner reads it, for a viewer: it
 // leaves out path (where the checkout lives on the owner's machine; a home
 // directory names its owner) and sets viewer_access. remote_url stays: it is
@@ -75,5 +81,6 @@ func ForViewer(out *reliantv1.Project) *reliantv1.Project {
 	}
 	out.ViewerAccess = true
 	out.Path = ""
+	out.NewChatsCanFollow = false
 	return out
 }

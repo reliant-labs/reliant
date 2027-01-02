@@ -400,7 +400,7 @@ func TestSystemPromptWorkingDirectory_IsTheThreadWorktree(t *testing.T) {
 	t.Parallel()
 
 	activity := &CallLLMActivity{}
-	prompts := activity.getSystemPrompts(nil, "/main/checkout", "/wt/feature-x", nil, nil, nil, true)
+	prompts := activity.getSystemPrompts(nil, "/main/checkout", "/wt/feature-x", nil, nil, nil, true, false)
 	joined := strings.Join(prompts, "\n")
 	assert.Contains(t, joined, "/wt/feature-x")
 	assert.NotContains(t, joined, "/main/checkout")
@@ -414,12 +414,12 @@ func TestSystemPrompt_WorktreeLineFollowsReachability(t *testing.T) {
 	activity := &CallLLMActivity{}
 	const line = "create a worktree with the worktree tool"
 	// The line steers; it does not forbid, and the user's own memory wins.
-	steer := strings.Join(activity.getSystemPrompts(nil, "/p", "", nil, nil, nil, true), "\n")
+	steer := strings.Join(activity.getSystemPrompts(nil, "/p", "", nil, nil, nil, true, false), "\n")
 	assert.Contains(t, steer, "prefer to "+line)
 	assert.Contains(t, steer, "memory says where worktrees go, follow that instead")
 	assert.NotContains(t, steer, "never `git worktree add`")
-	with := strings.Join(activity.getSystemPrompts(nil, "/p", "", nil, nil, nil, true), "\n")
-	without := strings.Join(activity.getSystemPrompts(nil, "/p", "", nil, nil, nil, false), "\n")
+	with := strings.Join(activity.getSystemPrompts(nil, "/p", "", nil, nil, nil, true, false), "\n")
+	without := strings.Join(activity.getSystemPrompts(nil, "/p", "", nil, nil, nil, false, false), "\n")
 	assert.Contains(t, with, line)
 	assert.NotContains(t, without, line)
 }

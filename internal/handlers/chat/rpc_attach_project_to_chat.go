@@ -8,6 +8,7 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/logging"
 )
 
@@ -29,6 +30,7 @@ func (s *Service) AttachProjectToChat(
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get chat"))
 	}
+	becamePrivate := false
 	if projectID != chat.ProjectID {
 		primary, err := s.ownedProject(ctx, userID, chat.ProjectID)
 		if err != nil {
@@ -39,11 +41,20 @@ func (s *Service) AttachProjectToChat(
 		}); err != nil {
 			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to attach the project to the chat"))
 		}
+		// A chat that follows its project becomes private when a project that
+		// is not shared is attached (store.AttachChatProject).
+		if authz.ChatFollowsProject(chat) {
+			after, err := s.getChatForUser(ctx, chat.ID, userID)
+			if err != nil {
+				return nil, svcerr.WrapOr(err, svcerr.Internal("failed to reload chat"))
+			}
+			becamePrivate = !authz.ChatFollowsProject(after)
+		}
 		logging.InfoContext(ctx, "[AttachProjectToChat] attached a project to a chat", "chatID", chat.ID, "projectID", projectID)
 	}
 	projects, err := s.chatProjects(ctx, userID, chat)
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&pb.AttachProjectToChatResponse{Projects: projects}), nil
+	return connect.NewResponse(&pb.AttachProjectToChatResponse{Projects: projects, BecamePrivate: becamePrivate}), nil
 }

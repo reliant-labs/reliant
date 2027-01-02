@@ -30,6 +30,7 @@ import (
 	"go.temporal.io/sdk/temporal"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chathold"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -156,6 +157,8 @@ type Reconciler struct {
 	queued atomic.Pointer[queuedDeliveryHolder]
 	// owedAnswers sends recorded answers still owed (SetOwedAnswers).
 	owedAnswers atomic.Pointer[owedAnswersHolder]
+	// owedDecisions sends saved decisions still owed (SetOwedDecisions).
+	owedDecisions atomic.Pointer[owedDecisionsHolder]
 
 	// continueMu guards autoContinues: per chat, when the reconciler started
 	// a run to carry on after ending one (continueAfterEnd). In memory for
@@ -417,6 +420,11 @@ const (
 
 	silentTimeoutContinuedSummary = "This run ran past its time limit and was restarted from your last message — nothing you sent was lost."
 	silentTimeoutSummary          = "This run ran past its time limit and was stopped. Send a message to continue from where it left off."
+
+	// The same in a held chat, where a message would be refused now, with the
+	// reason.
+	silentTerminationHeldSummary = "This run was stopped before it finished. This chat is on hold; once that has ended, its owner can continue it from where it left off."
+	silentTimeoutHeldSummary     = "This run ran past its time limit and was stopped. This chat is on hold; once that has ended, its owner can continue it from where it left off."
 )
 
 // ReconcilerConfig contains configuration for the Reconciler
@@ -3105,6 +3113,9 @@ func (r *Reconciler) ReconcileRunningWorkflows(ctx context.Context) (reconciled 
 	if repairErr := r.sweepOwedAnswers(ctx); repairErr != nil {
 		errors = append(errors, repairErr)
 	}
+	if repairErr := r.sweepOwedDecisions(ctx); repairErr != nil {
+		errors = append(errors, repairErr)
+	}
 	// Before the mailbox sweep: a message queued for a machine that is back
 	// gets its run (and its thread revived) here, so the sweep below finds
 	// the thread live rather than orphaned.
@@ -3276,7 +3287,8 @@ func (r *Reconciler) addWorkflowErrorMessage(ctx context.Context, wf *db.Workflo
 // user's message (continueAfterEnd), so the summary does not ask them to send
 // it again.
 func (r *Reconciler) emitSilentTerminationError(ctx context.Context, wf *db.Workflow, end silentEnd, continued bool) {
-	summary := end.userSummary(continued)
+	held := chathold.Held(chathold.Check(ctx, r.workflows, wf.ChatID))
+	summary := end.userSummary(continued, held)
 	message := summary
 	if end.closeStatus == enums.WORKFLOW_EXECUTION_STATUS_FAILED && end.reason != "" {
 		// Only a run that failed on its own carries a cause worth showing:
@@ -3333,14 +3345,19 @@ func (e silentEnd) err() error {
 
 // userSummary is the chat copy for this end: plain language, what happened
 // and what happens next, never Temporal's reason.
-func (e silentEnd) userSummary(continued bool) string {
+func (e silentEnd) userSummary(continued, held bool) string {
+	timedOut := e.closeStatus == enums.WORKFLOW_EXECUTION_STATUS_TIMED_OUT
 	switch {
-	case e.closeStatus == enums.WORKFLOW_EXECUTION_STATUS_TIMED_OUT && continued:
+	case timedOut && continued:
 		return silentTimeoutContinuedSummary
-	case e.closeStatus == enums.WORKFLOW_EXECUTION_STATUS_TIMED_OUT:
+	case timedOut && held:
+		return silentTimeoutHeldSummary
+	case timedOut:
 		return silentTimeoutSummary
 	case continued:
 		return silentTerminationContinuedSummary
+	case held:
+		return silentTerminationHeldSummary
 	default:
 		return silentTerminationSummary
 	}

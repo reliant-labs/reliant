@@ -23,9 +23,11 @@ import (
 	"go.temporal.io/sdk/client"
 	"google.golang.org/protobuf/types/known/structpb"
 
+	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
+	"github.com/reliant-labs/reliant/internal/chathold"
 	"github.com/reliant-labs/reliant/internal/chatselection"
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -78,6 +80,9 @@ type Launcher struct {
 	threads        ThreadCreator
 	taskQueue      TaskQueue
 	pinner         ChatPinner
+	// chatFollow and follow are Deps.ChatFollow and Deps.Follow.
+	chatFollow *configv1.ChatFollowConfig
+	follow     ProjectFollowLocks
 	// sources reads an org-accounts-only launch's sources
 	// (checkOrgAccountsOnly); nil is drivers.LookupAvailableDrivers.
 	sources orgSources
@@ -158,6 +163,8 @@ func New(deps Deps) *Launcher {
 		threads:        deps.Threads,
 		taskQueue:      deps.TaskQueue,
 		pinner:         deps.Pinner,
+		chatFollow:     deps.ChatFollow,
+		follow:         deps.Follow,
 		titleStarts:    &sync.WaitGroup{},
 	}
 }
@@ -299,6 +306,38 @@ func (l *Launcher) launch(ctx context.Context, ev Event, spec Spec) (*Result, er
 		return l.launchPending(ctx, ev, spec, seed)
 	}
 	return l.launchNew(ctx, ev, spec, seed)
+}
+
+// newChatVisibility is who the new chat is stored to be read by
+// (authz.NewChatVisibility). It runs in the launch transaction: the projects'
+// rows stay locked until the chat commits.
+func (l *Launcher) newChatVisibility(ctx context.Context, ev Event, spec Spec, chat *core.Chat) (core.Visibility, error) {
+	// The switch is asked here too, so that while it is off a start takes no
+	// project lock.
+	if !spec.FollowProject || l.follow == nil || !l.chatFollow.GetEnabled() {
+		return core.VisibilityPrivate, nil
+	}
+	ids := []string{chat.ProjectID}
+	for _, id := range spec.AttachedProjectIDs {
+		if id != "" {
+			ids = append(ids, id)
+		}
+	}
+	projects, err := l.follow.LockSharedProjects(ctx, ids)
+	if err != nil {
+		return core.VisibilityPrivate, err
+	}
+	return authz.NewChatVisibility(ctx, authz.NewChat{
+		Allowed:       l.chatFollow.GetEnabled(),
+		Requested:     spec.FollowProject,
+		OrdinaryStart: ev.Kind == core.TriggerEventKindChatStart,
+		General:       chat.GeneralChat,
+		EndUserID:     chat.EndUserID,
+		EngineAppID:   chat.EngineAppID,
+		OrgID:         chat.OrgID,
+		ProjectIDs:    ids,
+		Projects:      projects,
+	}), nil
 }
 
 // paramsWithMode folds Spec.Mode into the workflow params, where the runtime
@@ -710,6 +749,16 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 				return errEndUserDeleted
 			}
 		}
+		// Private unless the start asked otherwise and authz agrees, decided
+		// here so no project stops being shared before the chat is committed.
+		visibility, err := l.newChatVisibility(txCtx, ev, spec, chat)
+		if err != nil {
+			return err
+		}
+		chat.Visibility, chat.SharedAt = visibility, nil
+		if visibility != core.VisibilityPrivate {
+			chat.SharedAt = &now
+		}
 		if err := l.repo.CreateChat(txCtx, chat); err != nil {
 			return fmt.Errorf("failed to create chat: %w", err)
 		}
@@ -864,6 +913,11 @@ func (l *Launcher) launchPending(ctx context.Context, ev Event, spec Spec, seed 
 		return nil, &InternalError{Reason: "failed to check workflow status", Err: err}
 	}
 	pending := root.Status == db.Pending()
+	if pending {
+		if err := chathold.Check(ctx, l.workflows, chat.ID); err != nil {
+			return nil, err
+		}
+	}
 
 	if ev.DedupeKey == "" && isAttendedStartKind(ev.Kind) {
 		ev.DedupeKey = chat.ID

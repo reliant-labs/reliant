@@ -100,7 +100,7 @@ it("retires unapplied text when the mounted settings scope or schema changes", a
   }
 });
 
-it("opens current settings in one tap and updates their values", async () => {
+it("keeps mode and model in the chat options menu, not under the message box", async () => {
   const change = jest.fn();
   const props = {
     chat: {
@@ -119,11 +119,16 @@ it("opens current settings in one tap and updates their values", async () => {
   await act(async () => {
     tree = create(<ComposerOptions {...props} />);
   });
-  expect(tree.root.findByProps({ accessibilityLabel: "Model: model-a" })).toBeTruthy();
-  await act(async () =>
-    tree.root.findByProps({ accessibilityLabel: "Mode: Manual" }).props.onPress(),
-  );
+  const press = (label: string) =>
+    act(async () => tree.root.findByProps({ accessibilityLabel: label }).props.onPress());
+  const buttons = tree.root.findAll((node) => node.props.accessibilityRole === "button");
+  expect([...new Set(buttons.map((node) => node.props.accessibilityLabel))]).toEqual([
+    "Chat options",
+  ]);
+  await press("Chat options");
   expect(tree.root.findByType(Modal).props.visible).toBe(true);
+  expect(tree.root.findByProps({ accessibilityLabel: "Model, model-a" })).toBeTruthy();
+  await press("Mode, Manual");
   const radios = () =>
     tree.root.findAll(
       (node) => node.props.accessibilityRole === "radio" && node.props.disabled !== undefined,
@@ -132,13 +137,10 @@ it("opens current settings in one tap and updates their values", async () => {
   await act(async () => radios()[2].props.onPress());
   expect(change).toHaveBeenCalledWith({ mode: "plan" }, {}, false);
   await act(async () => tree.update(<ComposerOptions {...props} params={{ mode: "plan" }} />));
-  expect(tree.root.findByProps({ accessibilityLabel: "Mode: Plan" })).toBeTruthy();
-  await act(async () =>
-    tree.root.findByProps({ accessibilityLabel: "Model: model-a" }).props.onPress(),
-  );
+  expect(tree.root.findByProps({ accessibilityLabel: "Mode, Plan" })).toBeTruthy();
+  await press("Model, model-a");
   expect(radios()).toHaveLength(1);
   await act(async () => tree.update(<ComposerOptions {...props} canConfigure={false} />));
-  expect(tree.root.findAllByProps({ accessibilityLabel: "Mode: Manual" })).toHaveLength(0);
   expect(tree.root.findAllByType(Modal)).toHaveLength(0);
   act(() => tree.unmount());
 });
@@ -165,7 +167,10 @@ it("shows a server-known model name when selector has extra settings", async () 
       />,
     );
   });
-  expect(tree.root.findByProps({ accessibilityLabel: "Model: Human model" })).toBeTruthy();
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Chat options" }).props.onPress(),
+  );
+  expect(tree.root.findByProps({ accessibilityLabel: "Model, Human model" })).toBeTruthy();
   act(() => tree.unmount());
   mockModelsQuery = { data: { models: [{ id: "model-a" }] } };
 });

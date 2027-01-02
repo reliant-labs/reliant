@@ -35,6 +35,25 @@ func SharedChatsQuery(db orm.Context, f core.SharedChatFilters) string {
 	return q.String()
 }
 
+// GrantedChatsQuery is the statement ListChatsGrantedTo runs, its values written in.
+func GrantedChatsQuery(db orm.Context, f core.GrantedChatFilters) string {
+	q := db.Bun().NewSelect().Model((*ChatsWithActivity)(nil))
+	for _, opt := range grantedChatsOptions(f) {
+		opt(q)
+	}
+	return q.String()
+}
+
+// SharedProjectsQuery is the shape of the statement ListSharedProjects runs,
+// its values written in.
+func SharedProjectsQuery(db orm.Context, f core.SharedProjectFilters) string {
+	q := db.Bun().NewSelect().Model((*Project)(nil))
+	for _, opt := range sharedProjectsOptions(f) {
+		opt(q)
+	}
+	return q.String()
+}
+
 // ListRunsQuery is the statement ListRuns runs.
 func ListRunsQuery(db orm.Context, filters core.RunListFilters) *bun.SelectQuery {
 	return listRunsQuery(db, filters)

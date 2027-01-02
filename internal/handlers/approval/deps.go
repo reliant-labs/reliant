@@ -5,8 +5,10 @@ package approval
 
 import (
 	"context"
+	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
+
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -52,6 +54,23 @@ type Chats interface {
 // signal still lands. *workflow.PauseService implements it.
 type Signaler interface {
 	SignalWithRecovery(ctx context.Context, workflowID, signalName string, signalData interface{}, inputUpdate map[string]interface{}) error
+	// RefuseWhileHeld refuses while the chat is held, asked before a decision
+	// is saved that could then not be delivered.
+	RefuseWhileHeld(ctx context.Context, chatID string) error
+	// SignalOpenRun signals a run that is still open and reports whether it
+	// was; it resets none.
+	SignalOpenRun(ctx context.Context, workflowID, signalName string, signalData interface{}) (bool, error)
+}
+
+// DecisionDeliveries keeps which saved decisions are still to be sent to their
+// runs (decision_delivery.go). store.ApprovalDecisionDeliveryExtStore satisfies
+// it.
+type DecisionDeliveries interface {
+	// OweDecisionDelivery joins RunTx's transaction, so a decision and its
+	// debt are saved together.
+	OweDecisionDelivery(ctx context.Context, id string, due time.Time) error
+	SettleDecisionDelivery(ctx context.Context, id string) error
+	ClaimDueDecisionDeliveries(ctx context.Context, now time.Time, limit int) ([]*core.Approval, error)
 }
 
 // ProposalConnections reads the connection a person made to approve a

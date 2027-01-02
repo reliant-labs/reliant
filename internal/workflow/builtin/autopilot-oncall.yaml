@@ -495,6 +495,8 @@ nodes:
         labels: "{{ has(nodes.issue_labels) ? nodes.issue_labels.names.join(',') : '' }}"
         issue: "{{ has(nodes.created) && has(nodes.created.data) ? nodes.created.data.number : 0 }}"
         status: "{{ has(nodes.kept) ? 'kept' : has(nodes.publish) ? 'published' : (has(nodes.lease) ? 'lease_' + nodes.lease.status : 'filed') }}"
+        # Whether an investigation ran and gave a result: not for an alert only chosen for one.
+        investigated: "{{ has(nodes.agent) && has(nodes.agent.response) && nodes.agent.response != null }}"
         # An alert that was not filed: what the results notice says of it. '' while nothing was found.
         finding: >-
           {{ has(nodes.kept_report) && has(nodes.agent) && has(nodes.agent.response) && nodes.agent.response != null
@@ -1267,13 +1269,13 @@ nodes:
           type: save_message
           args:
             role: assistant
-            content: "{{ iter.item.name }} ({{ iter.item.fp }}): filed {{ iter.item.repo }}#{{ nodes.?created.?data.?number.orValue(0) }}{{ has(nodes.publish) ? ' and investigated' : '' }}{{ has(nodes.arm_stop) && has(nodes.arm_stop.data) && nodes.arm_stop.data.?status.orValue('') == 'stopped' ? '; stopped change ' + untrustedText(string(nodes.arm_stop.data.?change_key.orValue('')), 64) : '' }}{{ has(nodes.arm_stop) && !(nodes.arm_stop.?data.?status.orValue('') in ['stopped', 'refused']) ? '; could NOT stop change ' + untrustedText(string(nodes.?ai_pick.?arm.?key.orValue('?')), 64) + ', a person has to check it and stop it' : '' }}."
+            content: "{{ iter.item.name }} ({{ iter.item.fp }}): filed {{ iter.item.repo }}#{{ nodes.?created.?data.?number.orValue(0) }}{{ has(nodes.agent) ? (has(nodes.agent.response) && nodes.agent.response != null ? ' and investigated' : ', but its investigation did not finish') : '' }}{{ has(nodes.arm_stop) && has(nodes.arm_stop.data) && nodes.arm_stop.data.?status.orValue('') == 'stopped' ? '; stopped change ' + untrustedText(string(nodes.arm_stop.data.?change_key.orValue('')), 64) : '' }}{{ has(nodes.arm_stop) && !(nodes.arm_stop.?data.?status.orValue('') in ['stopped', 'refused']) ? '; could NOT stop change ' + untrustedText(string(nodes.?ai_pick.?arm.?key.orValue('?')), 64) + ', a person has to check it and stop it' : '' }}."
 
         - id: kept
           type: save_message
           args:
             role: assistant
-            content: "{{ iter.item.name }} ({{ iter.item.fp }}): {{ has(nodes.kept_report) ? 'investigated; the report is in this run' : 'not investigated; the alert is in this run' }}, not on GitHub."
+            content: "{{ iter.item.name }} ({{ iter.item.fp }}): {{ has(nodes.agent) ? (has(nodes.agent.response) && nodes.agent.response != null ? 'investigated; the report is in this run' : 'its investigation did not finish; the alert is in this run') : 'not investigated; the alert is in this run' }}, not on GitHub."
 
       edges:
         - from: place
@@ -1473,7 +1475,7 @@ nodes:
     type: save_message
     args:
       role: assistant
-      content: "on-call done: {{ size(nodes.plan.alerts) }} alert(s); {{ size(nodes.fresh.new) }} new ({{ size(nodes.capped.to_investigate) }} investigated).{{ cel.bind(kept, nodes.placed.alerts.filter(a, a.why != '').map(a, a.why).distinct(), size(kept) > 0 ? ' Not filed on GitHub: ' + kept.join('; ') + '.' : '') }}"
+      content: "on-call done: {{ size(nodes.plan.alerts) }} alert(s); {{ size(nodes.fresh.new) }} new ({{ size(nodes.fresh.new.filter(a, a.fp in nodes.file._results && nodes.file._results[a.fp].?investigated.orValue(false) == true)) }} investigated).{{ cel.bind(kept, nodes.placed.alerts.filter(a, a.why != '').map(a, a.why).distinct(), size(kept) > 0 ? ' Not filed on GitHub: ' + kept.join('; ') + '.' : '') }}"
 
   - id: ended_failed
     type: save_message
