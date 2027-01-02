@@ -43,7 +43,7 @@
   },
   "dependencies": {
     "@opentelemetry/api": "^1.10.0",
-    "@reliantlabs/forge-web-runtime": "^0.14.16",
+    "@reliantlabs/forge-web-runtime": "^0.14.17",
     "dotenv": "^17.4.2",
     "electron-log": "^5.5.0",
     "electron-updater": "^6.8.11",
