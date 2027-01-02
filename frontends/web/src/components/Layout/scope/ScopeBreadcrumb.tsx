@@ -1,16 +1,16 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * THE BREADCRUMB ZOOM BAR (project groups, owner 2026-11-29; mockups-nav
+ * THE BREADCRUMB ZOOM BAR (folders, owner 2026-11-29; mockups-nav
  * nav-zoom-A.png, nav-zoom-A-service-level.png): the levels the shell is at,
  * at the top of the content, each one a way to move.
  *
- *   All projects / Platform ⌄ / Project ⌄                 a group (or a tag)
+ *   All projects / Platform ⌄ / Project ⌄                 a folder (or a tag)
  *   All projects / Platform / control-plane ⌄ / Service ⌄ one project in it
  *   All projects / Platform / control-plane / admin-server ⌄   one service
  *
- * The deepest level is a dropdown of its siblings (the other groups and tags;
- * the group's other projects; the project's other services); the levels above
+ * The deepest level is a dropdown of its siblings (the other folders and tags;
+ * the folder's other projects; the project's other services); the levels above
  * it are links up. A placeholder after it ("Project", "Service") zooms in:
  * its menu lists what is below, a project's services one › away. Without a
  * lens the trail is All projects / <project> / <service>, and several chosen
@@ -21,18 +21,19 @@
  *
  * At phone width only the current level keeps its name: the levels above it
  * are their icons (named for assistive technology), and the placeholders and
- * the page's trail go. Inside a group or tag All projects goes too: the
- * group's icon leads up to it. The nav's drawer lists what a placeholder does
+ * the page's trail go. Inside a folder or tag All projects goes too: the
+ * folder's icon leads up to it. The nav's drawer lists what a placeholder does
  * (ScopeNavSection), and the page carries its own title.
  */
 
 import React, { useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, ChevronRight, LayoutGrid, Pencil, Search, Server } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, LayoutGrid, Pencil, Search, Server, Users } from "lucide-react";
 
 import Link from "@/components/forge-ui/link";
 import Popover from "@/components/forge-ui/popover";
+import { useFolderCreators } from "@/hooks/useFolderCreators";
 import { latestSearch } from "@/lib/chatRoute";
-import { resolveLens, tagRuleLabel } from "@/lib/projectGroups";
+import { resolveLens, tagRuleLabel, type ScopeGroup } from "@/lib/projectGroups";
 import { lensKey, type ScopeLens } from "@/lib/urlState/shellScope";
 import { cn } from "@/lib/utils";
 import type { ProjectCatalogRow } from "@/services/projects/catalog";
@@ -41,6 +42,8 @@ import type { ConsoleScopeBarProps } from "../../Forge/Console/consoleScopeBar";
 import { consolePath, type ConsolePage } from "../../Forge/Console/paths";
 import { appDisplayName } from "../../Forge/Sample/sampleApp";
 import { useSelectorCatalog } from "../../Projects/ProjectSelector";
+import { useShareProjectDialog } from "../../Sharing/ProjectShareState";
+import { canShareFolder } from "../../Sharing/shareTargets";
 import { ProjectMark, ProjectMarkScope } from "../ProjectMark";
 import { navigateWithLens, navigateWithShellScope } from "../shellScopeNav";
 import { rowForRef, scopeProjectsOf, sectionsAppOf, useScopeMarkPeers } from "../sidebar/shellProject";
@@ -48,6 +51,7 @@ import { openGroupEditor } from "./groupEditorStore";
 import { GroupMark, TagMark, TagText } from "./ScopeMarks";
 import { useScopeActions, useScopeGroups, useScopeNow } from "./scopeActions";
 import { useAppServices, type AppService } from "./useAppServices";
+import { useCanEditFolder } from "./useCanEditFolder";
 
 // ── The levels ──────────────────────────────────────────────────────────────
 
@@ -124,7 +128,7 @@ export function ScopeBreadcrumb({ app, page, crumbs, across, pathname }: Console
   // A workload's own crumbs ("Overview › api") are the levels already.
   const pageCrumbs = page.kind === "workload" || page.kind === "service" ? [] : crumbs;
   const actions = useScopeActions(pathname);
-  // Inside a group or tag there is one level more: at phone width All projects gives its room to the names.
+  // Inside a folder or tag there is one level more: at phone width All projects gives its room to the names.
   const inLens = levels.some((level) => level.kind === "lens" && !level.current);
   // The scope's projects, so a project's mark here is the one the nav draws (ProjectMark.tsx).
   const markPeers = useScopeMarkPeers();
@@ -180,7 +184,7 @@ function LevelSegment({ level, pathname, actions, inLens }: { level: ScopeLevel;
       );
     case "lens": {
       const resolved = resolveLens(level.lens, groups, scopeProjectsOf(full));
-      const label = resolved.name ?? (level.lens.kind === "group" ? "Group" : tagRuleLabel(level.lens.tags));
+      const label = resolved.name ?? (level.lens.kind === "group" ? "Folder" : tagRuleLabel(level.lens.tags));
       const mark = level.lens.kind === "group" ? <GroupMark className="size-4 rounded" /> : <TagMark className="size-4 rounded border-0" />;
       if (!level.current) {
         return (
@@ -190,11 +194,7 @@ function LevelSegment({ level, pathname, actions, inLens }: { level: ScopeLevel;
           </button>
         );
       }
-      return (
-        <CrumbMenu label={label} icon={mark} current testId="scope-crumb-lens" menuLabel="Switch group">
-          {(close) => <LensMenu current={level.lens} onClose={close} actions={actions} />}
-        </CrumbMenu>
-      );
+      return <FolderCrumb label={label} icon={mark} lens={level.lens} actions={actions} />;
     }
     case "pick-project":
       return (
@@ -244,6 +244,19 @@ function LevelSegment({ level, pathname, actions, inLens }: { level: ScopeLevel;
 }
 
 // ── A segment's menu ────────────────────────────────────────────────────────
+
+/** The folder on screen. Its menu closes as the Share dialog opens, so the dialog is mounted here. */
+function FolderCrumb({ label, icon, lens, actions }: { label: string; icon: React.ReactNode; lens: ScopeLens; actions: Actions }) {
+  const share = useShareProjectDialog();
+  return (
+    <>
+      <CrumbMenu label={label} icon={icon} current testId="scope-crumb-lens" menuLabel="Switch folder">
+        {(close) => <LensMenu current={lens} onClose={close} actions={actions} onShare={share.openFolderShare} />}
+      </CrumbMenu>
+      {share.dialog}
+    </>
+  );
+}
 
 function CrumbMenu({
   label,
@@ -300,24 +313,29 @@ function Kbd({ children }: { children: React.ReactNode }) {
 
 const OPTION = "flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2 text-left text-ui text-foreground hover:bg-foreground/5 focus:bg-foreground/5 focus:outline-none";
 
-/** The other groups and tags, to switch the lens; Edit group for one the viewer may edit. */
-function LensMenu({ current, onClose, actions }: { current: ScopeLens; onClose: () => void; actions: Actions }) {
+/** The other folders and tags, to switch the lens; Share, and Edit folder where the editor has something for the viewer. Two folders of one name show their creators. */
+function LensMenu({ current, onClose, actions, onShare }: { current: ScopeLens; onClose: () => void; actions: Actions; onShare: (group: ScopeGroup) => void }) {
   const { groups } = useScopeGroups();
   const currentKey = lensKey(current);
-  const editable = current.kind === "group" ? groups.find((g) => g.id === current.groupId && g.canEdit) : undefined;
+  const creators = useFolderCreators(groups);
+  const canEditFolder = useCanEditFolder();
+  const shown = current.kind === "group" ? groups.find((g) => g.id === current.groupId) : undefined;
+  const shareable = shown && canShareFolder(shown) ? shown : undefined;
+  const editable = shown && canEditFolder(shown) ? shown : undefined;
   const go = (lens: ScopeLens) => {
     onClose();
     actions.goLens(lens);
   };
   return (
     <div data-testid="scope-lens-menu">
-      <div role="listbox" aria-label="Groups" className="max-h-80 overflow-y-auto p-1">
+      <div role="listbox" aria-label="Folders" className="max-h-80 overflow-y-auto p-1">
         {groups.map((group) => {
           const key = lensKey({ kind: "group", groupId: group.id });
           return (
             <button key={group.id} type="button" role="option" aria-selected={key === currentKey} className={cn(OPTION, "h-9")} onClick={() => go({ kind: "group", groupId: group.id })}>
               <GroupMark className="size-5" />
               <span className="min-w-0 flex-1 truncate text-foreground">{group.name}</span>
+              {creators.has(group.id) ? <span className="max-w-[10rem] truncate text-meta text-muted-foreground">by {creators.get(group.id)}</span> : null}
               <span className="text-meta text-muted-foreground">{group.memberIds.length}</span>
               <Check className={cn("size-4 text-primary-ink", key !== currentKey && "invisible")} aria-hidden="true" />
             </button>
@@ -331,20 +349,36 @@ function LensMenu({ current, onClose, actions }: { current: ScopeLens; onClose: 
           </div>
         ) : null}
       </div>
-      {editable ? (
+      {shareable || editable ? (
         <div className="border-t border-border p-1">
-          <button
-            type="button"
-            className={cn(OPTION, "h-8 text-muted-foreground")}
-            onClick={() => {
-              onClose();
-              openGroupEditor({ mode: "edit", group: editable });
-            }}
-            data-testid="scope-crumb-edit-group"
-          >
-            <Pencil className="size-3.5" aria-hidden="true" />
-            Edit group
-          </button>
+          {shareable ? (
+            <button
+              type="button"
+              className={cn(OPTION, "h-8 text-muted-foreground")}
+              onClick={() => {
+                onClose();
+                onShare(shareable);
+              }}
+              data-testid="scope-crumb-share-group"
+            >
+              <Users className="size-3.5" aria-hidden="true" />
+              Share
+            </button>
+          ) : null}
+          {editable ? (
+            <button
+              type="button"
+              className={cn(OPTION, "h-8 text-muted-foreground")}
+              onClick={() => {
+                onClose();
+                openGroupEditor({ mode: "edit", group: editable });
+              }}
+              data-testid="scope-crumb-edit-group"
+            >
+              <Pencil className="size-3.5" aria-hidden="true" />
+              Edit folder
+            </button>
+          ) : null}
         </div>
       ) : null}
     </div>

@@ -96,7 +96,6 @@ import { collapseTestsAttention, compareAttention, groupReleases, type TestsSumm
 import { OVERVIEW_RANGE, type StripCell } from "../workloadModel";
 import { SkeletonRows } from "../workloadParts";
 import { useAppAttention, useAppSignals, useAppTestsAttention, useReleasesAcross, type AppAttention, type AppSignals } from "./overviewProbes";
-import { GroupShareWarning } from "../../../Layout/scope/GroupShareWarning";
 
 export interface BlendedOverviewProps extends BlendedPageProps {
   /** Outside the console (the Projects page's Home): its actions, beside the window. */
@@ -218,8 +217,6 @@ export function BlendedOverviewPage({ page, apps, mode, headerActions, headerNav
         }
         testId="overview-header"
       />
-      {/* A shared group hiding projects from everyone else says so before anything it shows. */}
-      <GroupShareWarning />
       {headerNavigation && (
         <div className="flex flex-wrap items-center gap-4 text-ui">
           <GroupLinks>{headerNavigation}</GroupLinks>

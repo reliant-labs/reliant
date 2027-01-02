@@ -17,10 +17,8 @@ import { create } from "@bufbuild/protobuf";
 
 import { ListProjectGroupsRequestSchema } from "@/gen/reliant/v1/project_group_pb";
 import { ListProjectTagsRequestSchema } from "@/gen/reliant/v1/project_pb";
-import { useActiveOrg } from "@/hooks/useOrgs";
 import { orgQueryEnabled, useOrgScope, withOrgFailure } from "@/lib/orgScope";
 import { scopeGroupFromProto, type ScopeGroup } from "@/lib/projectGroups";
-import { canAdministerMembers } from "@/services/controlPlane/members";
 
 import { useHasSession } from "./project-queries";
 import { projectGroupServiceQueries } from "./project-group-service-hooks_gen";
@@ -85,10 +83,4 @@ export function useProjectTagCounts(): { tag: string; count: number }[] | undefi
     ),
   );
   return useMemo(() => query.data?.tags.map((t) => ({ tag: t.tag, count: t.projectCount })), [query.data]);
-}
-
-/** Whether the viewer is an owner or admin of the tab's org: who may share a group with everyone. */
-export function useIsOrgAdmin(): boolean {
-  const { active } = useActiveOrg();
-  return canAdministerMembers(active?.role);
 }
