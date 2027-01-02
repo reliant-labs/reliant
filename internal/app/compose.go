@@ -692,35 +692,36 @@ func (g *Graph) newWorkerTrigger() (*WorkerTrigger, error) {
 
 func (g *Graph) newWorkerToolsFactory() (*WorkerToolsFactory, error) {
 	return NewWorkerToolsFactory(WorkerToolsFactoryDeps{
-		CatalogPins:        g.WorkflowCatalogpin(),
-		Updates:            chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
-		ConnectionVault:    g.CredentialsConnectionvault(),
-		Network:            g.ServerProcessConfig.GetNetwork(),
-		Integrations:       g.ServerProcessConfig.GetIntegrations(),
-		Temporal:           g.TemporalClient(),
-		AgentRuns:          g.AgentRuns(),
-		Triggers:           g.WorkerTrigger(),
-		Credentials:        g.WorkerIntegrationCredentials(),
-		WriteLedger:        g.IntegrationsWriteledger(),
-		CatalogSearch:      g.WorkerCatalogSearch(),
-		Router:             g.WorkerDaemonRouter(),
-		DB:                 g.ORM(),
-		Membership:         g.OrgResolver(),
-		Logger:             g.Log,
-		Config:             g.Cfg,
-		Backoff:            g.Providerbackoff(),
-		ChangeController:   g.ChangeController(),
-		MachineController:  g.MachineController(),
-		WorkflowDrafts:     g.Workflowdrafts(),
-		GTM:                g.WorkerGtmDomain(),
-		Memory:             g.Memory(),
-		SecretLister:       g.SecretLister(),
-		SecretExecResolver: g.SecretExecResolver(),
-		ControlPlane:       g.ServerProcessConfig.GetControlPlane(),
-		Publisher:          g.UpdatePublisher(),
-		WaitGitHub:         g.WaitReader(),
-		WaitLimits:         WaitLimits(g.WorkerConfig),
-		Work:               g.WorkDomain(),
+		CatalogPins:            g.WorkflowCatalogpin(),
+		Updates:                chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
+		ConnectionVault:        g.CredentialsConnectionvault(),
+		Network:                g.ServerProcessConfig.GetNetwork(),
+		Integrations:           g.ServerProcessConfig.GetIntegrations(),
+		Temporal:               g.TemporalClient(),
+		AgentRuns:              g.AgentRuns(),
+		Triggers:               g.WorkerTrigger(),
+		Credentials:            g.WorkerIntegrationCredentials(),
+		WriteLedger:            g.IntegrationsWriteledger(),
+		CatalogSearch:          g.WorkerCatalogSearch(),
+		Router:                 g.WorkerDaemonRouter(),
+		DB:                     g.ORM(),
+		Membership:             g.OrgResolver(),
+		Logger:                 g.Log,
+		Config:                 g.Cfg,
+		Backoff:                g.Providerbackoff(),
+		ChangeController:       g.ChangeController(),
+		StatusNoticeController: g.StatusNoticeController(),
+		MachineController:      g.MachineController(),
+		WorkflowDrafts:         g.Workflowdrafts(),
+		GTM:                    g.WorkerGtmDomain(),
+		Memory:                 g.Memory(),
+		SecretLister:           g.SecretLister(),
+		SecretExecResolver:     g.SecretExecResolver(),
+		ControlPlane:           g.ServerProcessConfig.GetControlPlane(),
+		Publisher:              g.UpdatePublisher(),
+		WaitGitHub:             g.WaitReader(),
+		WaitLimits:             WaitLimits(g.WorkerConfig),
+		Work:                   g.WorkDomain(),
 	})
 }
 
@@ -2590,6 +2591,14 @@ func (g *Graph) newConnectorGrants() (connectorgrant.Store, error) {
 // newChangeController constructs the ChangeController provider (NewChangeController, internal/app/providers_worker.go).
 func (g *Graph) newChangeController() (tools.ChangeController, error) {
 	return NewChangeController(ChangeControllerDeps{
+		DB:           g.ORM(),
+		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
+	}), nil
+}
+
+// newStatusNoticeController constructs the StatusNoticeController provider (NewStatusNoticeController, internal/app/providers_worker.go).
+func (g *Graph) newStatusNoticeController() (tools.StatusNoticeController, error) {
+	return NewStatusNoticeController(StatusNoticeControllerDeps{
 		DB:           g.ORM(),
 		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
 	}), nil

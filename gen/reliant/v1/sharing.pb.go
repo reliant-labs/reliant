@@ -711,6 +711,113 @@ func (x *ListSharedProjectsResponse) GetProjects() []*Project {
 	return nil
 }
 
+type ListChatsGrantedToMeRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The organization whose chats to list: one the caller is a live member of
+	// (PERMISSION_DENIED otherwise). Unset: the caller's default organization.
+	OrgId *string `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
+	// At most this many (default and cap 100).
+	Limit         int32 `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
+	Offset        int32 `protobuf:"varint,3,opt,name=offset,proto3" json:"offset,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListChatsGrantedToMeRequest) Reset() {
+	*x = ListChatsGrantedToMeRequest{}
+	mi := &file_reliant_v1_sharing_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListChatsGrantedToMeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListChatsGrantedToMeRequest) ProtoMessage() {}
+
+func (x *ListChatsGrantedToMeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_sharing_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListChatsGrantedToMeRequest.ProtoReflect.Descriptor instead.
+func (*ListChatsGrantedToMeRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_sharing_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *ListChatsGrantedToMeRequest) GetOrgId() string {
+	if x != nil && x.OrgId != nil {
+		return *x.OrgId
+	}
+	return ""
+}
+
+func (x *ListChatsGrantedToMeRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+func (x *ListChatsGrantedToMeRequest) GetOffset() int32 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+type ListChatsGrantedToMeResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Chats         []*v1.Chat             `protobuf:"bytes,1,rep,name=chats,proto3" json:"chats,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListChatsGrantedToMeResponse) Reset() {
+	*x = ListChatsGrantedToMeResponse{}
+	mi := &file_reliant_v1_sharing_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListChatsGrantedToMeResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListChatsGrantedToMeResponse) ProtoMessage() {}
+
+func (x *ListChatsGrantedToMeResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_sharing_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListChatsGrantedToMeResponse.ProtoReflect.Descriptor instead.
+func (*ListChatsGrantedToMeResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_sharing_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ListChatsGrantedToMeResponse) GetChats() []*v1.Chat {
+	if x != nil {
+		return x.Chats
+	}
+	return nil
+}
+
 // SharedWorkflowDraft is a saved workflow as sharing answers it: what a
 // teammate needs to read and fork it, and nothing of the owner's beyond it
 // (no source path on the owner's machine, no origin, no OCC version).
@@ -748,7 +855,7 @@ type SharedWorkflowDraft struct {
 
 func (x *SharedWorkflowDraft) Reset() {
 	*x = SharedWorkflowDraft{}
-	mi := &file_reliant_v1_sharing_proto_msgTypes[10]
+	mi := &file_reliant_v1_sharing_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -760,7 +867,7 @@ func (x *SharedWorkflowDraft) String() string {
 func (*SharedWorkflowDraft) ProtoMessage() {}
 
 func (x *SharedWorkflowDraft) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_sharing_proto_msgTypes[10]
+	mi := &file_reliant_v1_sharing_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -773,7 +880,7 @@ func (x *SharedWorkflowDraft) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SharedWorkflowDraft.ProtoReflect.Descriptor instead.
 func (*SharedWorkflowDraft) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_sharing_proto_rawDescGZIP(), []int{10}
+	return file_reliant_v1_sharing_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *SharedWorkflowDraft) GetId() string {
@@ -872,7 +979,7 @@ type SetWorkflowDraftSharingRequest struct {
 
 func (x *SetWorkflowDraftSharingRequest) Reset() {
 	*x = SetWorkflowDraftSharingRequest{}
-	mi := &file_reliant_v1_sharing_proto_msgTypes[11]
+	mi := &file_reliant_v1_sharing_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -884,7 +991,7 @@ func (x *SetWorkflowDraftSharingRequest) String() string {
 func (*SetWorkflowDraftSharingRequest) ProtoMessage() {}
 
 func (x *SetWorkflowDraftSharingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_sharing_proto_msgTypes[11]
+	mi := &file_reliant_v1_sharing_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -897,7 +1004,7 @@ func (x *SetWorkflowDraftSharingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetWorkflowDraftSharingRequest.ProtoReflect.Descriptor instead.
 func (*SetWorkflowDraftSharingRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_sharing_proto_rawDescGZIP(), []int{11}
+	return file_reliant_v1_sharing_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *SetWorkflowDraftSharingRequest) GetWorkflowId() string {
@@ -927,7 +1034,7 @@ type SetWorkflowDraftSharingResponse struct {
 
 func (x *SetWorkflowDraftSharingResponse) Reset() {
 	*x = SetWorkflowDraftSharingResponse{}
-	mi := &file_reliant_v1_sharing_proto_msgTypes[12]
+	mi := &file_reliant_v1_sharing_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -939,7 +1046,7 @@ func (x *SetWorkflowDraftSharingResponse) String() string {
 func (*SetWorkflowDraftSharingResponse) ProtoMessage() {}
 
 func (x *SetWorkflowDraftSharingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_sharing_proto_msgTypes[12]
+	mi := &file_reliant_v1_sharing_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -952,7 +1059,7 @@ func (x *SetWorkflowDraftSharingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetWorkflowDraftSharingResponse.ProtoReflect.Descriptor instead.
 func (*SetWorkflowDraftSharingResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_sharing_proto_rawDescGZIP(), []int{12}
+	return file_reliant_v1_sharing_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *SetWorkflowDraftSharingResponse) GetWorkflow() *SharedWorkflowDraft {
@@ -984,7 +1091,7 @@ type ListSharedWorkflowDraftsRequest struct {
 
 func (x *ListSharedWorkflowDraftsRequest) Reset() {
 	*x = ListSharedWorkflowDraftsRequest{}
-	mi := &file_reliant_v1_sharing_proto_msgTypes[13]
+	mi := &file_reliant_v1_sharing_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -996,7 +1103,7 @@ func (x *ListSharedWorkflowDraftsRequest) String() string {
 func (*ListSharedWorkflowDraftsRequest) ProtoMessage() {}
 
 func (x *ListSharedWorkflowDraftsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_sharing_proto_msgTypes[13]
+	mi := &file_reliant_v1_sharing_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1009,7 +1116,7 @@ func (x *ListSharedWorkflowDraftsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSharedWorkflowDraftsRequest.ProtoReflect.Descriptor instead.
 func (*ListSharedWorkflowDraftsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_sharing_proto_rawDescGZIP(), []int{13}
+	return file_reliant_v1_sharing_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ListSharedWorkflowDraftsRequest) GetOrgId() string {
@@ -1042,7 +1149,7 @@ type ListSharedWorkflowDraftsResponse struct {
 
 func (x *ListSharedWorkflowDraftsResponse) Reset() {
 	*x = ListSharedWorkflowDraftsResponse{}
-	mi := &file_reliant_v1_sharing_proto_msgTypes[14]
+	mi := &file_reliant_v1_sharing_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1054,7 +1161,7 @@ func (x *ListSharedWorkflowDraftsResponse) String() string {
 func (*ListSharedWorkflowDraftsResponse) ProtoMessage() {}
 
 func (x *ListSharedWorkflowDraftsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_sharing_proto_msgTypes[14]
+	mi := &file_reliant_v1_sharing_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1067,7 +1174,7 @@ func (x *ListSharedWorkflowDraftsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSharedWorkflowDraftsResponse.ProtoReflect.Descriptor instead.
 func (*ListSharedWorkflowDraftsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_sharing_proto_rawDescGZIP(), []int{14}
+	return file_reliant_v1_sharing_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ListSharedWorkflowDraftsResponse) GetWorkflows() []*SharedWorkflowDraft {
@@ -1092,7 +1199,7 @@ type ChatMember struct {
 
 func (x *ChatMember) Reset() {
 	*x = ChatMember{}
-	mi := &file_reliant_v1_sharing_proto_msgTypes[15]
+	mi := &file_reliant_v1_sharing_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1104,7 +1211,7 @@ func (x *ChatMember) String() string {
 func (*ChatMember) ProtoMessage() {}
 
 func (x *ChatMember) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_sharing_proto_msgTypes[15]
+	mi := &file_reliant_v1_sharing_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1117,7 +1224,7 @@ func (x *ChatMember) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatMember.ProtoReflect.Descriptor instead.
 func (*ChatMember) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_sharing_proto_rawDescGZIP(), []int{15}
+	return file_reliant_v1_sharing_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ChatMember) GetUserId() string {
@@ -1160,7 +1267,7 @@ type SetChatMemberRequest struct {
 
 func (x *SetChatMemberRequest) Reset() {
 	*x = SetChatMemberRequest{}
-	mi := &file_reliant_v1_sharing_proto_msgTypes[16]
+	mi := &file_reliant_v1_sharing_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1172,7 +1279,7 @@ func (x *SetChatMemberRequest) String() string {
 func (*SetChatMemberRequest) ProtoMessage() {}
 
 func (x *SetChatMemberRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_sharing_proto_msgTypes[16]
+	mi := &file_reliant_v1_sharing_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1185,7 +1292,7 @@ func (x *SetChatMemberRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetChatMemberRequest.ProtoReflect.Descriptor instead.
 func (*SetChatMemberRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_sharing_proto_rawDescGZIP(), []int{16}
+	return file_reliant_v1_sharing_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *SetChatMemberRequest) GetChatId() string {
@@ -1221,7 +1328,7 @@ type SetChatMemberResponse struct {
 
 func (x *SetChatMemberResponse) Reset() {
 	*x = SetChatMemberResponse{}
-	mi := &file_reliant_v1_sharing_proto_msgTypes[17]
+	mi := &file_reliant_v1_sharing_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1233,7 +1340,7 @@ func (x *SetChatMemberResponse) String() string {
 func (*SetChatMemberResponse) ProtoMessage() {}
 
 func (x *SetChatMemberResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_sharing_proto_msgTypes[17]
+	mi := &file_reliant_v1_sharing_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1246,7 +1353,7 @@ func (x *SetChatMemberResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetChatMemberResponse.ProtoReflect.Descriptor instead.
 func (*SetChatMemberResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_sharing_proto_rawDescGZIP(), []int{17}
+	return file_reliant_v1_sharing_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *SetChatMemberResponse) GetMember() *ChatMember {
@@ -1273,7 +1380,7 @@ type RemoveChatMemberRequest struct {
 
 func (x *RemoveChatMemberRequest) Reset() {
 	*x = RemoveChatMemberRequest{}
-	mi := &file_reliant_v1_sharing_proto_msgTypes[18]
+	mi := &file_reliant_v1_sharing_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1285,7 +1392,7 @@ func (x *RemoveChatMemberRequest) String() string {
 func (*RemoveChatMemberRequest) ProtoMessage() {}
 
 func (x *RemoveChatMemberRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_sharing_proto_msgTypes[18]
+	mi := &file_reliant_v1_sharing_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1298,7 +1405,7 @@ func (x *RemoveChatMemberRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveChatMemberRequest.ProtoReflect.Descriptor instead.
 func (*RemoveChatMemberRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_sharing_proto_rawDescGZIP(), []int{18}
+	return file_reliant_v1_sharing_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *RemoveChatMemberRequest) GetChatId() string {
@@ -1325,7 +1432,7 @@ type RemoveChatMemberResponse struct {
 
 func (x *RemoveChatMemberResponse) Reset() {
 	*x = RemoveChatMemberResponse{}
-	mi := &file_reliant_v1_sharing_proto_msgTypes[19]
+	mi := &file_reliant_v1_sharing_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1337,7 +1444,7 @@ func (x *RemoveChatMemberResponse) String() string {
 func (*RemoveChatMemberResponse) ProtoMessage() {}
 
 func (x *RemoveChatMemberResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_sharing_proto_msgTypes[19]
+	mi := &file_reliant_v1_sharing_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1350,7 +1457,7 @@ func (x *RemoveChatMemberResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveChatMemberResponse.ProtoReflect.Descriptor instead.
 func (*RemoveChatMemberResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_sharing_proto_rawDescGZIP(), []int{19}
+	return file_reliant_v1_sharing_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *RemoveChatMemberResponse) GetChanged() bool {
@@ -1369,7 +1476,7 @@ type ListChatMembersRequest struct {
 
 func (x *ListChatMembersRequest) Reset() {
 	*x = ListChatMembersRequest{}
-	mi := &file_reliant_v1_sharing_proto_msgTypes[20]
+	mi := &file_reliant_v1_sharing_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1381,7 +1488,7 @@ func (x *ListChatMembersRequest) String() string {
 func (*ListChatMembersRequest) ProtoMessage() {}
 
 func (x *ListChatMembersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_sharing_proto_msgTypes[20]
+	mi := &file_reliant_v1_sharing_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1394,7 +1501,7 @@ func (x *ListChatMembersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListChatMembersRequest.ProtoReflect.Descriptor instead.
 func (*ListChatMembersRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_sharing_proto_rawDescGZIP(), []int{20}
+	return file_reliant_v1_sharing_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ListChatMembersRequest) GetChatId() string {
@@ -1430,7 +1537,7 @@ type ListChatMembersResponse struct {
 
 func (x *ListChatMembersResponse) Reset() {
 	*x = ListChatMembersResponse{}
-	mi := &file_reliant_v1_sharing_proto_msgTypes[21]
+	mi := &file_reliant_v1_sharing_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1442,7 +1549,7 @@ func (x *ListChatMembersResponse) String() string {
 func (*ListChatMembersResponse) ProtoMessage() {}
 
 func (x *ListChatMembersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_sharing_proto_msgTypes[21]
+	mi := &file_reliant_v1_sharing_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1455,7 +1562,7 @@ func (x *ListChatMembersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListChatMembersResponse.ProtoReflect.Descriptor instead.
 func (*ListChatMembersResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_sharing_proto_rawDescGZIP(), []int{21}
+	return file_reliant_v1_sharing_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ListChatMembersResponse) GetOwnerUserId() string {
@@ -1553,7 +1660,14 @@ const file_reliant_v1_sharing_proto_rawDesc = "" +
 	"\x06offset\x18\x03 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\x06offsetB\t\n" +
 	"\a_org_id\"M\n" +
 	"\x1aListSharedProjectsResponse\x12/\n" +
-	"\bprojects\x18\x01 \x03(\v2\x13.reliant.v1.ProjectR\bprojects\"\xc1\x03\n" +
+	"\bprojects\x18\x01 \x03(\v2\x13.reliant.v1.ProjectR\bprojects\"\x86\x01\n" +
+	"\x1bListChatsGrantedToMeRequest\x12\x1a\n" +
+	"\x06org_id\x18\x01 \x01(\tH\x00R\x05orgId\x88\x01\x01\x12\x1f\n" +
+	"\x05limit\x18\x02 \x01(\x05B\t\xbaH\x06\x1a\x04\x18d(\x00R\x05limit\x12\x1f\n" +
+	"\x06offset\x18\x03 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\x06offsetB\t\n" +
+	"\a_org_id\"F\n" +
+	"\x1cListChatsGrantedToMeResponse\x12&\n" +
+	"\x05chats\x18\x01 \x03(\v2\x10.reliant.v1.ChatR\x05chats\"\xc1\x03\n" +
 	"\x13SharedWorkflowDraft\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04slug\x18\x02 \x01(\tR\x04slug\x12\x12\n" +
@@ -1632,7 +1746,7 @@ const file_reliant_v1_sharing_proto_rawDesc = "" +
 	"\x1cCHAT_MEMBER_ROLE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15CHAT_MEMBER_ROLE_VIEW\x10\x01\x12\x1a\n" +
 	"\x16CHAT_MEMBER_ROLE_REPLY\x10\x02\x12\x1b\n" +
-	"\x17CHAT_MEMBER_ROLE_MANAGE\x10\x032\x96\r\n" +
+	"\x17CHAT_MEMBER_ROLE_MANAGE\x10\x032\xc0\x0e\n" +
 	"\x0eSharingService\x12\xad\x01\n" +
 	"\x11SetChatVisibility\x12$.reliant.v1.SetChatVisibilityRequest\x1a%.reliant.v1.SetChatVisibilityResponse\"K\xa2\xbb\x18D:B\n" +
 	"\x0eset_visibility\x12$\n" +
@@ -1645,7 +1759,8 @@ const file_reliant_v1_sharing_proto_rawDesc = "" +
 	"project_id\x1a\x15response.project.name*\n" +
 	"visibility\x12\x8b\x01\n" +
 	"\x0fListSharedChats\x12\".reliant.v1.ListSharedChatsRequest\x1a#.reliant.v1.ListSharedChatsResponse\"/\xa2\xbb\x18(:&:$reads only: lists what others shared\x90\x02\x01\x12\x94\x01\n" +
-	"\x12ListSharedProjects\x12%.reliant.v1.ListSharedProjectsRequest\x1a&.reliant.v1.ListSharedProjectsResponse\"/\xa2\xbb\x18(:&:$reads only: lists what others shared\x90\x02\x01\x12\xe2\x01\n" +
+	"\x12ListSharedProjects\x12%.reliant.v1.ListSharedProjectsRequest\x1a&.reliant.v1.ListSharedProjectsResponse\"/\xa2\xbb\x18(:&:$reads only: lists what others shared\x90\x02\x01\x12\xa7\x01\n" +
+	"\x14ListChatsGrantedToMe\x12'.reliant.v1.ListChatsGrantedToMeRequest\x1a(.reliant.v1.ListChatsGrantedToMeResponse\"<\xa2\xbb\x185:3:1reads only: lists chats the caller was invited to\x90\x02\x01\x12\xe2\x01\n" +
 	"\x17SetWorkflowDraftSharing\x12*.reliant.v1.SetWorkflowDraftSharingRequest\x1a+.reliant.v1.SetWorkflowDraftSharingResponse\"n\xa2\xbb\x18g:e\n" +
 	"\x0eset_visibility\x12:\n" +
 	"\bworkflow\x12\x16response.workflow.slug\x1a\x16response.workflow.name*\vworkflow_id*\n" +
@@ -1673,7 +1788,7 @@ func file_reliant_v1_sharing_proto_rawDescGZIP() []byte {
 }
 
 var file_reliant_v1_sharing_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_reliant_v1_sharing_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
+var file_reliant_v1_sharing_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_reliant_v1_sharing_proto_goTypes = []any{
 	(ChatAccess)(0),                          // 0: reliant.v1.ChatAccess
 	(ChatMemberRole)(0),                      // 1: reliant.v1.ChatMemberRole
@@ -1687,69 +1802,74 @@ var file_reliant_v1_sharing_proto_goTypes = []any{
 	(*ListSharedChatsResponse)(nil),          // 9: reliant.v1.ListSharedChatsResponse
 	(*ListSharedProjectsRequest)(nil),        // 10: reliant.v1.ListSharedProjectsRequest
 	(*ListSharedProjectsResponse)(nil),       // 11: reliant.v1.ListSharedProjectsResponse
-	(*SharedWorkflowDraft)(nil),              // 12: reliant.v1.SharedWorkflowDraft
-	(*SetWorkflowDraftSharingRequest)(nil),   // 13: reliant.v1.SetWorkflowDraftSharingRequest
-	(*SetWorkflowDraftSharingResponse)(nil),  // 14: reliant.v1.SetWorkflowDraftSharingResponse
-	(*ListSharedWorkflowDraftsRequest)(nil),  // 15: reliant.v1.ListSharedWorkflowDraftsRequest
-	(*ListSharedWorkflowDraftsResponse)(nil), // 16: reliant.v1.ListSharedWorkflowDraftsResponse
-	(*ChatMember)(nil),                       // 17: reliant.v1.ChatMember
-	(*SetChatMemberRequest)(nil),             // 18: reliant.v1.SetChatMemberRequest
-	(*SetChatMemberResponse)(nil),            // 19: reliant.v1.SetChatMemberResponse
-	(*RemoveChatMemberRequest)(nil),          // 20: reliant.v1.RemoveChatMemberRequest
-	(*RemoveChatMemberResponse)(nil),         // 21: reliant.v1.RemoveChatMemberResponse
-	(*ListChatMembersRequest)(nil),           // 22: reliant.v1.ListChatMembersRequest
-	(*ListChatMembersResponse)(nil),          // 23: reliant.v1.ListChatMembersResponse
-	(v1.ResourceVisibility)(0),               // 24: reliant.v1.ResourceVisibility
-	(*v1.Chat)(nil),                          // 25: reliant.v1.Chat
-	(*Project)(nil),                          // 26: reliant.v1.Project
-	(WorkflowDraftStatus)(0),                 // 27: reliant.v1.WorkflowDraftStatus
-	(*timestamppb.Timestamp)(nil),            // 28: google.protobuf.Timestamp
+	(*ListChatsGrantedToMeRequest)(nil),      // 12: reliant.v1.ListChatsGrantedToMeRequest
+	(*ListChatsGrantedToMeResponse)(nil),     // 13: reliant.v1.ListChatsGrantedToMeResponse
+	(*SharedWorkflowDraft)(nil),              // 14: reliant.v1.SharedWorkflowDraft
+	(*SetWorkflowDraftSharingRequest)(nil),   // 15: reliant.v1.SetWorkflowDraftSharingRequest
+	(*SetWorkflowDraftSharingResponse)(nil),  // 16: reliant.v1.SetWorkflowDraftSharingResponse
+	(*ListSharedWorkflowDraftsRequest)(nil),  // 17: reliant.v1.ListSharedWorkflowDraftsRequest
+	(*ListSharedWorkflowDraftsResponse)(nil), // 18: reliant.v1.ListSharedWorkflowDraftsResponse
+	(*ChatMember)(nil),                       // 19: reliant.v1.ChatMember
+	(*SetChatMemberRequest)(nil),             // 20: reliant.v1.SetChatMemberRequest
+	(*SetChatMemberResponse)(nil),            // 21: reliant.v1.SetChatMemberResponse
+	(*RemoveChatMemberRequest)(nil),          // 22: reliant.v1.RemoveChatMemberRequest
+	(*RemoveChatMemberResponse)(nil),         // 23: reliant.v1.RemoveChatMemberResponse
+	(*ListChatMembersRequest)(nil),           // 24: reliant.v1.ListChatMembersRequest
+	(*ListChatMembersResponse)(nil),          // 25: reliant.v1.ListChatMembersResponse
+	(v1.ResourceVisibility)(0),               // 26: reliant.v1.ResourceVisibility
+	(*v1.Chat)(nil),                          // 27: reliant.v1.Chat
+	(*Project)(nil),                          // 28: reliant.v1.Project
+	(WorkflowDraftStatus)(0),                 // 29: reliant.v1.WorkflowDraftStatus
+	(*timestamppb.Timestamp)(nil),            // 30: google.protobuf.Timestamp
 }
 var file_reliant_v1_sharing_proto_depIdxs = []int32{
-	24, // 0: reliant.v1.SetChatVisibilityRequest.visibility:type_name -> reliant.v1.ResourceVisibility
-	25, // 1: reliant.v1.SetChatVisibilityResponse.chat:type_name -> reliant.v1.Chat
+	26, // 0: reliant.v1.SetChatVisibilityRequest.visibility:type_name -> reliant.v1.ResourceVisibility
+	27, // 1: reliant.v1.SetChatVisibilityResponse.chat:type_name -> reliant.v1.Chat
 	0,  // 2: reliant.v1.SetChatAccessRequest.access:type_name -> reliant.v1.ChatAccess
-	25, // 3: reliant.v1.SetChatAccessResponse.chats:type_name -> reliant.v1.Chat
-	24, // 4: reliant.v1.SetProjectVisibilityRequest.visibility:type_name -> reliant.v1.ResourceVisibility
-	26, // 5: reliant.v1.SetProjectVisibilityResponse.project:type_name -> reliant.v1.Project
-	25, // 6: reliant.v1.ListSharedChatsResponse.chats:type_name -> reliant.v1.Chat
-	26, // 7: reliant.v1.ListSharedProjectsResponse.projects:type_name -> reliant.v1.Project
-	27, // 8: reliant.v1.SharedWorkflowDraft.status:type_name -> reliant.v1.WorkflowDraftStatus
-	24, // 9: reliant.v1.SharedWorkflowDraft.visibility:type_name -> reliant.v1.ResourceVisibility
-	24, // 10: reliant.v1.SetWorkflowDraftSharingRequest.visibility:type_name -> reliant.v1.ResourceVisibility
-	12, // 11: reliant.v1.SetWorkflowDraftSharingResponse.workflow:type_name -> reliant.v1.SharedWorkflowDraft
-	12, // 12: reliant.v1.ListSharedWorkflowDraftsResponse.workflows:type_name -> reliant.v1.SharedWorkflowDraft
-	1,  // 13: reliant.v1.ChatMember.role:type_name -> reliant.v1.ChatMemberRole
-	28, // 14: reliant.v1.ChatMember.created_at:type_name -> google.protobuf.Timestamp
-	1,  // 15: reliant.v1.SetChatMemberRequest.role:type_name -> reliant.v1.ChatMemberRole
-	17, // 16: reliant.v1.SetChatMemberResponse.member:type_name -> reliant.v1.ChatMember
-	17, // 17: reliant.v1.ListChatMembersResponse.members:type_name -> reliant.v1.ChatMember
-	1,  // 18: reliant.v1.ListChatMembersResponse.caller_role:type_name -> reliant.v1.ChatMemberRole
-	2,  // 19: reliant.v1.SharingService.SetChatVisibility:input_type -> reliant.v1.SetChatVisibilityRequest
-	4,  // 20: reliant.v1.SharingService.SetChatAccess:input_type -> reliant.v1.SetChatAccessRequest
-	6,  // 21: reliant.v1.SharingService.SetProjectVisibility:input_type -> reliant.v1.SetProjectVisibilityRequest
-	8,  // 22: reliant.v1.SharingService.ListSharedChats:input_type -> reliant.v1.ListSharedChatsRequest
-	10, // 23: reliant.v1.SharingService.ListSharedProjects:input_type -> reliant.v1.ListSharedProjectsRequest
-	13, // 24: reliant.v1.SharingService.SetWorkflowDraftSharing:input_type -> reliant.v1.SetWorkflowDraftSharingRequest
-	15, // 25: reliant.v1.SharingService.ListSharedWorkflowDrafts:input_type -> reliant.v1.ListSharedWorkflowDraftsRequest
-	18, // 26: reliant.v1.SharingService.SetChatMember:input_type -> reliant.v1.SetChatMemberRequest
-	20, // 27: reliant.v1.SharingService.RemoveChatMember:input_type -> reliant.v1.RemoveChatMemberRequest
-	22, // 28: reliant.v1.SharingService.ListChatMembers:input_type -> reliant.v1.ListChatMembersRequest
-	3,  // 29: reliant.v1.SharingService.SetChatVisibility:output_type -> reliant.v1.SetChatVisibilityResponse
-	5,  // 30: reliant.v1.SharingService.SetChatAccess:output_type -> reliant.v1.SetChatAccessResponse
-	7,  // 31: reliant.v1.SharingService.SetProjectVisibility:output_type -> reliant.v1.SetProjectVisibilityResponse
-	9,  // 32: reliant.v1.SharingService.ListSharedChats:output_type -> reliant.v1.ListSharedChatsResponse
-	11, // 33: reliant.v1.SharingService.ListSharedProjects:output_type -> reliant.v1.ListSharedProjectsResponse
-	14, // 34: reliant.v1.SharingService.SetWorkflowDraftSharing:output_type -> reliant.v1.SetWorkflowDraftSharingResponse
-	16, // 35: reliant.v1.SharingService.ListSharedWorkflowDrafts:output_type -> reliant.v1.ListSharedWorkflowDraftsResponse
-	19, // 36: reliant.v1.SharingService.SetChatMember:output_type -> reliant.v1.SetChatMemberResponse
-	21, // 37: reliant.v1.SharingService.RemoveChatMember:output_type -> reliant.v1.RemoveChatMemberResponse
-	23, // 38: reliant.v1.SharingService.ListChatMembers:output_type -> reliant.v1.ListChatMembersResponse
-	29, // [29:39] is the sub-list for method output_type
-	19, // [19:29] is the sub-list for method input_type
-	19, // [19:19] is the sub-list for extension type_name
-	19, // [19:19] is the sub-list for extension extendee
-	0,  // [0:19] is the sub-list for field type_name
+	27, // 3: reliant.v1.SetChatAccessResponse.chats:type_name -> reliant.v1.Chat
+	26, // 4: reliant.v1.SetProjectVisibilityRequest.visibility:type_name -> reliant.v1.ResourceVisibility
+	28, // 5: reliant.v1.SetProjectVisibilityResponse.project:type_name -> reliant.v1.Project
+	27, // 6: reliant.v1.ListSharedChatsResponse.chats:type_name -> reliant.v1.Chat
+	28, // 7: reliant.v1.ListSharedProjectsResponse.projects:type_name -> reliant.v1.Project
+	27, // 8: reliant.v1.ListChatsGrantedToMeResponse.chats:type_name -> reliant.v1.Chat
+	29, // 9: reliant.v1.SharedWorkflowDraft.status:type_name -> reliant.v1.WorkflowDraftStatus
+	26, // 10: reliant.v1.SharedWorkflowDraft.visibility:type_name -> reliant.v1.ResourceVisibility
+	26, // 11: reliant.v1.SetWorkflowDraftSharingRequest.visibility:type_name -> reliant.v1.ResourceVisibility
+	14, // 12: reliant.v1.SetWorkflowDraftSharingResponse.workflow:type_name -> reliant.v1.SharedWorkflowDraft
+	14, // 13: reliant.v1.ListSharedWorkflowDraftsResponse.workflows:type_name -> reliant.v1.SharedWorkflowDraft
+	1,  // 14: reliant.v1.ChatMember.role:type_name -> reliant.v1.ChatMemberRole
+	30, // 15: reliant.v1.ChatMember.created_at:type_name -> google.protobuf.Timestamp
+	1,  // 16: reliant.v1.SetChatMemberRequest.role:type_name -> reliant.v1.ChatMemberRole
+	19, // 17: reliant.v1.SetChatMemberResponse.member:type_name -> reliant.v1.ChatMember
+	19, // 18: reliant.v1.ListChatMembersResponse.members:type_name -> reliant.v1.ChatMember
+	1,  // 19: reliant.v1.ListChatMembersResponse.caller_role:type_name -> reliant.v1.ChatMemberRole
+	2,  // 20: reliant.v1.SharingService.SetChatVisibility:input_type -> reliant.v1.SetChatVisibilityRequest
+	4,  // 21: reliant.v1.SharingService.SetChatAccess:input_type -> reliant.v1.SetChatAccessRequest
+	6,  // 22: reliant.v1.SharingService.SetProjectVisibility:input_type -> reliant.v1.SetProjectVisibilityRequest
+	8,  // 23: reliant.v1.SharingService.ListSharedChats:input_type -> reliant.v1.ListSharedChatsRequest
+	10, // 24: reliant.v1.SharingService.ListSharedProjects:input_type -> reliant.v1.ListSharedProjectsRequest
+	12, // 25: reliant.v1.SharingService.ListChatsGrantedToMe:input_type -> reliant.v1.ListChatsGrantedToMeRequest
+	15, // 26: reliant.v1.SharingService.SetWorkflowDraftSharing:input_type -> reliant.v1.SetWorkflowDraftSharingRequest
+	17, // 27: reliant.v1.SharingService.ListSharedWorkflowDrafts:input_type -> reliant.v1.ListSharedWorkflowDraftsRequest
+	20, // 28: reliant.v1.SharingService.SetChatMember:input_type -> reliant.v1.SetChatMemberRequest
+	22, // 29: reliant.v1.SharingService.RemoveChatMember:input_type -> reliant.v1.RemoveChatMemberRequest
+	24, // 30: reliant.v1.SharingService.ListChatMembers:input_type -> reliant.v1.ListChatMembersRequest
+	3,  // 31: reliant.v1.SharingService.SetChatVisibility:output_type -> reliant.v1.SetChatVisibilityResponse
+	5,  // 32: reliant.v1.SharingService.SetChatAccess:output_type -> reliant.v1.SetChatAccessResponse
+	7,  // 33: reliant.v1.SharingService.SetProjectVisibility:output_type -> reliant.v1.SetProjectVisibilityResponse
+	9,  // 34: reliant.v1.SharingService.ListSharedChats:output_type -> reliant.v1.ListSharedChatsResponse
+	11, // 35: reliant.v1.SharingService.ListSharedProjects:output_type -> reliant.v1.ListSharedProjectsResponse
+	13, // 36: reliant.v1.SharingService.ListChatsGrantedToMe:output_type -> reliant.v1.ListChatsGrantedToMeResponse
+	16, // 37: reliant.v1.SharingService.SetWorkflowDraftSharing:output_type -> reliant.v1.SetWorkflowDraftSharingResponse
+	18, // 38: reliant.v1.SharingService.ListSharedWorkflowDrafts:output_type -> reliant.v1.ListSharedWorkflowDraftsResponse
+	21, // 39: reliant.v1.SharingService.SetChatMember:output_type -> reliant.v1.SetChatMemberResponse
+	23, // 40: reliant.v1.SharingService.RemoveChatMember:output_type -> reliant.v1.RemoveChatMemberResponse
+	25, // 41: reliant.v1.SharingService.ListChatMembers:output_type -> reliant.v1.ListChatMembersResponse
+	31, // [31:42] is the sub-list for method output_type
+	20, // [20:31] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_sharing_proto_init() }
@@ -1762,14 +1882,15 @@ func file_reliant_v1_sharing_proto_init() {
 	file_reliant_v1_sharing_proto_msgTypes[6].OneofWrappers = []any{}
 	file_reliant_v1_sharing_proto_msgTypes[8].OneofWrappers = []any{}
 	file_reliant_v1_sharing_proto_msgTypes[10].OneofWrappers = []any{}
-	file_reliant_v1_sharing_proto_msgTypes[13].OneofWrappers = []any{}
+	file_reliant_v1_sharing_proto_msgTypes[12].OneofWrappers = []any{}
+	file_reliant_v1_sharing_proto_msgTypes[15].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_sharing_proto_rawDesc), len(file_reliant_v1_sharing_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   22,
+			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

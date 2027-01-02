@@ -56,6 +56,7 @@ type Members interface {
 	ApplyChatMemberChange(ctx context.Context, c core.ChatMemberChange) (core.ShareAction, error)
 	GetChatMember(ctx context.Context, chatID, userID string) (*core.ChatMember, error)
 	ListChatMembers(ctx context.Context, chatID string) ([]*core.ChatMember, error)
+	ListChatsGrantedTo(ctx context.Context, f core.GrantedChatFilters) ([]*core.Chat, error)
 }
 
 // TxRunner opens the transaction a visibility change runs in. *orm.Client

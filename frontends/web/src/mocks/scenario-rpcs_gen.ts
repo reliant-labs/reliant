@@ -792,13 +792,14 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.SharingService
-  // forge:hash=69d14a559cdc3b1b44586b234121189fc234f90b2e8ca5fc640f297f375572cf
+  // forge:hash=c0566c4228be18b46e1b055e82e81e1bfd55342a5f5b71df04bccce0cd5321d9
   & {
     "reliant.v1.SharingService/SetChatVisibility"?: (req: import("@/gen/reliant/v1/sharing_pb").SetChatVisibilityRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/sharing_pb").SetChatVisibilityResponseSchema>>;
     "reliant.v1.SharingService/SetChatAccess"?: (req: import("@/gen/reliant/v1/sharing_pb").SetChatAccessRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/sharing_pb").SetChatAccessResponseSchema>>;
     "reliant.v1.SharingService/SetProjectVisibility"?: (req: import("@/gen/reliant/v1/sharing_pb").SetProjectVisibilityRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/sharing_pb").SetProjectVisibilityResponseSchema>>;
     "reliant.v1.SharingService/ListSharedChats"?: (req: import("@/gen/reliant/v1/sharing_pb").ListSharedChatsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/sharing_pb").ListSharedChatsResponseSchema>>;
     "reliant.v1.SharingService/ListSharedProjects"?: (req: import("@/gen/reliant/v1/sharing_pb").ListSharedProjectsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/sharing_pb").ListSharedProjectsResponseSchema>>;
+    "reliant.v1.SharingService/ListChatsGrantedToMe"?: (req: import("@/gen/reliant/v1/sharing_pb").ListChatsGrantedToMeRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/sharing_pb").ListChatsGrantedToMeResponseSchema>>;
     "reliant.v1.SharingService/SetWorkflowDraftSharing"?: (req: import("@/gen/reliant/v1/sharing_pb").SetWorkflowDraftSharingRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/sharing_pb").SetWorkflowDraftSharingResponseSchema>>;
     "reliant.v1.SharingService/ListSharedWorkflowDrafts"?: (req: import("@/gen/reliant/v1/sharing_pb").ListSharedWorkflowDraftsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/sharing_pb").ListSharedWorkflowDraftsResponseSchema>>;
     "reliant.v1.SharingService/SetChatMember"?: (req: import("@/gen/reliant/v1/sharing_pb").SetChatMemberRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/sharing_pb").SetChatMemberResponseSchema>>;
