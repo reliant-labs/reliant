@@ -836,7 +836,7 @@ func (r *reviser) init(ctx context.Context) error {
 }
 
 // canRevise is who may supersede, move or retire a fact: its author; for a
-// project or repo fact, whoever may change the project; for an org fact, an
+// project or repo fact, whoever may manage the project; for an org fact, an
 // org owner or admin.
 func (r *reviser) canRevise(ctx context.Context, m *store.MemoryItem) error {
 	if authz.CanAccessPersonal(ctx, r.actor, m.OwnerUserID) {
@@ -845,7 +845,7 @@ func (r *reviser) canRevise(ctx context.Context, m *store.MemoryItem) error {
 	switch m.Scope {
 	case string(ScopeProject), string(ScopeRepo):
 		p, err := store.GetProject(ctx, r.s.deps.DB, deref(m.ProjectID))
-		if err == nil && authz.CanWriteProject(ctx, r.actor, p) {
+		if err == nil && authz.CanManageProject(ctx, r.actor, p) {
 			return nil
 		}
 	case string(ScopeOrg):

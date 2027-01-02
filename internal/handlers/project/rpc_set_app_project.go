@@ -42,7 +42,7 @@ func (s *Service) SetAppProject(
 	if err != nil {
 		return nil, err
 	}
-	if err := authz.WriteProjectDenial(ctx, userID, target); err != nil {
+	if err := authz.ManageProjectDenial(ctx, userID, target); err != nil {
 		if errors.Is(err, authz.ErrMembershipUnavailable) {
 			return nil, membershipUnavailable(err)
 		}
@@ -120,7 +120,7 @@ func (s *Service) requireMayTakeApp(ctx context.Context, userID, orgID, holder s
 	if err != nil {
 		return err
 	}
-	if authz.CanWriteProject(ctx, userID, project) {
+	if authz.CanManageProject(ctx, userID, project) {
 		return nil
 	}
 	// A deleted project is absent to authz; only its owner is told about it.
@@ -154,7 +154,7 @@ func (s *Service) refuseAnotherOrgsProject(ctx context.Context, userID, orgID, p
 	if err != nil {
 		return err
 	}
-	if !authz.CanWriteProject(ctx, userID, project) || (project.OrgID != nil && *project.OrgID == orgID) {
+	if !authz.CanManageProject(ctx, userID, project) || (project.OrgID != nil && *project.OrgID == orgID) {
 		return nil
 	}
 	return svcerr.FailedPrecondition("an app stays in its organization; pick a project of the organization that has it")

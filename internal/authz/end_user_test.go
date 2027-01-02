@@ -157,6 +157,8 @@ func TestEveryOtherDecisionRefusesAnEndUserSession(t *testing.T) {
 		"CanReadProject(shared)": func(ctx context.Context) bool { return CanReadProject(ctx, "svc", sharedProject) },
 		"CanWriteProject":        func(ctx context.Context) bool { return CanWriteProject(ctx, "svc", project) },
 		"WriteProjectDenial":     func(ctx context.Context) bool { return WriteProjectDenial(ctx, "svc", project) == nil },
+		"CanManageProject":       func(ctx context.Context) bool { return CanManageProject(ctx, "svc", project) },
+		"ManageProjectDenial":    func(ctx context.Context) bool { return ManageProjectDenial(ctx, "svc", project) == nil },
 		"ReadProjectAccess":      func(ctx context.Context) bool { _, err := ReadProjectAccess(ctx, "svc", project); return err == nil },
 		"SharedProjectsFor": func(ctx context.Context) bool {
 			return len(SharedProjectsFor(ctx, "svc", []*core.Project{sharedProject})) == 1

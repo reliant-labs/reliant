@@ -384,9 +384,9 @@ func ListSharedChats(ctx context.Context, db orm.Context, f core.SharedChatFilte
 
 // whereChatShared keeps the chats of orgID that viewerUserID may read without
 // a grant on the chat itself: shared by their owner, following a project
-// shared with that org, or following a project of that org the viewer was named
-// on. The list's org_id predicate is what makes the chat's org and the
-// project's one.
+// shared with that org, or following a project of that org that is the
+// viewer's (its user_id) or names them. The list's org_id predicate is what
+// makes the chat's org and the project's one.
 //
 // The IN stands beside the rule, not in it: it is the predicate of
 // chats_shared_or_following_by_org, which the planner must be able to prove.
@@ -396,8 +396,8 @@ func whereChatShared(orgID, viewerUserID string) orm.QueryOption {
 		project := bun.Ident(ChatsWithActivityFieldProjectID)
 		q.Where("? IN ('org', 'project')", visibility).
 			Where(`(? = 'org' OR EXISTS (SELECT 1 FROM projects sp WHERE sp.id = ? AND sp.org_id = ? AND (sp.visibility = 'org'
-				OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = sp.id AND pm.user_id = ?))))`,
-				visibility, project, orgID, viewerUserID)
+				OR sp.user_id = ? OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = sp.id AND pm.user_id = ?))))`,
+				visibility, project, orgID, viewerUserID, viewerUserID)
 	}
 }
 
