@@ -157,6 +157,13 @@ afterEach(() => {
   mockState.pagination.hasMore = false;
 });
 
+/** The end a transcript goes to is the native scroll view's, not FlatList's estimate of it. */
+function mockNativeEnd(list: unknown) {
+  const native = { scrollToEnd: jest.fn() };
+  (list as { getNativeScrollRef: () => unknown }).getNativeScrollRef = () => native;
+  return native;
+}
+
 it("filters stale scalar edits on schema shrink and definition failure before a fresh send", async () => {
   const number = (max: number) => createMessage(InputSchema, { type: "number", config: { case: "numberInput", value: { max } } });
   mockDefinition = { workflow: { inputs: { count: number(10), other: number(10) } } };
@@ -733,22 +740,22 @@ it("publishes the jump to bottom, preserves the draft and resumes following", as
     );
   });
   const list = tree.root.findByType(FlatList);
-  const instance = list.instance as unknown as { scrollToEnd: jest.Mock };
-  instance.scrollToEnd = jest.fn();
+  const instance = mockNativeEnd(list.instance);
   await act(async () => tree.root.findByType(TextInput).props.onChangeText("Draft"));
   expect(navigation!.canJumpToBottom).toBe(false);
   expect(
     tree.root.findAllByType(Text).some((node) => node.props.children === "Jump controls"),
   ).toBe(true);
   act(() => {
-    list.props.onScrollBeginDrag();
-    list.props.onScroll({
+    const scroll = (y: number) => ({
       nativeEvent: {
-        contentOffset: { y: 0 },
+        contentOffset: { y },
         contentSize: { height: 1000 },
         layoutMeasurement: { height: 300 },
       },
     });
+    list.props.onScrollBeginDrag(scroll(700));
+    list.props.onScroll(scroll(0));
   });
   expect(navigation!.canJumpToBottom).toBe(true);
   act(() => list.props.onContentSizeChange());
@@ -796,11 +803,10 @@ it("bounds unmeasured row retries and cancels them when jumping to bottom", asyn
     const instance = list.instance as unknown as {
       scrollToIndex: jest.Mock;
       scrollToOffset: jest.Mock;
-      scrollToEnd: jest.Mock;
     };
     instance.scrollToIndex = jest.fn();
     instance.scrollToOffset = jest.fn();
-    instance.scrollToEnd = jest.fn();
+    mockNativeEnd(instance);
     const scroll = (width: number, height: number, y: number) => ({
       nativeEvent: {
         layoutMeasurement: { width, height },
@@ -819,7 +825,7 @@ it("bounds unmeasured row retries and cancels them when jumping to bottom", asyn
       cell.props.onLayout({
         nativeEvent: { layout: { x: 0, y: 300, width: from - 32, height: 100 } },
       });
-      list.props.onScrollBeginDrag();
+      list.props.onScrollBeginDrag(scroll(from, 500, 700));
       list.props.onScrollEndDrag(scroll(from, 500, 325));
       cell.props.ref(null);
       list.props.onScroll(scroll(to, 500, 0));
@@ -857,19 +863,18 @@ it("does not treat a resized viewport landing at the bottom as user scroll", asy
     tree = create(<Conversation chat={mockChat} preservePositionOnResize />);
   });
   const flat = tree.root.findByType(FlatList);
-  const list = flat.instance as unknown as { scrollToEnd: jest.Mock };
-  list.scrollToEnd = jest.fn();
-  const scroll = (width: number, height: number) => ({
+  const list = mockNativeEnd(flat.instance);
+  const scroll = (width: number, height: number, y = 240) => ({
     nativeEvent: {
       layoutMeasurement: { width, height },
-      contentOffset: { y: 240 },
+      contentOffset: { y },
       contentSize: { height: 1000 },
       velocity: { y: 0 },
     },
   });
   try {
     act(() => {
-      flat.props.onScrollBeginDrag();
+      flat.props.onScrollBeginDrag(scroll(400, 360, 640));
       flat.props.onScroll(scroll(400, 360));
       flat.props.onScrollEndDrag?.(scroll(400, 360));
       flat.props.onScroll(scroll(650, 760));
@@ -888,9 +893,9 @@ it("preserves the leading message through Duo reflow without resuming live-follo
   });
   try {
     const flat = tree.root.findByType(FlatList);
-    const list = flat.instance as unknown as { scrollToOffset: jest.Mock; scrollToEnd: jest.Mock };
+    const list = flat.instance as unknown as { scrollToOffset: jest.Mock };
     list.scrollToOffset = jest.fn();
-    list.scrollToEnd = jest.fn();
+    const { scrollToEnd } = mockNativeEnd(list);
     const cell = tree.root
       .findAllByType(flat.props.CellRendererComponent)
       .find((node) => node.props.item.id === "reply")!;
@@ -911,7 +916,7 @@ it("preserves the leading message through Duo reflow without resuming live-follo
     act(() => {
       layout(400, 360);
       measure(400, 300, 100);
-      flat.props.onScrollBeginDrag();
+      flat.props.onScrollBeginDrag(scroll(400, 360, 840, 1200));
       flat.props.onScrollEndDrag(scroll(400, 360, 325, 1200));
     });
     act(() => {
@@ -923,7 +928,7 @@ it("preserves the leading message through Duo reflow without resuming live-follo
     expect(list.scrollToOffset).not.toHaveBeenCalled();
     act(() => measure(650, 200, 80));
     expect(list.scrollToOffset).toHaveBeenLastCalledWith({ offset: 220, animated: false });
-    expect(list.scrollToEnd).not.toHaveBeenCalled();
+    expect(scrollToEnd).not.toHaveBeenCalled();
     act(() => {
       // Reverse fold: this time layout precedes the native bounce, as observed
       // on the Duo. Neither requestAnimationFrame nor a timer is required.
@@ -935,14 +940,14 @@ it("preserves the leading message through Duo reflow without resuming live-follo
     });
     expect(list.scrollToOffset).toHaveBeenLastCalledWith({ offset: 325, animated: false });
     expect(list.scrollToOffset).toHaveBeenCalledTimes(2);
-    expect(list.scrollToEnd).not.toHaveBeenCalled();
+    expect(scrollToEnd).not.toHaveBeenCalled();
     act(() => {
-      flat.props.onScrollBeginDrag();
+      flat.props.onScrollBeginDrag(scroll(400, 360, 840, 1200));
       flat.props.onScrollEndDrag(scroll(400, 360, 840, 1200));
       layout(650, 700);
       flat.props.onScroll(scroll(650, 700, 300, 1100));
     });
-    expect(list.scrollToEnd).toHaveBeenCalledTimes(1);
+    expect(scrollToEnd).toHaveBeenCalledTimes(1);
   } finally {
     act(() => tree.unmount());
   }
@@ -980,7 +985,7 @@ it("does not let a pending Duo index retry overwrite the restored offset", async
     });
     act(() => {
       measure(400, 300, 100);
-      flat.props.onScrollBeginDrag();
+      flat.props.onScrollBeginDrag(scroll(400, 360, 840));
       flat.props.onScrollEndDrag(scroll(400, 360, 325));
       // Simulate virtualization removing the saved anchor before it reflows.
       cell.props.ref(null);

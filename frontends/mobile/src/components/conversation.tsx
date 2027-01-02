@@ -55,7 +55,9 @@ import { NativeIconButton } from "./native-icon";
 import { WorkActivityFold } from "./work-activity";
 import { ActiveSpawnRoster, SpawnActivityRow } from "./spawn-activity";
 import { QueuedMessages } from "./queued-messages";
+import { useTranscriptFollow } from "./use-transcript-follow";
 import {
+  scrollToListEnd,
   transcriptHorizontalPadding,
   transcriptMaxWidth,
   useTranscriptViewport,
@@ -158,10 +160,15 @@ function Transcript({
   const error = useSyncExternalStore(session.subscribe, session.getError);
   const [text, setText] = useState("");
   const list = useRef<FlatList<(typeof messages)[number]>>(null);
-  const followLatest = useRef(true);
-  const readingActivity = useRef(false);
-  const userScrolling = useRef(false);
-  const [canJumpToBottom, setCanJumpToBottom] = useState(false);
+  const {
+    followLatest,
+    gesture,
+    canJumpToBottom,
+    track,
+    hold: holdTranscript,
+    goToEnd,
+    gestures,
+  } = useTranscriptFollow(list);
   const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingJump = useRef<{ id: string; attempts: number } | null>(null);
   const cancelJump = useCallback(() => {
@@ -170,13 +177,6 @@ function Transcript({
     pendingJump.current = null;
   }, []);
   useEffect(() => cancelJump, [cancelJump]);
-  const holdTranscript = useCallback(() => {
-    // Opening a fold, and then loading its tool details, should grow below
-    // the tapped line rather than making the composer pull the list to its end.
-    readingActivity.current = true;
-    followLatest.current = false;
-    setCanJumpToBottom(true);
-  }, []);
   const [model, setModel] = useState<(ModelSelection & { workflow: string }) | null>(null);
   const [options, setOptions] = useState<{
     workflow: string;
@@ -548,24 +548,18 @@ function Transcript({
       cancelIndexRecovery,
       preservePositionOnResize,
     );
-  const updateScrollPosition = (nativeEvent: Parameters<typeof onScroll>[0], user: boolean) => {
+  const updateScrollPosition = (nativeEvent: Parameters<typeof onScroll>[0]) => {
     if (onScroll(nativeEvent)) return;
-    if (readingActivity.current || (preservePositionOnResize && !user)) return;
-    const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
-    const atBottom = contentSize.height - layoutMeasurement.height - contentOffset.y < 72;
-    followLatest.current = atBottom;
-    setCanJumpToBottom(!atBottom);
+    // Folding the Duo scrolls too, and says nothing about where to stay.
+    if (preservePositionOnResize && !gesture.current) return;
+    track(nativeEvent);
   };
   const hasMessages = messages.length > 0;
   const jumpToBottom = useCallback(() => {
     cancelJump();
     cancelResize();
-    userScrolling.current = false;
-    readingActivity.current = false;
-    followLatest.current = true;
-    setCanJumpToBottom(false);
-    list.current?.scrollToEnd({ animated: true });
-  }, [cancelJump, cancelResize]);
+    goToEnd(true);
+  }, [cancelJump, cancelResize, goToEnd]);
   useEffect(() => {
     onTranscriptNavigationChange?.(chat.id, hasMessages ? { canJumpToBottom, jumpToBottom } : null);
   }, [chat.id, onTranscriptNavigationChange, canJumpToBottom, hasMessages, jumpToBottom]);
@@ -579,11 +573,7 @@ function Transcript({
     if (!pendingSend.current && !canConfigure && (activeModel || activeOptions)) return;
     cancelJump();
     cancelResize();
-    userScrolling.current = false;
-    setCanJumpToBottom(false);
-    readingActivity.current = false;
-    followLatest.current = true;
-    list.current?.scrollToEnd({ animated: false });
+    goToEnd(false);
     const body = text.trim();
     const ids = uploads.attachmentIds;
     const scalarDraft = scalarRef.current.token === scalarToken ? scalarRef.current.values : {};
@@ -705,24 +695,21 @@ function Transcript({
         maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
         CellRendererComponent={CellRendererComponent}
         onLayout={onLayout}
-        onScrollBeginDrag={() => {
+        {...gestures}
+        onScrollBeginDrag={(event) => {
           cancelJump();
           cancelResize();
-          readingActivity.current = false;
-          userScrolling.current = true;
-          followLatest.current = false;
+          gestures.onScrollBeginDrag(event);
         }}
-        onScrollEndDrag={({ nativeEvent }) => {
-          if (userScrolling.current) updateScrollPosition(nativeEvent, true);
-          if (Math.abs(nativeEvent.velocity?.y ?? 0) < 0.01) userScrolling.current = false;
+        onScrollEndDrag={(event) => {
+          updateScrollPosition(event.nativeEvent);
+          gestures.onScrollEndDrag(event);
         }}
         onMomentumScrollEnd={({ nativeEvent }) => {
-          if (userScrolling.current) updateScrollPosition(nativeEvent, true);
-          userScrolling.current = false;
+          updateScrollPosition(nativeEvent);
+          gestures.onMomentumScrollEnd();
         }}
-        // Resize, insertion, and programmatic jumps emit scroll events too.
-        // Only an actual gesture should resume iOS live-follow.
-        onScroll={({ nativeEvent }) => updateScrollPosition(nativeEvent, userScrolling.current)}
+        onScroll={({ nativeEvent }) => updateScrollPosition(nativeEvent)}
         onScrollToIndexFailed={({ index, averageItemLength }) => {
           const pending = pendingJump.current;
           if (!pending || pending.attempts >= 5) {
@@ -751,7 +738,7 @@ function Transcript({
         scrollEventThrottle={32}
         onContentSizeChange={(width, height) => {
           onContentSizeChange(width, height);
-          if (followLatest.current) list.current?.scrollToEnd({ animated: false });
+          if (followLatest.current) scrollToListEnd(list.current, false);
         }}
         onStartReached={() => {
           if (state.pagination?.hasMore && !followLatest.current)
