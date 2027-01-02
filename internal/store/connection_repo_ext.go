@@ -243,6 +243,18 @@ func DefaultUserConnection(ctx context.Context, db orm.Context, userID, integrat
 		whereConnection(ConnectionFieldIntegrationID, integrationID), whereConnection(ConnectionFieldIsDefault, true))
 }
 
+// UserConnectionsVersion is an opaque value that changes when one of the
+// user's live personal connections to the integration is added, removed or
+// changed, its secrets included. Using a connection does not change it.
+func UserConnectionsVersion(ctx context.Context, db orm.Context, userID, integrationID string) (string, error) {
+	var version string
+	err := db.Bun().NewRaw(`SELECT COALESCE(string_agg(concat_ws('|', c.id, c.status, c.is_default, extract(epoch FROM c.updated_at),
+		(SELECT string_agg(s.field || '=' || s.generation, '&' ORDER BY s.field) FROM connection_secrets s WHERE s.connection_id = c.id)), ',' ORDER BY c.id), '')
+		FROM connections c WHERE c.user_id = ? AND c.owner_kind = ? AND c.integration_id = ? AND c.deleted_at IS NULL`,
+		userID, core.ConnectionOwnerUser, integrationID).Scan(ctx, &version)
+	return version, err
+}
+
 // FindConnectionByExternalAccount returns the user's oldest live personal
 // connection to that provider account, or core.ErrConnectionNotFound.
 func FindConnectionByExternalAccount(ctx context.Context, db orm.Context, userID, integrationID, externalAccountID string) (*core.Connection, error) {

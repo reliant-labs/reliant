@@ -37,6 +37,15 @@ func (r Reads) DefaultConnection(ctx context.Context, userID, integrationID stri
 	return store.DefaultUserConnection(ctx, r.db, userID, integrationID)
 }
 
+// ConnectionsVersion identifies the state of the user's live connections to an
+// integration (store.UserConnectionsVersion).
+func (r Reads) ConnectionsVersion(ctx context.Context, userID, integrationID string) (string, error) {
+	if r.db == nil {
+		return "", ErrNoDatabase
+	}
+	return store.UserConnectionsVersion(ctx, r.db, userID, integrationID)
+}
+
 // GetIntegrationAccessSubject is the user's id at the provider as the access
 // refresher last recorded it, or "" when nothing refreshed at or after
 // freshAfter records one.

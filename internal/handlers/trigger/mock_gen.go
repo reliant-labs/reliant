@@ -320,7 +320,7 @@ func (m *MockOwners) AdoptTriggerCalls() []MockOwnersAdoptTriggerCall {
 var _ Owners = (*MockOwners)(nil)
 
 // forge:section MockRepository
-// forge:hash=975a27cc40d8880c0845076deee3d013d8edbbd70de67a07519cd82ef749a364
+// forge:hash=af24031830b143d7d850a98d367bd0731b4d7348b19d8a5f2562335d99dfcabe
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -334,6 +334,7 @@ type MockRepository struct {
 	GetConnectionFunc                  func(context.Context, string, string) (*core.Connection, error)
 	GetIntegrationAccessSubjectFunc    func(context.Context, string, string, time.Time) (string, error)
 	DefaultConnectionFunc              func(context.Context, string, string) (*core.Connection, error)
+	ConnectionsVersionFunc             func(context.Context, string, string) (string, error)
 	AssignUnassignedOrgFunc            func(context.Context, string, string) error
 	RunTxFunc                          func(context.Context, orm.TxPolicy, func(context.Context) error) error
 	ListSettingsByKeyFunc              func(context.Context, string, string) ([]*db.Setting, error)
@@ -378,6 +379,15 @@ func (m *MockRepository) DefaultConnection(ctx context.Context, userID string, i
 		return m.DefaultConnectionFunc(ctx, userID, integrationID)
 	}
 	return nil, contractkit.MockNotSet("MockRepository", "DefaultConnection")
+}
+
+// ConnectionsVersion records the call and delegates to ConnectionsVersionFunc when set.
+func (m *MockRepository) ConnectionsVersion(ctx context.Context, userID string, integrationID string) (string, error) {
+	m.Recorder.Record("ConnectionsVersion", ctx, userID, integrationID)
+	if m.ConnectionsVersionFunc != nil {
+		return m.ConnectionsVersionFunc(ctx, userID, integrationID)
+	}
+	return "", contractkit.MockNotSet("MockRepository", "ConnectionsVersion")
 }
 
 // AssignUnassignedOrg records the call and delegates to AssignUnassignedOrgFunc when set.
@@ -593,6 +603,28 @@ func (m *MockRepository) DefaultConnectionCalls() []MockRepositoryDefaultConnect
 	var out []MockRepositoryDefaultConnectionCall
 	for _, c := range m.Recorder.Calls("DefaultConnection") {
 		var r MockRepositoryDefaultConnectionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.IntegrationID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRepositoryConnectionsVersionCall is one recorded call of MockRepository.ConnectionsVersion, one
+// field per parameter.
+type MockRepositoryConnectionsVersionCall struct {
+	Ctx           context.Context
+	UserID        string
+	IntegrationID string
+}
+
+// ConnectionsVersionCalls returns every recorded ConnectionsVersion call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ConnectionsVersion").
+func (m *MockRepository) ConnectionsVersionCalls() []MockRepositoryConnectionsVersionCall {
+	var out []MockRepositoryConnectionsVersionCall
+	for _, c := range m.Recorder.Calls("ConnectionsVersion") {
+		var r MockRepositoryConnectionsVersionCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.UserID, _ = c.Args[1].(string)
 		r.IntegrationID, _ = c.Args[2].(string)

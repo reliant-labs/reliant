@@ -35,6 +35,13 @@ func TestActivationFailureMessageKeepsTheReason(t *testing.T) {
 	}
 }
 
+// A change refused because a connected account was updated meanwhile reads as
+// what it is: the activation was not changed, one more try, then stop.
+func TestActivationOutdatedMessageStandsAlone(t *testing.T) {
+	require.Equal(t, ActivationOutdatedMessage, activationFailureMessage(ToolUpdateTriggerActivation,
+		RefuseActivation(ActivationOutdatedMessage, svcerr.Aborted(ActivationOutdatedMessage))))
+}
+
 // A pause never needs a card, so a failed one keeps its reason and never tells
 // the agent a new approval is needed.
 func TestPauseFailureMessageNeverAsksForApproval(t *testing.T) {

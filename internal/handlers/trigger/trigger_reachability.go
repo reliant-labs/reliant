@@ -108,15 +108,18 @@ func (s *Service) checkReachability(
 		if row.OrgID != nil {
 			check.OrgID = *row.OrgID
 		}
-		res, err := s.deps.Options.CheckValues(ctx, check)
+		answer, err := s.checkValues(ctx, integration, check)
 		if err != nil {
+			return nil, err
+		}
+		if answer.err != nil {
 			warnings = append(warnings, fmt.Sprintf(
-				"Could not check that %s can be reached (%s). It was saved anyway; if it is wrong, runs will say so.", name, err))
+				"Could not check that %s can be reached (%s). It was saved anyway; if it is wrong, runs will say so.", name, answer.err))
 			continue
 		}
-		warnings = append(warnings, res.Warnings...)
-		if len(res.Unreachable) > 0 {
-			refusals = append(refusals, fmt.Sprintf("%s: %s not reachable", name, strings.Join(res.Unreachable, ", ")))
+		warnings = append(warnings, answer.result.Warnings...)
+		if len(answer.result.Unreachable) > 0 {
+			refusals = append(refusals, fmt.Sprintf("%s: %s not reachable", name, strings.Join(answer.result.Unreachable, ", ")))
 		}
 	}
 	if len(refusals) > 0 {

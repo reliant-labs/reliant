@@ -122,6 +122,12 @@ const ApprovalRequiredMessage = "This activation change widens its power and nee
 // no approval: a delete always needs one.
 const DeleteApprovalRequiredMessage = "Deleting an activation cannot be undone and needs the owner's approval card in an interactive chat. It was not deleted."
 
+// ActivationOutdatedMessage refuses a change because a connected account
+// changed while it was checked. The check was already repeated as often as it
+// may be, or the change came after it; nothing repeats after this answer, so it
+// also tells the agent when to stop.
+const ActivationOutdatedMessage = "The activation was not changed: a connected account was updated while this activation was being checked. Make the same call once more; if the change needs an approval, the owner gets a new card. If you get this answer again, stop and tell the owner."
+
 // ActivationRefusal is a failure to prepare an activation whose Reason may be
 // shown to the agent and the owner: a fixed classification that names at most
 // fields, input names and declared names, never an input, preset or graph
@@ -270,6 +276,9 @@ func activationFailureMessage(tool string, err error) string {
 		return outcome.Text
 	}
 	reason := ActivationRefusalReason(err)
+	if reason == ActivationOutdatedMessage {
+		return reason
+	}
 	if reason == "" && svcerr.IsUserError(err) {
 		if ce := svcerr.ToConnect(err); ce != nil {
 			reason = ce.Message()

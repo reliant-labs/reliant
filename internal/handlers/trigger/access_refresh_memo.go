@@ -13,7 +13,7 @@ import (
 // user, every App installation, every repository of each, paginated), about
 // 1.2-1.6s against GitHub in prod. A request that touches several triggers of
 // one owner (EnableWorkflow validates each declared trigger in phase 1 and
-// writes each in phase 2; an agent activation prepares, then writes) re-read
+// writes each in phase 2) re-read
 // the same access once per trigger per phase: EnableWorkflow of a workflow
 // declaring a handful of GitHub triggers spent ~8s of its 10s in identical
 // refreshes. The first refresh in a request is as fresh as the request needs,

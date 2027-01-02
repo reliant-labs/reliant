@@ -548,13 +548,16 @@ func (s *Service) ManageActivation(ctx context.Context, user, operation string, 
 	// COMMITTED instead (activationTxPolicy).
 	var result tools.TriggerSummary
 	var effects *activationEffects
-	// Preparing refreshes the owner's provider access, and so does the app
-	// RPC it then calls (CreateTrigger, UpdateTrigger, SetTriggerEnabled):
-	// one refresh per activation is as fresh as it needs, so the RPC reuses
-	// the first, and so do the transaction's retries.
-	ctx = withAccessRefreshMemo(ctx)
+	// Every provider call happens here, before the transaction. Preparing
+	// again inside it, the app RPC it then calls (CreateTrigger,
+	// UpdateTrigger, SetTriggerEnabled) and its retries use these answers.
+	answers, err := s.askProviders(ctx, user, operation, p)
+	if err != nil {
+		return tools.TriggerSummary{}, err
+	}
 	ownRow := ownRowOperation(operation)
-	err := s.deps.Repo.RunTx(ctx, activationTxPolicy(operation), func(txCtx context.Context) error {
+	err = s.deps.Repo.RunTx(ctx, activationTxPolicy(operation), func(txCtx context.Context) error {
+		txCtx = withProviderAnswers(txCtx, answers)
 		project := p.ProjectID
 		if p.TriggerID != "" {
 			existing, err := s.ownedTrigger(context.WithValue(txCtx, auth.UserIDContextKey, user), p.TriggerID)

@@ -67,6 +67,9 @@ type Repository interface {
 	// does not compile (it used to be asserted at run time, and a repository
 	// without it made every integration trigger answer Unavailable).
 	DefaultConnection(ctx context.Context, userID, integrationID string) (*core.Connection, error)
+	// ConnectionsVersion changes with any change of the user's live
+	// connections to an integration, their secrets included.
+	ConnectionsVersion(ctx context.Context, userID, integrationID string) (string, error)
 	// AssignUnassignedOrg stamps the caller's rows that have no org with
 	// their default org (the lazy backfill, orgs.ListScope).
 	AssignUnassignedOrg(ctx context.Context, userID, orgID string) error
