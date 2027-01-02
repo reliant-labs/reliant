@@ -107,6 +107,7 @@ export function GroupEditorDialog({
   const now = useScopeNow();
   const actions = useScopeActions(latestPathname());
   const [draft, setDraft] = useState<GroupDraft>(() => (opened ? draftOfGroup(opened) : emptyGroupDraft()));
+  const [memberBaseline, setMemberBaseline] = useState(() => opened?.memberIds ?? []);
   const [tried, setTried] = useState(false);
   const [memberQuery, setMemberQuery] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -163,7 +164,10 @@ export function GroupEditorDialog({
   useEffect(() => {
     if (!reread) return;
     setReread(false);
-    if (group) setDraft(draftOfGroup(group));
+    if (group) {
+      setDraft(draftOfGroup(group));
+      setMemberBaseline(group.memberIds);
+    }
   }, [reread, group]);
 
   const onError = (error: unknown) => {
@@ -176,9 +180,19 @@ export function GroupEditorDialog({
     setTried(true);
     if (hasErrors(errors) || busy) return;
     if (group) {
+      // Apply only the person's additions/removals to the latest membership.
+      // A query refresh must not turn a rename into a stale replacement, or
+      // discard a teammate's additions when the person edits other members.
+      const removed = new Set(memberBaseline.filter((id) => !draft.memberIds.includes(id)));
+      const added = draft.memberIds.filter((id) => !memberBaseline.includes(id));
+      const memberIds = [...new Set([...group.memberIds.filter((id) => !removed.has(id)), ...added])];
+      if (!canEdit && removed.size === 0 && added.length === 0) {
+        onClose();
+        return;
+      }
       const request = canEdit
-        ? folderRequest({ kind: "edit", group, name: draft.name, memberIds: draft.memberIds })
-        : folderRequest({ kind: "members", group, memberIds: draft.memberIds });
+        ? folderRequest({ kind: "edit", group, name: draft.name, memberIds })
+        : folderRequest({ kind: "members", group, memberIds });
       update.mutate(request, { onSuccess: onClose, onError });
       return;
     }

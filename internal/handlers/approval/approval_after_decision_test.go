@@ -43,7 +43,7 @@ func pendingCard(t *testing.T, signals func(*db.TestDB) Signaler, chats func(*db
 	return NewTestApproval(t, WithApprovalDeps(Deps{
 		Logger: slog.Default(), Config: &config.Config{}, Connections: nil,
 		Repo: rowreads.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)),
-		Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: chats(repo), Signals: signals(repo),
+		Approvals: store.NewApprovalExtStore(repo.ORM()), Deliveries: store.NewApprovalDecisionDeliveryExtStore(repo.ORM()), Chats: chats(repo), Signals: signals(repo),
 	})), repo, card
 }
 

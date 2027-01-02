@@ -125,7 +125,7 @@ const folder = (id: string, name: string, fields: { members?: string[]; canEdit?
 
 function render(ui: ReactElement) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false } } });
-  return rtlRender(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+  return rtlRender(ui, { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
 }
 
 beforeEach(() => {
@@ -242,6 +242,34 @@ const member = (name: string) => within(screen.getByTestId("group-editor-members
 const save = () => fireEvent.click(screen.getByTestId("group-editor-save"));
 
 describe("the folder editor", () => {
+  it("omits membership on a rename after a query refresh adds a project", () => {
+    const opened = folder("g", "Platform");
+    state.groups = [opened];
+    const view = editor(opened);
+    fireEvent.change(screen.getByTestId("group-editor-name"), { target: { value: "Infra" } });
+    state.groups = [folder("g", "Platform", { members: ["api", "web", "sams-cli"] })];
+    view.rerender(<GroupEditorDialog group={opened} onClose={() => {}} />);
+    save();
+    const [request] = state.update.mock.calls[0];
+    expect(request.name).toBe("Infra");
+    expect(request.members).toBeUndefined();
+    // An omitted replacement leaves the newly readable project in the folder.
+    expect(request.members?.projectIds ?? state.groups[0].memberIds).toContain("sams-cli");
+  });
+
+  it.each([true, false])("reconciles member edits with refreshed additions and removals (editor: %s)", (canEdit) => {
+    const opened = folder("g", "Platform", { canEdit });
+    state.groups = [opened];
+    const view = editor(opened);
+    fireEvent.click(member("web"));
+    fireEvent.click(member("notes"));
+    state.groups = [folder("g", "Platform", { canEdit, members: ["web", "docs"] })];
+    view.rerender(<GroupEditorDialog group={opened} onClose={() => {}} />);
+    save();
+    const [request] = state.update.mock.calls[0];
+    expect(request.members.projectIds).toEqual(["docs", "notes"]);
+  });
+
   it("has a name and projects, and no access setting or tag rule", () => {
     state.groups = [folder("g", "Platform")];
     editor(state.groups[0]);

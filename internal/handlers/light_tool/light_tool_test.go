@@ -41,6 +41,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/netguard"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
+	"github.com/reliant-labs/reliant/internal/projectfacts"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
@@ -225,7 +226,7 @@ func newEnv(t *testing.T) *env {
 	require.NoError(t, err)
 	e.svc, err = New(Deps{
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Config: &config.Config{},
-		Chats: store.NewChatExtStore(repo.ORM()), Rows: rowreads.Of(repo.ORM()), AmbientMemory: rowreads.Of(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Orgs: e.f.Membership, ChatAudience: store.NewMemoryScopeExtStore(repo.ORM()),
+		Chats: store.NewChatExtStore(repo.ORM()), Rows: projectfacts.NewAppReads(repo.ORM()), AmbientMemory: rowreads.Of(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Orgs: e.f.Membership, ChatAudience: store.NewMemoryScopeExtStore(repo.ORM()),
 		RuleFiles: store.NewProjectConfigExtStore(repo.ORM()), Memory: mem,
 		Executor: executor, Connections: factory, Forge: mcpserver.NewForgeReader(broker),
 	})

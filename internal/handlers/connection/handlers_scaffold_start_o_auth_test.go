@@ -20,7 +20,7 @@ func TestStartOAuth_Generated(t *testing.T) {
 	t.Parallel()
 
 	// This deployment has no OAuth client for the integration.
-	svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Connections: &connection.StubConnections{
+	svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{Chats: &connection.StubChats{}, Connections: &connection.StubConnections{
 		StartOAuthFunc: func(context.Context, connections.StartParams) (string, error) {
 			return "", &connections.Error{Code: connections.CodeFailedPrecondition, Message: "oauth is not configured"}
 		},

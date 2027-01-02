@@ -8,7 +8,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/projectfacts"
 	"github.com/reliant-labs/reliant/internal/rctx"
 )
 
@@ -139,10 +142,11 @@ type SecretLister interface {
 	ListUsableSecrets(ctx context.Context, userID string, f SecretFilter) (SecretListing, error)
 }
 
-// secretProjects reads the calling chat's project, whose forge.yaml name (as
-// its machine reported it) is the default project.
+// secretProjects reads the calling chat's project and its apps, which say the
+// default forge project (projectfacts.ProjectApps).
 type secretProjects interface {
 	GetProject(ctx context.Context, id string) (*db.Project, error)
+	projectfacts.AppsStore
 }
 
 // NeedsControlPlane reports whether name exists only to reach the control
@@ -158,7 +162,7 @@ const allProjects = "*"
 
 type ListSecretsParams struct {
 	NameContains    string `json:"name_contains,omitempty" jsonschema:"description=Only secrets whose name contains this (case-insensitive), e.g. CLOUDFLARE."`
-	Project         string `json:"project,omitempty" jsonschema:"description=The forge project (forge.yaml name). Default: this chat's project, as its checkout's forge.yaml names it. Pass * for every project."`
+	Project         string `json:"project,omitempty" jsonschema:"description=The forge project (forge.yaml name). Default: the app of this chat's project; with several apps and no default you are asked which. Pass * for every project."`
 	Environment     string `json:"environment,omitempty" jsonschema:"description=Only this environment: a name such as prod, <project>/<env>, or an environment id. Default: every environment."`
 	OrgID           string `json:"org_id,omitempty" jsonschema:"description=Only this org. Default: every org the user belongs to."`
 	IncludeMetadata bool   `json:"include_metadata,omitempty" jsonschema:"description=Also show each secret's current version, whether it is set, and when it was last updated. Slower: one read per secret."`
@@ -201,15 +205,19 @@ func (l *listSecretsTool) Execute(ctx *rctx.ToolContext, p ListSecretsParams) (T
 		NameContains:    strings.TrimSpace(p.NameContains),
 		IncludeMetadata: p.IncludeMetadata,
 	}
-	defaulted := false
+	// why says where a default project came from, "" when none was filled in.
+	why := ""
 	switch f.Project {
 	case allProjects:
 		f.Project = ""
 	case "":
 		// An environment named "<project>/<env>" already says which project.
 		if !strings.Contains(f.Environment, "/") {
-			f.Project = l.checkoutProject(ctx.Context, caller.chat.ProjectID)
-			defaulted = f.Project != ""
+			name, source, refusal := l.defaultProject(ctx.Context, caller.chat.ProjectID, f)
+			if refusal != "" {
+				return NewTextErrorResponse(refusal), nil
+			}
+			f.Project, why = name, source
 		}
 	}
 	listing, err := l.lister.ListUsableSecrets(ctx.Context, caller.userID, f)
@@ -217,31 +225,59 @@ func (l *listSecretsTool) Execute(ctx *rctx.ToolContext, p ListSecretsParams) (T
 		return NewTextErrorResponse("Could not list secrets: " + errText(err)), nil
 	}
 	SortSecrets(listing.Secrets)
-	return WithResponseMetadata(NewTextResponse(formatSecretListing(listing, f, defaulted)), listing), nil
+	return WithResponseMetadata(NewTextResponse(formatSecretListing(listing, f, why)), listing), nil
 }
 
-// checkoutProject is the forge project the chat's checkout names in its
-// forge.yaml, as its machine reported it; "" when it is not known.
-func (l *listSecretsTool) checkoutProject(ctx context.Context, projectID string) string {
+// defaultProject is the forge project a listing that names none is narrowed
+// to, and why: the project's forge name, else its only app. Both are "" when
+// the chat's project has neither, and every project is listed. refusal, when
+// not "", is what to answer instead: with several apps none is picked, and
+// not all of them are listed.
+func (l *listSecretsTool) defaultProject(ctx context.Context, projectID string, f SecretFilter) (name, why, refusal string) {
 	if l.projects == nil || projectID == "" {
-		return ""
+		return "", "", ""
 	}
 	p, err := l.projects.GetProject(ctx, projectID)
-	if err != nil || p == nil || p.ForgeProjectName == nil {
-		return ""
+	if err != nil || p == nil {
+		return "", "", ""
 	}
-	return strings.TrimSpace(*p.ForgeProjectName)
+	forgeName := ""
+	if p.ForgeProjectName != nil {
+		forgeName = strings.TrimSpace(*p.ForgeProjectName)
+	}
+	// The project's apps are its own org's: a listing of another org is not
+	// narrowed or questioned by them.
+	apps := projectfacts.Apps{Default: forgeName}
+	if f.OrgID == "" || (p.OrgID != nil && *p.OrgID == f.OrgID) {
+		apps, err = projectfacts.ProjectApps(ctx, l.projects, p)
+	}
+	_, notID := uuid.Parse(f.Environment)
+	switch {
+	case apps.Default != "" && apps.Default == forgeName:
+		return forgeName, "this chat's project (its forge.yaml)", ""
+	// An environment id says which environment whatever app it belongs to.
+	case notID == nil:
+		return "", "", ""
+	case apps.Default != "":
+		return apps.Default, "the only app of this chat's project", ""
+	case apps.Choice() != "":
+		return "", "", fmt.Sprintf("%s: call again with project set to one of them, or project=%q to list every project.", apps.Choice(), allProjects)
+	case err != nil:
+		return "", "", fmt.Sprintf("Could not list secrets: %s. Name one with project, or pass project=%q to list every project.", errText(err), allProjects)
+	default:
+		return "", "", ""
+	}
 }
 
-func formatSecretListing(listing SecretListing, f SecretFilter, defaulted bool) string {
+func formatSecretListing(listing SecretListing, f SecretFilter, why string) string {
 	var b strings.Builder
 	scope := describeSecretFilter(f)
 	if len(listing.Secrets) == 0 {
 		// The control plane answers an identity with no org membership with
 		// an empty list, not an error, so an empty list proves nothing.
 		fmt.Fprintf(&b, "No usable secrets found%s (or the user is not signed in as a member of an org that has any).", scope)
-		if defaulted {
-			fmt.Fprintf(&b, " %q is this chat's project (its forge.yaml); call again with project=%q to list every project.", f.Project, allProjects)
+		if why != "" {
+			fmt.Fprintf(&b, " %q is %s; call again with project=%q to list every project.", f.Project, why, allProjects)
 		}
 		b.WriteString(" This does not mean the secret does not exist: ask the user where it is stored, and do not look for its value anywhere else.")
 	} else {
@@ -250,8 +286,8 @@ func formatSecretListing(listing SecretListing, f SecretFilter, defaulted bool) 
 			fmt.Fprintf(&b, "- %s", s.Ref())
 			b.WriteString(" (" + strings.Join(secretAttributes(s), "; ") + ")\n")
 		}
-		if defaulted {
-			fmt.Fprintf(&b, "Listed for %q, this chat's project (its forge.yaml); project=%q lists every project.\n", f.Project, allProjects)
+		if why != "" {
+			fmt.Fprintf(&b, "Listed for %q, %s; project=%q lists every project.\n", f.Project, why, allProjects)
 		}
 		b.WriteString("To use one, ask for approved use (see this tool's description); never look for its value elsewhere.")
 	}

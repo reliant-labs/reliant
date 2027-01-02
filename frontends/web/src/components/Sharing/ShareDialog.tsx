@@ -10,7 +10,11 @@
  *
  * Sharing is a disclosure, so it says exactly what the org's members will and
  * will not see before the owner confirms it (control-plane
- * docs/design/org-sharing.md §2, §4).
+ * docs/design/org-sharing.md §2, §4). For a project that is the viewer's shape
+ * of it (internal/projectproto ForViewer, and ListProjectsWithApps for a
+ * viewer): its card, without the path on the owner's machine or its checkouts,
+ * and repositories without their remotes. It never shares a chat that is not
+ * shared itself (SharingService.SetProjectVisibility).
  *
  * A project is opened through useShareProjectDialog (ProjectShareState.tsx).
  */

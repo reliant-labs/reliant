@@ -58,6 +58,9 @@ const (
 	ConnectionReasonNoRunSource     = "no_run_source"
 	ConnectionReasonDynamicRef      = "dynamic_ref"
 	ConnectionReasonUnpinnedExpired = "unpinned_expired"
+	// ConnectionReasonOutsideOrg: a member named their organization's
+	// connection in a use outside that organization.
+	ConnectionReasonOutsideOrg = "outside_org"
 )
 
 var (
