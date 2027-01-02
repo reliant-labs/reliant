@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package cmd
+package usercmd
 
 import (
 	"context"
@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 	"text/tabwriter"
 
@@ -17,10 +16,8 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
-	"github.com/reliant-labs/reliant/cmd/reliant/usercmd"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
-	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/sdk/go/reliant"
 )
 
@@ -41,7 +38,7 @@ var errAgentCannotEnable = fmt.Errorf("an agent cannot create, update or enable 
 // running on its own. See daemonpolicy.AgentShellEnv for why this is a
 // guardrail and not a boundary.
 func refuseFromAgentShell(*cobra.Command, []string) error {
-	if os.Getenv(daemonpolicy.AgentShellEnv) != "" { //nolint:forbidigo // the marker the daemon sets on agent shells (daemonpolicy.AgentShellEnv), a process signal, not configuration
+	if inAgentShell() {
 		return errAgentCannotEnable
 	}
 	return nil
@@ -173,9 +170,9 @@ func (f *triggerDefinitionFlags) definition(
 	default:
 		lister := f.daemonLister
 		if lister == nil {
-			lister = newDaemonRegistryClient(conn)
+			lister = NewDaemonRegistryClient(conn)
 		}
-		if daemonID, err = resolveTriggerDaemon(ctx, lister, f.daemon); err != nil {
+		if daemonID, err = ResolveTriggerDaemon(ctx, lister, f.daemon); err != nil {
 			return nil, err
 		}
 	}
@@ -257,7 +254,7 @@ func (f *triggerDefinitionFlags) placeOnPool(ctx context.Context, conn *cliconn.
 	}
 	lister := f.poolLister
 	if lister == nil {
-		lister = newDaemonRegistryClient(conn)
+		lister = NewDaemonRegistryClient(conn)
 	}
 	poolID, err := resolveMachinePool(ctx, lister, f.machinePool)
 	if err != nil {
@@ -281,7 +278,7 @@ func (f *triggerDefinitionFlags) resolveProjectID(
 	if path == "" {
 		path = "."
 	}
-	id, err := usercmd.ResolveProjectPathToID(ctx, conn, path)
+	id, err := resolveProjectPathToID(ctx, conn, path)
 	if err != nil {
 		return "", fmt.Errorf("resolving project %q: %w", path, err)
 	}
@@ -439,7 +436,7 @@ func newTriggerListCmd() *cobra.Command {
 					// here made every folder an agent listed triggers from (its
 					// scratch directory) a project (2026-12-15). A folder that
 					// is no project lists every project's triggers.
-					id, err := usercmd.FindProjectPathToID(cmd.Context(), conn, ".")
+					id, err := findProjectPathToID(cmd.Context(), conn, ".")
 					if err == nil && id != "" {
 						projectID = id
 					}
@@ -1129,15 +1126,11 @@ type triggerDaemonLister interface {
 	ListDaemons(context.Context, *connect.Request[reliantv1.ListDaemonsRequest]) (*connect.Response[reliantv1.ListDaemonsResponse], error)
 }
 
-func newDaemonRegistryClient(conn *cliconn.Connection) reliantv1connect.DaemonRegistryServiceClient {
-	return reliantv1connect.NewDaemonRegistryServiceClient(conn.HTTPClient(), conn.ServerURL)
-}
-
-// resolveTriggerDaemon turns --daemon into a daemon id. An exact id wins;
+// ResolveTriggerDaemon turns --daemon into a daemon id. An exact id wins;
 // otherwise a hostname that matches exactly one daemon resolves to it, and a
 // hostname shared by several is reported with its candidates rather than
 // guessed at.
-func resolveTriggerDaemon(ctx context.Context, client triggerDaemonLister, idOrHostname string) (string, error) {
+func ResolveTriggerDaemon(ctx context.Context, client triggerDaemonLister, idOrHostname string) (string, error) {
 	resp, err := client.ListDaemons(ctx, connect.NewRequest(&reliantv1.ListDaemonsRequest{}))
 	if err != nil {
 		return "", fmt.Errorf("listing daemons to resolve --daemon %q: %w", idOrHostname, err)
@@ -1189,7 +1182,7 @@ type machinePoolLister interface {
 func resolveMachinePool(ctx context.Context, client machinePoolLister, nameOrID string) (string, error) {
 	resp, err := client.ListMachinePools(ctx, connect.NewRequest(&reliantv1.ListMachinePoolsRequest{}))
 	if err != nil {
-		return "", fmt.Errorf("listing machine pools to resolve --machine-pool %q: %w", nameOrID, usercmd.ExplainRegistryErr(err))
+		return "", fmt.Errorf("listing machine pools to resolve --machine-pool %q: %w", nameOrID, explainRegistryErr(err))
 	}
 	pools := resp.Msg.GetPools()
 	for _, p := range pools {
