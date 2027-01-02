@@ -94,7 +94,6 @@ var Matrix = map[string]Viewer{
 	"reliant.v1.StreamingService/StreamUserUpdates": Stream,
 
 	"reliant.v1.SharingService/SetChatVisibility":    Dedicated,
-	"reliant.v1.SharingService/SetChatAccess":        Dedicated,
 	"reliant.v1.SharingService/SetProjectVisibility": Dedicated,
 	"reliant.v1.SharingService/ListSharedChats":      Dedicated,
 	"reliant.v1.SharingService/SetChatMember":        Dedicated,
