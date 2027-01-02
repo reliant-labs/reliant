@@ -1213,7 +1213,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 		// can still resume, and the params the user set on single threads.
 		childTracker.seedStoppedSpawns(ctx, input.Resume.StoppedSpawns)
 		childTracker.seedThreadInputOverrides(input.Resume.ThreadInputs)
-		childTracker.seedBudgets(input.Resume.Budgets)
+		childTracker.seedBudgets(ctx, input.Resume.Budgets)
 	}
 
 	// NOTE: Signal handler and query handler are set up AFTER ApplyDefaults (below)
