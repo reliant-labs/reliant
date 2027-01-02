@@ -84,10 +84,10 @@ func (r *Refresher) Refresh(ctx context.Context, userID string) error {
 		}
 		return err
 	}
-	// Only the successful provider snapshot commits independently of activation.
-	// Token renewal and failure cleanup must join their caller's transaction.
-	// Snapshot rows are not read by activation and remain valid on rollback;
-	// joining their writes would make concurrent activations conflict.
+	// The snapshot commits on its own: it stays valid when a caller's
+	// transaction rolls back, and joining one would make concurrent refreshes
+	// conflict. Reading the source can renew a token, which does join, so no
+	// caller may hold a transaction that can still roll back.
 	ctx = orm.Detached(ctx)
 	if err := r.cfg.Grants.ReplaceIntegrationAccess(ctx, userID, r.cfg.IntegrationID, subject, at, grants); err != nil {
 		return fmt.Errorf("%s: record access: %w", r.cfg.Package, err)

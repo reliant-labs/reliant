@@ -29,9 +29,11 @@ type driverSources func(ctx context.Context, scope drivers.Scope) (models.Availa
 // policy applies exactly as it will to the run. A paused trigger, one of no
 // org, one that may use any source, one with no model input and one on a
 // local model get no warning; neither does a failed read, which is logged:
-// a warning is advice, never a guess.
+// a warning is advice, never a guess. Nor does an activation being applied,
+// whose caller does not show it: reading the accounts can renew a sign-in
+// (providerAnswers).
 func (s *Service) fundingWarning(ctx context.Context, t *core.Trigger) *reliantv1.TriggerFundingWarning {
-	if t == nil || !t.Enabled || t.OrgID == nil || *t.OrgID == "" {
+	if t == nil || !t.Enabled || t.OrgID == nil || *t.OrgID == "" || applyingActivation(ctx) {
 		return nil
 	}
 	scope := drivers.Scope{UserID: t.UserID, OrgID: *t.OrgID, UnattendedAnySource: !t.UnattendedFunding.OrgOnly()}

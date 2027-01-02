@@ -210,6 +210,52 @@ func TestConnectionWrites(t *testing.T) {
 	assert.Equal(t, []string{core.ConnectionEventDeleted, core.ConnectionEventReconnected, core.ConnectionEventCreated}, kinds, "newest first")
 }
 
+// The version changes with the user's own live connections to the integration
+// and their secrets, and with nothing else.
+func TestUserConnectionsVersion(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	vaultKey(t, env)
+	ctx := context.Background()
+	last := ""
+	expect := func(changed bool, what string) {
+		t.Helper()
+		version, err := store.UserConnectionsVersion(ctx, env.ORM, "alice", "github")
+		require.NoError(t, err)
+		assert.Equal(t, changed, version != last, what)
+		last = version
+	}
+	insert := func(c *core.Connection) *core.Connection {
+		require.NoError(t, store.InsertUserConnection(ctx, env.ORM, c, []core.ConnectionSecret{secret(core.SecretFieldAccessToken, "sealed")}, event(core.ConnectionEventCreated, c.UserID)))
+		return c
+	}
+	expect(false, "no connection is the empty version")
+	first := insert(newConnection("alice", "github", "work"))
+	expect(true, "added")
+	second := insert(newConnection("alice", "github", "personal"))
+	expect(true, "another added")
+	require.NoError(t, store.ReplaceConnectionSecrets(ctx, env.ORM, first.ID, []core.ConnectionSecret{secret(core.SecretFieldAccessToken, "renewed")}, nil))
+	expect(true, "token renewed")
+	require.NoError(t, store.RenameConnection(ctx, env.ORM, "alice", first.ID, "office", event(core.ConnectionEventRenamed, "alice")))
+	expect(true, "renamed")
+	require.NoError(t, store.MarkConnectionStatus(ctx, env.ORM, first.ID, core.ConnectionStatusNeedsReauth, "invalid_grant"))
+	expect(true, "status changed")
+	require.NoError(t, store.SoftDeleteConnection(ctx, env.ORM, "alice", second.ID, event(core.ConnectionEventDeleted, "alice")))
+	expect(true, "deleted")
+
+	require.NoError(t, store.TouchConnectionUsed(ctx, env.ORM, "alice", first.ID))
+	expect(false, "used")
+	insert(newConnection("bob", "github", "work"))
+	expect(false, "another person's")
+	insert(newConnection("alice", "slack", "work"))
+	expect(false, "another integration's")
+	org := "acme"
+	shared := newConnection("alice", "github", "shared")
+	shared.OwnerKind, shared.OrgID = core.ConnectionOwnerOrg, &org
+	insert(shared)
+	expect(false, "the organization's")
+}
+
 func TestConnectionSecretsLock(t *testing.T) {
 	t.Parallel()
 	env := storetest.New(t)
