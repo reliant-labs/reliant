@@ -9,7 +9,9 @@ import (
 	"slices"
 	"testing"
 
+	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -427,6 +429,25 @@ func TestWork_SharingShowsWhatAMemberMayRead(t *testing.T) {
 	for _, l := range got.Links {
 		assert.Equal(t, l.Private, l.Ref == "", "%+v", l)
 	}
+}
+
+// Being named on a project (project_members) reads the project, and gives the
+// board nothing: a task may not be linked to it, which a read is all it takes
+// to do for a project shared with the org.
+func TestWork_ANameOnAProjectLinksNothing(t *testing.T) {
+	w := newWorld(t)
+	project := w.project(alice, acme)
+	_, err := w.env.SQL.ExecContext(w.ctx, `INSERT INTO project_members (project_id, user_id, granted_by) VALUES ($1, $2, $3)`, project, bob, alice)
+	require.NoError(t, err)
+	member := authz.WithGrants(auth.WithCredential(w.ctx, auth.CredentialSession), store.NewGrants(w.env.ORM))
+	_, err = w.svc.CreateTask(member, ben, work.CreateTaskInput{Title: "Ship it", ProjectIDs: []string{project}})
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeNotFound, svcerr.Code(err), "%v", err)
+
+	_, err = w.env.SQL.ExecContext(w.ctx, `UPDATE projects SET visibility = 'org', shared_at = NOW() WHERE id = $1`, project)
+	require.NoError(t, err)
+	_, err = w.svc.CreateTask(member, ben, work.CreateTaskInput{Title: "Ship it", ProjectIDs: []string{project}})
+	require.NoError(t, err, "a project shared with the org may be linked, as before")
 }
 
 // project is a private project of userID's in orgID.

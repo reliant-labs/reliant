@@ -225,7 +225,7 @@ func (s *Service) projectsWithAppsOrg(ctx context.Context, userID, requested str
 
 // projectsWithAppsListed is every project the caller may read in the org:
 // their own (ListProjects' rows), then the ones others shared with the org
-// (ListSharedProjects' rows), most recently active first. Each is decided
+// or named them on (ListSharedProjects' rows), most recently active first. Each is decided
 // ONCE, with ReadProjectAccess, and that Access alone says whether it is
 // listed in the owner's shape or a viewer's.
 func (s *Service) projectsWithAppsListed(ctx context.Context, userID string, scope *core.OrgScope, orgID string) ([]listedProject, error) {
@@ -244,7 +244,7 @@ func (s *Service) projectsWithAppsListed(ctx context.Context, userID string, sco
 		}
 		candidates = append(candidates, shared...)
 	}
-	viewing := authz.WithViewerReads(ctx)
+	viewing := authz.PrefetchProjectGrants(authz.WithViewerReads(ctx), userID, candidates)
 	listed := make([]listedProject, 0, len(candidates))
 	seen := make(map[string]bool, len(candidates))
 	for _, p := range candidates {
