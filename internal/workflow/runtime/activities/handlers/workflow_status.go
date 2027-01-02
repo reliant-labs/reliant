@@ -11,10 +11,13 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/chatviews"
+	"github.com/reliant-labs/reliant/internal/store"
 
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
-	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 	"go.temporal.io/sdk/activity"
+
+	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 
 	"github.com/reliant-labs/reliant/internal/analytics"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -441,8 +444,13 @@ func (e *statusThreadError) TemporalErrorType() string {
 // activity so Temporal retries it: a terminal status (completed, failed,
 // cancelled) whose write did not happen, for any reason but a row that does
 // not exist — no attempt can write that, and an inline workflow's notify
-// may name no row of its own.
+// may name no row of its own. So must a start report that could not tell
+// whether its run was stopped first.
 func terminalWriteMustRetry(status string, err error) bool {
+	var unknown *stopUnknownError
+	if errors.As(err, &unknown) {
+		return true
+	}
 	switch status {
 	case "completed", "failed", "cancelled":
 	default:
@@ -1144,68 +1152,108 @@ func (a *WorkflowStatusActivity) markWorkflowStarted(ctx context.Context, input 
 	return false, nil
 }
 
-// startedSwapAttempts bounds how often markRowRunning re-reads a row that
-// another writer moved under it.
-const startedSwapAttempts = 5
+// startedStop is the transaction a start report decides in over a row that
+// reads stopped (markRowRunning). A stop written to the row after the
+// transaction read it, also one of the same kind, runs it again.
+var startedStop = orm.Serializable.WithRetryOn(store.RetryTxAborted)
 
 // markRowRunning moves the row of a run that reports its start from status to
 // running. A pause or a cancel of this very run can reach the row before the
 // report does, and stays (cancelled reports the latter): the run will stop for
-// it, so a row put back to running would offer no Resume. The swap loses to one
-// that lands after the read, which is then looked at in its turn.
+// it, so a row put back to running would offer no Resume.
 func (a *WorkflowStatusActivity) markRowRunning(ctx context.Context, input WorkflowStatusInput, status db.WorkflowStatus) (cancelled bool, err error) {
-	for range startedSwapAttempts {
-		if status.State == db.WorkflowStateActive {
-			return false, nil // Already running
-		}
-		if a.stopIsThisRuns(ctx, input, status) {
-			logging.InfoContext(ctx, "[WorkflowStatus] The run was stopped before it reported its start; its row keeps the stop",
-				"workflowID", input.WorkflowID, "chatID", input.ChatID, "status", status.Label())
-			return status == db.Cancelled(), nil
-		}
+	if status.State == db.WorkflowStateActive {
+		return false, nil // Already running
+	}
+	if status != db.Paused() && status != db.Cancelled() {
 		swapped, err := a.repo.CompareAndSwapWorkflowStatus(ctx, input.WorkflowID, db.Active(), status)
 		if err != nil || swapped {
 			return false, err
 		}
+	}
+	// A stop signals the run before it writes the row. So one this transaction
+	// does not see in the history either writes the row after it, or runs it
+	// again.
+	err = a.repo.RunTx(ctx, startedStop, func(ctx context.Context) error {
+		cancelled = false
 		workflow, err := a.workflows.LoadWorkflow(ctx, input.WorkflowID)
 		if err != nil {
-			return false, err
+			return err
 		}
-		status = workflow.Status
-	}
-	return false, fmt.Errorf("workflow %s: its status changed on each of %d attempts to mark it running", input.WorkflowID, startedSwapAttempts)
+		if workflow.Status.State == db.WorkflowStateActive {
+			return nil
+		}
+		stopped, err := a.stopIsThisRuns(ctx, input, workflow.Status)
+		if err != nil {
+			return err
+		}
+		if stopped {
+			logging.InfoContext(ctx, "[WorkflowStatus] The run was stopped before it reported its start; its row keeps the stop",
+				"workflowID", input.WorkflowID, "chatID", input.ChatID, "status", workflow.Status.Label())
+			cancelled = workflow.Status == db.Cancelled()
+			return nil
+		}
+		swapped, err := a.repo.CompareAndSwapWorkflowStatus(ctx, input.WorkflowID, db.Active(), workflow.Status)
+		if err == nil && !swapped {
+			err = fmt.Errorf("workflow %s: its status changed while it was marked running", input.WorkflowID)
+		}
+		return err
+	})
+	return cancelled, err
 }
+
+// stopHistoryTimeout bounds the one read of the run's history, which a
+// transaction waits for.
+const stopHistoryTimeout = 3 * time.Second
+
+// stopUnknownError is a start report that could not read whether the run was
+// stopped before it. The report is made again (terminalWriteMustRetry).
+type stopUnknownError struct{ cause error }
+
+func (e *stopUnknownError) Error() string {
+	return "could not tell whether the run was stopped before it started: " + e.cause.Error()
+}
+
+func (e *stopUnknownError) Unwrap() error { return e.cause }
 
 // stopIsThisRuns reports whether status, which the row holds as the run
 // reports its start, is a pause or a cancel of that run rather than how the
 // run before it on the same row ended. Only the run's own history tells the
-// two apart. One that cannot be read counts as the run before: a run whose
-// row wrongly reads paused is refused its work.
+// two apart.
+//
+// One that cannot be read is a *stopUnknownError. On the last attempt the row
+// keeps its stop instead: a chat that reads paused can be resumed, and one that
+// reads running over a paused run cannot.
 //
 // A "started" that resumes a paused run is the answer to the pause, and a
 // sub-agent shares its root's run, so neither is asked about.
-func (a *WorkflowStatusActivity) stopIsThisRuns(ctx context.Context, input WorkflowStatusInput, status db.WorkflowStatus) bool {
+func (a *WorkflowStatusActivity) stopIsThisRuns(ctx context.Context, input WorkflowStatusInput, status db.WorkflowStatus) (bool, error) {
 	if input.Resumed || input.ParentWorkflowID != "" || (status != db.Paused() && status != db.Cancelled()) {
-		return false
+		return false, nil
 	}
 	if !activity.IsActivity(ctx) {
-		return false
+		return false, nil
 	}
-	run := activity.GetInfo(ctx).WorkflowExecution
+	info := activity.GetInfo(ctx)
 	reader := a.history
 	if reader == nil {
 		reader = activity.GetClient(ctx)
 	}
-	asked, err := rtemporal.StopsAsked(ctx, reader, run.ID, run.RunID)
+	readCtx, cancel := context.WithTimeout(ctx, stopHistoryTimeout)
+	defer cancel()
+	asked, err := rtemporal.StopsAsked(readCtx, reader, info.WorkflowExecution.ID, info.WorkflowExecution.RunID)
 	if err != nil {
-		logging.WarnContext(ctx, "[WorkflowStatus] Could not tell whether the run was stopped before it reported its start; marking it running",
-			"workflowID", input.WorkflowID, "runID", run.RunID, "status", status.Label(), "error", err)
-		return false
+		if info.Attempt < statusAfterSourceAttempts {
+			return false, &stopUnknownError{cause: err}
+		}
+		logging.WarnContext(ctx, "[WorkflowStatus] Could not tell whether the run was stopped before it reported its start; its row keeps the stop",
+			"workflowID", input.WorkflowID, "runID", info.WorkflowExecution.RunID, "status", status.Label(), "error", err)
+		return true, nil
 	}
 	if status == db.Cancelled() {
-		return asked.Cancelled
+		return asked.Cancelled, nil
 	}
-	return asked.Paused
+	return asked.Paused, nil
 }
 
 // markWorkflowCompleted is the "completed" arm of trackWorkflow.

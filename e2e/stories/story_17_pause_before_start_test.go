@@ -374,8 +374,8 @@ func TestStory17_PausedLongIntoTheWaitForItsMachine(t *testing.T) {
 	}, 2*time.Minute, time.Second, "the first look ends and the run sleeps")
 
 	h.pauseChat(chatID)
-	require.NoError(t, h.Stack.Temporal.SignalWorkflow(h.Ctx, workflowID, "", machinewait.SignalName, machinewait.Signal{Reason: machinewait.ReasonMachineConnected}))
 	machine.up.Store(true)
+	require.NoError(t, h.Stack.Temporal.SignalWorkflow(h.Ctx, workflowID, "", machinewait.SignalName, machinewait.Signal{Reason: machinewait.ReasonMachineConnected}))
 	h.waitStandingStill(workflowID)
 	require.Equal(t, db.Paused(), h.run(workflowID).Status)
 	require.Empty(t, h.LLM.StreamCalls())

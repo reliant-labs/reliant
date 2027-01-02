@@ -6,32 +6,46 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/api/enums/v1"
 	historypb "go.temporal.io/api/history/v1"
+	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/temporal"
+	sdkworkflow "go.temporal.io/sdk/workflow"
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	"github.com/reliant-labs/reliant/internal/workflow"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
-// runHistory is a run's history so far; err fails reading it.
+// runHistory is a run's history so far. The first failing reads fail, and after
+// runs when one is done.
 type runHistory struct {
-	events []*historypb.HistoryEvent
-	err    error
-	reads  int
+	events  []*historypb.HistoryEvent
+	failing int
+	after   func()
+	reads   int
 }
 
 func (h *runHistory) GetWorkflowHistory(context.Context, string, string, bool, enums.HistoryEventFilterType) client.HistoryEventIterator {
 	h.reads++
-	return &historyEvents{left: h.events, err: h.err}
+	if h.reads <= h.failing {
+		return &historyEvents{err: errors.New("unreachable")}
+	}
+	events := &historyEvents{left: h.events}
+	if h.after != nil {
+		h.after()
+	}
+	return events
 }
 
 type historyEvents struct {
@@ -102,7 +116,6 @@ func TestWorkflowStatus_StartedKeepsThisRunsStop(t *testing.T) {
 		"new run over a paused row":       {row: db.Paused(), want: db.Active(), thread: db.ThreadStatusRunning},
 		"new run over a cancelled row":    {row: db.Cancelled(), want: db.Active(), thread: db.ThreadStatusRunning},
 		"new run over a failed row":       {row: db.Failed(), history: runHistory{events: []*historypb.HistoryEvent{pause}}, want: db.Active(), thread: db.ThreadStatusRunning},
-		"history that cannot be read":     {row: db.Paused(), history: runHistory{err: errors.New("unreachable")}, want: db.Active(), thread: db.ThreadStatusRunning},
 		"the report that answers a pause": {row: db.Paused(), history: runHistory{events: []*historypb.HistoryEvent{pause}}, resumed: true, want: db.Active(), thread: db.ThreadStatusRunning},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -163,6 +176,83 @@ func TestWorkflowStatus_StartedKeepsThisRunsStop(t *testing.T) {
 			}
 			require.NoError(t, json.Unmarshal([]byte(notices[0]), &notice))
 			assert.Equal(t, "started", notice.Status)
+		})
+	}
+}
+
+// startReport runs the start report of a run whose row reads paused, retried as
+// the run retries it.
+func startReport(t *testing.T, h *IdempotencyTestHelper, history *runHistory) (chatID string) {
+	t.Helper()
+	ctx := context.Background()
+	userID, projectID, chatID := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	h.CreateTestProject(ctx, projectID, userID)
+	h.CreateTestChat(ctx, chatID, projectID, userID)
+	repo := catalogpintest.Repo(t, h.Repo())
+	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{ID: chatID, ChatID: chatID, WorkflowName: "builtin://chat", Thread: chatID, Status: db.Paused()}))
+	a := NewWorkflowStatusActivity(workflowStatusDeps(repo))
+	a.history = history
+
+	var suite temporaltest.WorkflowTestSuite
+	env := suite.NewTestWorkflowEnvironment()
+	env.RegisterActivityWithOptions(a.Execute, activity.RegisterOptions{Name: "WorkflowStatus"})
+	env.ExecuteWorkflow(func(ctx sdkworkflow.Context) error {
+		ctx = sdkworkflow.WithActivityOptions(ctx, sdkworkflow.ActivityOptions{StartToCloseTimeout: time.Minute, RetryPolicy: &temporal.RetryPolicy{MaximumAttempts: 3}})
+		return sdkworkflow.ExecuteActivity(ctx, "WorkflowStatus", WorkflowStatusInput{
+			ChatID: chatID, WorkflowID: chatID, WorkflowName: "builtin://chat", Status: "started", Thread: chatID,
+		}).Get(ctx, nil)
+	})
+	require.NoError(t, env.GetWorkflowError())
+	return chatID
+}
+
+// A pause of the new run that arrives over the earlier run's, while the report
+// reads the history, changes nothing in the row and still stays.
+func TestWorkflowStatus_StartedKeepsAPauseOverAnEarlierOne(t *testing.T) {
+	t.Parallel()
+	h := NewIdempotencyTestHelper(t)
+	defer h.Cleanup()
+	history := &runHistory{}
+	history.after = func() {
+		if history.reads == 1 {
+			history.events = []*historypb.HistoryEvent{signalled(workflow.SignalPause)}
+			_, err := h.Repo().ORM().Exec(context.Background(), `UPDATE workflows SET state = state, updated_at = now()`)
+			require.NoError(t, err)
+		}
+	}
+	chatID := startReport(t, h, history)
+	run, err := store.LoadWorkflow(context.Background(), h.Repo().ORM(), chatID)
+	require.NoError(t, err)
+	assert.Equal(t, db.Paused(), run.Status)
+	assert.Equal(t, 2, history.reads)
+}
+
+// A history that cannot be read is read again. One that never can be leaves the
+// row paused, which a person can resume.
+func TestWorkflowStatus_StartedReadsItsHistoryAgain(t *testing.T) {
+	t.Parallel()
+	pause := []*historypb.HistoryEvent{signalled(workflow.SignalPause)}
+	for name, tc := range map[string]struct {
+		history runHistory
+		want    db.WorkflowStatus
+	}{
+		"paused":           {runHistory{failing: 2, events: pause}, db.Paused()},
+		"an earlier run's": {runHistory{failing: 2}, db.Active()},
+		"never readable":   {runHistory{failing: 9}, db.Paused()},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := NewIdempotencyTestHelper(t)
+			defer h.Cleanup()
+			chatID := startReport(t, h, &tc.history)
+			assert.Equal(t, 3, tc.history.reads)
+			run, err := store.LoadWorkflow(context.Background(), h.Repo().ORM(), chatID)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, run.Status)
+			var notices int
+			require.NoError(t, h.Repo().ORM().Bun().NewRaw(`SELECT count(*) FROM chat_updates WHERE chat_id = ? AND update_type = ?`,
+				chatID, db.UpdateTypeWorkflowStatus).Scan(context.Background(), &notices))
+			assert.Equal(t, 1, notices)
 		})
 	}
 }

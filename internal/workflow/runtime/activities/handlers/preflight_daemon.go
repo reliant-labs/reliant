@@ -68,6 +68,9 @@ type PreflightDaemonCheckOutput struct {
 	// run of Failed reports, which the workflow passes to the next slice; nil
 	// when the machine is not reporting Failed.
 	FailedSince *time.Time `json:"failed_since,omitempty"`
+	// WithoutMachine is true when a paused run goes on although its machine is
+	// not up (whilePaused): its first machine step has to wake it.
+	WithoutMachine bool `json:"without_machine,omitempty"`
 }
 
 // PreflightDaemonCheckActivity checks if a daemon is available before workflow execution.
@@ -330,7 +333,7 @@ func (a *PreflightDaemonCheckActivity) whilePaused(ctx context.Context, input Pr
 	}
 	logging.InfoContext(ctx, "[PreflightDaemonCheck] The run was paused for its whole wait for a machine; it goes on to its pause without one",
 		"chatID", input.ChatID)
-	return PreflightDaemonCheckOutput{}, nil
+	return PreflightDaemonCheckOutput{WithoutMachine: true}, nil
 }
 
 // terminal ends the run's wait for its machine with cause, the text the

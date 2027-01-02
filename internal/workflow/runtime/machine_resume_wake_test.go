@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
@@ -345,4 +346,46 @@ func TestMachineResumeWaker_WakesThePlacedMemberOnItsOwnClock(t *testing.T) {
 
 	require.NoError(t, env.GetWorkflowError())
 	require.Equal(t, []string{"m-gpus", "m-gpus", "chat-pin"}, woke)
+}
+
+// A run that was paused for its whole wait starts without its machine. Its
+// first machine step wakes it, also right after the resume, and only that one.
+func TestMachineResumeWaker_WakesAMachineThatWasNeverUp(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		withoutMachine bool
+		wakes          int
+	}{
+		"paused for the whole wait": {true, 1},
+		"its machine was up":        {false, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			env := (&temporaltest.WorkflowTestSuite{}).NewTestWorkflowEnvironment()
+			env.RegisterActivityWithOptions(func(map[string]interface{}) (map[string]interface{}, error) {
+				return map[string]interface{}{"without_machine": tc.withoutMachine}, nil
+			}, activity.RegisterOptions{Name: "PreflightDaemonCheck"})
+			wakes := 0
+			env.RegisterActivityWithOptions(func(map[string]interface{}) (map[string]interface{}, error) {
+				wakes++
+				return map[string]interface{}{"ready": true}, nil
+			}, activity.RegisterOptions{Name: "MachineResumeWake"})
+			env.ExecuteWorkflow(func(ctx workflow.Context) error {
+				actCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: time.Minute})
+				withoutMachine, err := waitForMachine(ctx, actCtx, map[string]interface{}{"chat_id": "c1"}, workflow.Now(ctx), nil)
+				if err != nil {
+					return err
+				}
+				w := newMachineResumeWaker(ctx, map[string]interface{}{"chat_id": "c1"})
+				w.root.neverUp = withoutMachine
+				for range 2 {
+					w.beforeMachineStep(ctx, ctx, nil, nil, false)
+					w.machineStepDone(ctx, nil)
+				}
+				return nil
+			})
+			require.NoError(t, env.GetWorkflowError())
+			assert.Equal(t, tc.wakes, wakes)
+		})
+	}
 }

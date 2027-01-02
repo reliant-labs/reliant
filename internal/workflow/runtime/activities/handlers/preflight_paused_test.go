@@ -69,6 +69,7 @@ func TestPreflightDaemonCheck_WhilePaused(t *testing.T) {
 			out, repo, err := check(t, router, &runRow{status: db.Paused()}, tc.in)
 			require.NoError(t, err)
 			assert.Equal(t, tc.waiting, out.Waiting)
+			assert.Equal(t, !tc.waiting, out.WithoutMachine)
 			assert.False(t, out.DaemonAvailable)
 			assert.Zero(t, router.wakeCalls.Load())
 			assert.NotContains(t, repo.got(), true)

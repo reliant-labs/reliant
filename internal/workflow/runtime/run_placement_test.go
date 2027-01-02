@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/temporal"
@@ -336,8 +335,6 @@ func TestDynamicWorkflow_PlacementDoesNotCountPausedTime(t *testing.T) {
 				asked = true
 				return 1
 			}).Maybe()
-		env.OnGetVersion(mock.Anything, mock.Anything, mock.Anything).
-			Return(func(_ string, _, newest workflow.Version) workflow.Version { return newest }).Maybe()
 		rec := setupPlacementEnv(t, env,
 			placementWorkflow(t, placementSeqYAML, map[string]*reliantv1.DaemonSelectorProto{"": {Pool: "builders"}}),
 			func(machinepool.PlaceRunInput, int) (machinepool.PlaceRunOutput, error) {
