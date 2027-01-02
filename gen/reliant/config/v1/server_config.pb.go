@@ -276,13 +276,13 @@ type ReconcilerConfig struct {
 	// Only these three values: a switch that kills runs must not fail open on
 	// a typo.
 	StallWatchdog string `protobuf:"bytes,1,opt,name=stall_watchdog,json=stallWatchdog,proto3" json:"stall_watchdog,omitempty"`
-	// Chats on hold (internal/holdsweep): what a chat runs is paused while there
-	// is a reason to hold the chat, such as its project's scheduled deletion:
+	// Chats on hold (internal/holdsweep): what a chat runs is paused while its
+	// project is scheduled for deletion:
 	//
 	//   off    the default: no chat is put on hold, so what already runs in a
 	//          project scheduled for deletion goes on;
-	//   count  the same, and the worker logs, per reason, how many chats it
-	//          would hold; nothing is written;
+	//   count  the same, and the worker logs how many chats it would hold;
+	//          nothing is written;
 	//   on     chats are put on hold and their runs paused, within about a
 	//          minute.
 	//
