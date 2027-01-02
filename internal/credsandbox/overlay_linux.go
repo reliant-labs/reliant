@@ -113,6 +113,11 @@ func prepareOverlays(p Plan) (Plan, error) {
 		keep = append(keep, o)
 	}
 	p.Overlay = keep
+	if p.View != nil {
+		if err := p.View.makeOwn(); err != nil {
+			return p, err
+		}
+	}
 
 	// A hand-off directory the run node named, made now if it is missing:
 	// made by the command, inside the overlay, it would be discarded. Made

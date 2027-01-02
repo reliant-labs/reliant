@@ -5,6 +5,7 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"strings"
 
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/gitpublish"
@@ -14,7 +15,7 @@ import (
 )
 
 // fileScope is the limit on the file tools of an agent whose shell is bound to
-// `credentials: none`, from the turn's recorded bindings: nil for every other
+// `credentials: none` or `files: own`, from the turn's recorded bindings: nil for every other
 // agent. It is on every call of the turn, so a tool that touches files needs
 // no entry anywhere to be limited.
 //
@@ -27,13 +28,14 @@ func (a *ExecuteToolsActivity) fileScope(ctx context.Context, caps *tools.Capabi
 		return nil
 	}
 	bound := caps.BoundParams[names.ToolShell]
-	credentials, ok := bound["credentials"]
-	if !ok {
+	credentials, hasCredentials := bound["credentials"]
+	files, hasFiles := bound["files"]
+	if !hasCredentials && !hasFiles {
 		return nil
 	}
 	network, hasNetwork := bound["network"]
-	checkouts := bound["writable_checkouts"]
-	if credentials.Global || network.Global || checkouts.Global {
+	checkouts, readable := bound["writable_checkouts"], bound["readable"]
+	if credentials.Global || files.Global || network.Global || checkouts.Global || readable.Global {
 		byTool, err := toolbindings.LoadGlobal(ctx, a.repo, tec.chat.UserID)
 		if err != nil {
 			bindingLogger(ctx).Warn("[ExecuteTools] Global tool bindings could not be read",
@@ -54,27 +56,46 @@ func (a *ExecuteToolsActivity) fileScope(ctx context.Context, caps *tools.Capabi
 			}
 			network.Value = value
 		}
+		if files.Global {
+			value, ok := global["files"]
+			if !ok {
+				value = tools.LiteralBinding(daemonpolicy.FilesOwn)
+			}
+			files.Value = value
+		}
 		if checkouts.Global {
 			checkouts.Value = global["writable_checkouts"]
 		}
+		if readable.Global {
+			readable.Value = global["readable"]
+		}
 	}
-	if !bindsNone(credentials.Value, daemonpolicy.ParseCredentials) {
+	// `files: own` limits the file tools even where the shell keeps its
+	// credentials, and so refuses every command.
+	own := hasFiles && bindsLimit(files.Value, daemonpolicy.ParseFiles)
+	if !own && (!hasCredentials || !bindsLimit(credentials.Value, daemonpolicy.ParseCredentials)) {
 		return nil
 	}
 	scope := &daemonpolicy.FileScope{
 		ChatID:    tec.chat.ID,
-		NoNetwork: hasNetwork && bindsNone(network.Value, daemonpolicy.ParseNetwork),
+		NoNetwork: hasNetwork && bindsLimit(network.Value, daemonpolicy.ParseNetwork),
 	}
 	// As the shell decodes it; anything but a list of strings names nothing.
 	if raw, err := json.Marshal(checkouts.Value.Literal); err == nil {
 		_ = json.Unmarshal(raw, &scope.WritableCheckouts)
 	}
+	if own {
+		scope.OwnFiles, scope.ThreadID = true, tec.thread
+		if raw, err := json.Marshal(readable.Value.Literal); err == nil {
+			_ = json.Unmarshal(raw, &scope.Readable)
+		}
+	}
 	return scope
 }
 
-// bindsNone reports whether b leaves a shell call nothing but `none` for a
-// setting parse reads. A value that does not say what it is does too.
-func bindsNone(b tools.BoundValue, parse func(string) (string, error)) bool {
+// bindsLimit reports whether b leaves a shell call nothing but the limit (`none`,
+// `own`) for a setting parse reads. A value that does not say what it is does too.
+func bindsLimit(b tools.BoundValue, parse func(string) (string, error)) bool {
 	values := []any{b.Literal}
 	if b.IsConstraint() {
 		values = b.OneOf
@@ -93,17 +114,38 @@ func bindsNone(b tools.BoundValue, parse func(string) (string, error)) bool {
 
 // commandNeedsNewerMachine refuses a call of a tool that starts commands by
 // itself (credsandbox.WrapForFileScope) for an agent whose shell has no
-// network, on a machine that would start them with one. "" lets it run.
+// network, on a machine that would start them with one; and every call that
+// touches the machine for an agent with `files: own`, on one that would show it
+// all of the user's files. "" lets it run.
 func (a *ExecuteToolsActivity) commandNeedsNewerMachine(ctx context.Context, tec *toolExecutionContext) string {
-	if tec.fileScope == nil || !tec.fileScope.NoNetwork || !tools.StartsCommands(tec.toolName) {
+	if tec.fileScope == nil {
 		return ""
 	}
-	id := configMachine(ctx, a.machines, tec.actingUserID(), tec.daemonSelector)
-	if id != "" {
-		d, err := a.rows.GetDaemon(ctx, id)
-		if err == nil && d != nil && gitpublish.HasCapability(d.Capabilities, daemonpolicy.CapabilityScopeNoNetwork) {
-			return ""
+	if tec.fileScope.OwnFiles && tec.toolName == tools.ToolRunWithSecrets {
+		// Its command runs outside the sandbox that limits the files.
+		return "This agent sees only its own files (files: own), so " + tec.toolName + ", whose command would see all of them, is not available to it."
+	}
+	if tec.fileScope.OwnFiles && strings.HasPrefix(tec.toolName, tools.MCPToolPrefix) {
+		// The server is the daemon's own process, or one the user started.
+		return "This agent sees only its own files (files: own), so " + tec.toolName + " is not available to it: an MCP server on the machine sees all of them."
+	}
+	ownFiles := tec.fileScope.OwnFiles && tools.NeedsMachine(tec.toolName) && tec.toolName != tools.ToolWaitForMachine
+	noNetwork := tec.fileScope.NoNetwork && tools.StartsCommands(tec.toolName)
+	if !ownFiles && !noNetwork {
+		return ""
+	}
+	has := func(string) bool { return false }
+	if id := configMachine(ctx, a.machines, tec.actingUserID(), tec.daemonSelector); id != "" {
+		if d, err := a.rows.GetDaemon(ctx, id); err == nil && d != nil {
+			has = func(capability string) bool { return gitpublish.HasCapability(d.Capabilities, capability) }
 		}
+	}
+	if ownFiles && !has(daemonpolicy.CapabilityScopeOwnFiles) {
+		return "This agent sees only its own files (files: own), which this machine's Reliant is too old to apply, so the call was not run. " +
+			"No tool that uses the machine works here until Reliant is updated on it."
+	}
+	if !noNetwork || has(daemonpolicy.CapabilityScopeNoNetwork) {
+		return ""
 	}
 	return "This agent's commands run without a network (network: none), which this machine's Reliant is too old to apply to " +
 		tec.toolName + ", so the call was not run. Search with the shell instead, or update Reliant on the machine."

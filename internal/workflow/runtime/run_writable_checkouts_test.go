@@ -46,3 +46,19 @@ func TestEvaluateNodeConfig_AnEmptyWritableCheckoutFailsTheNode(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "rendered empty")
 }
+
+// readable is rendered in the same way, and one that renders empty fails too.
+func TestEvaluateNodeConfig_RendersRunReadable(t *testing.T) {
+	n := runNode(t, "    credentials: none\n    files: '{{ nodes.p.files }}'\n    readable: ['{{ nodes.p.dir }}', data]\n")
+	nodes := map[string]interface{}{"p": map[string]interface{}{"dir": "/x/run-1", "files": "own"}}
+	got, err := EvaluateNodeConfig(n, nodes, "id", "w", map[string]interface{}{}, nil, nil, nil)
+	require.NoError(t, err)
+	args, err := model.NodeArgsAsMap(got)
+	require.NoError(t, err)
+	assert.Equal(t, "own", args["files"])
+	assert.Equal(t, []interface{}{"/x/run-1", "data"}, args["readable"])
+
+	nodes["p"].(map[string]interface{})["dir"] = ""
+	_, err = EvaluateNodeConfig(n, nodes, "id", "w", map[string]interface{}{}, nil, nil, nil)
+	assert.ErrorContains(t, err, "readable[0]")
+}

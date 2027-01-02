@@ -139,7 +139,7 @@ func (a *ExecuteToolsActivity) boundToolInput(ctx context.Context, caps *tools.C
 		return "", err.Error()
 	}
 	if tec.toolName == tools.ShellToolName {
-		bindings = withoutDefaultNetwork(bindings)
+		bindings = withoutDefaultFiles(withoutDefaultNetwork(bindings))
 	}
 	input, err := tools.ApplyBindings(tec.toolName, tec.toolInput, bindings)
 	if err != nil {
@@ -164,6 +164,22 @@ func withoutDefaultNetwork(bindings tools.Bindings) tools.Bindings {
 	}
 	bindings = maps.Clone(bindings)
 	delete(bindings, "network")
+	return bindings
+}
+
+// withoutDefaultFiles is withoutDefaultNetwork for `files: inherit`, and for the
+// `readable` that says nothing without `files: own`.
+func withoutDefaultFiles(bindings tools.Bindings) tools.Bindings {
+	bound, ok := bindings["files"]
+	if ok {
+		value, isString := bound.Literal.(string)
+		if files, err := daemonpolicy.ParseFiles(value); !isString || err != nil || files != "" {
+			return bindings
+		}
+	}
+	bindings = maps.Clone(bindings)
+	delete(bindings, "files")
+	delete(bindings, "readable")
 	return bindings
 }
 

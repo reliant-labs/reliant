@@ -101,3 +101,36 @@ func TestRemoteRunExecutor_CarriesNetworkNoneAlone(t *testing.T) {
 		assert.Equal(t, want, shellInputOf(t, cap.reqs[0])["network"])
 	}
 }
+
+// So do a run node's files and readable, which goes with own alone.
+func TestRemoteRunExecutor_CarriesOwnFilesAlone(t *testing.T) {
+	t.Parallel()
+	for files, want := range map[string][]any{"own": {"own", []any{"/data"}}, "": {nil, nil}} {
+		cap := &capturingToolExecutor{}
+		exec := NewRemoteRunExecutor(cap)
+		exec.SetContext(RunExecutorContext{UserID: "u", ProjectPath: "/p", Credentials: "none", Files: files, Readable: []string{"/data"}})
+		_, err := exec.ExecuteCommand(context.Background(), "make test", "/p", 1000, nil)
+		require.NoError(t, err)
+		require.Len(t, cap.reqs, 1)
+		input := shellInputOf(t, cap.reqs[0])
+		assert.Equal(t, want, []any{input["files"], input["readable"]})
+	}
+}
+
+func TestExecuteRunStep_AnUnknownFilesValueRunsNothing(t *testing.T) {
+	t.Parallel()
+	repo := setupTestRepo(t)
+	mock := &mockRunExecutor{responses: []mockRunResponse{{exitCode: 0}}}
+	activity := NewExecuteRunStepActivity(rowreads.WithRepo(repo), workspaceRowsOf(repo), nil, mock)
+	env := (&temporaltest.WorkflowTestSuite{}).NewTestActivityEnvironment()
+	env.RegisterActivity(activity.Execute)
+	val, err := env.ExecuteActivity(activity.Execute, ExecuteRunStepInput{
+		WorkflowID: "wf", ChatID: createTestChat(t, repo), StepID: "s", Command: "ls", Credentials: "none", Files: "mine",
+	})
+	require.NoError(t, err)
+	var out ExecuteRunStepOutput
+	require.NoError(t, val.Get(&out))
+	assert.Equal(t, -1, out.ExitCode)
+	assert.Contains(t, out.Stderr, "files")
+	assert.Empty(t, mock.calls)
+}

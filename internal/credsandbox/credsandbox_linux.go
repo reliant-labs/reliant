@@ -826,6 +826,9 @@ func runHelper() int {
 		noticeDeprecatedReadable(s.Plan.DeprecatedReadable)
 		_, _ = os.Stderr.WriteString(engineConflictNotice(s.Plan.EngineConflicts))
 	}
+	if s.Plan.View != nil {
+		s.Plan.View.report()
+	}
 	code := superviseCommand(s)
 	if err := publishSnapshotOutputs(outputs); err != nil {
 		return fail("publishing approved command outputs: %v", err)
@@ -833,6 +836,9 @@ func runHelper() int {
 	if s.RunDir != "" {
 		reportDiscarded(s.Plan, runDir)
 		reportDiscardedRecords(s.Plan, runDir)
+		if s.Plan.View != nil {
+			s.Plan.View.reportDiscarded(runDir, code)
+		}
 	}
 	return code
 }
@@ -973,9 +979,10 @@ func withoutSpecFD(env []string) []string {
 	return out
 }
 
-// applyPlan builds the command's view of the filesystem: the hidden paths
-// first (they rebuild directories, which would drop a mount made inside them
-// earlier), then the read-only paths, the carve-outs inside them and the
+// applyPlan builds the command's view of the filesystem: with `files: own` the
+// user's directories without what is not the command's (View.build); then the
+// hidden paths (they rebuild directories, which would drop a mount made inside
+// them earlier), then the read-only paths, the carve-outs inside them and the
 // directories above them all (keepInPlace), the shallowest first, then the
 // private overlays, and last the private /tmp and /var/tmp (privateTmp), which
 // cover whatever the steps before did there.
@@ -983,6 +990,14 @@ func applyPlan(p *Plan, runDir, cwd, tmpRoot string) error {
 	mounts, err := readMounts()
 	if err != nil {
 		return err
+	}
+	if p.View != nil {
+		if err := p.View.build(runDir, mounts); err != nil {
+			return err
+		}
+		if mounts, err = readMounts(); err != nil {
+			return err
+		}
 	}
 	masked, empty, err := hideAndSeal(p, mounts)
 	if err != nil {

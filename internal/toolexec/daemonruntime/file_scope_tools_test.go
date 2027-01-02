@@ -97,6 +97,18 @@ func TestFileScope_ProjectAnalyzer(t *testing.T) {
 	assert.False(t, no, why)
 	no, why = analyze(filepath.Dir(f.key), nil)
 	assert.False(t, no, "without a scope: "+why)
+
+	// It walks all of path, so one above the user's files is none of its own.
+	own := &daemonpolicy.FileScope{Dir: f.worktree, ChatID: "chat-1", ThreadID: "agent-1", OwnFiles: true}
+	no, why = analyze(f.worktree, own)
+	assert.False(t, no, why)
+	notes := filepath.Join(f.home, "notes")
+	require.NoError(t, os.MkdirAll(notes, 0o755))
+	for _, path := range []string{notes, f.home, filepath.Dir(f.home), "/"} {
+		no, why = analyze(path, own)
+		assert.True(t, no, path)
+		assert.Contains(t, why, "credentials: none", path)
+	}
 }
 
 func TestFileScope_ProveTest(t *testing.T) {

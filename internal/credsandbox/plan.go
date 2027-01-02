@@ -192,6 +192,8 @@ type planEnv struct {
 	optIn []string
 	// handOffsOnly is Writable.HandOffsOnly.
 	handOffsOnly bool
+	// files is Writable.Files.
+	files *OwnFiles
 }
 
 // Writable is what a credentials-none command declared it writes beyond its
@@ -208,6 +210,9 @@ type Writable struct {
 	// shell: its commands are the model's, so a binding there may give it
 	// its own scratch clone to commit in, never a shared checkout.
 	HandOffsOnly bool
+	// Files is `files: own`, nil for a command that sees the user's files
+	// (ownfiles.go).
+	Files *OwnFiles
 }
 
 // PlanFor is the plan for a credentials-none command with working directory
@@ -242,7 +247,7 @@ func PlanFor(dir string, env []string, writable Writable) Plan {
 		daemonEnv:   os.Environ(), //nolint:forbidigo // where the caches and config later commands use are; not configuration
 		projectsDir: managedProjectsDir, daemonBinDir: daemonBinDir, optIn: optIn,
 		ledgerHome: os.Getenv("FORGE_LEDGER_HOME"), //nolint:forbidigo // where later forge commands keep their ledger; not configuration
-		daemonCwd:  daemonCwd, handOffsOnly: writable.HandOffsOnly,
+		daemonCwd:  daemonCwd, handOffsOnly: writable.HandOffsOnly, files: writable.Files,
 	})
 }
 
@@ -666,6 +671,9 @@ func buildPlan(base Plan, in planEnv) Plan {
 	p.Passthrough = cleanAbs(append(p.Passthrough, passthrough...))
 	p.Rejected = cleanAbs(append(p.Rejected, rejected...))
 	p.Conflicts = cleanAbs(append(p.Conflicts, conflicts...))
+	if in.files != nil {
+		p = restrictToOwn(p, in, declared)
+	}
 	return p
 }
 

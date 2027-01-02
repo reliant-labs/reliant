@@ -153,11 +153,11 @@ func EvaluateNodeConfig(
 	// we parse it into ExecuteToolsArgs.ResolvedToolCalls ([]*ToolCallMsg).
 	populateResolvedFields(resolvedNode)
 
-	// A run node's writable_checkouts are plain strings, which ResolveCELFields
+	// A run node's writable_checkouts and readable are plain strings, which ResolveCELFields
 	// leaves alone: render the templates in them here (a per-run directory a
 	// step before printed), so the sandbox keeps the directory the workflow
 	// meant rather than a literal "{{ ... }}" path that keeps nothing.
-	if err := resolveRunWritableCheckouts(resolvedNode, builder); err != nil {
+	if err := resolveRunPaths(resolvedNode, builder); err != nil {
 		return nil, err
 	}
 
@@ -539,25 +539,40 @@ func populateExecuteToolsResolved(args *reliantv1.ExecuteToolsArgs) {
 	}
 }
 
-// resolveRunWritableCheckouts renders each `{{ }}` template in a run node's
-// writable_checkouts. An entry that renders a list contributes each element;
-// one that renders empty fails the node: a credentials-none command that was
-// meant to keep a directory would otherwise run keeping nothing, and lose what
-// it hands the next step.
-func resolveRunWritableCheckouts(node *reliantv1.Node, builder *CELContextBuilder) error {
+// resolveRunPaths renders each `{{ }}` template in a run node's
+// writable_checkouts and readable.
+func resolveRunPaths(node *reliantv1.Node, builder *CELContextBuilder) error {
 	run := node.GetRun()
-	if run == nil || len(run.GetWritableCheckouts()) == 0 {
+	if run == nil {
 		return nil
 	}
-	out := make([]string, 0, len(run.GetWritableCheckouts()))
-	for i, entry := range run.GetWritableCheckouts() {
+	var err error
+	if run.WritableCheckouts, err = renderRunPaths(node.GetId(), "writable_checkouts", run.GetWritableCheckouts(),
+		"a credentials-none command would keep nothing it writes there", builder); err != nil {
+		return err
+	}
+	run.Readable, err = renderRunPaths(node.GetId(), "readable", run.GetReadable(),
+		"a command with files: own would not see what it was meant to read", builder)
+	return err
+}
+
+// renderRunPaths renders one of the two lists. An entry that renders a list
+// contributes each element; one that renders empty fails the node: a
+// credentials-none command that was meant to keep a directory would otherwise
+// run keeping nothing, and lose what it hands the next step.
+func renderRunPaths(nodeID, field string, entries []string, otherwise string, builder *CELContextBuilder) ([]string, error) {
+	if len(entries) == 0 {
+		return entries, nil
+	}
+	out := make([]string, 0, len(entries))
+	for i, entry := range entries {
 		if !strings.Contains(entry, "{{") {
 			out = append(out, entry)
 			continue
 		}
 		value, err := builder.EvalString(entry)
 		if err != nil {
-			return fmt.Errorf("run node %q: writable_checkouts[%d] %q: %w", node.GetId(), i, entry, err)
+			return nil, fmt.Errorf("run node %q: %s[%d] %q: %w", nodeID, field, i, entry, err)
 		}
 		var rendered []string
 		switch v := convertCELToNative(value).(type) {
@@ -572,14 +587,13 @@ func resolveRunWritableCheckouts(node *reliantv1.Node, builder *CELContextBuilde
 		}
 		for _, r := range rendered {
 			if strings.TrimSpace(r) == "" {
-				return fmt.Errorf("run node %q: writable_checkouts[%d] %q rendered empty, so its command was not run: "+
-					"a credentials-none command would keep nothing it writes there", node.GetId(), i, entry)
+				return nil, fmt.Errorf("run node %q: %s[%d] %q rendered empty, so its command was not run: %s",
+					nodeID, field, i, entry, otherwise)
 			}
 			out = append(out, r)
 		}
 	}
-	run.WritableCheckouts = out
-	return nil
+	return out, nil
 }
 
 // resolveCallLLMMessages renders the templates in a call_llm node's

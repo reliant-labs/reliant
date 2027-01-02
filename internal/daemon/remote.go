@@ -322,13 +322,26 @@ func (r *RemoteClient) DeletePath(ctx context.Context, path string) error {
 // Executor implementation
 // ---------------------------------------------------------------------------
 
-// errRemoteNoNetwork refuses network: none over the daemon wire, which does not
-// carry it.
-var errRemoteNoNetwork = errors.New("network: none is available only to the shell tool on the machine that runs it")
+// errRemoteNoNetwork and errRemoteOwnFiles refuse network: none and files: own
+// over the daemon wire, which carries neither.
+var (
+	errRemoteNoNetwork = errors.New("network: none is available only to the shell tool on the machine that runs it")
+	errRemoteOwnFiles  = errors.New("files: own is available only to the shell tool on the machine that runs it")
+)
+
+func refuseOffWire(req *RunCommandRequest) error {
+	switch {
+	case req.NoNetwork:
+		return errRemoteNoNetwork
+	case req.OwnFiles != nil:
+		return errRemoteOwnFiles
+	}
+	return nil
+}
 
 func (r *RemoteClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*CommandResult, error) {
-	if req.NoNetwork {
-		return nil, errRemoteNoNetwork
+	if err := refuseOffWire(req); err != nil {
+		return nil, err
 	}
 	var resp CommandResult
 	if err := r.send(ctx, "exec.run", req, &resp, timeoutExecRun); err != nil {
@@ -338,8 +351,8 @@ func (r *RemoteClient) RunCommand(ctx context.Context, req *RunCommandRequest) (
 }
 
 func (r *RemoteClient) StartBackground(ctx context.Context, req *RunCommandRequest) (string, error) {
-	if req.NoNetwork {
-		return "", errRemoteNoNetwork
+	if err := refuseOffWire(req); err != nil {
+		return "", err
 	}
 	var resp struct {
 		ProcessID string `json:"process_id"`

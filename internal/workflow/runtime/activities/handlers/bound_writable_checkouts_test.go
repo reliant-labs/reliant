@@ -142,3 +142,25 @@ func TestBoundNetwork_InheritIsNotSent(t *testing.T) {
 		assert.JSONEq(t, want, input)
 	}
 }
+
+// A bound `files` reaches the shell only when it is own, and readable only with
+// it, as TestBoundNetwork_InheritIsNotSent.
+func TestBoundFiles_InheritIsNotSent(t *testing.T) {
+	t.Parallel()
+	for files, want := range map[any]string{
+		"inherit": `{"command":"true","credentials":"none"}`,
+		nil:       `{"command":"true","credentials":"none"}`,
+		"own":     `{"command":"true","credentials":"none","files":"own","readable":["/data"]}`,
+	} {
+		bound := map[string]tools.BoundParam{
+			"credentials": {Value: tools.LiteralBinding("none")}, "readable": {Value: tools.LiteralBinding([]any{"/data"})}}
+		if files != nil {
+			bound["files"] = tools.BoundParam{Value: tools.LiteralBinding(files)}
+		}
+		caps := &tools.Capabilities{BoundParams: map[string]map[string]tools.BoundParam{tools.ShellToolName: bound}}
+		tec := &toolExecutionContext{toolName: tools.ShellToolName, toolInput: `{"command":"true"}`}
+		input, refusal := (&ExecuteToolsActivity{}).boundToolInput(context.Background(), caps, tec)
+		require.Empty(t, refusal)
+		assert.JSONEq(t, want, input)
+	}
+}

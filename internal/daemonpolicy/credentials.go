@@ -60,6 +60,24 @@ func ParseNetwork(s string) (string, error) {
 	return "", fmt.Errorf("network must be \"none\" or \"inherit\", got %q", s)
 }
 
+// FilesOwn is the shell's `files: own` mode: the command sees its own files,
+// what its workflow declared readable and the shared tools, and nothing else of
+// the user's (credsandbox.OwnFiles). It goes with `credentials: none`, and is
+// refused where it cannot be provided.
+const FilesOwn = "own"
+
+// ParseFiles validates a `files` setting. "" and "inherit" are the default
+// (""); "own" is FilesOwn.
+func ParseFiles(s string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "", "inherit":
+		return "", nil
+	case FilesOwn:
+		return FilesOwn, nil
+	}
+	return "", fmt.Errorf("files must be \"own\" or \"inherit\", got %q", s)
+}
+
 // credentialEnvNames are variables that carry a credential or say where one
 // lives, removed whatever their value.
 var credentialEnvNames = map[string]bool{

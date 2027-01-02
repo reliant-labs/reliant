@@ -1538,6 +1538,26 @@ message RunArgs {
     example: "none"
     label: "Network"
   }];
+  // Files is "own" to run a credentials: none command that sees only its own
+  // files: the checkout it starts in, its writable_checkouts, what readable
+  // names, and the shared tools. The rest of the user's home, caches and
+  // projects are absent. It is refused with credentials, where the sandbox
+  // cannot provide it (macOS, Windows), and by a daemon older than the field.
+  // Empty (or "inherit") keeps the user's files readable.
+  CelString files = 9 [(reliant) = {
+    description: "With credentials: none, set to own to run the command so that it sees only its own checkout, its writable_checkouts and what readable names, not the user's other files. Needs Linux and Reliant v1.102.0 or later on the machine; the command is refused elsewhere"
+    example: "own"
+    label: "Files"
+  }];
+  // Readable are the other paths a command with files: own reads. Relative
+  // ones are relative to the working directory. One a symbolic link leads to is
+  // refused, and so is the whole home, cache or projects directory. A path that
+  // holds credentials stays hidden.
+  repeated string readable = 10 [(reliant) = {
+    description: "With files: own, the other files or directories the command may read. They are read-only to it"
+    example: "/home/me/projects/shared-data"
+    hidden: true
+  }];
 }
 
 // SubWorkflowArgs configures a workflow node — invokes a sub-workflow.

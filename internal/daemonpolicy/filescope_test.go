@@ -15,7 +15,8 @@ import (
 // The scope reads back the same on a worker, where the context map stays in
 // process, and on a daemon, where it has crossed JSON.
 func TestFileScope_ThroughTheContextMap(t *testing.T) {
-	scope := &daemonpolicy.FileScope{ChatID: "chat-1", WritableCheckouts: []string{"/c/wt"}}
+	scope := &daemonpolicy.FileScope{ChatID: "chat-1", WritableCheckouts: []string{"/c/wt"}, NoNetwork: true,
+		OwnFiles: true, ThreadID: "agent-1", Readable: []string{"/data"}}
 	cm := map[string]interface{}{daemonpolicy.FileScopeKey: scope.ContextValue()}
 	assert.Equal(t, scope, daemonpolicy.FileScopeFrom(cm))
 
@@ -27,7 +28,7 @@ func TestFileScope_ThroughTheContextMap(t *testing.T) {
 
 	assert.Nil(t, (*daemonpolicy.FileScope)(nil).ContextValue())
 	assert.Nil(t, daemonpolicy.FileScopeFrom(map[string]interface{}{}))
-	assert.Equal(t, &daemonpolicy.FileScope{}, daemonpolicy.FileScopeFrom(map[string]interface{}{daemonpolicy.FileScopeKey: "?"}), "one that does not decode still limits")
+	assert.Equal(t, &daemonpolicy.FileScope{OwnFiles: true}, daemonpolicy.FileScopeFrom(map[string]interface{}{daemonpolicy.FileScopeKey: "?"}), "one that does not decode is the narrowest")
 }
 
 func TestPayloadFileScope(t *testing.T) {

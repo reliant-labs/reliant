@@ -72,6 +72,10 @@ type ExecuteRunStepInput struct {
 	// Network is the node's `network`, resolved: "none" runs a credentials-none
 	// command with no network but its own loopback.
 	Network string `json:"network,omitempty"`
+	// Files is the node's `files`, resolved: "own" runs a credentials-none
+	// command that sees only its own files and Readable, the node's `readable`.
+	Files    string   `json:"files,omitempty"`
+	Readable []string `json:"readable,omitempty"`
 	// WorkDir is the node's `work_dir`, resolved: the directory the command
 	// starts in. A relative one is relative to the run's checkout; empty is
 	// the checkout itself.
@@ -377,8 +381,12 @@ func (a *ExecuteRunStepActivity) execute(ctx context.Context, input ExecuteRunSt
 	if err == nil {
 		network, err = daemonpolicy.ParseNetwork(input.Network)
 	}
+	var files string
+	if err == nil {
+		files, err = daemonpolicy.ParseFiles(input.Files)
+	}
 	if err != nil {
-		// A typo must not run the command with credentials, or a network, the
+		// A typo must not run the command with credentials, a network or files the
 		// author meant to withhold: fail the step as a command verdict, with no retry.
 		if retry {
 			return refuse()
@@ -389,6 +397,7 @@ func (a *ExecuteRunStepActivity) execute(ctx context.Context, input ExecuteRunSt
 	}
 	execCtx.Credentials = credentials
 	execCtx.Network = network
+	execCtx.Files, execCtx.Readable = files, input.Readable
 	execCtx.CPUWeight = input.CPUWeight
 	execCtx.CPUTier = input.CPUTier
 	execCtx.WritableCheckouts = input.WritableCheckouts

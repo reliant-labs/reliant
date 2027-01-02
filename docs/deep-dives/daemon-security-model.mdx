@@ -122,6 +122,16 @@ The sandbox fails closed. On a host that doesn't allow unprivileged user namespa
 
 The sandbox keeps the network, because a `git fetch` or a package install has to work, so services on loopback stay reachable. An agent's shell, and a workflow's `run` node, can also be set to `network: none`, which leaves the command only a loopback of its own; where that can't be provided, the command is refused. A search or language server that `code_context` starts for that agent then has no network either. The command can also write the checkout it was given. It is a boundary around your credentials, not around your code.
 
+To limit which of your files a command sees, set `files: own` beside `credentials: none`, on a `run` node or on an agent's shell. Your home directory, caches and projects then start empty for the command, and only these are put back:
+
+- the checkout it starts in, with that checkout's git directory
+- what `writable_checkouts` names
+- for an agent, its own scratch directory (`~/.reliant/scratch/<chat id>/<agent id>/`)
+- what `readable` names, read-only
+- the shared tools: the directories on the machine's `PATH`, the npm and pnpm download caches, and forge's tools
+
+The Go module and build caches start empty too, so a Go build downloads its modules again. The agent's file tools follow the same limit, and a refused read names `readable`. `run_with_secrets` and the tools of MCP servers on the machine are refused for such an agent, because they run outside the sandbox and see all your files. A checkout of another repository inside the command's own starts empty too, wherever it is; if Reliant can't look through the whole directory, the command isn't run and says why. Reliant looks before a command starts and reuses the result for 15 seconds, so a checkout that appears in that time, or while a command runs, isn't covered. Only the workflow can set `readable`; a value from the model is ignored. The limit covers this agent only: a sub-agent it spawns, or a run it starts or sends a message to, has its own tools without the limit. To make it hold for everything the agent does, pass `spawn_presets: []` and don't offer `start_run`, `send_to_run` or `fire_trigger`. The setting needs Linux and Reliant v1.102.0 or later on the machine, and is refused elsewhere.
+
 **The agent's file tools, on every operating system.** The daemon applies the limit itself, to the file it opened rather than the path it was given, so a symlink doesn't lead around it:
 
 - Reads are refused for the credential files and directories the sandbox hides. Everything else stays readable, the machine's `/tmp` included.
@@ -159,7 +169,7 @@ A cloud machine is different in one way. Its whole disk is on Reliant's infrastr
 
 - **On macOS and Windows, `credentials: none` only cleans the environment.** A command that goes looking can still read `~/.config/gh/hosts.yml`, `~/.git-credentials` or `~/.ssh` there. The file tools of an agent bound to `credentials: none` don't open them.
 - **A default shell has your whole user account.** Without `credentials: none`, an agent's command can read every file you can, `daemon.json` included. Use approval modes and `credentials: none` for runs that read untrusted text.
-- **The sandbox doesn't isolate the workspace, or the network unless you ask.** Without `network: none`, a sandboxed command can still make outbound requests and reach services on loopback. It can always change or delete files in the checkout it was given.
+- **The sandbox doesn't isolate the workspace, or the network unless you ask.** Without `network: none`, a sandboxed command can still make outbound requests and reach services on loopback. It can always change or delete files in the checkout it was given. Which of your other files it sees, you limit with `files: own`.
 - **Revocation doesn't recall what was already exchanged.** A forge token exchanged from a daemon credential can stay usable until it expires, at most an hour after the parent is revoked ([Forge sign-in](/forge/sign-in)).
 - **Daemon credentials don't expire.** They last until you revoke them under **Settings → Access Tokens**, so revoke the token of a machine you've given away or lost.
 - **Output isn't filtered.** Secrets get no special handling once a command prints them. They are stored with the chat and sent to your model provider.

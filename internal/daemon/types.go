@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/commandusage"
+	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/secretexec"
 )
@@ -243,6 +244,10 @@ type RunCommandRequest struct {
 	// loopback (daemonpolicy.NetworkNone). Only an in-process client can: the
 	// daemon wire does not carry it, and RemoteClient refuses it.
 	NoNetwork bool `json:"-"`
+	// OwnFiles runs a credentials-none command that sees only its own files
+	// (daemonpolicy.FilesOwn), nil for one that sees the user's. Only an
+	// in-process client can, as with NoNetwork.
+	OwnFiles *credsandbox.OwnFiles `json:"-"`
 	// WritableCheckouts are the shared project checkouts, or directories
 	// inside one, that a credentials-none command may write, and the
 	// hand-off directories inside the user's cache directory it writes for

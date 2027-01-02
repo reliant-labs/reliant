@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -31,7 +32,11 @@ import (
 //     of the home writable. The machine's /tmp is not among them: a sandboxed
 //     command has a private one.
 //
-// Both are judged on the file that was opened, not on the path that was asked
+// With `files: own` (FileScope.OwnFiles) a read is also refused outside the
+// agent's own files and what its workflow named (View), and it may write only
+// its own.
+//
+// All are judged on the file that was opened, not on the path that was asked
 // for, so a symlink leads a tool nowhere its path could not.
 
 // ErrFileScope is the sentinel for a file tool refused by its agent's scope.
@@ -130,6 +135,14 @@ type FileRules struct {
 	// readOnly is what the plan keeps from changing, and carved what the plan makes writable
 	// again inside it.
 	readOnly, carved []place
+
+	// With `files: own`: absent are the directories that are empty for the
+	// call, kept the paths in them it sees all the same, by path only (the
+	// sandbox shows them nowhere else), and covered what stays empty in those.
+	absent, covered []place
+	kept            []string
+	// refusal is why the call may touch nothing: its own files cannot be told.
+	refusal error
 }
 
 // FileRulesFor is the rules for a call with scope s on this machine, in the
@@ -141,6 +154,10 @@ func FileRulesFor(ctx context.Context, s *daemonpolicy.FileScope) *FileRules {
 
 func fileRules(s *daemonpolicy.FileScope, home string, env []string) *FileRules {
 	r := &FileRules{}
+	if s.OwnFiles {
+		r.ownFiles(s, home, env)
+		return r
+	}
 	if !filepath.IsAbs(s.Dir) {
 		// No working directory: PlanFor would take the daemon's own. Only the
 		// scratch directory is left to write.
@@ -149,14 +166,7 @@ func fileRules(s *daemonpolicy.FileScope, home string, env []string) *FileRules 
 		return r
 	}
 	plan := PlanFor(s.Dir, env, scopeWritable(s))
-	r.hidden = hiddenPlaces(plan)
-	// A sealed path is one the sandbox lets no command create for real.
-	for _, p := range append(append(append([]string(nil), plan.ReadOnly...), plan.Seal...), plan.Conflicts...) {
-		r.readOnly = append(r.readOnly, placeOf(p))
-	}
-	for _, p := range plan.Writable {
-		r.carved = append(r.carved, placeOf(p))
-	}
+	r.protect(plan)
 
 	cwd := canonicalDir(s.Dir)
 	// The home, or anything above it, is no checkout to write in, though it
@@ -182,9 +192,90 @@ func fileRules(s *daemonpolicy.FileScope, home string, env []string) *FileRules 
 	return r
 }
 
+// protect takes from plan what it hides and what it keeps read-only.
+func (r *FileRules) protect(plan Plan) {
+	r.hidden = hiddenPlaces(plan)
+	// A sealed path is one the sandbox lets no command create for real.
+	for _, p := range append(append(append([]string(nil), plan.ReadOnly...), plan.Seal...), plan.Conflicts...) {
+		r.readOnly = append(r.readOnly, placeOf(p))
+	}
+	for _, p := range plan.Writable {
+		r.carved = append(r.carved, placeOf(p))
+	}
+}
+
+// ownFiles is the rules of a call with `files: own`: what a command of the same
+// agent sees and may write.
+func (r *FileRules) ownFiles(s *daemonpolicy.FileScope, home string, env []string) {
+	at := *s
+	if !filepath.IsAbs(at.Dir) {
+		// No working directory: only its scratch is left.
+		at.Dir = agentScratch(home, s.ChatID, s.ThreadID)
+	}
+	if at.Dir == "" {
+		r.refusal = fmt.Errorf("%w: with `files: own` it needs a directory of its own, and this call has none", ErrFileScope)
+		return
+	}
+	plan := PlanFor(at.Dir, env, scopeWritable(&at))
+	if refusal := plan.ownFilesRefusal(); refusal != "" {
+		r.refusal = fmt.Errorf("%w: %s", ErrFileScope, refusal)
+		return
+	}
+	absent, own, err := plan.View.absentElsewhere()
+	if err != nil {
+		r.refusal = fmt.Errorf("%w: `files: own` cannot be provided on this machine: %w", ErrFileScope, err)
+		return
+	}
+	r.protect(plan)
+	for _, p := range append(absent, plan.View.Roots...) {
+		r.absent = append(r.absent, placeOf(p))
+	}
+	for _, p := range plan.View.Cover {
+		r.covered = append(r.covered, placeOf(p))
+	}
+	for _, k := range plan.View.Keep {
+		r.kept = append(r.kept, k.Path)
+		switch {
+		case k.ReadOnly:
+			r.readOnly = append(r.readOnly, place{path: k.Path}) // also inside its own checkout
+		case k.Own && !under(k.Path, plan.Rejected...):
+			r.own = append(r.own, place{path: k.Path})
+		}
+	}
+	for _, p := range own {
+		r.kept, r.own = append(r.kept, p), append(r.own, place{path: p})
+	}
+	// A directory of its own that is in none of those: /opt, a container's
+	// /workspace.
+	if dir := placeOf(at.Dir); dir.path != "/" && !holdsAny(dir.path, plan.View.Roots) && deepest(chainOf(dir.path), r.absent) == "" {
+		r.dir = &dir
+	}
+}
+
+// missing reports whether the path of chain is none of the files a call with
+// `files: own` sees.
+func (r *FileRules) missing(chain []place) bool {
+	if r.refusal != nil {
+		return true
+	}
+	kept := ""
+	for _, a := range chain {
+		if slices.Contains(r.kept, a.path) {
+			kept = a.path
+			break
+		}
+	}
+	// The deepest of them says: a directory in /tmp that is the command's own
+	// may hold one that is empty, which may hold a kept one again.
+	return len(deepest(chain, r.absent)) > len(kept) || len(deepest(chain, r.covered)) > len(kept)
+}
+
 // scopeWritable is what the agent's shell is declared to write, absolute.
 func scopeWritable(s *daemonpolicy.FileScope) Writable {
 	w := Writable{HandOffsOnly: true}
+	if s.OwnFiles {
+		w.Files = &OwnFiles{Readable: s.Readable, Scratch: AgentScratch(s.ChatID, s.ThreadID)}
+	}
 	for _, p := range s.WritableCheckouts {
 		if p = strings.TrimSpace(p); p == "" {
 			continue
@@ -234,7 +325,7 @@ func inProcess(real string) bool {
 
 // writableRoot is the directory that makes the path of chain writable, or "".
 func (r *FileRules) writableRoot(chain []place) string {
-	if r.hides(chain) {
+	if r.hides(chain) || r.missing(chain) {
 		return ""
 	}
 	own := deepest(chain, r.own)
@@ -250,7 +341,17 @@ func (r *FileRules) writableRoot(chain []place) string {
 
 // CheckRead refuses a path the call may not read.
 func (r *FileRules) CheckRead(path string) error {
-	if r.hides(chainOf(realOf(path))) {
+	return r.readable(path, chainOf(realOf(path)))
+}
+
+// readable refuses path, which really is chain's, when the call may not read it.
+func (r *FileRules) readable(path string, chain []place) error {
+	switch {
+	case r.refusal != nil:
+		return r.refusal
+	case r.missing(chain):
+		return ownReadRefusal(path)
+	case r.hides(chain):
 		return readRefusal(path)
 	}
 	return nil
@@ -265,6 +366,11 @@ func (r *FileRules) CheckReadTree(path string) error {
 	for _, h := range r.hidden {
 		if h.info != nil && deepest(chainOf(h.path), root) != "" {
 			return readRefusal(path)
+		}
+	}
+	for _, a := range append(append([]place(nil), r.absent...), r.covered...) {
+		if a.info != nil && deepest(chainOf(a.path), root) != "" {
+			return ownReadRefusal(path)
 		}
 	}
 	return nil
@@ -296,9 +402,19 @@ func readRefusal(path string) error {
 	return fmt.Errorf("%w: %s holds credentials, which its tools do not read. Work without it", ErrFileScope, path)
 }
 
+// ownReadRefusal is the refusal of a path outside the agent's own files. It
+// does not say whether there is anything.
+func ownReadRefusal(path string) error {
+	return fmt.Errorf("%w: it sees only its own files (`files: own`), and %s is not one of them. "+
+		"Work without it, or say that the workflow has to name it in `readable`", ErrFileScope, path)
+}
+
 // writeRefusal says where the call may write, so that the model goes there
 // instead of trying again.
 func (r *FileRules) writeRefusal(path, real string) error {
+	if r.refusal != nil {
+		return r.refusal
+	}
 	var places []string
 	if r.dir != nil {
 		places = append(places, r.dir.path)
@@ -330,8 +446,8 @@ func (r *FileRules) OpenRead(path string) (*os.File, error) {
 		return nil, err
 	}
 	real, err := openedPath(f, path)
-	if err == nil && r.hides(chainOf(real)) {
-		err = readRefusal(path)
+	if err == nil {
+		err = r.readable(path, chainOf(real))
 	}
 	if err == nil {
 		var info os.FileInfo
@@ -579,6 +695,16 @@ func CheckFileRead(ctx context.Context, path string) error {
 		return nil
 	}
 	return FileRulesFor(ctx, s).CheckRead(path)
+}
+
+// CheckFileWalk is CheckFileRead for a tool that reads everything under path:
+// with `files: own`, a directory that holds files the agent does not see is
+// refused too.
+func CheckFileWalk(ctx context.Context, path string) error {
+	if s := daemonpolicy.FileScopeFromContext(ctx); s != nil && s.OwnFiles {
+		return FileRulesFor(ctx, s).CheckReadTree(path)
+	}
+	return CheckFileRead(ctx, path)
 }
 
 // CheckFileWrite is CheckFileRead for a write.

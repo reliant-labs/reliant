@@ -97419,6 +97419,16 @@
               "name": "network",
               "kind": "message",
               "type_name": "reliant.v1.CelString"
+            },
+            {
+              "name": "files",
+              "kind": "message",
+              "type_name": "reliant.v1.CelString"
+            },
+            {
+              "name": "readable",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.SaveMessageConfig": [

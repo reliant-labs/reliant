@@ -600,6 +600,9 @@ func (a *CallLLMActivity) buildRequest(ctx context.Context, src requestSource) (
 	if note := subAgentScratchNote(chat, rtx.Thread, rtx.SpawnDepth, projectPath != "" || worktreePath != ""); !chat.GeneralChat && note != "" {
 		systemPrompts = append(systemPrompts, note)
 	}
+	if note := ownFilesNote(chat, rtx.Thread, bindingScopes, projectPath != "" || worktreePath != ""); !chat.GeneralChat && note != "" {
+		systemPrompts = append(systemPrompts, note)
+	}
 	if chat.NoMachine && !chat.GeneralChat {
 		systemPrompts = append(systemPrompts, noMachineNotes(caps, projectGitHubRepos(project, repos))...)
 	}

@@ -303,7 +303,29 @@ func validateCredentialValues(wf *reliantv1.Workflow, result *Result) {
 				result.AddError(CategoryCredentials, joinPath(nodePath, "args"), "network", "network: none needs credentials: none, so this step can never run")
 			}
 		}
+		if run := node.GetRun(); run != nil {
+			files := celString(run.GetFiles())
+			mode, err := daemonpolicy.ParseFiles(files)
+			credentials, credErr := daemonpolicy.ParseCredentials(run.GetCredentials())
+			switch at := joinPath(nodePath, "args"); {
+			case containsTemplate(files):
+			case err != nil:
+				result.AddError(CategoryCredentials, at, "files", err.Error())
+			case mode == daemonpolicy.FilesOwn && credErr == nil && credentials != daemonpolicy.CredentialsNone:
+				result.AddError(CategoryCredentials, at, "files", "files: own needs credentials: none, so this step can never run")
+			case mode == "" && len(run.GetReadable()) > 0:
+				result.AddError(CategoryCredentials, at, "readable", "readable says what a command with files: own reads besides its own files; without it, it does nothing")
+			}
+		}
 		shell := node.GetCallLlm().GetToolsConfig().GetTools()["shell"]
+		if v, ok := shell.GetFields()["files"]; ok {
+			_, isString := v.GetKind().(*structpb.Value_StringValue)
+			value := v.GetStringValue()
+			if _, err := daemonpolicy.ParseFiles(value); !isString || (err != nil && !containsTemplate(value)) {
+				result.AddError(CategoryCredentials, joinPath(nodePath, "tools_config", "tools", "shell"), "files",
+					`files must be "own" or "inherit"`)
+			}
+		}
 		if v, ok := shell.GetFields()["network"]; ok {
 			_, isString := v.GetKind().(*structpb.Value_StringValue)
 			value := v.GetStringValue()
