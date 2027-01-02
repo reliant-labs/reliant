@@ -249,9 +249,6 @@ closed. It is not Changes, which decides what a page shows and has no authority 
 - A surface that knows no caller (the tool reference, workflow validation) names the work
   tools, because the feature is Public. Who may run them is still asked per caller.
 
-There is no per-org limit on how many tasks, goals, tags, comments or links an org creates, and
-nothing erases an org's rows when the org is deleted.
-
 ## Storage
 
 All tables carry `org_id` and use same-org composite foreign keys, as `gtm_*` does. The one
