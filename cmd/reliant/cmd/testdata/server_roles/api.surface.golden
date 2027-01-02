@@ -85,6 +85,7 @@ RELIANT_AUTH_KEY kind=string flag="" default="sb_publishable_KKiB3B0EdEv7nguwKfE
 RELIANT_AUTH_URL kind=string flag="" default="https://dash.reliantlabs.io" required=false optional=false sensitive=false allowed=[] aliases=[]
 RELIANT_BRAVE_SEARCH_API_KEY kind=string flag="" default="" required=false optional=true sensitive=true allowed=[] aliases=[]
 RELIANT_CHAT_COLLABORATION_ENABLED kind=bool flag="" default="" required=false optional=false sensitive=false allowed=[] aliases=[]
+RELIANT_CHAT_FOLLOW_ENABLED kind=bool flag="" default="" required=false optional=false sensitive=false allowed=[] aliases=[]
 RELIANT_CHAT_PR_LINKS_ENABLE_SHELL_PR_LINKS kind=bool flag="" default="false" required=false optional=false sensitive=false allowed=[] aliases=[]
 RELIANT_CLIENT_VERSION_ENFORCE kind=bool flag="" default="" required=false optional=false sensitive=false allowed=[] aliases=[]
 RELIANT_CLIENT_VERSION_ENFORCE_LEGACY_UNIDENTIFIED kind=bool flag="" default="" required=false optional=false sensitive=false allowed=[] aliases=[]

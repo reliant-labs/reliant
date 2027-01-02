@@ -10,7 +10,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
-	"github.com/reliant-labs/reliant/internal/projectproto"
 )
 
 // MergeProjects folds one of the caller's projects (source) into another

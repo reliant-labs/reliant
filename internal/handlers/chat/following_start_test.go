@@ -196,7 +196,7 @@ func TestStartChatRacingAnUnshareIsPrivate(t *testing.T) {
 		})
 		return nil
 	}))
-	got := testkit.Receive(t, done, "the start finishes once the unshare commits")
+	got := testkit.Receive(t, "the start finishes once the unshare commits", done)
 	require.NoError(t, got.err)
 	assert.Equal(t, "private", e.stored(t, got.resp.Msg.GetChat().GetId()))
 }
