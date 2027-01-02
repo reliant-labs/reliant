@@ -1,10 +1,11 @@
-import { Code, ConnectError } from "@connectrpc/connect";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Alert, Platform } from "react-native";
 
 import type { MenuItem } from "../components/action-menu";
+import { useChatPlacement } from "../components/chat-placement";
 import { ChatState, WorkflowState, type Chat } from "../gen/reliant/v1/chat_pb";
+import { failure } from "./chat-failure";
 import { chats } from "./chats";
 import { runControl } from "./run-controls";
 
@@ -22,22 +23,18 @@ const NOTICE_SHOWN_FOR = 8000;
 const stopsAgent = (chat: Chat) =>
   chat.workflowState === WorkflowState.PENDING || runControl(chat) === "stop";
 
-/** A refusal says what to do first; any other failure only says it did not happen. */
-function failure(error: unknown, fallback: string): string {
-  const { code, rawMessage } = ConnectError.from(error);
-  return (code === Code.FailedPrecondition && rawMessage) || fallback;
-}
-
 /**
  * What the owner of a chat can do to it, from the list or from the chat itself.
  * As on web, archiving offers Undo, and only an archived chat can be deleted.
  */
 export function useChatCommands({
+  orgId,
   isOpen,
   place,
   leave,
   show,
 }: {
+  orgId?: string;
   /** Whether this chat is the one on screen now. */
   isOpen: (chatId: string) => boolean;
   /** What is on screen now, to tell whether the person has moved on. */
@@ -71,13 +68,24 @@ export function useChatCommands({
       (data) => data && { ...data, chats: change(data.chats) },
     );
   }
-  async function run(chatId: string, problem: string, change: () => Promise<void>) {
-    if (busy.current.has(chatId)) return;
+  async function run(
+    chatId: string,
+    problem: string | ((error: unknown) => string),
+    change: () => Promise<void>,
+    /** Says a failure where the change was asked for, instead of in the notice bar. */
+    report?: (message: string) => void,
+  ) {
+    if (busy.current.has(chatId)) {
+      report?.("Another change to this chat is still being made. Try again in a moment.");
+      return;
+    }
     busy.current.add(chatId);
     try {
       await change();
     } catch (error) {
-      setNotice({ message: failure(error, problem), failed: true });
+      const message = typeof problem === "string" ? failure(error, problem) : problem(error);
+      if (report) report(message);
+      else setNotice({ message, failed: true });
     } finally {
       busy.current.delete(chatId);
       refresh(chatId);
@@ -150,7 +158,7 @@ export function useChatCommands({
       );
       setNotice({ message: "Marked unread" });
     });
-  const branch = (chatId: string, messageId: string) =>
+  const branchInPlace = (chatId: string, messageId: string) =>
     run(chatId, "Couldn’t branch this chat. Try again.", async () => {
       setNotice({ message: "Creating a branch…", pending: true });
       const { chat } = await chats.branchChat({ chatId, messageId });
@@ -166,6 +174,11 @@ export function useChatCommands({
         });
       }
     });
+
+  const placement = useChatPlacement(
+    { orgId, isOpen, show, run, notify: setNotice },
+    branchInPlace,
+  );
 
   /** The changes its owner can make to a chat as it is now. */
   function manageItems(chat: Chat): MenuItem[] {
@@ -188,8 +201,16 @@ export function useChatCommands({
               onPress: () => void markUnread(chat),
             },
           ]),
+      ...placement.items(chat),
       { label: "Archive chat", icon: "archivebox", onPress: () => archive(chat) },
     ];
   }
-  return { notice, dismissNotice: () => setNotice(undefined), manageItems, branch };
+  return {
+    notice,
+    dismissNotice: () => setNotice(undefined),
+    manageItems,
+    branch: placement.branch,
+    /** The sheets these commands open. */
+    sheets: placement.element,
+  };
 }

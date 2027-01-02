@@ -833,6 +833,7 @@ function Agents({
     };
   }, [screen, selected?.id, agentsVisible]);
   const commands = useChatCommands({
+    orgId,
     isOpen: (chatId) => onScreen.current.visible && onScreen.current.chatId === chatId,
     place: () => JSON.stringify(onScreen.current),
     leave: (chatId, gone) => {
@@ -1221,6 +1222,7 @@ function Agents({
         />
       ) : null}
       {chatMenu.element}
+      {commands.sheets}
       <ChatSheet
         visible={!!renaming}
         onClose={() => setRenaming(undefined)}
@@ -1400,7 +1402,11 @@ function Agents({
                   preservePositionOnResize={duo}
                   onContextUsage={showContextUsage}
                   onSessionChange={showSession}
-                  onBranch={readOnly ? undefined : commands.branch}
+                  onBranch={
+                    readOnly
+                      ? undefined
+                      : (_, messageId) => commands.branch(headerChat ?? selected, messageId)
+                  }
                   onTranscriptNavigationChange={showTranscriptNavigation}
                   transcriptJumpControls={
                     !duo && !covered && transcriptJumps ? (
