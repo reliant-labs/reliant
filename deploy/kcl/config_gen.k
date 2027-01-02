@@ -43,8 +43,15 @@ schema ApiServerConfigNotifications:
     check:
         app_url != "", "app_url = \"\" cannot reach the process: an empty NOTIFICATIONS_APP_URL counts as unset, so it would load the default \"https://app.reliantlabs.io\" — set a value, or change its default in the proto"
 
+# forge:section schema ApiServerConfigChatFollow
+# forge:hash=dc3e784a70ab0175162b3abdcb2d0dbfb86305646e2be53230b37f3d88ccc663
+# ApiServerConfigChatFollow is the chat_follow block (ChatFollowConfig) — author its values in config.k as `chat_follow.<field> = ...`.
+schema ApiServerConfigChatFollow:
+    # Let people start or set chats that follow their project's sharing
+    enabled: bool = False
+
 # forge:section schema ApiServerConfig
-# forge:hash=888a093f0869437a1acc6b07756e79ca65e7c5cca5b03a7eba11b9678b826506
+# forge:hash=cb6dc380bb2c45ed47ff9f0f5ea555cca0cf43f3c3b5e738d6a0352c8f5d9af0
 schema ApiServerConfig:
     # JWT public key PEM for token validation
     jwt_public_key: str = ""
@@ -174,6 +181,8 @@ schema ApiServerConfig:
     chat_collaboration: ApiServerConfigChatCollaboration = ApiServerConfigChatCollaboration {}
     # notifications config block (NotificationsConfig). Set its fields as `notifications.<field> = ...`.
     notifications: ApiServerConfigNotifications = ApiServerConfigNotifications {}
+    # chat_follow config block (ChatFollowConfig). Set its fields as `chat_follow.<field> = ...`.
+    chat_follow: ApiServerConfigChatFollow = ApiServerConfigChatFollow {}
 
     check:
         jwt_signing_method != "", "jwt_signing_method = \"\" cannot reach the process: an empty JWT_SIGNING_METHOD counts as unset, so it would load the default \"RS256\" — set a value, or pass --jwt-signing-method= in the workload's args to make it empty"
@@ -332,6 +341,10 @@ apiServerConfigEnvMap = lambda c: ApiServerConfig, config_secrets: [str] -> {str
         # forge:hash=31c164c2bc882b0183d509bdc1d3fd833b2232569f02eda0f05ad61f81aaac54
         "NOTIFICATIONS_ENABLED" = "true" if c.notifications.enabled else "false"
         "NOTIFICATIONS_APP_URL" = c.notifications.app_url
+
+        # forge:section apiServerConfigEnvMap values chat_follow
+        # forge:hash=203cb6571598fa0046c59f99ee69db1e3e5b2201ec8d9557aebd5807cccdfd9a
+        "RELIANT_CHAT_FOLLOW_ENABLED" = "true" if c.chat_follow.enabled else "false"
 
         # forge:section apiServerConfigEnvMap values (root) #2
         # forge:hash=dab86447f6fdbd0a885925a3797c2a91602fd04fac50d769c56d93fabe07fd86
@@ -2686,6 +2699,10 @@ ROOTS: {str: Root} = {
             # forge:hash=785dc1b124720140614f315f26b5495b85c7e68507249db0d26b0d8df5ea1c70
             "NOTIFICATIONS_ENABLED",
             "NOTIFICATIONS_APP_URL",
+
+            # forge:section root api env chat_follow
+            # forge:hash=437ab528f77f5eb7ddbce1ab95b2934e6594fa75c7cbfa22fc7c64393d926a30
+            "RELIANT_CHAT_FOLLOW_ENABLED",
 
             # forge:section root api env (root) #2
             # forge:hash=0a25af660b7032a1da18177dcef3d917a49295a516487d4581ce887a2affe60d

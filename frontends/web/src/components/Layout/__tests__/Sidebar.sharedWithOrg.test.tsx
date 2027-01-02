@@ -1,11 +1,11 @@
 // Copyright (c) 2025 Reliant Labs
 
 /**
- * "Shared with the org" on every tab of the chat list: the shared list is
- * not filtered by the viewer's archive, so it shows under the archived chats
- * as well as the active ones (control-plane docs/design/chat-collaboration.md
- * §13, C0). The section itself (its rows, its count) has its own tests
- * (Sharing/__tests__/SharedWithOrgSection).
+ * "Shared with you" and "Shared with the org" on every tab of the chat list,
+ * in that order: neither list is filtered by the viewer's archive, so both
+ * show under the archived chats as well as the active ones (control-plane
+ * docs/design/chat-collaboration.md §13, C0). The sections themselves (their
+ * rows, their counts) have their own tests (Sharing/__tests__).
  */
 
 import { render, screen } from "@testing-library/react";
@@ -34,6 +34,9 @@ vi.mock("../../forge-ui/context_menu", () => ({ default: () => null }));
 vi.mock("../../../hooks/useDebounce", () => ({ useDebounce: <T,>(value: T) => value }));
 vi.mock("../../Sharing/SharedWithOrgSection", () => ({
   SharedWithOrgSection: () => <section data-testid="shared-with-org" />,
+}));
+vi.mock("../../Sharing/SharedWithYouSection", () => ({
+  SharedWithYouSection: () => <section data-testid="shared-with-you" />,
 }));
 
 beforeEach(() =>
@@ -149,12 +152,16 @@ beforeEach(() => {
 });
 
 describe("Sidebar: shared with the org", () => {
-  it("shows the shared chats on the active tab and on the archived tab", async () => {
+  it("shows the shared chats, invitations first, on the active tab and on the archived tab", async () => {
     renderSidebar();
     expect(screen.getByRole("region", { name: "Chats" })).toContainElement(screen.getByTestId("shared-with-org"));
+    expect(
+      screen.getByTestId("shared-with-you").compareDocumentPosition(screen.getByTestId("shared-with-org")),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     await userEvent.click(screen.getByTestId("project-filter-trigger"));
     await userEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Archived chats" }));
     const archived = await screen.findByRole("region", { name: "Archived chats" });
     expect(archived).toContainElement(screen.getByTestId("shared-with-org"));
+    expect(archived).toContainElement(screen.getByTestId("shared-with-you"));
   });
 });

@@ -38,6 +38,6 @@ func (s *Service) UpdateProjectMetadata(
 	}
 
 	return connect.NewResponse(&reliantv1.UpdateProjectMetadataResponse{
-		Project: projectToProto(project),
+		Project: s.projectToProto(project),
 	}), nil
 }

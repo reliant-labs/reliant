@@ -689,7 +689,8 @@ type ownRepoCandidate struct {
 	ProjectID string `bun:"project_id"`
 	UserID    string `bun:"user_id"`
 	Deleted   bool   `bun:"deleted"`
-	// Shared: others can see the project. Special: it is not a place for
+	// Shared: others can see the project (the org, or people its owner named).
+	// Special: it is not a place for
 	// work (the regular chats, an engine app's own project).
 	Shared  bool `bun:"shared"`
 	Special bool `bun:"special"`
@@ -709,7 +710,7 @@ type ownRepoCandidate struct {
 func listOwnRepoCandidates(ctx context.Context, db orm.Context, orgID, appName string) ([]ownRepoCandidate, error) {
 	var rows []ownRepoCandidate
 	if err := db.Bun().NewRaw(`SELECT p.id AS project_id, p.user_id, p.delete_after IS NOT NULL AS deleted,
-	COALESCE(p.visibility, '') <> '' AS shared,
+	(COALESCE(p.visibility, '') <> '' OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id)) AS shared,
 	COALESCE(p.system_general_chat, FALSE) OR p.kind IS NOT NULL AS special,
 	COALESCE(o.id, '') AS repo_id,
 	COALESCE(o.remote_url, CASE WHEN o.id IS NULL OR o.relative_path IN ('', '.') THEN p.remote_url END, '') AS remote,

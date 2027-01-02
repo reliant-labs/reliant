@@ -129,12 +129,14 @@ func TestRehomeKeptApps_LeavesADyingAppsProject(t *testing.T) {
 	assert.Equal(t, 1, w.count(`SELECT count(*) FROM projects`))
 }
 
-// The home is never a colleague's project, even a shared one, nor a shared
-// project of the deleter's, nor their regular chats, though all have the code.
+// The home is never a colleague's project, even a shared one, nor a project of
+// the deleter's that others can read (shared with the org, or with named
+// people), nor their regular chats, though all have the code.
 func TestRehomeKeptApps_NeverPutsTheAppWhereMorePeopleSeeIt(t *testing.T) {
 	w := newLinkWorld(t)
 	others := []struct{ id, user string }{
-		{"p-theirs", "u-colleague"}, {"p-theirs-shared", "u-colleague"}, {"p-mine-shared", linkOwner}, {"p-general", linkOwner},
+		{"p-theirs", "u-colleague"}, {"p-theirs-shared", "u-colleague"}, {"p-mine-shared", linkOwner}, {"p-mine-named", linkOwner},
+		{"p-general", linkOwner},
 	}
 	for _, p := range others {
 		w.project(p.id, p.user, linkOrg)
@@ -142,6 +144,7 @@ func TestRehomeKeptApps_NeverPutsTheAppWhereMorePeopleSeeIt(t *testing.T) {
 		w.forgeApp("r-"+p.id, "", "shop")
 	}
 	w.exec(`UPDATE projects SET visibility = 'org', shared_at = now() WHERE id IN ('p-theirs-shared', 'p-mine-shared')`)
+	w.exec(`INSERT INTO project_members (project_id, user_id, granted_by) VALUES ('p-mine-named', 'u-colleague', $1)`, linkOwner)
 	w.exec(`UPDATE projects SET system_general_chat = TRUE WHERE id = 'p-general'`)
 	w.project("p-doomed", linkOwner, linkOrg)
 	w.repo("r-doomed", "p-doomed", "", "https://github.com/acme/shop")

@@ -39,6 +39,9 @@ type WorkflowDrafts interface {
 // a transaction (Deps.Tx), so the visibility and its event land together.
 type Shares interface {
 	ApplyShareChange(ctx context.Context, c core.ShareChange) (bool, error)
+	// LockChatsForAccess locks chats and their shared projects for a change
+	// of access, and returns each chat's project ids beside the shared ones.
+	LockChatsForAccess(ctx context.Context, chatIDs []string) (map[string][]string, []*core.Project, error)
 	ListSharedChats(ctx context.Context, f core.SharedChatFilters) ([]*core.Chat, error)
 	ListSharedProjects(ctx context.Context, f core.SharedProjectFilters) ([]*core.Project, error)
 	ListSharedWorkflowDrafts(ctx context.Context, f core.SharedWorkflowDraftFilters) ([]*core.WorkflowDraft, error)
@@ -53,6 +56,7 @@ type Members interface {
 	ApplyChatMemberChange(ctx context.Context, c core.ChatMemberChange) (core.ShareAction, error)
 	GetChatMember(ctx context.Context, chatID, userID string) (*core.ChatMember, error)
 	ListChatMembers(ctx context.Context, chatID string) ([]*core.ChatMember, error)
+	ListChatsGrantedTo(ctx context.Context, f core.GrantedChatFilters) ([]*core.Chat, error)
 }
 
 // TxRunner opens the transaction a visibility change runs in. *orm.Client
@@ -97,6 +101,12 @@ type Deps struct {
 	//
 	// forge:optional-dep
 	Collaboration *configv1.ChatCollaborationConfig
+	// ChatFollow gates setting a chat to follow its project
+	// (chat_follow.enabled). nil is off. Making a chat private is never
+	// gated.
+	//
+	// forge:optional-dep
+	ChatFollow *configv1.ChatFollowConfig
 }
 
 // validateDeps returns an error if any required Deps field is nil. The

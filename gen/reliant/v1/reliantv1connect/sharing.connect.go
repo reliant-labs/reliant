@@ -38,6 +38,9 @@ const (
 	// SharingServiceSetChatVisibilityProcedure is the fully-qualified name of the SharingService's
 	// SetChatVisibility RPC.
 	SharingServiceSetChatVisibilityProcedure = "/reliant.v1.SharingService/SetChatVisibility"
+	// SharingServiceSetChatAccessProcedure is the fully-qualified name of the SharingService's
+	// SetChatAccess RPC.
+	SharingServiceSetChatAccessProcedure = "/reliant.v1.SharingService/SetChatAccess"
 	// SharingServiceSetProjectVisibilityProcedure is the fully-qualified name of the SharingService's
 	// SetProjectVisibility RPC.
 	SharingServiceSetProjectVisibilityProcedure = "/reliant.v1.SharingService/SetProjectVisibility"
@@ -47,6 +50,9 @@ const (
 	// SharingServiceListSharedProjectsProcedure is the fully-qualified name of the SharingService's
 	// ListSharedProjects RPC.
 	SharingServiceListSharedProjectsProcedure = "/reliant.v1.SharingService/ListSharedProjects"
+	// SharingServiceListChatsGrantedToMeProcedure is the fully-qualified name of the SharingService's
+	// ListChatsGrantedToMe RPC.
+	SharingServiceListChatsGrantedToMeProcedure = "/reliant.v1.SharingService/ListChatsGrantedToMe"
 	// SharingServiceSetWorkflowDraftSharingProcedure is the fully-qualified name of the
 	// SharingService's SetWorkflowDraftSharing RPC.
 	SharingServiceSetWorkflowDraftSharingProcedure = "/reliant.v1.SharingService/SetWorkflowDraftSharing"
@@ -76,7 +82,28 @@ type SharingServiceClient interface {
 	// chat private, never share it (PERMISSION_DENIED). Anyone who cannot read
 	// it is NOT_FOUND. Each change records one share event; setting what is
 	// already set changes nothing (changed = false).
+	//
+	// On a chat that follows its project, ORG shares the chat itself and
+	// PRIVATE stops it following, whether or not the project is shared now.
+	//
+	// Deprecated: use SetChatAccess. It keeps working.
+	//
+	// Deprecated: do not use.
 	SetChatVisibility(context.Context, *connect.Request[v1.SetChatVisibilityRequest]) (*connect.Response[v1.SetChatVisibilityResponse], error)
+	// SetChatAccess makes up to 50 chats private (PRIVATE) or the same as their
+	// project (FOLLOW_PROJECT), all or none.
+	//
+	// The rules are SetChatVisibility's: only the owner shares, as a person; an
+	// admin or owner of the chat's org may only make a member's chat private.
+	// FOLLOW_PROJECT needs the deployment to allow it and every project of each
+	// chat, its own and the attached ones, to be shared with the chat's
+	// organization (FAILED_PRECONDITION otherwise). PRIVATE is always allowed.
+	// Each chat changed records one share event.
+	//
+	// A following chat becomes private when its project, or one attached to it,
+	// stops being shared, when it moves or its project is merged into or from a
+	// private one, and when a private project is attached to it.
+	SetChatAccess(context.Context, *connect.Request[v1.SetChatAccessRequest]) (*connect.Response[v1.SetChatAccessResponse], error)
 	// SetProjectVisibility is SetChatVisibility for a project. Sharing a
 	// project shares its card and lets viewers list its shared chats; it never
 	// shares a chat that is not shared itself.
@@ -91,6 +118,15 @@ type SharingServiceClient interface {
 	// organization the caller is a live member of, most recently active first,
 	// each with viewer_access set and without path.
 	ListSharedProjects(context.Context, *connect.Request[v1.ListSharedProjectsRequest]) (*connect.Response[v1.ListSharedProjectsResponse], error)
+	// ListChatsGrantedToMe lists the chats the caller was invited to (holds a
+	// grant on, at any level) in an organization they are a live member of, most
+	// recently active first: the "Shared with you" list. Never the caller's own
+	// and never an archived one. A chat also shared with the whole organization
+	// is listed here too, at the level of the grant. Each carries viewer_access
+	// and access_level, and leaves out what is the owner's alone (see
+	// Chat.viewer_access). Empty while chat collaboration is off
+	// (chat_collaboration.enabled).
+	ListChatsGrantedToMe(context.Context, *connect.Request[v1.ListChatsGrantedToMeRequest]) (*connect.Response[v1.ListChatsGrantedToMeResponse], error)
 	// Deprecated: new clients don't offer sharing a saved workflow. To share
 	// one, export it (WorkflowService.ExportWorkflow) and commit the file to
 	// .reliant/workflows/ in a repository. It keeps working for clients that
@@ -176,6 +212,12 @@ func NewSharingServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(sharingServiceMethods.ByName("SetChatVisibility")),
 			connect.WithClientOptions(opts...),
 		),
+		setChatAccess: connect.NewClient[v1.SetChatAccessRequest, v1.SetChatAccessResponse](
+			httpClient,
+			baseURL+SharingServiceSetChatAccessProcedure,
+			connect.WithSchema(sharingServiceMethods.ByName("SetChatAccess")),
+			connect.WithClientOptions(opts...),
+		),
 		setProjectVisibility: connect.NewClient[v1.SetProjectVisibilityRequest, v1.SetProjectVisibilityResponse](
 			httpClient,
 			baseURL+SharingServiceSetProjectVisibilityProcedure,
@@ -193,6 +235,13 @@ func NewSharingServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			httpClient,
 			baseURL+SharingServiceListSharedProjectsProcedure,
 			connect.WithSchema(sharingServiceMethods.ByName("ListSharedProjects")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		listChatsGrantedToMe: connect.NewClient[v1.ListChatsGrantedToMeRequest, v1.ListChatsGrantedToMeResponse](
+			httpClient,
+			baseURL+SharingServiceListChatsGrantedToMeProcedure,
+			connect.WithSchema(sharingServiceMethods.ByName("ListChatsGrantedToMe")),
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
@@ -234,9 +283,11 @@ func NewSharingServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 // sharingServiceClient implements SharingServiceClient.
 type sharingServiceClient struct {
 	setChatVisibility        *connect.Client[v1.SetChatVisibilityRequest, v1.SetChatVisibilityResponse]
+	setChatAccess            *connect.Client[v1.SetChatAccessRequest, v1.SetChatAccessResponse]
 	setProjectVisibility     *connect.Client[v1.SetProjectVisibilityRequest, v1.SetProjectVisibilityResponse]
 	listSharedChats          *connect.Client[v1.ListSharedChatsRequest, v1.ListSharedChatsResponse]
 	listSharedProjects       *connect.Client[v1.ListSharedProjectsRequest, v1.ListSharedProjectsResponse]
+	listChatsGrantedToMe     *connect.Client[v1.ListChatsGrantedToMeRequest, v1.ListChatsGrantedToMeResponse]
 	setWorkflowDraftSharing  *connect.Client[v1.SetWorkflowDraftSharingRequest, v1.SetWorkflowDraftSharingResponse]
 	listSharedWorkflowDrafts *connect.Client[v1.ListSharedWorkflowDraftsRequest, v1.ListSharedWorkflowDraftsResponse]
 	setChatMember            *connect.Client[v1.SetChatMemberRequest, v1.SetChatMemberResponse]
@@ -245,8 +296,15 @@ type sharingServiceClient struct {
 }
 
 // SetChatVisibility calls reliant.v1.SharingService.SetChatVisibility.
+//
+// Deprecated: do not use.
 func (c *sharingServiceClient) SetChatVisibility(ctx context.Context, req *connect.Request[v1.SetChatVisibilityRequest]) (*connect.Response[v1.SetChatVisibilityResponse], error) {
 	return c.setChatVisibility.CallUnary(ctx, req)
+}
+
+// SetChatAccess calls reliant.v1.SharingService.SetChatAccess.
+func (c *sharingServiceClient) SetChatAccess(ctx context.Context, req *connect.Request[v1.SetChatAccessRequest]) (*connect.Response[v1.SetChatAccessResponse], error) {
+	return c.setChatAccess.CallUnary(ctx, req)
 }
 
 // SetProjectVisibility calls reliant.v1.SharingService.SetProjectVisibility.
@@ -262,6 +320,11 @@ func (c *sharingServiceClient) ListSharedChats(ctx context.Context, req *connect
 // ListSharedProjects calls reliant.v1.SharingService.ListSharedProjects.
 func (c *sharingServiceClient) ListSharedProjects(ctx context.Context, req *connect.Request[v1.ListSharedProjectsRequest]) (*connect.Response[v1.ListSharedProjectsResponse], error) {
 	return c.listSharedProjects.CallUnary(ctx, req)
+}
+
+// ListChatsGrantedToMe calls reliant.v1.SharingService.ListChatsGrantedToMe.
+func (c *sharingServiceClient) ListChatsGrantedToMe(ctx context.Context, req *connect.Request[v1.ListChatsGrantedToMeRequest]) (*connect.Response[v1.ListChatsGrantedToMeResponse], error) {
+	return c.listChatsGrantedToMe.CallUnary(ctx, req)
 }
 
 // SetWorkflowDraftSharing calls reliant.v1.SharingService.SetWorkflowDraftSharing.
@@ -305,7 +368,28 @@ type SharingServiceHandler interface {
 	// chat private, never share it (PERMISSION_DENIED). Anyone who cannot read
 	// it is NOT_FOUND. Each change records one share event; setting what is
 	// already set changes nothing (changed = false).
+	//
+	// On a chat that follows its project, ORG shares the chat itself and
+	// PRIVATE stops it following, whether or not the project is shared now.
+	//
+	// Deprecated: use SetChatAccess. It keeps working.
+	//
+	// Deprecated: do not use.
 	SetChatVisibility(context.Context, *connect.Request[v1.SetChatVisibilityRequest]) (*connect.Response[v1.SetChatVisibilityResponse], error)
+	// SetChatAccess makes up to 50 chats private (PRIVATE) or the same as their
+	// project (FOLLOW_PROJECT), all or none.
+	//
+	// The rules are SetChatVisibility's: only the owner shares, as a person; an
+	// admin or owner of the chat's org may only make a member's chat private.
+	// FOLLOW_PROJECT needs the deployment to allow it and every project of each
+	// chat, its own and the attached ones, to be shared with the chat's
+	// organization (FAILED_PRECONDITION otherwise). PRIVATE is always allowed.
+	// Each chat changed records one share event.
+	//
+	// A following chat becomes private when its project, or one attached to it,
+	// stops being shared, when it moves or its project is merged into or from a
+	// private one, and when a private project is attached to it.
+	SetChatAccess(context.Context, *connect.Request[v1.SetChatAccessRequest]) (*connect.Response[v1.SetChatAccessResponse], error)
 	// SetProjectVisibility is SetChatVisibility for a project. Sharing a
 	// project shares its card and lets viewers list its shared chats; it never
 	// shares a chat that is not shared itself.
@@ -320,6 +404,15 @@ type SharingServiceHandler interface {
 	// organization the caller is a live member of, most recently active first,
 	// each with viewer_access set and without path.
 	ListSharedProjects(context.Context, *connect.Request[v1.ListSharedProjectsRequest]) (*connect.Response[v1.ListSharedProjectsResponse], error)
+	// ListChatsGrantedToMe lists the chats the caller was invited to (holds a
+	// grant on, at any level) in an organization they are a live member of, most
+	// recently active first: the "Shared with you" list. Never the caller's own
+	// and never an archived one. A chat also shared with the whole organization
+	// is listed here too, at the level of the grant. Each carries viewer_access
+	// and access_level, and leaves out what is the owner's alone (see
+	// Chat.viewer_access). Empty while chat collaboration is off
+	// (chat_collaboration.enabled).
+	ListChatsGrantedToMe(context.Context, *connect.Request[v1.ListChatsGrantedToMeRequest]) (*connect.Response[v1.ListChatsGrantedToMeResponse], error)
 	// Deprecated: new clients don't offer sharing a saved workflow. To share
 	// one, export it (WorkflowService.ExportWorkflow) and commit the file to
 	// .reliant/workflows/ in a repository. It keeps working for clients that
@@ -401,6 +494,12 @@ func NewSharingServiceHandler(svc SharingServiceHandler, opts ...connect.Handler
 		connect.WithSchema(sharingServiceMethods.ByName("SetChatVisibility")),
 		connect.WithHandlerOptions(opts...),
 	)
+	sharingServiceSetChatAccessHandler := connect.NewUnaryHandler(
+		SharingServiceSetChatAccessProcedure,
+		svc.SetChatAccess,
+		connect.WithSchema(sharingServiceMethods.ByName("SetChatAccess")),
+		connect.WithHandlerOptions(opts...),
+	)
 	sharingServiceSetProjectVisibilityHandler := connect.NewUnaryHandler(
 		SharingServiceSetProjectVisibilityProcedure,
 		svc.SetProjectVisibility,
@@ -418,6 +517,13 @@ func NewSharingServiceHandler(svc SharingServiceHandler, opts ...connect.Handler
 		SharingServiceListSharedProjectsProcedure,
 		svc.ListSharedProjects,
 		connect.WithSchema(sharingServiceMethods.ByName("ListSharedProjects")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	sharingServiceListChatsGrantedToMeHandler := connect.NewUnaryHandler(
+		SharingServiceListChatsGrantedToMeProcedure,
+		svc.ListChatsGrantedToMe,
+		connect.WithSchema(sharingServiceMethods.ByName("ListChatsGrantedToMe")),
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
@@ -457,12 +563,16 @@ func NewSharingServiceHandler(svc SharingServiceHandler, opts ...connect.Handler
 		switch r.URL.Path {
 		case SharingServiceSetChatVisibilityProcedure:
 			sharingServiceSetChatVisibilityHandler.ServeHTTP(w, r)
+		case SharingServiceSetChatAccessProcedure:
+			sharingServiceSetChatAccessHandler.ServeHTTP(w, r)
 		case SharingServiceSetProjectVisibilityProcedure:
 			sharingServiceSetProjectVisibilityHandler.ServeHTTP(w, r)
 		case SharingServiceListSharedChatsProcedure:
 			sharingServiceListSharedChatsHandler.ServeHTTP(w, r)
 		case SharingServiceListSharedProjectsProcedure:
 			sharingServiceListSharedProjectsHandler.ServeHTTP(w, r)
+		case SharingServiceListChatsGrantedToMeProcedure:
+			sharingServiceListChatsGrantedToMeHandler.ServeHTTP(w, r)
 		case SharingServiceSetWorkflowDraftSharingProcedure:
 			sharingServiceSetWorkflowDraftSharingHandler.ServeHTTP(w, r)
 		case SharingServiceListSharedWorkflowDraftsProcedure:
@@ -486,6 +596,10 @@ func (UnimplementedSharingServiceHandler) SetChatVisibility(context.Context, *co
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.SharingService.SetChatVisibility is not implemented"))
 }
 
+func (UnimplementedSharingServiceHandler) SetChatAccess(context.Context, *connect.Request[v1.SetChatAccessRequest]) (*connect.Response[v1.SetChatAccessResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.SharingService.SetChatAccess is not implemented"))
+}
+
 func (UnimplementedSharingServiceHandler) SetProjectVisibility(context.Context, *connect.Request[v1.SetProjectVisibilityRequest]) (*connect.Response[v1.SetProjectVisibilityResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.SharingService.SetProjectVisibility is not implemented"))
 }
@@ -496,6 +610,10 @@ func (UnimplementedSharingServiceHandler) ListSharedChats(context.Context, *conn
 
 func (UnimplementedSharingServiceHandler) ListSharedProjects(context.Context, *connect.Request[v1.ListSharedProjectsRequest]) (*connect.Response[v1.ListSharedProjectsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.SharingService.ListSharedProjects is not implemented"))
+}
+
+func (UnimplementedSharingServiceHandler) ListChatsGrantedToMe(context.Context, *connect.Request[v1.ListChatsGrantedToMeRequest]) (*connect.Response[v1.ListChatsGrantedToMeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.SharingService.ListChatsGrantedToMe is not implemented"))
 }
 
 func (UnimplementedSharingServiceHandler) SetWorkflowDraftSharing(context.Context, *connect.Request[v1.SetWorkflowDraftSharingRequest]) (*connect.Response[v1.SetWorkflowDraftSharingResponse], error) {
