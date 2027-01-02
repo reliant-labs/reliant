@@ -30,6 +30,10 @@ import (
 // the selector as written (a labels-only one as a per-call filter).
 const daemonPoolPlacementChangeID = "daemon-pool-placement"
 
+// pausedPlacementWaitChangeID is recorded by a run that waits for a member past
+// placeRunWaitCap because it was paused (askPlacement).
+const pausedPlacementWaitChangeID = "placement-wait-past-cap-while-paused"
+
 const (
 	// placeRunStartToClose bounds one PlaceRunOnMachinePool attempt: a few
 	// row-locked queries, never a wait (waiting is the workflow's, below).
@@ -43,6 +47,10 @@ const (
 	// placeRunWaitCap is how long a run waits for a member before it fails
 	// with the last reason the pool gave.
 	placeRunWaitCap = 24 * time.Hour
+	// placeRunPausedCap is how long a paused run waits on top of that: its
+	// pause is no failure to find a member, but every ask adds to the run's
+	// history.
+	placeRunPausedCap = 7 * 24 * time.Hour
 )
 
 // RunPlacement is a placed selector's answer: the machine it was placed on.
@@ -111,6 +119,7 @@ func askPlacement(ctx workflow.Context, chatID, workflowID, scope string, ds *Da
 
 	start := workflow.Now(ctx)
 	wait := placeRunWaitFirst
+	var pausedFor time.Duration
 	for {
 		var out machinepool.PlaceRunOutput
 		if err := workflow.ExecuteActivity(actCtx, machinepool.PlaceRunActivityName, in).Get(ctx, &out); err != nil {
@@ -129,13 +138,25 @@ func askPlacement(ctx workflow.Context, chatID, workflowID, scope string, ds *Da
 			logger.Info("[Workflow Runtime] Placement pinned no machine; leaving the selector unpinned", "scope", scope)
 			return &RunPlacement{}, nil
 		}
-		if workflow.Now(ctx).Sub(start) >= placeRunWaitCap {
-			return nil, fmt.Errorf("no machine could take this run within %s: %s", placeRunWaitCap, out.Reason)
+		asked := workflow.Now(ctx)
+		if asked.Sub(start) >= placeRunWaitCap {
+			// Only its pause keeps a run waiting past the cap. One that gets
+			// here without the marker was ended by an older worker.
+			if (!out.Paused && asked.Sub(start)-pausedFor >= placeRunWaitCap) ||
+				workflow.GetVersion(ctx, pausedPlacementWaitChangeID, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
+				return nil, fmt.Errorf("no machine could take this run within %s: %s", placeRunWaitCap, out.Reason)
+			}
+			if out.Paused && pausedFor >= placeRunPausedCap {
+				return nil, fmt.Errorf("this run was paused for %d days before a machine could take it; send a message to start it again", int(placeRunPausedCap/(24*time.Hour)))
+			}
 		}
 		logger.Info("[Workflow Runtime] Waiting for a machine to place on",
 			"scope", scope, "pool", ds.Pool, "reason", out.Reason, "recheck", wait)
 		if err := workflow.Sleep(ctx, wait); err != nil {
 			return nil, err
+		}
+		if out.Paused {
+			pausedFor += workflow.Now(ctx).Sub(asked)
 		}
 		wait = min(wait*2, placeRunWaitMax)
 	}

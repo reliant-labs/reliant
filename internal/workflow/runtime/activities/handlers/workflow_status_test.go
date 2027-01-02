@@ -537,6 +537,7 @@ func TestWorkflowStatus_PausedThenRestarted(t *testing.T) {
 			WorkflowName: "builtin://chat",
 			Status:       "started",
 			Thread:       chatID,
+			Resumed:      true,
 		}, &output)
 		require.NoError(t, err)
 		assert.True(t, output.Success)

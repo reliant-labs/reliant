@@ -6,18 +6,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
-	"github.com/reliant-labs/reliant/internal/workflow/machinewait"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
 	"go.temporal.io/sdk/workflow"
+
+	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
+	"github.com/reliant-labs/reliant/internal/workflow/machinewait"
 )
 
 func preflightWaitWorkflow(ctx workflow.Context) error {
-	return waitForDaemon(ctx, map[string]interface{}{"chat_id": "c1"})
+	_, err := waitForDaemon(ctx, map[string]interface{}{"chat_id": "c1"})
+	return err
 }
 
 func newPreflightWaitEnv(t *testing.T) *testsuite.TestWorkflowEnvironment {
@@ -195,7 +197,8 @@ func TestWaitForDaemon_EachCheckCarriesTheNewestSession(t *testing.T) {
 				runSessionFrom(ctx).offer(ctx, fresh)
 			}
 		})
-		return waitForDaemon(ctx, map[string]interface{}{"chat_id": "c1"})
+		_, err := waitForDaemon(ctx, map[string]interface{}{"chat_id": "c1"})
+		return err
 	}, workflow.RegisterOptions{Name: "waitHoldingASession"})
 	var got []interface{}
 	env.OnActivity("PreflightDaemonCheck", mock.Anything, mock.Anything).
@@ -231,7 +234,7 @@ func TestPreflightFailureMessage_ShowsTheActivityMessage(t *testing.T) {
 	var activityErr error
 	env.OnActivity("PreflightDaemonCheck", mock.Anything, mock.Anything).Return(nil, preflightVerdict(want))
 	env.RegisterWorkflowWithOptions(func(ctx workflow.Context) error {
-		activityErr = waitForDaemon(ctx, map[string]interface{}{"chat_id": "c1"})
+		_, activityErr = waitForDaemon(ctx, map[string]interface{}{"chat_id": "c1"})
 		return nil
 	}, workflow.RegisterOptions{Name: "capturePreflightErr"})
 	env.ExecuteWorkflow("capturePreflightErr")
