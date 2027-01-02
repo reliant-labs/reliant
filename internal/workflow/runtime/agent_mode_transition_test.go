@@ -105,7 +105,7 @@ func TestBuiltinAgent_PlanToAuto_ResumedCallRestoresPromptAndTools(t *testing.T)
 	assert.Contains(t, model.CelStringValue(plan.GetSystemPrompt()), "Keep this custom system instruction.")
 	assert.Equal(t, "Keep this custom system instruction.", model.CelStringValue(auto.GetSystemPrompt()))
 	assert.ElementsMatch(t, []string{"tag:coding:plan", "tag:shell"}, model.CelStringListValue(plan.GetToolsConfig().GetPreloadedTools()))
-	assert.ElementsMatch(t, []string{"tag:coding:plan", "tag:shell"}, model.CelStringListValue(plan.GetToolsConfig().GetLoadableTools()))
+	assert.ElementsMatch(t, []string{"tag:coding:plan", "tag:shell", "list_work", "get_work_task", "list_work_goals"}, model.CelStringListValue(plan.GetToolsConfig().GetLoadableTools()))
 	assert.Equal(t, []string{"tag:coding:default"}, model.CelStringListValue(auto.GetToolsConfig().GetPreloadedTools()))
 	assert.Equal(t, []string{"*"}, model.CelStringListValue(auto.GetToolsConfig().GetLoadableTools()))
 }

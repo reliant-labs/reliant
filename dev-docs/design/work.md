@@ -339,10 +339,23 @@ Priority: `urgent`, `high`, `medium`, `low`, `none`.
   Task lists filter by lane, category, goal and tag (with descendants), assignee, projects
   (naming any of them; all must be readable), waiting, waiting on a given user (waits that ask any member included), claimed, creator kind and
   title.
-- Agent tools (about ten, tag `work`, feature-gated): `list_work`, `get_work_task`,
+- Agent tools (ten, tag `work`, feature-gated): `list_work`, `get_work_task`,
   `save_work_task`, `move_work_task`, `comment_work_task`, `link_work_task`,
   `list_work_goals`, `save_work_goal`, `claim_work_task`, `finish_work_claim`.
-  The claim tools are also usable as `invoke_tool` workflow nodes.
+  The claim tools and the three reads are also usable as `invoke_tool` workflow nodes.
+  Not given to agents: lane and tag settings; answering or taking over a wait (a person's);
+  task history (`ListWorkEvents`); a list of members, so an agent asks a person with a wait on
+  `me` or on any member and names who in the note.
+- How an agent finds them. They are deferred (ten schemas on every turn would cost more than
+  the one `load_tool` call): every built-in preset and workflow that declares
+  `loadable_tools: ["*"]` can load `tag:work`, and plan mode the three reads. A general chat
+  and an app's end user cannot. `load_tool` search also finds them by "task", "board",
+  "backlog", "goal", "ticket" and "issue". A run that can load them is sent one row of the
+  routing guide and the built-in `tasks` skill. The server adds that skill itself
+  (`tools.WithServerSkills`), not the machine's synced catalog, so it follows the gate and
+  needs no newer daemon.
+- Outside MCP clients (Claude, ChatGPT, Cursor connected to Reliant): none yet.
+- Product docs: `docs/features/tasks.mdx`.
 - Web: Tasks in the nav, a board by lane, a list, a task page, a goals page, lane and tag
   settings. The owner picks from rendered mockups before any of it is built.
 - Triggers: built-in integration `reliant`, events `task.created`, `task.lane_changed`,

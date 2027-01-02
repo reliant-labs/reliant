@@ -37,6 +37,7 @@ Every page below is markdown: each link ends in `.md`, and appending `.md` to an
 - [Pause, resume and steer running AI workflows](https://docs.reliantlabs.io/workflows/workflow-control.md): Pause, resume, steer and update parameters of a running Reliant workflow, and send messages to the main agent or to any sub-agent while it works.
 - [Branch an AI chat to try another approach](https://docs.reliantlabs.io/features/branching.md): Branch a Reliant chat from any message into a new chat or workspace to try a different approach while the original conversation stays intact and unchanged.
 - [Workspaces](https://docs.reliantlabs.io/features/worktrees.md): Isolated checkouts for parallel work: creating, branching into, archiving and cleaning up workspaces
+- [Tasks and goals](https://docs.reliantlabs.io/features/tasks.md): A shared board for your organization: tasks and goals that people and AI agents file, claim and finish, with a person accepting what agents propose.
 - [Git Integration](https://docs.reliantlabs.io/features/git-integration.md): Commit, push and open pull requests from a chat, and what needs the GitHub CLI
 - [Chats, projects, branches and agent sandboxes](https://docs.reliantlabs.io/features/chats.md): How a Reliant chat relates to a project, a branch and the agent sandbox it runs on, where your chats are listed, and what to do when no sandbox is connected.
 - [Conversation threads and sub-agent isolation in Reliant](https://docs.reliantlabs.io/features/threads.md): Understanding conversation structure, sub-agent isolation, and thread modes
