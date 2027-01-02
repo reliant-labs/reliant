@@ -179,6 +179,7 @@ func TestEveryStatementNamingAChatsMachineIsAccountedFor(t *testing.T) {
 	accounted := map[string]string{
 		"store/chat_repo_ext.go":                  "the writes refuse a chat with an end user; the queued and paused lists leave it out; unpin only clears",
 		"store/run_machine_placement_repo_ext.go": "the placement read answers no machine for a chat with an end user",
+		"store/chat_hold_repo_ext.go":             "counts the chats to hold that have a place on a pool member: sends nothing",
 		"store/machine_pool_repo_ext.go":          "counts and lists live runs on pool members: reads for capacity, sends nothing",
 		"store/project_org_move_repo_ext.go":      "counts chats per machine for a move's preview",
 		"store/inbox_dismissal_repo_ext.go":       "reads which machine an Inbox item is about, to show it",

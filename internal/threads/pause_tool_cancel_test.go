@@ -61,7 +61,7 @@ func TestCancelChatToolCalls_SaysWhyItStopped(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	ctx := context.Background()
-	svc := New(Deps{Repo: rowreads.WithRepo(repo), Chats: chataccess.NewFromORM(repo.ORM()), Signaler: &recordingThreadInterruptSignaler{}, ToolCanceler: newRecordingThreadInterruptCanceler()})
+	svc := New(Deps{Repo: rowreads.WithRepo(repo), Chats: chataccess.NewFromORM(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Signaler: &recordingThreadInterruptSignaler{}, ToolCanceler: newRecordingThreadInterruptCanceler()})
 	for held, want := range map[bool]string{false: callmachine.UserPausedAgent, true: callmachine.ChatHeld} {
 		fx := newInterruptFixture(t, repo, "test-user")
 		id := "toolu_" + uuid.NewString()
