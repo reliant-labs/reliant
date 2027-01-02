@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -22,7 +23,7 @@ import (
 // RPC Handlers
 // ============================================================================
 
-// UploadAttachment uploads a new binary file attachment (for images and text files)
+// UploadAttachment uploads a new binary file attachment (for images, videos, PDFs and text files)
 func (s *Service) UploadAttachment(
 	ctx context.Context,
 	req *connect.Request[reliantv1.UploadAttachmentRequest],
@@ -42,10 +43,10 @@ func (s *Service) UploadAttachment(
 		return nil, svcerr.InvalidArgument("file content is required")
 	}
 
-	// Validate file type - UploadAttachment accepts images and text files
+	// Validate file type
 	attachmentType := attachment.GetAttachmentType(filename)
 	if attachmentType == attachment.TypeUnsupported {
-		return nil, svcerr.InvalidArgument(fmt.Sprintf("unsupported file type: %s. Supported: images (jpg, png, gif, webp) and text files (md, txt, json, code files)", filepath.Ext(filename)))
+		return nil, svcerr.InvalidArgument(fmt.Sprintf("unsupported file type: %s. Supported: images (jpg, png, gif, webp), videos (mp4, webm, mov), PDFs and text files (md, txt, json, code files)", filepath.Ext(filename)))
 	}
 
 	// Check file size
@@ -59,8 +60,10 @@ func (s *Service) UploadAttachment(
 		return nil, err
 	}
 
-	// Default MIME type
-	if mimeType == "" {
+	// Default MIME type. A video is told by it wherever it is shown, so one
+	// sent under another (a browser that does not know the extension) gets its
+	// extension's.
+	if mimeType == "" || (attachmentType.IsVideo() && !strings.HasPrefix(mimeType, "video/")) {
 		mimeType = attachment.GetMimeType(filepath.Ext(filename))
 	}
 

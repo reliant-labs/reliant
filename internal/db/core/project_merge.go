@@ -61,6 +61,9 @@ const (
 	// ProjectMergeSameMachine: both projects are checked out on one
 	// machine, which holds one checkout of a project.
 	ProjectMergeSameMachine
+	// ProjectMergeOtherOwners: someone owns the source and not the target,
+	// so the merge would take the project from them.
+	ProjectMergeOtherOwners
 )
 
 // ProjectMergeBlocker is one thing that refuses a merge now.

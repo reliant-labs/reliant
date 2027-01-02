@@ -119,6 +119,12 @@ func (s *service) purge(ctx context.Context, id string, hold *store.ProjectPurge
 	if err := s.endRuns(ctx, id, now); err != nil {
 		return nil, err
 	}
+	// The last chance: the project's delete takes the links of the apps that
+	// stay with it. Normally they moved long ago.
+	if err := store.RehomeKeptApps(ctx, s.db, id); err != nil {
+		logging.WarnContext(ctx, "project purge: could not move the apps the project keeps; control-plane links them again",
+			"error", err, "project_id", id)
+	}
 	if err := store.DeleteClaimedProject(ctx, s.db, hold); err != nil {
 		return nil, err
 	}

@@ -8,6 +8,7 @@ import (
 
 	"go.temporal.io/sdk/temporal"
 
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
@@ -25,8 +26,11 @@ const invalidPlaceRunErrorType = "InvalidRunPlacement"
 // PlaceRunActivity is the PlaceRunActivityName activity: it reads the run's
 // chat (owner, project, trigger placement) and places the run with Placer.
 type PlaceRunActivity struct {
-	Chats  ChatReader
-	Placer *RunPlacer
+	Chats    ChatReader
+	Projects authz.ProjectByID
+	// Attached lists the chat's other projects; nil judges it by its primary.
+	Attached authz.ChatAttachments
+	Placer   *RunPlacer
 }
 
 // Execute places in. An unknown pool fails it with a non-retryable
@@ -48,6 +52,20 @@ func (a PlaceRunActivity) Execute(ctx context.Context, in PlaceRunInput) (PlaceR
 	// could be connected to a machine later.
 	if chat.HasEndUser {
 		return PlaceRunOutput{}, nil
+	}
+	// Nor is a chat given one when it may use a machine for none of its
+	// projects (authz.ChatMayUseAMachine): no member is taken or woken, and
+	// the run's own steps say why.
+	primary, err := a.Projects.GetProject(ctx, chat.ProjectID)
+	if err != nil {
+		return PlaceRunOutput{}, fmt.Errorf("read the project of chat %s: %w", in.ChatID, err)
+	}
+	err = authz.ChatMayUseAMachine(ctx, &core.Chat{ID: chat.ID, UserID: chat.UserID}, primary, a.Attached, a.Projects)
+	if errors.Is(err, authz.ErrChatNotProjectOwners) {
+		return PlaceRunOutput{}, nil
+	}
+	if err != nil {
+		return PlaceRunOutput{}, err
 	}
 	priority, err := a.Placer.runPriority(ctx, in)
 	if err != nil {

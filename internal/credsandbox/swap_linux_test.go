@@ -328,10 +328,21 @@ type swapInit struct {
 	pidfd int
 }
 
-func (d *standIn) start(verb, id, without, script string) swapInit {
+// begin starts a command that may be over, and reaped, before begin returns:
+// nothing but the stand-in's own record of it is there to ask for.
+func (d *standIn) begin(verb, id, without, script string) (pid int) {
 	d.t.Helper()
 	pid, err := strconv.Atoi(d.ask("%s %s %s %s %s", verb, id, without, d.hidden, script))
 	require.NoError(d.t, err)
+	return pid
+}
+
+// start starts a command that runs until the test ends it, and returns its
+// init. One that ends by itself needs begin: it can be gone before its pid is
+// opened here ("no such process").
+func (d *standIn) start(verb, id, without, script string) swapInit {
+	d.t.Helper()
+	pid := d.begin(verb, id, without, script)
 	fd, err := unix.PidfdOpen(pid, 0)
 	require.NoError(d.t, err)
 	d.t.Cleanup(func() { _ = unix.Close(fd) })
@@ -349,7 +360,21 @@ func (d *standIn) output(id string) string {
 
 func (d *standIn) waitOutput(id, want string) {
 	d.t.Helper()
-	testkit.Eventually(d.t, want+" from "+id, func() bool { return strings.Contains(d.output(id), want) })
+	eventually(d.t, want+" from "+id, func() bool { return strings.Contains(d.output(id), want) })
+}
+
+// eventually is testkit.Eventually, whose failure also says when the wait was
+// cut short because the package had used up its go test -timeout: what it
+// waited for then had no time to happen.
+func eventually(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	if cond() {
+		return
+	}
+	if end, ok := t.Deadline(); ok && time.Until(end) < testkit.DefaultWaitTimeout {
+		what += " (cut short: the package's time limit, go test -timeout, is nearly used up)"
+	}
+	testkit.Eventually(t, what, cond)
 }
 
 // Every way to an image the daemon can be running.
@@ -377,7 +402,7 @@ func TestSandbox_ACommandCrossesASwap(t *testing.T) {
 				had := strings.Count(d.output("c"), "\n")
 				d.replace(how)
 				require.True(t, procAlive(c.pid, c.ticks), "the init did not survive: %s", how)
-				testkit.Eventually(t, "output after "+how, func() bool { return strings.Count(d.output("c"), "\n") > had })
+				eventually(t, "output after "+how, func() bool { return strings.Count(d.output("c"), "\n") > had })
 			}
 			require.NoError(t, os.WriteFile(filepath.Join(d.dir, "stop"), nil, 0o600))
 			require.Equal(t, "7", d.ask("wait c"))
@@ -403,37 +428,39 @@ func TestSandbox_ManyCommandsCrossASwapTogether(t *testing.T) {
 	testkit.Slow(t, "execs a stand-in daemon several times")
 	d := startStandIn(t)
 	const n = 12
-	var started []swapInit
+	var ids []string
+	var lasting []swapInit
 	for i := range n {
 		id := "c" + strconv.Itoa(i)
-		// Every other one ends by itself, somewhere around the execs.
-		until := "[ ! -e stop ] && [ $i -lt 30000 ]" // it gives up after five minutes
-		if i%2 == 1 {
-			until = fmt.Sprintf("[ $i -lt %d ]", 5+3*i)
+		ids = append(ids, id)
+		const script = `i=0; while %s; do i=$((i+1)); echo "%s line $i"; sleep 0.01; done; echo "end $i"; exit %d`
+		if i%2 == 1 { // it ends by itself, somewhere around the execs
+			d.begin("start", id, "-", fmt.Sprintf(script, fmt.Sprintf("[ $i -lt %d ]", 5+3*i), id, 10+i))
+			continue
 		}
-		started = append(started, d.start("start", id, "-",
-			fmt.Sprintf(`i=0; while %s; do i=$((i+1)); echo "%s line $i"; sleep 0.01; done; echo "end $i"; exit %d`, until, id, 10+i)))
+		// It gives up after five minutes.
+		lasting = append(lasting, d.start("start", id, "-", fmt.Sprintf(script, "[ ! -e stop ] && [ $i -lt 30000 ]", id, 10+i)))
 	}
 	d.waitOutput("c0", "c0 line 5\n")
-	ids := strings.Fields(d.ask("burst 8 %s", d.hidden))
-	require.Len(t, ids, 8)
+	burst := strings.Fields(d.ask("burst 8 %s", d.hidden))
+	require.Len(t, burst, 8)
 	for _, how := range []string{"swap", "failed", "revert", "swap"} {
 		d.replace(how)
-		for i := 0; i < n; i += 2 {
-			require.True(t, procAlive(started[i].pid, started[i].ticks), "%s did not survive: %s", started[i].id, how)
+		for _, c := range lasting {
+			require.True(t, procAlive(c.pid, c.ticks), "%s did not survive: %s", c.id, how)
 		}
 	}
 	require.NoError(t, os.WriteFile(filepath.Join(d.dir, "stop"), nil, 0o600))
-	for i, c := range started {
-		require.Equal(t, strconv.Itoa(10+i), d.ask("wait %s", c.id), c.id)
-		lines := strings.Split(strings.TrimSpace(d.output(c.id)), "\n")
+	for i, id := range ids {
+		require.Equal(t, strconv.Itoa(10+i), d.ask("wait %s", id), id)
+		lines := strings.Split(strings.TrimSpace(d.output(id)), "\n")
 		last := len(lines) - 1
 		for j, line := range lines[:last] {
-			require.Equal(t, fmt.Sprintf("%s line %d", c.id, j+1), line)
+			require.Equal(t, fmt.Sprintf("%s line %d", id, j+1), line)
 		}
 		require.Equal(t, "end "+strconv.Itoa(last), lines[last])
 	}
-	for _, id := range ids {
+	for _, id := range burst {
 		require.Equal(t, "9", d.ask("wait %s", id), id)
 	}
 }
@@ -496,7 +523,7 @@ func TestSandbox_NoDescriptorLeaksAcrossASwap(t *testing.T) {
 		for _, verb := range []string{"plain", "start"} {
 			id := verb + strings.ReplaceAll(when, " ", "-")
 			// 3 is ls's own.
-			d.start(verb, id, "-", `ls /proc/self/fd | tr "\n" " "; echo; env | grep -c -E "HOTSWAP|CRED_SANDBOX"; exit 0`)
+			d.begin(verb, id, "-", `ls /proc/self/fd | tr "\n" " "; echo; env | grep -c -E "HOTSWAP|CRED_SANDBOX"; exit 0`)
 			require.Equal(t, "0", d.ask("wait %s", id))
 			assert.Equal(t, "0 1 2 3 \n0\n", d.output(id), "%s %s", verb, when)
 		}

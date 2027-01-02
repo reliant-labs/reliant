@@ -230,7 +230,7 @@ func TestStoppedWakesBecomeTheOwners(t *testing.T) {
 	t.Parallel()
 	for _, ownerPresent := range []bool{true, false} {
 		tracker := &ChildWorkflowTracker{}
-		tracker.seedStoppedSpawns([]SpawnHandoff{{ToolCallID: "tc-rung", ChildThread: "rung", ParentThread: "root"}, {ToolCallID: "tc-left", ChildThread: "left", ParentThread: "root"}})
+		tracker.seedStoppedSpawns(nil, []SpawnHandoff{{ToolCallID: "tc-rung", ChildThread: "rung", ParentThread: "root"}, {ToolCallID: "tc-left", ChildThread: "left", ParentThread: "root"}})
 		tracker.recordThreadWake(ThreadWakeSignal{Thread: "rung", KeepsRunIdentity: true})
 
 		tracker.stoppedWakesAreAPersons(ownerPresent)

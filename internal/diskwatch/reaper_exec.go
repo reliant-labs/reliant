@@ -84,13 +84,15 @@ func execReaper(ctx context.Context, policyPath string, pressure bool) (reaperRu
 // daemon's working directory, at the lowest CPU and I/O priority, in its own
 // process group so the context can stop the whole of it. A non-zero exit is a
 // result; an error is a command that could not start or was stopped by ctx.
-func runReaperProcess(ctx context.Context, bin string, args []string) (reaperRun, error) {
+// The child inherits the files in inherit, and with them the locks they hold.
+func runReaperProcess(ctx context.Context, bin string, args []string, inherit ...*os.File) (reaperRun, error) {
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = os.TempDir()
 	stdout, stderr := &tailBuffer{max: reaperOutputTail}, &tailBuffer{max: reaperOutputTail}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	cmd.WaitDelay = reaperKillGrace
 	prepareReaperCmd(cmd)
+	inheritFiles(cmd, inherit)
 
 	if err := cmd.Start(); err != nil {
 		return reaperRun{}, fmt.Errorf("start %s: %w", filepath.Base(bin), err)

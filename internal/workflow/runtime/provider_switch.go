@@ -302,7 +302,7 @@ func (t *ChildWorkflowTracker) lookupAndResumeStopped(ctx workflow.Context, chat
 			continue
 		}
 		h := stoppedSpawnHandoff(agent)
-		if t.adoptStoppedSpawn(&h) {
+		if t.adoptStoppedSpawn(ctx, &h) {
 			// If the root is already ending, its successor must carry the
 			// request rather than dropping the discovered agent.
 			// One nobody wrote to buys no turn on a used-up budget, as an own

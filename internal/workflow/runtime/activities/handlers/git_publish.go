@@ -128,6 +128,16 @@ func (a *GitPublishActivity) Execute(ctx context.Context, input ActivityInput) (
 		return nil, temporal.NewNonRetryableApplicationError(
 			nomachine.ErrNoMachine.Error()+": git_publish needs the checkout on the user's machine", "NoMachine", nil)
 	}
+	project, err := a.rows.GetProject(ctx, chat.ProjectID)
+	if err != nil {
+		return nil, fmt.Errorf("git_publish: reading the chat's project: %w", err)
+	}
+	if err := chatMayUseMachine(ctx, chat, project); err != nil {
+		if machineCheckFailed(err) {
+			return nil, fmt.Errorf("git_publish: %w", err)
+		}
+		return refuse("%s", err.Error())
+	}
 	if a.daemonRouter == nil {
 		return nil, errors.New("daemon router not available; git_publish requires a daemon connection")
 	}

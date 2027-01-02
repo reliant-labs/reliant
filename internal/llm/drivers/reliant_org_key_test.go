@@ -47,7 +47,11 @@ func (m *orgMinter) MintForUser(_ context.Context, req accesstokenclient.MintReq
 	if m.live == nil {
 		m.live = map[string]accesstokenclient.TokenInfo{}
 	}
-	m.live[id] = accesstokenclient.TokenInfo{ID: id, Name: req.Name, DisplayPrefix: plain[:len(fat.Prefix)+fat.DisplayPrefixLen], CreatedAt: m.created}
+	// Control-plane lists a token with the scopes and the binding it was minted with.
+	m.live[id] = accesstokenclient.TokenInfo{
+		ID: id, Name: req.Name, DisplayPrefix: plain[:len(fat.Prefix)+fat.DisplayPrefixLen], CreatedAt: m.created,
+		Scopes: fat.SetOf(req.Scopes...).Strings(), Resource: req.Resource,
+	}
 	return accesstokenclient.Minted{TokenID: id, Plaintext: plain, Rotated: req.Rotate}, nil
 }
 
@@ -314,6 +318,65 @@ func TestRotateOrgKeys_AFailedWriteLeavesTheStoredKeyServing(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, minter.revoked, 1, "the orphaned token is revoked")
 	assert.True(t, minter.isLive(stored))
+}
+
+// The sweep and a rotation revoke only tokens that look exactly as Reliant
+// mints an org's key. One that only shares the name stays: one that holds
+// more, one bound to a resource, and one listed without its scopes.
+func TestOrgKeys_OnlyTokensThatLookMintedAreRevoked(t *testing.T) {
+	minter := &orgMinter{created: time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)}
+	repo, h := newOrgKeyFixture(t, minter)
+	h.now = func() time.Time { return minter.created.Add(orphanAge) }
+	ctx := context.Background()
+	db.SeedProviderAccount(t, repo, "u1", "reliant", validRlat)
+	replaced, _, err := h.EnsureOrgKey(ctx, "u1", "org-a")
+	require.NoError(t, err)
+
+	mint := func(resource *fat.Resource, scopes ...fat.Scope) accesstokenclient.Minted {
+		t.Helper()
+		minted, err := minter.MintForUser(ctx, accesstokenclient.MintRequest{
+			UserID: "u1", Name: controlplane.ReliantOrgProviderKeyName, Scopes: scopes, Resource: resource,
+		})
+		require.NoError(t, err)
+		return minted
+	}
+	unstored := mint(nil, fat.ScopeLLMInvoke)
+	others := map[string]accesstokenclient.Minted{
+		"holds more":              mint(nil, fat.ScopeLLMInvoke, fat.ScopeDaemonConnect),
+		"bound to a resource":     mint(&fat.Resource{Kind: fat.ResourceDaemon, ID: "d1"}, fat.ScopeLLMInvoke),
+		"listed without a scope":  mint(nil),
+		"holds another one alone": mint(nil, fat.ScopeDaemonConnect),
+	}
+
+	require.NoError(t, h.RotateOrgKeys(ctx, "u1"))
+	assert.False(t, minter.isLive(replaced), "the key just replaced is revoked")
+	assert.True(t, minter.isLive(unstored.Plaintext), "a rotation leaves an unstored key to the sweep")
+
+	_, _, err = h.Sweep(ctx)
+	require.NoError(t, err)
+	assert.False(t, minter.isLive(unstored.Plaintext), "a minted key nobody stored is revoked")
+	assert.True(t, minter.isLive(reliantRows(t, repo, "u1")[core.ManagedOrgIdentityKey("org-a")].Secrets.Secret), "the stored key serves")
+	for name, other := range others {
+		assert.True(t, minter.isLive(other.Plaintext), "a token of the same name that %s stays", name)
+	}
+}
+
+// A replaced key that is listed without its scopes is left alone too: it does
+// not look like an org's key.
+func TestRotateOrgKeys_AKeyListedWithoutScopesIsLeftAlone(t *testing.T) {
+	minter := &orgMinter{}
+	repo, h := newOrgKeyFixture(t, minter)
+	ctx := context.Background()
+	db.SeedProviderAccount(t, repo, "u1", "reliant", validRlat)
+	_, _, err := h.EnsureOrgKey(ctx, "u1", "org-a")
+	require.NoError(t, err)
+	for id, token := range minter.live {
+		token.Scopes = nil
+		minter.live[id] = token
+	}
+
+	require.NoError(t, h.RotateOrgKeys(ctx, "u1"))
+	assert.Empty(t, minter.revoked)
 }
 
 // A key the gateway rejected (marked needs-sign-in by the credential

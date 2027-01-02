@@ -235,6 +235,12 @@ func (r *Reclaimer) reclaimEntry(ctx context.Context, e *SweepEntry, opts SweepO
 		return
 	}
 
+	// The capture can take a while: a KeepFile written meanwhile counts.
+	if why := r.scratchKeep(orig); why != "" {
+		e.hold(ReasonKeepFile, why)
+		return
+	}
+
 	// 4. Markers, then park.
 	prior, err := inspectLock(ctx, orig)
 	if err != nil || !prior.Registered {
@@ -244,6 +250,13 @@ func (r *Reclaimer) reclaimEntry(ctx context.Context, e *SweepEntry, opts SweepO
 	priorReason := ""
 	if prior.Locked {
 		priorReason = prior.Reason
+	}
+	if priorReason == ReapLockReason {
+		// Set since it was classified, by the older reap of another daemon.
+		// That lock is not one to put back later: its reap may be over by
+		// then, and nobody would remove it again.
+		e.hold(ReasonInUse, ErrReapRunning.Error()+"; it is looked at again next pass")
+		return
 	}
 	if err := os.MkdirAll(filepath.Dir(q), 0o700); err != nil {
 		e.hold(ReasonUnverified, err.Error())
@@ -365,8 +378,12 @@ func (r *Reclaimer) reclaimEntry(ctx context.Context, e *SweepEntry, opts SweepO
 		return
 	}
 
-	// 6. Delete, the capture checked once more first: nothing is deleted
-	// whose work is not in the repository.
+	// 6. Delete, a KeepFile and the capture checked once more first: nothing
+	// is deleted whose work is not in the repository.
+	if why := r.scratchKeep(orig); why != "" {
+		putBack(ReasonKeepFile, why)
+		return
+	}
 	if err := captureIntact(ctx, capt); err != nil {
 		putBack(ReasonCaptureMissing, err.Error())
 		return

@@ -129,6 +129,24 @@ func (r *Reclaimer) quarantine(ctx context.Context, guard string, authorize func
 	return q
 }
 
+// scratchQuarantine also checks the original target's scratch ancestors after
+// each process check: parking the target must not hide a newly written .keep.
+func (r *Reclaimer) scratchQuarantine(ctx context.Context, guard, target string, authorize func(context.Context) error) worktreereclaim.Quarantine {
+	q := r.quarantine(ctx, guard, authorize)
+	if inUse := q.InUse; inUse != nil {
+		q.InUse = func(ctx context.Context, paths []string) error {
+			if err := inUse(ctx, paths); err != nil {
+				return err
+			}
+			if r.kept(target) {
+				return errKeptMeanwhile
+			}
+			return nil
+		}
+	}
+	return q
+}
+
 // keepingMtime runs change, which removes an entry of dir, and puts dir's
 // modification time back: our own removal is not use of the directory, and
 // without this every strip would restart the clock on removing it whole. The

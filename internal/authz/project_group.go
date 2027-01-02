@@ -4,6 +4,7 @@ package authz
 
 import (
 	"context"
+	"errors"
 	"sync"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -114,11 +115,11 @@ func ProjectGroupCreateDenial(ctx context.Context, userID, orgID string, visibil
 }
 
 // ProjectFolderChange is why userID may not put project in a group (add), or
-// take it out of one: nil when they may. Only the project's owner picks its
-// group (CanWriteProject's rule). They, and whoever may rename the group
+// take it out of one: nil when they may. Only an owner of the project picks
+// its group (ManageProjectDenial). They, and whoever may rename the group
 // (groupEdit, ProjectGroupEditDenial's answer, is nil), may take it out.
 func ProjectFolderChange(ctx context.Context, userID string, project *core.Project, add bool, groupEdit error) error {
-	owner := deny(ctx, userID, projectResource(project))
+	owner := ManageProjectDenial(ctx, userID, project)
 	if owner == nil {
 		return nil
 	}
@@ -162,22 +163,27 @@ func projectGroupAdmin(ctx context.Context, userID, orgID string) error {
 // may (owner decision, 2026-11-30). Tags are what an org group's tag rule
 // selects by, so the org's administrators curate them on what the org sees:
 //
-//   - The project's owner, while they may write it (CanWriteProject's rule;
+//   - An owner of the project, while they may manage it (ManageProjectDenial;
 //     its refusals otherwise).
 //   - An owner or admin of the project's org, acting as a person, asked
-//     fresh (RequireOrgAdmin's refusals), but only while the owner shares it
-//     with the org.
+//     fresh (RequireOrgAdmin's refusals), but only while it is shared with
+//     the org.
 //   - Anyone else, an admin of the org on a project not shared with it
 //     included, is ErrDenied.
 func ProjectTagsDenial(ctx context.Context, userID string, project *core.Project) error {
 	r := projectResource(project)
-	if !r.present || userID == "" || r.ownerUserID == userID {
-		return deny(ctx, userID, r)
+	owner := ManageProjectDenial(ctx, userID, project)
+	if owner == nil || !r.present || userID == "" || r.ownerUserID == userID {
+		return owner
 	}
 	if r.orgID == "" || r.visibility != core.VisibilityOrg {
-		return ErrDenied
+		return owner
 	}
-	return RequireOrgAdmin(ctx, userID, r.orgID)
+	admin := RequireOrgAdmin(ctx, userID, r.orgID)
+	if admin != nil && errors.Is(owner, ErrMembershipUnavailable) {
+		return owner
+	}
+	return admin
 }
 
 // ProjectGroupVisibility is who a group is for, PRIVATE or ORG, for display

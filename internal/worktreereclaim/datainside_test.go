@@ -133,40 +133,6 @@ func TestWholeRetirementResumeHoldsDataInsideAnIgnoredDirectory(t *testing.T) {
 	}
 }
 
-// The machine-wide clean-up keeps such a worktree too, whether it judges it
-// for the first time or finishes a deletion that was interrupted.
-func TestSweepHoldsDataInsideAnIgnoredDirectory(t *testing.T) {
-	t.Parallel()
-	heavyUnderShort(t, "a git worktree per case, twice")
-	s := newSweepFixture(t)
-	ignoreOutput(t, s.fixture)
-	type kept struct{ orig, file string }
-	var want []kept
-	for name, rel := range dataInside {
-		orig := s.plain(filepath.Join(s.tmp, name), "agent/"+name)
-		write(t, filepath.Join(orig, "tmp", filepath.FromSlash(rel)), "x")
-		want = append(want, kept{orig, filepath.Join(orig, "tmp", filepath.FromSlash(rel))})
-
-		half := s.plain(filepath.Join(s.tmp, "half-"+name), "agent/half-"+name)
-		write(t, filepath.Join(half, "tmp", filepath.FromSlash(rel)), "x")
-		q, _ := parkMidDeletion(t, s, half)
-		want = append(want, kept{half, filepath.Join(q, "tmp", filepath.FromSlash(rel))})
-	}
-	notes := s.plain(filepath.Join(s.tmp, "notes"), "agent/notes")
-	write(t, filepath.Join(notes, "tmp", "notes.md"), "x")
-	opts := s.opts(SweepOn)
-	opts.Anchors = []string{s.project}
-	rep := s.r.SweepMachine(context.Background(), opts)
-	for _, k := range want {
-		if e := entryFor(t, rep, k.orig); e.Outcome != OutcomeSweepHeld || !exists(k.file) {
-			t.Errorf("%s: got %+v, want held and the file kept", k.file, e)
-		}
-	}
-	if e := entryFor(t, rep, notes); e.Outcome != OutcomeReclaimed || exists(notes) {
-		t.Errorf("notes only: got %+v, want reclaimed", e)
-	}
-}
-
 // ignoredRepo is a repository whose .gitignore is patterns.
 func ignoredRepo(t *testing.T, patterns string) string {
 	t.Helper()

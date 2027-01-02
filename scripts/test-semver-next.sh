@@ -2,7 +2,7 @@
 # Hermetic test of scripts/semver-next.sh over a throwaway git repository.
 set -euo pipefail
 SCRIPT="$(cd "$(dirname "$0")" && pwd)/semver-next.sh"
-T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+T="$(mktemp -d)"; trap 'rm -rf "$T" "$T.err"' EXIT
 fail=0
 g() { git -C "$T" -c user.name=t -c user.email=t@t -c commit.gpgsign=false "$@"; }
 c() { g commit -q --allow-empty -m "$@"; }

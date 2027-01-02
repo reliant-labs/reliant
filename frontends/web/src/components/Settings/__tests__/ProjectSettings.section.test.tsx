@@ -46,6 +46,8 @@ vi.mock("@tanstack/react-router", () => ({
 
 vi.mock("@/hooks/chat-queries", () => ({
   useChatList: () => ({ data: [] }),
+  // The remove dialog reads these.
+  useArchivedChats: () => ({ data: [], hasNextPage: false }),
 }));
 
 vi.mock("@/store/worktreeStore", () => ({

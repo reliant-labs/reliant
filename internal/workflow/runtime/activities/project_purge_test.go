@@ -61,6 +61,11 @@ func TestProjectPurgeEndsTheProjectsRuns(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, enumspb.WORKFLOW_EXECUTION_STATUS_CANCELED, state.GetWorkflowExecutionInfo().GetStatus())
 			for _, step := range state.GetPendingActivities() {
+				// The run ends once one sub-agent has stopped. The notice that the
+				// other's stream has ended may still be on its way then.
+				if step.GetActivityType().GetName() == "EmitStreamFinalized" {
+					continue
+				}
 				require.Equal(t, enumspb.PENDING_ACTIVITY_STATE_CANCEL_REQUESTED, step.GetState(), "a sub-agent's step that was still working is told to stop")
 			}
 			testkit.Eventually(t, "the last sub-agent's model call stops", func() bool {

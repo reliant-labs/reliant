@@ -292,6 +292,18 @@ func TestSaga_AnOwnedAppAtCommitAborts(t *testing.T) {
 	assert.Equal(t, cpCalls{prepare: 1, abort: 1}, calls, "Abort restores the secret access Prepare revoked")
 }
 
+func TestSaga_ASecondOwnerAtCommitAborts(t *testing.T) {
+	l := newLedger(move())
+	l.commit = func(core.ProjectOrgMoveCommit) (*core.ProjectOrgMoveResult, error) {
+		return nil, core.ErrProjectHasOtherOwners
+	}
+	var calls cpCalls
+	runSaga(t, newService(t, l, controlPlane(&calls, nil), resumer(nil)))
+	assert.Equal(t, core.ProjectOrgMoveStateAborted, l.moves["m-1"].State)
+	assert.Equal(t, orgmove.DetailOtherOwners, l.moves["m-1"].Detail)
+	assert.Equal(t, cpCalls{prepare: 1, abort: 1}, calls, "Abort restores the secret access Prepare revoked")
+}
+
 // A commit whose answer was lost after it committed rolls forward: Abort sees
 // the move moved and changes nothing, and the saga records and completes it.
 func TestSaga_ALostCommitAnswerRollsForward(t *testing.T) {
