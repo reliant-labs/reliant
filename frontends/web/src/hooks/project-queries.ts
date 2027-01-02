@@ -655,9 +655,17 @@ export function keptAppsHome(deletions: readonly KeptAppAnswer[]): { label: stri
   return { label: `Open ${first[1]}`, href: projectPath(first[0]) };
 }
 
-function announceKeptApps(deletions: readonly KeptAppAnswer[]): void {
-  const notice = keptAppsNotice(deletions);
-  if (!notice) return;
+/**
+ * Says a delete worked, and what became of the apps that stayed. One notice:
+ * a second toast would cover the first, and with it the way to the apps' home.
+ */
+export function announceDelete(deletions: readonly KeptAppAnswer[]): void {
+  const kept = keptAppsNotice(deletions);
+  if (!kept) {
+    toast.success("Project deleted successfully");
+    return;
+  }
+  const notice = `Project deleted. ${kept}`;
   const home = keptAppsHome(deletions);
   if (!home) {
     toast.info(notice);
@@ -681,7 +689,6 @@ export interface DeleteProjectOptions {
 
 export async function deleteProject(projectId: string, options: DeleteProjectOptions = {}): Promise<void> {
   const response = await client.deleteProject({ projectId });
-  if (!options.quiet) announceKeptApps(response.appDeletions ?? []);
   // From whichever org's list holds it, not only the tab's current one.
   queryClient.setQueriesData<ListProjectsResponse>({ queryKey: projectServiceKeys.listProjects.all }, (prev) =>
     prev && prev.projects.some((row) => row.id === projectId)
@@ -690,7 +697,7 @@ export async function deleteProject(projectId: string, options: DeleteProjectOpt
   );
   if (options.quiet) return;
   await invalidateProjects();
-  toast.success("Project deleted successfully");
+  announceDelete(response.appDeletions ?? []);
 }
 
 // ── Recently deleted ────────────────────────────────────────────────────────

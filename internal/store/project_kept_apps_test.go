@@ -126,7 +126,7 @@ func TestRehomeKeptApps_LeavesADyingAppsProject(t *testing.T) {
 	require.Equal(t, store.AppProjectDeleted, w.deleteCreated("shop", "app-1").Outcome)
 	w.rehome(created.ProjectID)
 	assert.Equal(t, created.ProjectID, w.link("shop").ProjectID)
-	assert.Equal(t, 1, w.count(`SELECT count(*) FROM projects`))
+	assert.Equal(t, 1, w.count(`SELECT count(*) FROM projects WHERE org_id = $1`, linkOrg), "no home is made")
 }
 
 // The home is never a colleague's project, even a shared one, nor a project of

@@ -11,7 +11,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ProjectAppDeletionStatus } from "@/gen/reliant/v1/project_pb";
-import { keptAppsHome, keptAppsNotice } from "@/hooks/project-queries";
+import { announceDelete, keptAppsHome, keptAppsNotice } from "@/hooks/project-queries";
 import type { AppChipModel, ProjectCatalog, ProjectCatalogRow } from "@/services/projects/catalog";
 import type { Project } from "@/store/projectStore";
 
@@ -23,6 +23,8 @@ const state = vi.hoisted(() => ({
   moreArchived: false,
   triggers: [] as unknown[],
 }));
+const toasts = vi.hoisted(() => ({ notify: vi.fn(), info: vi.fn(), success: vi.fn(), error: vi.fn() }));
+vi.mock("@/lib/toast-manager", () => ({ toast: toasts }));
 vi.mock("@/hooks/project-catalog-queries", () => ({
   useProjectCatalog: () => ({ catalog: state.catalog, isLoading: false, error: null, refetch: () => {} }),
 }));
@@ -138,6 +140,18 @@ describe("the notice after a delete", () => {
     );
     expect(keptAppsHome([moved])).toEqual({ label: "Open shop (app)", href: "/projects/p-1" });
     expect(keptAppsHome([moved, { ...moved, app: "api", homeProjectId: "p-2" }])).toEqual({ label: "Open Projects", href: "/projects" });
+  });
+
+  it("is one notice with the way to the home, not a second one on top of it", () => {
+    announceDelete([{ ...kept, homeProjectId: "p-1", homeProjectName: "shop (app)" }]);
+    expect(toasts.notify).toHaveBeenCalledWith(
+      "Project deleted. shop was kept: deleting an app needs an org owner or admin. It is now in the project shop (app).",
+      expect.objectContaining({ action: expect.objectContaining({ label: "Open shop (app)" }) }),
+    );
+    expect(toasts.success).not.toHaveBeenCalled();
+
+    announceDelete([]);
+    expect(toasts.success).toHaveBeenCalledWith("Project deleted successfully");
   });
 
   it("is today's without a home, as from an older server", () => {
