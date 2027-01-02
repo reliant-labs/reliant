@@ -20,7 +20,7 @@ import (
 func Commands() []*cobra.Command {
 	// These reach a Reliant server, so each group carries CLIConfig.
 	connected := []*cobra.Command{
-		newChatCmd(), newIntegrationsCmd(), newMachineCmd(), newModelsCmd(), newPreviewCmd(), newProjectCmd(), newProvidersCmd(), newTaskCmd(), newWorktreeCmd(),
+		newChatCmd(), newIntegrationsCmd(), newMachineCmd(), newMCPCmd(), newModelsCmd(), newPreviewCmd(), newProjectCmd(), newProvidersCmd(), newTaskCmd(), newWorktreeCmd(),
 	}
 	cliconn.BindCLIConfig(connected...)
 	return append(connected, newPreviewURLCmd())

@@ -1,12 +1,11 @@
 // Copyright (c) 2025 Reliant Labs
-package cmd
+package usercmd
 
 import (
 	"context"
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"sort"
 	"strings"
 	"text/tabwriter"
@@ -15,10 +14,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
-	"github.com/reliant-labs/reliant/cmd/reliant/usercmd"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
-	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 )
 
 // `reliant mcp` shows a project's MCP servers as the machine holding its
@@ -97,14 +94,14 @@ func openMCPSession(cmd *cobra.Command) (*mcpSession, error) {
 	}
 	client := mcpRPC{
 		MCPServiceClient: reliantv1connect.NewMCPServiceClient(conn.HTTPClient(), conn.ServerURL),
-		projects:         usercmd.NewProjectServiceClient(conn),
+		projects:         NewProjectServiceClient(conn),
 	}
 	ref, _ := cmd.Flags().GetString("project")
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
 		ref = "."
 	}
-	project, err := usercmd.FindProjectRef(cmd.Context(), client, ref)
+	project, err := findProjectRef(cmd.Context(), client, ref)
 	if err != nil {
 		return nil, conn.Annotate(err)
 	}
@@ -316,13 +313,4 @@ func writeMCPServers(w io.Writer, rows []mcpServerRow) {
 // mcpAgentToolName is the name an agent calls a server's tool by.
 func mcpAgentToolName(server, tool string) string {
 	return "mcp__" + server + "__" + tool
-}
-
-func firstLine(s string) string {
-	line, _, _ := strings.Cut(s, "\n")
-	return line
-}
-
-func inAgentShell() bool {
-	return os.Getenv(daemonpolicy.AgentShellEnv) != "" //nolint:forbidigo // the marker the daemon sets on agent shells (daemonpolicy.AgentShellEnv), a process signal, not configuration
 }
