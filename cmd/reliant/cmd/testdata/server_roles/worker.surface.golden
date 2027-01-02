@@ -43,6 +43,7 @@ RELIANT_ALLOW_PRIVATE_EGRESS kind=bool flag="" default="" required=false optiona
 RELIANT_ANALYTICS_DISABLED kind=bool flag="" default="" required=false optional=false sensitive=false allowed=[] aliases=[]
 RELIANT_API_BASE_URL kind=string flag="" default="" required=false optional=false sensitive=false allowed=[] aliases=[]
 RELIANT_BRAVE_SEARCH_API_KEY kind=string flag="" default="" required=false optional=true sensitive=true allowed=[] aliases=[]
+RELIANT_CHAT_HOLDS kind=string flag="" default="off" required=false optional=false sensitive=false allowed=[off count on] aliases=[]
 RELIANT_CHAT_PR_LINKS_ENABLE_SHELL_PR_LINKS kind=bool flag="" default="false" required=false optional=false sensitive=false allowed=[] aliases=[]
 RELIANT_CLIENT_VERSION_ENFORCE kind=bool flag="" default="" required=false optional=false sensitive=false allowed=[] aliases=[]
 RELIANT_CLIENT_VERSION_ENFORCE_LEGACY_UNIDENTIFIED kind=bool flag="" default="" required=false optional=false sensitive=false allowed=[] aliases=[]
