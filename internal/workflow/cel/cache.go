@@ -29,8 +29,9 @@ const (
 	// bounded; a few thousand covers every built-in and a long tail of drafts.
 	programCacheSize = 4096
 	// programCacheText bounds their keys together, in bytes: checking a draft's
-	// triggers compiles them, and a program grows with its text, by 50 to 250
-	// bytes a byte. The built-in workflows' expressions take a third of it.
+	// triggers compiles them, and a program takes some 6 KB and grows with its
+	// text, by 50 to 250 bytes a byte. Full of the densest expressions it holds
+	// about 250 MB; the built-in workflows' take a third of it.
 	programCacheText = 1 << 20
 )
 
