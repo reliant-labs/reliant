@@ -8,7 +8,6 @@
 import { useMemo } from "react";
 
 import { useProjects } from "@/hooks/project-queries";
-import type { Project } from "@/store/projectStore";
 
 import { canShareProject } from "./shareTargets";
 

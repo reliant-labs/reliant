@@ -35,7 +35,7 @@ import {
   type UpdateProjectGroupRequest,
 } from "@/gen/reliant/v1/project_group_pb";
 
-import { normalizeTag, type ScopeLens } from "./urlState/shellScope";
+import type { ScopeLens } from "./urlState/shellScope";
 
 export type GroupMembership = "explicit" | "tag_rule";
 
