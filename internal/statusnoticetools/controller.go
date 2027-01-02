@@ -176,13 +176,13 @@ func (c *Controller) environment(ctx context.Context, jwt, projectID, env string
 	return "", "", fmt.Errorf("%s has more than one environment named %q: name one by id (%s)", where, env, strings.Join(named, ", "))
 }
 
-func (c *Controller) ReadStatusPage(ctx context.Context, userID, projectID, environment string, includePast bool) (tools.StatusPageView, error) {
+func (c *Controller) ReadStatusPage(ctx context.Context, userID, projectID string, q tools.StatusPageQuery) (tools.StatusPageView, error) {
 	var out tools.StatusPageView
 	jwt, err := c.asUserSession(ctx, userID)
 	if err != nil {
 		return out, err
 	}
-	envID, envName, err := c.environment(ctx, jwt, projectID, environment)
+	envID, envName, err := c.environment(ctx, jwt, projectID, q.Environment)
 	if err != nil {
 		return out, err
 	}
@@ -190,29 +190,39 @@ func (c *Controller) ReadStatusPage(ctx context.Context, userID, projectID, envi
 	if err != nil {
 		return out, refusal(err)
 	}
-	incidents, err := c.status.ListStatusIncidents(ctx, asAgentFor(jwt, &statusv1.ListStatusIncidentsRequest{EnvironmentId: envID, IncludeResolved: includePast}))
-	if err != nil {
-		return out, refusal(err)
-	}
-	windows, err := c.status.ListStatusMaintenance(ctx, asAgentFor(jwt, &statusv1.ListStatusMaintenanceRequest{EnvironmentId: envID, IncludePast: includePast}))
-	if err != nil {
-		return out, refusal(err)
-	}
 	out = tools.StatusPageView{
 		EnvironmentID: envID, EnvironmentName: envName, Title: page.Msg.GetTitle(),
 		Visibility: word(page.Msg.GetPublication().GetVisibility(), "STATUS_PAGE_VISIBILITY_"),
 		CanDraft:   page.Msg.GetCanDraft(),
-		Components: []tools.StatusPageComponent{}, Incidents: []tools.StatusNotice{}, Maintenance: []tools.StatusNotice{},
-		MoreIncidents: incidents.Msg.GetNextPageToken() != "", MoreMaintenance: windows.Msg.GetNextPageToken() != "",
+		Components: []tools.StatusPageComponent{},
 	}
 	for _, comp := range page.Msg.GetComponents() {
 		out.Components = append(out.Components, tools.StatusPageComponent{ID: comp.GetId(), Name: comp.GetName(), State: word(comp.GetState(), "STATUS_COMPONENT_STATE_")})
 	}
-	for _, inc := range incidents.Msg.GetIncidents() {
-		out.Incidents = append(out.Incidents, incidentNotice(inc))
+	// A cursor continues one list; the other is read only on its own cursor.
+	if q.IncidentsPage != "" || q.MaintenancePage == "" {
+		incidents, err := c.status.ListStatusIncidents(ctx, asAgentFor(jwt, &statusv1.ListStatusIncidentsRequest{
+			EnvironmentId: envID, IncludeResolved: q.IncludePast, PageSize: int32(q.IncidentsSize), PageToken: q.IncidentsPage,
+		}))
+		if err != nil {
+			return tools.StatusPageView{}, refusal(err)
+		}
+		out.Incidents, out.NextIncidentsPage = []tools.StatusNotice{}, incidents.Msg.GetNextPageToken()
+		for _, inc := range incidents.Msg.GetIncidents() {
+			out.Incidents = append(out.Incidents, incidentNotice(inc))
+		}
 	}
-	for _, w := range windows.Msg.GetMaintenance() {
-		out.Maintenance = append(out.Maintenance, maintenanceNotice(w))
+	if q.MaintenancePage != "" || q.IncidentsPage == "" {
+		windows, err := c.status.ListStatusMaintenance(ctx, asAgentFor(jwt, &statusv1.ListStatusMaintenanceRequest{
+			EnvironmentId: envID, IncludePast: q.IncludePast, PageSize: int32(q.MaintenanceSize), PageToken: q.MaintenancePage,
+		}))
+		if err != nil {
+			return tools.StatusPageView{}, refusal(err)
+		}
+		out.Maintenance, out.NextMaintenancePage = []tools.StatusNotice{}, windows.Msg.GetNextPageToken()
+		for _, w := range windows.Msg.GetMaintenance() {
+			out.Maintenance = append(out.Maintenance, maintenanceNotice(w))
+		}
 	}
 	return out, nil
 }

@@ -16,7 +16,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=b6ff116ec22006ecd5f521b7df99e9158c8bc090b12e1853295add900bfe8193
+// forge:hash=f4f42a9685c7613572618ec4aecc29dfa06e8ab2407abf1b839c3fcef39f710d
 
 // MockService is a test mock for the Service interface.
 //
@@ -27,7 +27,7 @@ import (
 // canonical "MockService.<Method>Func not set" error.
 type MockService struct {
 	contractkit.Recorder
-	ReadStatusPageFunc   func(context.Context, string, string, string, bool) (tools.StatusPageView, error)
+	ReadStatusPageFunc   func(context.Context, string, string, tools.StatusPageQuery) (tools.StatusPageView, error)
 	DraftIncidentFunc    func(context.Context, string, string, tools.StatusIncidentDraft) (tools.StatusNotice, string, error)
 	DraftMaintenanceFunc func(context.Context, string, string, tools.StatusMaintenanceDraft) (tools.StatusNotice, string, error)
 	DraftUpdateFunc      func(context.Context, string, tools.StatusUpdateDraft) (tools.StatusNotice, string, error)
@@ -35,10 +35,10 @@ type MockService struct {
 }
 
 // ReadStatusPage records the call and delegates to ReadStatusPageFunc when set.
-func (m *MockService) ReadStatusPage(ctx context.Context, userID string, projectID string, environment string, includePast bool) (tools.StatusPageView, error) {
-	m.Recorder.Record("ReadStatusPage", ctx, userID, projectID, environment, includePast)
+func (m *MockService) ReadStatusPage(ctx context.Context, userID string, projectID string, q tools.StatusPageQuery) (tools.StatusPageView, error) {
+	m.Recorder.Record("ReadStatusPage", ctx, userID, projectID, q)
 	if m.ReadStatusPageFunc != nil {
-		return m.ReadStatusPageFunc(ctx, userID, projectID, environment, includePast)
+		return m.ReadStatusPageFunc(ctx, userID, projectID, q)
 	}
 	return *new(tools.StatusPageView), contractkit.MockNotSet("MockService", "ReadStatusPage")
 }
@@ -82,11 +82,10 @@ func (m *MockService) DiscardDraft(ctx context.Context, userID string, ref tools
 // MockServiceReadStatusPageCall is one recorded call of MockService.ReadStatusPage, one
 // field per parameter.
 type MockServiceReadStatusPageCall struct {
-	Ctx         context.Context
-	UserID      string
-	ProjectID   string
-	Environment string
-	IncludePast bool
+	Ctx       context.Context
+	UserID    string
+	ProjectID string
+	Q         tools.StatusPageQuery
 }
 
 // ReadStatusPageCalls returns every recorded ReadStatusPage call, oldest first, with
@@ -98,8 +97,7 @@ func (m *MockService) ReadStatusPageCalls() []MockServiceReadStatusPageCall {
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.UserID, _ = c.Args[1].(string)
 		r.ProjectID, _ = c.Args[2].(string)
-		r.Environment, _ = c.Args[3].(string)
-		r.IncludePast, _ = c.Args[4].(bool)
+		r.Q, _ = c.Args[3].(tools.StatusPageQuery)
 		out = append(out, r)
 	}
 	return out

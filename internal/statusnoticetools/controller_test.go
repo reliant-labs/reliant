@@ -41,6 +41,8 @@ type cp struct {
 	headers []http.Header
 	asked   []any
 	err     error
+	// The cursors the two lists answer with.
+	nextIncidents, nextWindows string
 }
 
 func (f *cp) take(msg any) error {
@@ -106,14 +108,14 @@ func (f *cp) ListStatusIncidents(_ context.Context, r *connect.Request[statusv1.
 	if err := f.take(r.Msg); err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&statusv1.ListStatusIncidentsResponse{Incidents: []*statusv1.StatusIncident{incident(4)}}), nil
+	return connect.NewResponse(&statusv1.ListStatusIncidentsResponse{Incidents: []*statusv1.StatusIncident{incident(4)}, NextPageToken: f.nextIncidents}), nil
 }
 
 func (f *cp) ListStatusMaintenance(_ context.Context, r *connect.Request[statusv1.ListStatusMaintenanceRequest]) (*connect.Response[statusv1.ListStatusMaintenanceResponse], error) {
 	if err := f.take(r.Msg); err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&statusv1.ListStatusMaintenanceResponse{Maintenance: []*statusv1.StatusMaintenance{window(2)}}), nil
+	return connect.NewResponse(&statusv1.ListStatusMaintenanceResponse{Maintenance: []*statusv1.StatusMaintenance{window(2)}, NextPageToken: f.nextWindows}), nil
 }
 
 func (f *cp) CreateStatusIncident(_ context.Context, r *connect.Request[statusv1.CreateStatusIncidentRequest]) (*connect.Response[statusv1.CreateStatusIncidentResponse], error) {
@@ -243,6 +245,37 @@ func TestListShowsComponentsAndNoticesWithTheirDrafts(t *testing.T) {
 	require.True(t, last[*statusv1.ListStatusIncidentsRequest](t, f).GetIncludeResolved())
 	require.True(t, last[*statusv1.ListStatusMaintenanceRequest](t, f).GetIncludePast())
 	require.Equal(t, "shop", last[*deployv1.ListDeployEnvironmentsRequest](t, f).GetProject(), "a name is resolved within the chat's project")
+}
+
+// The control plane's cursors reach the model, and go back unchanged to the
+// list they came from and to no other.
+func TestListHandsCursorsThrough(t *testing.T) {
+	f := &cp{nextIncidents: "inc-2", nextWindows: "win-2"}
+	tool := serve(t, f, "user-jwt")
+	resp := run(t, tool, everyAction[0])
+	require.Contains(t, resp.Content, `"next_incidents_page":"inc-2"`)
+	require.Contains(t, resp.Content, `"next_maintenance_page":"win-2"`)
+
+	f.asked, f.nextIncidents = nil, ""
+	resp = run(t, tool, `{"action":"list","environment":"prod","include_past":true,"incidents_page":"inc-2"}`)
+	require.False(t, resp.IsError, resp.Content)
+	require.NotContains(t, resp.Content, "next_incidents_page")
+	asked := last[*statusv1.ListStatusIncidentsRequest](t, f)
+	require.Equal(t, "inc-2", asked.GetPageToken())
+	require.True(t, asked.GetIncludeResolved())
+	for _, m := range f.asked {
+		_, other := m.(*statusv1.ListStatusMaintenanceRequest)
+		require.False(t, other, "a cursor continues its own list only")
+	}
+
+	f.asked = nil
+	resp = run(t, tool, `{"action":"list","environment":"prod","maintenance_page":"win-2"}`)
+	require.False(t, resp.IsError, resp.Content)
+	require.Equal(t, "win-2", last[*statusv1.ListStatusMaintenanceRequest](t, f).GetPageToken())
+	for _, m := range f.asked {
+		_, other := m.(*statusv1.ListStatusIncidentsRequest)
+		require.False(t, other, "a cursor continues its own list only")
+	}
 }
 
 // After a draft the result says it is a draft, that nothing in it is public
@@ -398,7 +431,7 @@ func TestALostAnswerToAWriteDoesNotClaimNothingChanged(t *testing.T) {
 	for _, input := range everyAction[1:] {
 		resp := run(t, serve(t, &cp{err: refuse(connect.CodeUnavailable, "", "connection reset")}, "user-jwt"), input)
 		require.True(t, resp.IsError, resp.Content)
-		assert.Contains(t, resp.Content, "may or may not have been saved: run action=list")
+		assert.Contains(t, resp.Content, "may or may not have been saved: run action=list, every page of it,")
 		assert.NotContains(t, resp.Content, "Nothing changed")
 	}
 }
@@ -416,7 +449,7 @@ func TestNoSessionCallsNothing(t *testing.T) {
 	require.Empty(t, f.paths)
 
 	c := &Controller{session: func(context.Context, string) (string, bool) { return "", false }}
-	_, err := c.ReadStatusPage(context.Background(), "owner", "proj", "prod", false)
+	_, err := c.ReadStatusPage(context.Background(), "owner", "proj", tools.StatusPageQuery{Environment: "prod"})
 	require.Equal(t, svcerr.ClassUser, svcerr.Classify(err))
 }
 
