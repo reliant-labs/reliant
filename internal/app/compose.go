@@ -24,6 +24,7 @@ import (
 
 	ulid "github.com/oklog/ulid/v2"
 
+	"github.com/reliant-labs/reliant/internal/appaudience"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/chatactivity"
 	"github.com/reliant-labs/reliant/internal/chatprlinks"
@@ -920,6 +921,10 @@ func (g *Graph) newProjectPurge() (*ProjectPurge, error) {
 
 func (g *Graph) newProjectAppDeletions() (*ProjectAppDeletions, error) {
 	return NewProjectAppDeletions(ProjectAppDeletionsDeps{Deletions: g.Projectappdelete()})
+}
+
+func (g *Graph) newAppAudiences() (*AppAudiences, error) {
+	return NewAppAudiences(AppAudiencesDeps{Audiences: g.Appaudience()})
 }
 
 func (g *Graph) newLedgerRetention() (*LedgerRetention, error) {
@@ -2618,6 +2623,20 @@ func (g *Graph) newSyncingChecks() (*SyncingChecks, error) {
 		DB:          g.ORM(),
 		Credentials: g.WorkerIntegrationCredentials(),
 	})
+}
+
+// newAppaudience tells the control plane who can open each hosted app's
+// project, signed as this process (its internal service). Self-hosted (no
+// control plane) sends nothing.
+func (g *Graph) newAppaudience() (appaudience.Service, error) {
+	d := appaudience.Deps{
+		DB:           g.ORM(),
+		ControlPlane: nil, // set below when this process can sign as the internal service
+	}
+	if cp := g.InternalControlPlane().Client(); cp != nil {
+		d.ControlPlane = cp
+	}
+	return appaudience.NewServiceWithForgeMiddleware(appaudience.New(d)), nil
 }
 
 // newProjectappdelete is the deletion of a deleted project's hosted apps,

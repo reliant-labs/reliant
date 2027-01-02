@@ -1,0 +1,113 @@
+// VENDORED from reliant-labs/control-plane at e004ae5f25:
+// proto/services/app_access_internal/v1/app_access_internal.proto. Do not edit; re-vendor from control-plane main.
+// TestSetAppAudience_SpeaksTheVendoredContract holds the client to it.
+syntax = "proto3";
+
+// AppAccessInternalService is how reliant tells control-plane who can open the
+// project each hosted app belongs to (internal/appaccess).
+//
+// reliant is the system of record for who can open a project; control-plane
+// keeps a copy per app and decides from it. Whether an app follows its project
+// at all is control-plane's own setting, which this service never changes.
+//
+// Every RPC here requires an internal-service JWT (sub=internal-service,
+// role=admin, signed with INTERNAL_SERVICE_SECRET) and refuses every other
+// caller, including a human session and any `rlat_` access token.
+//
+// USER IDS ARE EXTERNAL. owner_user_id and reader_user_ids are the IdP
+// subjects reliant holds; control-plane translates them to its internal
+// users.id at this boundary. Org ids are control-plane's organizations.id and
+// app ids are its hosted app ids.
+//
+// It is WITHHELD from the public contract (proto/public-api.txt): reliant
+// speaks it as plain Connect HTTP+JSON.
+package controlplane.v1;
+
+import "buf/validate/validate.proto";
+import "forge/v1/forge.proto";
+
+option go_package = "github.com/reliant-labs/control-plane/gen/services/app_access_internal/v1;app_access_internalv1";
+
+service AppAccessInternalService {
+  option (forge.v1.service) = {
+    name: "AppAccessInternalService"
+    version: "1.0.0"
+    description: "reliant's copy of who can open a hosted app's project, for per-app access"
+  };
+
+  // SetAppAudience stores the full, current statement of who can open the
+  // project one app belongs to. It is idempotent: a statement whose version is
+  // not newer than the stored one changes nothing and answers STALE. It never
+  // changes whether the app follows its project.
+  //
+  // AN AUTOMATIC LINK NEVER OPENS A CLOSED APP. If the app follows its
+  // project, already had one, and this statement names another that no person
+  // chose, the previous project and owner are kept, the audience becomes
+  // private, and the answer is HELD_PRIVATE.
+  //
+  // An external user id with no live control-plane user is left out: the app
+  // is then open to fewer people, never more.
+  //
+  // Errors:
+  //   - INVALID_ARGUMENT: a required field is empty or too long, the audience
+  //     is unspecified, there are more than 25 readers, or version is not
+  //     positive.
+  //   - NOT_FOUND (app_not_found): org_id has no app with app_id.
+  rpc SetAppAudience(SetAppAudienceRequest) returns (SetAppAudienceResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+      activity: {none: "a copy of reliant's own sharing setting; reliant records the change, and audit_log records every call"}
+    };
+  }
+}
+
+// AppAudience is who can open a project.
+enum AppAudience {
+  APP_AUDIENCE_UNSPECIFIED = 0;
+  // Its owner only. Also what is sent for a deleted project.
+  APP_AUDIENCE_PRIVATE = 1;
+  // Its owner and the people chosen.
+  APP_AUDIENCE_PEOPLE = 2;
+  // Everyone in the org.
+  APP_AUDIENCE_ORG = 3;
+}
+
+// SetAppAudienceOutcome is what one call did.
+enum SetAppAudienceOutcome {
+  SET_APP_AUDIENCE_OUTCOME_UNSPECIFIED = 0;
+  SET_APP_AUDIENCE_OUTCOME_APPLIED = 1;
+  // The version is not newer than what is stored; nothing changed.
+  SET_APP_AUDIENCE_OUTCOME_STALE = 2;
+  // The app follows another project and no person chose this one: it keeps the
+  // previous project and owner and is private to that owner.
+  SET_APP_AUDIENCE_OUTCOME_HELD_PRIVATE = 3;
+}
+
+message SetAppAudienceRequest {
+  string org_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 200
+  }];
+  string app_id = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 200
+  }];
+  // project_id is reliant's project. Empty when the app is linked to none.
+  string project_id = 3 [(buf.validate.field).string.max_len = 200];
+  // owner_user_id is the project owner's external id; empty when none.
+  string owner_user_id = 4 [(buf.validate.field).string.max_len = 200];
+  AppAudience audience = 5;
+  // reader_user_ids are the external ids of the people chosen, read only when
+  // audience is PEOPLE.
+  repeated string reader_user_ids = 6 [(buf.validate.field).repeated = {max_items: 25}];
+  // version orders the statements about one app; reliant only ever raises it.
+  int64 version = 7;
+  // chosen_by_person reports that a person chose this project for the app: a
+  // link a person made, giving the app to another project, or a project merge.
+  bool chosen_by_person = 8;
+}
+
+message SetAppAudienceResponse {
+  SetAppAudienceOutcome outcome = 1;
+}

@@ -364,6 +364,14 @@ type Service interface {
 	ScheduleAppDeletionForProjectDelete(ctx context.Context, call ProjectAppDeletionCall) (ProjectAppDeletionResult, error)
 	CancelAppDeletionForProjectRestore(ctx context.Context, call ProjectAppDeletionCall) (ProjectAppDeletionResult, error)
 	AdvanceAppPurgeForProjectPurge(ctx context.Context, call ProjectAppDeletionCall) (ProjectAppDeletionResult, error)
+	// SetAppAudience stores who can open the project a hosted app belongs to
+	// (AppAccessInternalService), signed with this process's internal-service
+	// identity. The statement is the full state, ordered by its version.
+	// Errors: ErrAppAudienceUnsupported when the control plane has no such
+	// service or this adapter cannot sign; ErrAppAudienceAppNotFound;
+	// ErrAppAudienceUnreachable for no answer; otherwise the refusal
+	// (*ProjectOrgMoveError).
+	SetAppAudience(ctx context.Context, statement AppAudienceStatement) (AppAudienceOutcome, error)
 }
 
 // Deps configures the adapter.

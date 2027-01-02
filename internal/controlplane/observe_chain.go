@@ -63,6 +63,10 @@ func newObserveChain() *observe.ComponentChain {
 		observe.RecoverMiddleware(logger),
 		observe.TraceMiddleware(otel.Tracer(scope)),
 		observe.MetricsMiddleware(otel.Meter(scope), "controlplane"),
-		observe.LogMiddleware(logger, slog.LevelDebug),
+		// Two answers SetAppAudience's sender acts on, retrying for as long as
+		// they last: a control plane without the service, and an app it does
+		// not have.
+		observe.LogMiddleware(logger, slog.LevelDebug,
+			observe.WithExpectedErrors(ErrAppAudienceUnsupported, ErrAppAudienceAppNotFound)),
 	)
 }

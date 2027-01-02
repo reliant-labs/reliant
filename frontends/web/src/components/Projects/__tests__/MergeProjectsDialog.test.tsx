@@ -43,11 +43,11 @@ const transport = () =>
 
 afterEach(() => setTransport(null));
 
-function rows(): [ProjectCatalogRow, ProjectCatalogRow] {
+function rows(ownedApps: string[] = []): [ProjectCatalogRow, ProjectCatalogRow] {
   const project = (id: string, machine: string) => ({
     project: create(ProjectSchema, { id, name: "shop", path: `/home/me/${id}`, remoteKey: "github.com/acme/shop", orgId: "org-1" }),
     repos: [],
-    apps: [],
+    apps: id === "p-laptop" ? ownedApps.map((name) => ({ name, owns: true })) : [],
     checkouts: [{ daemonId: `d-${id}`, daemonName: machine, installState: ProjectInstallState.INSTALLED }],
   });
   const catalog = catalogFromResponse({
@@ -66,9 +66,9 @@ const busy = {
   blockers: [{ kind: ProjectMergeBlockerKind.RUNNING_WORK, message: "A chat in shop is running. Stop it, then merge.", chatId: "c1" }],
 };
 
-function renderDialog() {
+function renderDialog(ownedApps: string[] = []) {
   const onClose = vi.fn();
-  const [source, target] = rows();
+  const [source, target] = rows(ownedApps);
   renderWithTransport(<MergeProjectsDialog source={source} target={target} onClose={onClose} />, { transport: transport() });
   return { onClose };
 }
@@ -98,6 +98,19 @@ describe("MergeProjectsDialog", () => {
       "shop is then left empty and scheduled for deletion: it leaves your projects, and can be restored, empty, for 7 days.",
     );
     expect(screen.getByTestId("merge-projects-confirm")).toBeEnabled();
+  });
+
+  it("names the apps that move, and that sharing doesn't limit who sees them", async () => {
+    renderDialog(["shop", "cart"]);
+    expect(await screen.findByTestId("merge-projects-apps")).toHaveTextContent(
+      "Its apps shop and cart move too. Project sharing doesn’t limit who sees these apps.",
+    );
+  });
+
+  it("says nothing about apps when the source owns none", async () => {
+    renderDialog();
+    await screen.findByTestId("merge-projects-moves");
+    expect(screen.queryByTestId("merge-projects-apps")).not.toBeInTheDocument();
   });
 
   it("merges the pair it previewed, says so, and closes", async () => {

@@ -697,8 +697,13 @@ func TestMergeProjectsRepointsAppLinks(t *testing.T) {
 	if n := f.count(`SELECT count(*) FROM project_hosted_apps WHERE project_id = $1`, mergeTarget); n != 2 {
 		t.Fatalf("the survivor owns %d apps, want 2", n)
 	}
-	if got := f.str(`SELECT linked_by FROM project_hosted_apps WHERE app_name = 'shop'`); got != "created" {
-		t.Fatalf("shop's link: linked_by %q, want it kept", got)
+	// The person merging chose the target for the apps that moved, and for no
+	// others.
+	if got := f.str(`SELECT linked_by FROM project_hosted_apps WHERE app_name = 'shop'`); got != "person" {
+		t.Fatalf("shop's link: linked_by %q, want person", got)
+	}
+	if got := f.str(`SELECT linked_by FROM project_hosted_apps WHERE app_name = 'cart'`); got != "name" {
+		t.Fatalf("cart's link: linked_by %q, want it kept", got)
 	}
 }
 
