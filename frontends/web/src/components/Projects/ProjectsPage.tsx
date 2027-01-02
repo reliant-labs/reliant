@@ -854,7 +854,7 @@ function CatalogRowItem({ entry, highlighted = false, writable, onPin, onHide, o
       >
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           {row.kind === "project" ? (
-            <ProjectRowSummary row={row} pinned={pinned} maxChips={3} chipsClassName="max-sm:hidden" />
+            <ProjectRowSummary row={row} pinned={pinned} maxChips={3} chipsClassName="max-sm:hidden" stackMetaOnPhone />
           ) : (
             <AppOnlyRowSummary row={row} pinned={pinned} />
           )}
@@ -881,7 +881,7 @@ function CatalogRowItem({ entry, highlighted = false, writable, onPin, onHide, o
           project={row.project}
           orgName={orgNameOf?.(row.project) ?? "your organization"}
           onShare={onShare}
-          className="max-w-48 shrink-0"
+          className="max-w-64 shrink-0"
           testId="projects-row-share-state"
         />
       )}
