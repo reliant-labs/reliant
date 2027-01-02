@@ -36,27 +36,38 @@ func (s *Service) SetChatVisibility(
 	if err != nil {
 		return nil, shareRefusal(ctx, "chat", err)
 	}
-	changed := false
-	if authz.ChatVisibility(chat) != to {
-		// ReadCommitted: the UPDATE's own row lock and its re-checked predicate
-		// (visibility IS [NOT] NULL, owner, org) are what make a concurrent
-		// share and unshare serialize; the event is written only by the one
-		// that changed it.
-		if changed, err = s.applyShareChange(ctx, change); err != nil {
-			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to change who can read the chat"))
-		}
+	// The store compares with the STORED value, never with who reads the
+	// chat now: PRIVATE on a chat following a private project must still
+	// stop it following, and ORG on a following one must share the chat
+	// itself. A no-op writes nothing and records nothing.
+	//
+	// ReadCommitted: the UPDATE's own row lock and its re-checked predicate
+	// (visibility, owner, org) are what make a concurrent share and unshare
+	// serialize; the event is written only by the one that changed it.
+	changed, err := s.applyShareChange(ctx, change)
+	if err != nil {
+		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to change who can read the chat"))
 	}
-	resp := &pb.SetChatVisibilityResponse{Changed: changed}
-	// The chat as the caller now reads it: an admin who made it private
-	// reads it no longer.
-	// One decision shapes it (authz.ReadChatAccess).
-	if after, err := s.deps.Chats.GetChat(ctx, chat.ID); err == nil {
-		if access, denied := authz.ReadChatAccess(ctx, userID, after); denied == nil {
-			resp.Chat = chatproto.Chat(after)
-			if access.Viewer() {
-				resp.Chat = chatproto.ForMember(resp.Chat, access.Role(), authz.ChatReadsProject(ctx, userID, after))
-			}
-		}
+	return connect.NewResponse(&pb.SetChatVisibilityResponse{
+		Chat: s.chatAsRead(ctx, userID, chat.ID), Changed: changed,
+	}), nil
+}
+
+// chatAsRead is the chat as the caller now reads it, nil when they read it no
+// longer (an admin who made it private). One decision shapes it
+// (authz.ReadChatAccess). ctx serves viewers (authz.WithViewerReads).
+func (s *Service) chatAsRead(ctx context.Context, userID, chatID string) *pb.Chat {
+	after, err := s.deps.Chats.GetChat(ctx, chatID)
+	if err != nil {
+		return nil
 	}
-	return connect.NewResponse(resp), nil
+	access, denied := authz.ReadChatAccess(ctx, userID, after)
+	if denied != nil {
+		return nil
+	}
+	out := chatproto.Chat(after)
+	if access.Viewer() {
+		out = chatproto.ForMember(out, access.Role(), authz.ChatReadsProject(ctx, userID, after))
+	}
+	return out
 }

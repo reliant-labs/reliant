@@ -22,6 +22,53 @@ import (
 	"github.com/reliant-labs/reliant/internal/threads"
 )
 
+// forge:section MockProjectFollowLocks
+// forge:hash=812cc7382a69183008ccfe94109466db89275aec150fd2e9c377ae4be005c5d2
+
+// MockProjectFollowLocks is a test mock for the ProjectFollowLocks interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockProjectFollowLocks.<Method>Func not set" error.
+type MockProjectFollowLocks struct {
+	contractkit.Recorder
+	LockSharedProjectsFunc func(context.Context, []string) ([]*core.Project, error)
+}
+
+// LockSharedProjects records the call and delegates to LockSharedProjectsFunc when set.
+func (m *MockProjectFollowLocks) LockSharedProjects(ctx context.Context, projectIDs []string) ([]*core.Project, error) {
+	m.Recorder.Record("LockSharedProjects", ctx, projectIDs)
+	if m.LockSharedProjectsFunc != nil {
+		return m.LockSharedProjectsFunc(ctx, projectIDs)
+	}
+	return nil, contractkit.MockNotSet("MockProjectFollowLocks", "LockSharedProjects")
+}
+
+// MockProjectFollowLocksLockSharedProjectsCall is one recorded call of MockProjectFollowLocks.LockSharedProjects, one
+// field per parameter.
+type MockProjectFollowLocksLockSharedProjectsCall struct {
+	Ctx        context.Context
+	ProjectIDs []string
+}
+
+// LockSharedProjectsCalls returns every recorded LockSharedProjects call, oldest first, with
+// its arguments typed. It reads the same log as Calls("LockSharedProjects").
+func (m *MockProjectFollowLocks) LockSharedProjectsCalls() []MockProjectFollowLocksLockSharedProjectsCall {
+	var out []MockProjectFollowLocksLockSharedProjectsCall
+	for _, c := range m.Recorder.Calls("LockSharedProjects") {
+		var r MockProjectFollowLocksLockSharedProjectsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ProjectIDs, _ = c.Args[1].([]string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ ProjectFollowLocks = (*MockProjectFollowLocks)(nil)
+
 // forge:section MockWorkflowLoader
 // forge:hash=e39aa4eb9c086df93d5ce39e63dccbf64d0cea37351b309fab662b5591324a13
 

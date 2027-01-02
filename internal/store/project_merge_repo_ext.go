@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
 
@@ -598,8 +599,10 @@ func mergeProjects(ctx context.Context, db orm.Context, m core.ProjectMerge) (*c
 		OrgID      *string `bun:"org_id"`
 		Scheduled  bool    `bun:"scheduled"`
 		NoCheckout bool    `bun:"no_checkout"`
+		Shared     bool    `bun:"shared"`
 	}
-	if err := db.Bun().NewRaw(`SELECT id, name, user_id, org_id, no_checkout, delete_after IS NOT NULL AS scheduled
+	if err := db.Bun().NewRaw(`SELECT id, name, user_id, org_id, no_checkout, delete_after IS NOT NULL AS scheduled,
+		visibility IS NOT DISTINCT FROM 'org' AS shared
 		FROM projects WHERE id IN (?0, ?1) ORDER BY id FOR UPDATE`, m.SourceID, m.TargetID).
 		Scan(ctx, &locked); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("lock the projects: %w", err)
@@ -656,6 +659,15 @@ func mergeProjects(ctx context.Context, db orm.Context, m core.ProjectMerge) (*c
 	counts, err := projectMergeCounts(ctx, db, m.SourceID)
 	if err != nil {
 		return nil, err
+	}
+
+	// A chat keeps following only when both projects are shared with the org:
+	// otherwise those with the source, as their own or attached, become
+	// private before they move.
+	if !locked[0].Shared || !locked[1].Shared {
+		if _, err := makeFollowingChatsPrivate(ctx, db, m.SourceID, m.ActorUserID, core.ShareActionUnshare, time.Now()); err != nil {
+			return nil, err
+		}
 	}
 
 	tx := &projectMergeTx{db: db, source: m.SourceID, target: m.TargetID, actor: m.ActorUserID}

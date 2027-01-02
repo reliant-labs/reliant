@@ -87,7 +87,7 @@ func (s *Service) SetAppProject(
 	}
 	logging.InfoContext(ctx, "[project] moved an app to another project",
 		"app", name, "org_id", orgID, "project_id", target.ID, "from_project_id", expected, "user_id", userID)
-	return connect.NewResponse(&pb.SetAppProjectResponse{Project: projectToProto(target)}), nil
+	return connect.NewResponse(&pb.SetAppProjectResponse{Project: s.projectToProto(target)}), nil
 }
 
 // projectRow is the project, nil when there is none: authz reads nil as

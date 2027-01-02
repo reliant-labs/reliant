@@ -201,28 +201,6 @@ func IsContextOverflow(err error) bool {
 	return IsOverflowFailure(ProviderFailure{Status: StatusFromText(text), Message: text})
 }
 
-// statusPatterns find the HTTP status a driver printed into an error's text:
-// the SDKs' `POST "url": 400 Bad Request`, the hand-rolled drivers' "status
-// 400" / "(status 400)", and genai's "Error 400, Message: ...".
-var statusPatterns = []*regexp.Regexp{
-	regexp.MustCompile(`": (\d{3}) [A-Z]`),
-	regexp.MustCompile(`(?i)\bstatus(?: code)?:? (\d{3})\b`),
-	regexp.MustCompile(`\bError (\d{3}), Message:`),
-	regexp.MustCompile(`\bHTTP (\d{3})\b`),
-}
-
-// StatusFromText returns the HTTP status printed in an error's text, or 0.
-func StatusFromText(text string) int {
-	for _, re := range statusPatterns {
-		if m := re.FindStringSubmatch(text); m != nil {
-			if n, err := strconv.Atoi(m[1]); err == nil {
-				return n
-			}
-		}
-	}
-	return 0
-}
-
 // overflowCountPatterns read the prompt size and the window from refusals that
 // state both. Group names make the order a provider prints them in irrelevant.
 // "output" is the reserved output budget Anthropic adds to the input; the
