@@ -219,12 +219,16 @@ func ListAppDeletions(ctx context.Context, db orm.Context, projectID string) ([]
 }
 
 // PruneSettledAppDeletions deletes up to limit rows control-plane answered
-// (done or refused) before cutoff, answering how many.
+// (done or refused) before cutoff, answering how many. The rows of a project
+// still scheduled for deletion are kept however old: they say which of its
+// apps are going, which RehomeKeptApps reads.
 func PruneSettledAppDeletions(ctx context.Context, db orm.Context, cutoff time.Time, limit int) (int64, error) {
 	res, err := db.Bun().NewRaw(`
 		DELETE FROM project_app_deletions WHERE (project_id, app) IN (
-			SELECT project_id, app FROM project_app_deletions
-			 WHERE state <> 'pending' AND updated_at < ?0 LIMIT ?1)`, cutoff, orm.Arg(limit)).Exec(ctx)
+			SELECT d.project_id, d.app FROM project_app_deletions d
+			 WHERE d.state <> 'pending' AND d.updated_at < ?0
+			   AND NOT EXISTS (SELECT 1 FROM projects p WHERE p.id = d.project_id AND p.delete_after IS NOT NULL)
+			 LIMIT ?1)`, cutoff, orm.Arg(limit)).Exec(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("prune settled app deletions: %w", err)
 	}

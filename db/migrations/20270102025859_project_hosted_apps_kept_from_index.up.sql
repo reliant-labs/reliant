@@ -1,0 +1,11 @@
+-- forge:backward-compatible — a new partial index; no statement of the previous release changes meaning.
+-- Migration: project_hosted_apps_kept_from_index
+--
+-- A restore reads the apps moved out of its project, and a purge's ON DELETE
+-- SET NULL finds them.
+--
+-- CONCURRENTLY cannot run in a transaction block, so this is the only
+-- statement in the file. IF NOT EXISTS makes a retry after a failed build a
+-- no-op only when the index is valid; an INVALID leftover is dropped by hand
+-- (DROP INDEX CONCURRENTLY idx_project_hosted_apps_kept_from) before the retry.
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_project_hosted_apps_kept_from ON public.project_hosted_apps (kept_from_project_id) WHERE kept_from_project_id IS NOT NULL;

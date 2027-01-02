@@ -665,8 +665,12 @@ func TestMergeProjectsRepointsAppLinks(t *testing.T) {
 	f := newMergeFixture(t, "org-a", "org-a")
 	f.exec(`INSERT INTO project_hosted_apps (org_id, app_name, hosted_app_id, project_id, linked_by, created_project) VALUES
 		('org-a', 'shop', 'app-1', $1, 'created', true), ('org-a', 'cart', NULL, $2, 'name', false)`, mergeSource, mergeTarget)
+	f.exec(`UPDATE project_hosted_apps SET kept_from_project_id = $1, kept_from_linked_by = 'created' WHERE app_name = 'shop'`, mergeTarget)
 	if _, err := f.merge(); err != nil {
 		t.Fatal(err)
+	}
+	if n := f.count(`SELECT count(*) FROM project_hosted_apps WHERE kept_from_project_id IS NOT NULL OR kept_from_linked_by IS NOT NULL`); n != 0 {
+		t.Fatalf("%d links still say they came from elsewhere: a merge is a person moving the app", n)
 	}
 	if n := f.count(`SELECT count(*) FROM project_hosted_apps WHERE project_id = $1`, mergeSource); n != 0 {
 		t.Fatalf("the merged-away project still owns %d apps", n)

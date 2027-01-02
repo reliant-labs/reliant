@@ -151,21 +151,24 @@ WHERE l.project_id = ANY(?0) ORDER BY l.project_id, l.app_name`, pgdialect.Array
 	return out, nil
 }
 
-// ListProjectsCreatedForApps is which of projectIDs were made for a hosted
-// app (a valid link with created_project) and have no repository: a project
-// a deploy from a local folder made, whose placeholder path no machine holds
-// and no folder heal may create.
-func ListProjectsCreatedForApps(ctx context.Context, db orm.Context, projectIDs []string) ([]string, error) {
+// ListProjectsWithNoFolderToMake is which of projectIDs no folder heal may
+// create a directory for: a project with a repository that has a remote
+// (its directory is a clone's to make, also when projects.remote_url is NULL
+// because another project of the owner holds that URL, as a kept app's home
+// has while the deleted project is still there), and a project made for a
+// hosted app with no repository (a deploy from a local folder), whose path
+// is a placeholder no machine holds.
+func ListProjectsWithNoFolderToMake(ctx context.Context, db orm.Context, projectIDs []string) ([]string, error) {
 	if len(projectIDs) == 0 {
 		return nil, nil
 	}
 	var ids []string
-	if err := db.Bun().NewRaw(`SELECT DISTINCT l.project_id FROM project_hosted_apps l
-JOIN projects p ON p.id = l.project_id AND p.org_id = l.org_id
-WHERE l.project_id = ANY(?0) AND l.created_project
-AND NOT EXISTS (SELECT 1 FROM repos r WHERE r.project_id = l.project_id)
-ORDER BY l.project_id`, pgdialect.Array(projectIDs)).Scan(ctx, &ids); err != nil {
-		return nil, fmt.Errorf("list projects created for apps: %w", err)
+	if err := db.Bun().NewRaw(`SELECT p.id FROM projects p WHERE p.id = ANY(?0)
+AND (EXISTS (SELECT 1 FROM repos r WHERE r.project_id = p.id AND COALESCE(r.remote_url, '') <> '')
+	OR (NOT EXISTS (SELECT 1 FROM repos r WHERE r.project_id = p.id)
+		AND EXISTS (SELECT 1 FROM project_hosted_apps l WHERE l.project_id = p.id AND l.org_id = p.org_id AND l.created_project)))
+ORDER BY p.id`, pgdialect.Array(projectIDs)).Scan(ctx, &ids); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("list projects with no folder to make: %w", err)
 	}
 	return ids, nil
 }
@@ -412,13 +415,14 @@ var errLinkDryRun = errors.New("link app to project: dry run")
 //     NULL, which adopts it) answers linked, or held_by_deleted_project
 //     when the project is in its delete window. Any other link is stale
 //     (a reused name, a project moved out of the org) and is deleted.
-//  2. Otherwise a project of the org whose OWN repository holds the app's
-//     code: the hinted one when its own repo is a checkout of in.Remote or
-//     its forge.yaml names the app (checkout); one whose own repo is a
-//     checkout of in.Remote (remote); one whose own repo's forge.yaml names
-//     the app (name). Among several, the owner's own project, then the
-//     oldest. A live one is attached; with none live, one in its delete
-//     window answers held_by_deleted_project and nothing is written.
+//  2. Otherwise a project of in.OwnerUserID's in the org whose OWN
+//     repository holds the app's code: the hinted one when its own repo is a
+//     checkout of in.Remote or its forge.yaml names the app (checkout); one
+//     whose own repo is a checkout of in.Remote (remote); one whose own
+//     repo's forge.yaml names the app (name). Among several, the oldest. A
+//     live one is attached; with none live, one in its delete window answers
+//     held_by_deleted_project and nothing is written. Another person's
+//     project is never a candidate.
 //  3. Otherwise a project owned by in.OwnerUserID is created for the app,
 //     with no checkout, and a root repo of in.Remote when there is one.
 //
@@ -551,6 +555,49 @@ WHERE l.org_id = ?0 AND l.app_name = ?1`, orgID, appName).Scan(ctx, &ids); err !
 	return ids[0], nil
 }
 
+// RehomeKeptApps moves each app the deleted project keeps to a project of the
+// person who deleted it (keptAppHomeOwner): their oldest live, unshared
+// project in the org that holds the app's code, else a new private one made
+// for it, which has no checkout. Only apps known to stay move
+// (keptAppStaysSQL). It writes the link alone, plus the new project: no app
+// is deleted and nobody's access changes. Nothing to do (the project is live
+// or gone, a system deleted it, it keeps no app) is no error, and it is
+// idempotent. Never call it inside a transaction.
+func RehomeKeptApps(ctx context.Context, db orm.Context, projectID string) error {
+	err := db.RunTx(ctx, keptAppsTx(), func(ctx context.Context) error {
+		return rehomeKeptApps(ctx, db, projectID)
+	})
+	if err != nil {
+		return fmt.Errorf("move the deleted project's kept apps: %w", err)
+	}
+	return nil
+}
+
+// ReturnKeptApps moves back into the restored project every app moved out of
+// it that nobody has moved since, linked as it was, and schedules the deletion
+// of a home the move made that now holds nothing (by
+// DeleteProjectCreatedForApp's rules), without that deletion taking any app.
+// A project still deleted has nothing returned. Idempotent. Never call it
+// inside a transaction.
+func ReturnKeptApps(ctx context.Context, db orm.Context, projectID string) (KeptAppsReturned, error) {
+	var out KeptAppsReturned
+	err := db.RunTx(ctx, keptAppsTx(), func(ctx context.Context) error {
+		var err error
+		out, err = returnKeptApps(ctx, db, projectID)
+		return err
+	})
+	if err != nil {
+		return KeptAppsReturned{}, fmt.Errorf("bring the restored project's apps back: %w", err)
+	}
+	return out, nil
+}
+
+// ListKeptAppHomes is where the apps moved out of the deleted project are
+// now, by app.
+func ListKeptAppHomes(ctx context.Context, db orm.Context, projectID string) ([]KeptAppHome, error) {
+	return listKeptAppHomes(ctx, db, projectID)
+}
+
 // SetAppProjectInput is a person's choice of the project that holds an app.
 // The caller decided who may on the two projects it names.
 type SetAppProjectInput struct {
@@ -642,6 +689,10 @@ type ownRepoCandidate struct {
 	ProjectID string `bun:"project_id"`
 	UserID    string `bun:"user_id"`
 	Deleted   bool   `bun:"deleted"`
+	// Shared: others can see the project. Special: it is not a place for
+	// work (the regular chats, an engine app's own project).
+	Shared  bool `bun:"shared"`
+	Special bool `bun:"special"`
 	// RepoID is its own repository; "" when it has none.
 	RepoID string `bun:"repo_id"`
 	// Remote is its own repository's remote (the project's, for a root repo
@@ -658,6 +709,8 @@ type ownRepoCandidate struct {
 func listOwnRepoCandidates(ctx context.Context, db orm.Context, orgID, appName string) ([]ownRepoCandidate, error) {
 	var rows []ownRepoCandidate
 	if err := db.Bun().NewRaw(`SELECT p.id AS project_id, p.user_id, p.delete_after IS NOT NULL AS deleted,
+	COALESCE(p.visibility, '') <> '' AS shared,
+	COALESCE(p.system_general_chat, FALSE) OR p.kind IS NOT NULL AS special,
 	COALESCE(o.id, '') AS repo_id,
 	COALESCE(o.remote_url, CASE WHEN o.id IS NULL OR o.relative_path IN ('', '.') THEN p.remote_url END, '') AS remote,
 	(EXISTS (SELECT 1 FROM repo_forge_apps a WHERE a.repo_id = o.id AND a.forge_name = ?1)
@@ -670,24 +723,13 @@ ORDER BY p.created_at, p.id`, orgID, appName).Scan(ctx, &rows); err != nil {
 	return rows, nil
 }
 
-// chooseAppProject is the live project to attach the app to, and how; or,
-// with none, whether a project in its delete window would have been one
-// (held). Candidates are oldest first.
+// chooseAppProject is the live project of in.OwnerUserID's to attach the app
+// to, and how; or, with none, whether one of theirs in its delete window
+// would have been (held). Never another person's project: deleting it would
+// take the app along. Candidates are oldest first.
 func chooseAppProject(candidates []ownRepoCandidate, in LinkAppToProjectInput) (chosen *ownRepoCandidate, by string, held bool) {
 	remoteMatches := func(c *ownRepoCandidate) bool {
 		return in.Remote != "" && c.Remote != "" && strings.EqualFold(gitremote.Canonical(c.Remote), in.Remote)
-	}
-	// The owner's own projects first, then the rest; each oldest first.
-	ordered := make([]*ownRepoCandidate, 0, len(candidates))
-	for i := range candidates {
-		if candidates[i].UserID == in.OwnerUserID {
-			ordered = append(ordered, &candidates[i])
-		}
-	}
-	for i := range candidates {
-		if candidates[i].UserID != in.OwnerUserID {
-			ordered = append(ordered, &candidates[i])
-		}
 	}
 	rules := []struct {
 		by    string
@@ -700,8 +742,9 @@ func chooseAppProject(candidates []ownRepoCandidate, in LinkAppToProjectInput) (
 		{AppLinkedByName, func(c *ownRepoCandidate) bool { return c.NamesApp }},
 	}
 	for _, rule := range rules {
-		for _, c := range ordered {
-			if !rule.match(c) {
+		for i := range candidates {
+			c := &candidates[i]
+			if c.UserID != in.OwnerUserID || !rule.match(c) {
 				continue
 			}
 			if !c.Deleted {
@@ -715,7 +758,8 @@ func chooseAppProject(candidates []ownRepoCandidate, in LinkAppToProjectInput) (
 
 // insertAppLink writes the app's link to projectID. LinkAppToProject has
 // deleted any other under LockOrgApp; a link written meanwhile by a writer
-// that skipped the lock is replaced.
+// that skipped the lock is replaced. A link it writes came from nowhere: a
+// restore no longer moves the app (rehomeKeptApps records the origin after).
 func insertAppLink(ctx context.Context, db orm.Context, orgID, appName string, appID *string, projectID, by string, created bool) error {
 	if err := lockAppLinkTarget(ctx, db, orgID, projectID); err != nil {
 		return err
@@ -724,6 +768,7 @@ func insertAppLink(ctx context.Context, db orm.Context, orgID, appName string, a
 VALUES (?0, ?1, ?2, ?3, ?4, ?5)
 ON CONFLICT (org_id, app_name) DO UPDATE SET hosted_app_id = EXCLUDED.hosted_app_id, project_id = EXCLUDED.project_id,
 	linked_by = EXCLUDED.linked_by, created_project = EXCLUDED.created_project,
+	kept_from_project_id = NULL, kept_from_linked_by = NULL, kept_from_created_project = NULL,
 	updated_at = GREATEST(clock_timestamp(), project_hosted_apps.updated_at + interval '1 microsecond')`,
 		orgID, appName, appID, projectID, by, created).Exec(ctx); err != nil {
 		return fmt.Errorf("link the app to its project: %w", err)

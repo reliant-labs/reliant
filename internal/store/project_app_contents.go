@@ -59,6 +59,8 @@ const automaticTriggerSQL = `(x.updated_at = x.created_at AND EXISTS (SELECT 1 F
 var appProjectColumns = []appProjectColumn{
 	{table: "project_hosted_apps", column: "project_id", keeps: AppProjectKeptHoldsOtherApps, inRule: true,
 		why: "The app's own link is the deploy's; another app's keeps the project."},
+	{table: "project_hosted_apps", column: "kept_from_project_id",
+		why: "Where a kept app came from; the link's own project_id is what holds it."},
 	{table: "repos", column: "project_id", keeps: AppProjectKeptHasRepository, inRule: true,
 		why: "The one repository that records the app is the deploy's; any other is a person's."},
 	{table: "project_daemons", column: "project_id", keeps: AppProjectKeptCheckedOut, inRule: true,

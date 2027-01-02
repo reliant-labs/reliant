@@ -55,6 +55,7 @@ import { CHAT_LISTS_KEY, chatListFailed } from "../lib/chatListRecovery";
 import { connectClient } from "../lib/connect";
 import { hasErrorReason } from "../lib/errorReasons";
 import { logger } from "../lib/logger";
+import { projectPath, projectsPath } from "../lib/paths";
 import { nestedRepoInstalls, type NestedRepoInstall } from "../lib/projectPlacement";
 import { queryClient } from "../lib/query-client";
 import { toast } from "../lib/toast-manager";
@@ -594,20 +595,30 @@ export async function updateProject(projectId: string, input: UpdateProjectInput
   return projectFromProto(updated);
 }
 
+/** One app's answer in DeleteProjectResponse.app_deletions; the home fields are absent from an older server. */
+export interface KeptAppAnswer {
+  app: string;
+  status: ProjectAppDeletionStatus;
+  message: string;
+  /** The project the app moved to because it stays. */
+  homeProjectId?: string;
+  homeProjectName?: string;
+}
+
+const appWent = (d: KeptAppAnswer) =>
+  d.status === ProjectAppDeletionStatus.SCHEDULED ||
+  d.status === ProjectAppDeletionStatus.ALREADY_SCHEDULED ||
+  d.status === ProjectAppDeletionStatus.PURGING;
+
 /**
  * What a delete says about the hosted apps it took along: nothing when every
  * one was scheduled for deletion with the project; otherwise which were kept,
- * and why (DeleteProjectResponse.app_deletions).
+ * why, and the project each is now in (DeleteProjectResponse.app_deletions).
  */
-export function keptAppsNotice(deletions: readonly { app: string; status: ProjectAppDeletionStatus; message: string }[]): string | null {
-  const kept = deletions.filter(
-    (d) =>
-      d.status !== ProjectAppDeletionStatus.SCHEDULED &&
-      d.status !== ProjectAppDeletionStatus.ALREADY_SCHEDULED &&
-      d.status !== ProjectAppDeletionStatus.PURGING,
-  );
+export function keptAppsNotice(deletions: readonly KeptAppAnswer[]): string | null {
+  const kept = deletions.filter((d) => !appWent(d));
   if (kept.length === 0) return null;
-  const line = (d: { app: string; status: ProjectAppDeletionStatus; message: string }) => {
+  const line = (d: KeptAppAnswer) => {
     switch (d.status) {
       case ProjectAppDeletionStatus.PENDING:
         return `${d.app} will be deleted once the control plane answers`;
@@ -615,13 +626,49 @@ export function keptAppsNotice(deletions: readonly { app: string; status: Projec
         return `${d.app} was kept: deleting an app needs an org owner or admin`;
       case ProjectAppDeletionStatus.NEEDS_STEP_UP:
         return `${d.app} was kept: it has a protected environment, delete it from its page`;
+      case ProjectAppDeletionStatus.NOT_ENABLED:
+        return `${d.app} was kept: deleting apps isn't enabled yet`;
       case ProjectAppDeletionStatus.HELD_BY_ANOTHER_PROJECT:
         return `${d.app} was kept: another project holds it`;
       default:
-        return `${d.app} was kept${d.message ? `: ${d.message}` : ""}`;
+        // With a home, the server's message already says where it is.
+        return `${d.app} was kept${d.message && !d.homeProjectName ? `: ${d.message}` : ""}`;
     }
   };
-  return kept.map(line).join(". ") + ".";
+  const withHome = (d: KeptAppAnswer) =>
+    d.homeProjectName ? `${line(d)}. It is now in the project ${d.homeProjectName}` : line(d);
+  return kept.map(withHome).join(". ") + ".";
+}
+
+/**
+ * Where the notice's button goes: the project the kept apps moved to, or the
+ * Projects list when they went to several. Null when none moved.
+ */
+export function keptAppsHome(deletions: readonly KeptAppAnswer[]): { label: string; href: string } | null {
+  const homes = new Map<string, string>();
+  for (const d of deletions) {
+    if (!appWent(d) && d.homeProjectId) homes.set(d.homeProjectId, d.homeProjectName || "project");
+  }
+  const [first] = homes;
+  if (!first) return null;
+  if (homes.size > 1) return { label: "Open Projects", href: projectsPath() };
+  return { label: `Open ${first[1]}`, href: projectPath(first[0]) };
+}
+
+function announceKeptApps(deletions: readonly KeptAppAnswer[]): void {
+  const notice = keptAppsNotice(deletions);
+  if (!notice) return;
+  const home = keptAppsHome(deletions);
+  if (!home) {
+    toast.info(notice);
+    return;
+  }
+  // The registry, not an import of routes.tsx: this module is loaded by it.
+  const router = (globalThis as { __RELIANT_ROUTER?: { navigate: (to: { href: string }) => unknown } }).__RELIANT_ROUTER;
+  toast.notify(notice, {
+    duration: 12_000,
+    action: { label: home.label, onClick: () => void router?.navigate({ href: home.href }) },
+  });
 }
 
 export interface DeleteProjectOptions {
@@ -634,8 +681,7 @@ export interface DeleteProjectOptions {
 
 export async function deleteProject(projectId: string, options: DeleteProjectOptions = {}): Promise<void> {
   const response = await client.deleteProject({ projectId });
-  const notice = keptAppsNotice(response.appDeletions ?? []);
-  if (notice && !options.quiet) toast.info(notice);
+  if (!options.quiet) announceKeptApps(response.appDeletions ?? []);
   // From whichever org's list holds it, not only the tab's current one.
   queryClient.setQueriesData<ListProjectsResponse>({ queryKey: projectServiceKeys.listProjects.all }, (prev) =>
     prev && prev.projects.some((row) => row.id === projectId)
