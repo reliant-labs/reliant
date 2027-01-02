@@ -54,7 +54,7 @@ func TestReconcileProjectDaemonsUpsertsOnlyExistingPaths(t *testing.T) {
 		case present1.Path:
 			return projectPathState{Exists: true, RemoteURL: backfillRemote}, nil
 		case present2.Path:
-			return projectPathState{Exists: true, RemoteURL: "https://github.com/acme/other.git"}, nil
+			return projectPathState{Exists: true, RemoteURL: "git@github.com:acme/present2.git"}, nil
 		default:
 			return projectPathState{Exists: false}, nil
 		}

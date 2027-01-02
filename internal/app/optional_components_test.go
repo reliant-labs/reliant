@@ -25,6 +25,9 @@ func TestOptionalWorkerComponentsAreNilSelfHosted(t *testing.T) {
 	if c := NewChangeController(ChangeControllerDeps{ControlPlane: selfHosted}); c != nil {
 		t.Fatalf("NewChangeController self-hosted = %v; want nil", c)
 	}
+	if c := NewStatusNoticeController(StatusNoticeControllerDeps{ControlPlane: selfHosted}); c != nil {
+		t.Fatalf("NewStatusNoticeController self-hosted = %v; want nil", c)
+	}
 	if c := newMachineController(nil, nil, nil); c != nil {
 		t.Fatalf("newMachineController without a router = %v; want nil", c)
 	}

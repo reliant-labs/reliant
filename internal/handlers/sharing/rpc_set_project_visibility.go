@@ -47,6 +47,7 @@ func (s *Service) SetProjectVisibility(
 	if after, err := s.deps.Projects.GetProject(ctx, project.ID); err == nil {
 		if access, denied := authz.ReadProjectAccess(ctx, userID, after); denied == nil {
 			resp.Project = projectproto.Project(after)
+			resp.Project.NewChatsCanFollow = projectproto.NewChatsCanFollow(s.deps.ChatFollow.GetEnabled(), after)
 			if access.Viewer() {
 				resp.Project = projectproto.ForViewer(resp.Project)
 			}

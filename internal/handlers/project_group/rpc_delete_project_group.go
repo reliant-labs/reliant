@@ -25,15 +25,18 @@ func (s *Service) DeleteProjectGroup(
 	if err != nil {
 		return nil, err
 	}
-	if err := authz.ProjectGroupEditDenial(ctx, userID, g, len(members) > 0); err != nil {
+	if err := authz.ProjectGroupEditDenial(ctx, userID, g, readsToChange(members)); err != nil {
 		return nil, refusal(ctx, err)
 	}
 	// Like an update, deletion must not act on an authorization snapshot
 	// another editor changed. Keep the admin lookup outside the row lock.
 	err = s.deps.Tx.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
-		locked, _, err := s.visibleGroup(ctx, userID, g.ID, s.deps.Groups.LockProjectGroup)
+		locked, members, err := s.visibleGroup(ctx, userID, g.ID, s.deps.Groups.LockProjectGroup)
 		if err != nil {
 			return err
+		}
+		if !authz.CanSeeProjectGroup(ctx, userID, locked, readsToChange(members)) {
+			return errNamedOnly()
 		}
 		if locked.CreatedBy != g.CreatedBy || orgOf(locked.OrgID) != orgOf(g.OrgID) ||
 			authz.ProjectGroupVisibility(locked) != authz.ProjectGroupVisibility(g) {

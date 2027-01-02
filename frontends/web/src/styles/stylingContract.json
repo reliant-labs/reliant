@@ -136,7 +136,6 @@
       "components/Settings/ModelPreferences.tsx": 6,
       "components/Settings/projects/ProjectsTable.tsx": 1,
       "components/Settings/providers/UsageBars.tsx": 2,
-      "components/Sharing/SharedWithOrgSection.tsx": 1,
       "components/Worktrees/WorkspaceTableParts.tsx": 2,
       "components/Worktrees/WorktreeDetailView.tsx": 1,
       "components/Worktrees/WorktreesPanel.tsx": 1,

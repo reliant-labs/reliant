@@ -6407,6 +6407,53 @@ func (m *MockPauseController) SignalWithRecoveryCalls() []MockPauseControllerSig
 // Compile-time check.
 var _ runs.PauseController = (*MockPauseController)(nil)
 
+// forge:section MockProjectFollowLocks
+// forge:hash=d687811fba4ae7e0d5c59fb4f85663e00d083a9d10353c613c4a6932d22d446c
+
+// MockProjectFollowLocks is a test mock for the launch.ProjectFollowLocks interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockProjectFollowLocks.<Method>Func not set" error.
+type MockProjectFollowLocks struct {
+	contractkit.Recorder
+	LockSharedProjectsFunc func(context.Context, []string) ([]*core.Project, error)
+}
+
+// LockSharedProjects records the call and delegates to LockSharedProjectsFunc when set.
+func (m *MockProjectFollowLocks) LockSharedProjects(ctx context.Context, projectIDs []string) ([]*core.Project, error) {
+	m.Recorder.Record("LockSharedProjects", ctx, projectIDs)
+	if m.LockSharedProjectsFunc != nil {
+		return m.LockSharedProjectsFunc(ctx, projectIDs)
+	}
+	return nil, contractkit.MockNotSet("MockProjectFollowLocks", "LockSharedProjects")
+}
+
+// MockProjectFollowLocksLockSharedProjectsCall is one recorded call of MockProjectFollowLocks.LockSharedProjects, one
+// field per parameter.
+type MockProjectFollowLocksLockSharedProjectsCall struct {
+	Ctx        context.Context
+	ProjectIDs []string
+}
+
+// LockSharedProjectsCalls returns every recorded LockSharedProjects call, oldest first, with
+// its arguments typed. It reads the same log as Calls("LockSharedProjects").
+func (m *MockProjectFollowLocks) LockSharedProjectsCalls() []MockProjectFollowLocksLockSharedProjectsCall {
+	var out []MockProjectFollowLocksLockSharedProjectsCall
+	for _, c := range m.Recorder.Calls("LockSharedProjects") {
+		var r MockProjectFollowLocksLockSharedProjectsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ProjectIDs, _ = c.Args[1].([]string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ launch.ProjectFollowLocks = (*MockProjectFollowLocks)(nil)
+
 // forge:section MockProjectReader
 // forge:hash=a271b6d4ac219b1a7fbe582bd430c95d5e45229efa393bd435ea5a41246d409e
 

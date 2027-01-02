@@ -25,8 +25,11 @@ _process = lambda api: config_gen.ApiServerConfig -> config_gen.ReliantProcess {
 # The API server's env with the chat collaboration gate at its schema default.
 gate_default = config_gen.workloadEnvMap(_process(config_gen.ApiServerConfig {}), workloads.api_server)
 
-# The API server's env with chat collaboration turned on.
-gate_on = config_gen.workloadEnvMap(_process(config_gen.ApiServerConfig {chat_collaboration = {enabled = True}}), workloads.api_server)
+# The API server's env with chat collaboration and project following turned on.
+gate_on = config_gen.workloadEnvMap(_process(config_gen.ApiServerConfig {
+    chat_collaboration = {enabled = True}
+    chat_follow = {enabled = True}
+}), workloads.api_server)
 
 # The API server's env as this repo's own environments render it: dev
 # pins no chat collaboration gate, so it ships it off. (prod's ApiServerConfig

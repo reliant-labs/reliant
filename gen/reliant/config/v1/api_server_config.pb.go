@@ -229,6 +229,8 @@ type ApiServerConfig struct {
 	ChatCollaboration *ChatCollaborationConfig `protobuf:"bytes,98,opt,name=chat_collaboration,json=chatCollaboration,proto3" json:"chat_collaboration,omitempty"`
 	// Inbox notifications outside the app, which this server sends.
 	Notifications *NotificationsConfig `protobuf:"bytes,119,opt,name=notifications,proto3" json:"notifications,omitempty"`
+	// 122: 120 is claimed by a parallel branch.
+	ChatFollow *ChatFollowConfig `protobuf:"bytes,122,opt,name=chat_follow,json=chatFollow,proto3" json:"chat_follow,omitempty"`
 	// Run-start limits of service-account keys (internal/runlimit,
 	// dev-docs/design/reliant-engine.md §8.3): how many runs one key, and one
 	// org's keys together, may start per minute and have pending or active at
@@ -689,6 +691,13 @@ func (x *ApiServerConfig) GetNotifications() *NotificationsConfig {
 	return nil
 }
 
+func (x *ApiServerConfig) GetChatFollow() *ChatFollowConfig {
+	if x != nil {
+		return x.ChatFollow
+	}
+	return nil
+}
+
 func (x *ApiServerConfig) GetServiceAccountKeyStartsPerMinute() int32 {
 	if x != nil {
 		return x.ServiceAccountKeyStartsPerMinute
@@ -738,6 +747,59 @@ func (x *ApiServerConfig) GetControlPlaneTriggerSources() []string {
 	return nil
 }
 
+// ChatFollowConfig gates chats that follow their project
+// (chats.visibility = 'project'). The rules every config here follows are in
+// config.proto's header.
+type ChatFollowConfig struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Lets a person start a chat that follows its project, or set one to. Off by
+	// default. Turn it on only once this release is on every server AND is the
+	// oldest one a rollback would return to: once it has been on, never run an
+	// older release, which moves, merges and re-shares chats without making them
+	// private. To go lower, first switch off and set every 'project' row
+	// private. Making chats private never depends on it.
+	Enabled       bool `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ChatFollowConfig) Reset() {
+	*x = ChatFollowConfig{}
+	mi := &file_reliant_config_v1_api_server_config_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChatFollowConfig) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChatFollowConfig) ProtoMessage() {}
+
+func (x *ChatFollowConfig) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_config_v1_api_server_config_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChatFollowConfig.ProtoReflect.Descriptor instead.
+func (*ChatFollowConfig) Descriptor() ([]byte, []int) {
+	return file_reliant_config_v1_api_server_config_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ChatFollowConfig) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
 // ChatCollaborationConfig gates chat collaboration (control-plane
 // docs/design/chat-collaboration.md §12): the per-person grants of
 // chat_members, and later the reply and manage decisions built on them. The
@@ -759,7 +821,7 @@ type ChatCollaborationConfig struct {
 
 func (x *ChatCollaborationConfig) Reset() {
 	*x = ChatCollaborationConfig{}
-	mi := &file_reliant_config_v1_api_server_config_proto_msgTypes[1]
+	mi := &file_reliant_config_v1_api_server_config_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -771,7 +833,7 @@ func (x *ChatCollaborationConfig) String() string {
 func (*ChatCollaborationConfig) ProtoMessage() {}
 
 func (x *ChatCollaborationConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_config_v1_api_server_config_proto_msgTypes[1]
+	mi := &file_reliant_config_v1_api_server_config_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -784,7 +846,7 @@ func (x *ChatCollaborationConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatCollaborationConfig.ProtoReflect.Descriptor instead.
 func (*ChatCollaborationConfig) Descriptor() ([]byte, []int) {
-	return file_reliant_config_v1_api_server_config_proto_rawDescGZIP(), []int{1}
+	return file_reliant_config_v1_api_server_config_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *ChatCollaborationConfig) GetEnabled() bool {
@@ -851,7 +913,7 @@ type OrgsConfig struct {
 
 func (x *OrgsConfig) Reset() {
 	*x = OrgsConfig{}
-	mi := &file_reliant_config_v1_api_server_config_proto_msgTypes[2]
+	mi := &file_reliant_config_v1_api_server_config_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -863,7 +925,7 @@ func (x *OrgsConfig) String() string {
 func (*OrgsConfig) ProtoMessage() {}
 
 func (x *OrgsConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_config_v1_api_server_config_proto_msgTypes[2]
+	mi := &file_reliant_config_v1_api_server_config_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -876,7 +938,7 @@ func (x *OrgsConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrgsConfig.ProtoReflect.Descriptor instead.
 func (*OrgsConfig) Descriptor() ([]byte, []int) {
-	return file_reliant_config_v1_api_server_config_proto_rawDescGZIP(), []int{2}
+	return file_reliant_config_v1_api_server_config_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *OrgsConfig) GetConnectionsEnabled() bool {
@@ -918,7 +980,7 @@ var File_reliant_config_v1_api_server_config_proto protoreflect.FileDescriptor
 
 const file_reliant_config_v1_api_server_config_proto_rawDesc = "" +
 	"\n" +
-	")reliant/config/v1/api_server_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1egoogle/protobuf/duration.proto\x1a,reliant/config/v1/notifications_config.proto\"\xd8V\n" +
+	")reliant/config/v1/api_server_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1egoogle/protobuf/duration.proto\x1a,reliant/config/v1/notifications_config.proto\"\x9eW\n" +
 	"\x0fApiServerConfig\x12s\n" +
 	"\x0ejwt_public_key\x18\x01 \x01(\tBM\x82\xce\x18I\n" +
 	"\x0eJWT_PUBLIC_KEY\x12\x0ejwt-public-key*'JWT public key PEM for token validationR\fjwtPublicKey\x12~\n" +
@@ -1042,7 +1104,9 @@ const file_reliant_config_v1_api_server_config_proto_rawDesc = "" +
 	"\x0fREADINESS_PATHS\x1a\x0e/ready,/readyz*:Readiness probe paths on the health port (comma-separated)R\x0ereadinessPaths\x121\n" +
 	"\x04orgs\x18U \x01(\v2\x1d.reliant.config.v1.OrgsConfigR\x04orgs\x12Y\n" +
 	"\x12chat_collaboration\x18b \x01(\v2*.reliant.config.v1.ChatCollaborationConfigR\x11chatCollaboration\x12L\n" +
-	"\rnotifications\x18w \x01(\v2&.reliant.config.v1.NotificationsConfigR\rnotifications\x12\xdc\x01\n" +
+	"\rnotifications\x18w \x01(\v2&.reliant.config.v1.NotificationsConfigR\rnotifications\x12D\n" +
+	"\vchat_follow\x18z \x01(\v2#.reliant.config.v1.ChatFollowConfigR\n" +
+	"chatFollow\x12\xdc\x01\n" +
 	"%service_account_key_starts_per_minute\x18p \x01(\x05B\x8a\x01\xbaH\x04\x1a\x02(\x00\x82\xce\x18\x7f\n" +
 	"-RELIANT_SERVICE_ACCOUNT_KEY_STARTS_PER_MINUTE\x1a\x0220*JRuns one service-account key may start per minute (an org's override wins)R serviceAccountKeyStartsPerMinute\x12\xe5\x01\n" +
 	"#service_account_key_max_active_runs\x18q \x01(\x05B\x97\x01\xbaH\x04\x1a\x02(\x00\x82\xce\x18\x8b\x01\n" +
@@ -1060,7 +1124,10 @@ const file_reliant_config_v1_api_server_config_proto_rawDesc = "" +
 	"\x15auth_api_key_required\x12&AUTH_MODE=apikey requires AUTH_API_KEY\x1a5this.auth_mode != 'apikey' || this.auth_api_key != ''\x1a\x87\x01\n" +
 	"\x15jwt_audience_required\x12<JWT_ISSUER requires JWT_AUDIENCE (the identity project's id)\x1a0this.jwt_issuer == '' || this.jwt_audience != ''\xca\xc1\x18\x16\n" +
 	"\areliant\x12\x06server\x12\x03apiJ\x04\b\x05\x10\x06J\x04\b\n" +
-	"\x10\vJ\x04\b\v\x10\fJ\x04\b\f\x10\rJ\x04\b\r\x10\x0eJ\x04\b\x0e\x10\x0fJ\x04\b\x13\x10\x14J\x04\b\x14\x10\x15J\x04\b(\x10)J\x04\b2\x103J\x04\b3\x104J\x04\b<\x10=J\x04\bF\x10GJ\x04\bZ\x10[R\rcontrol_planeR\bdatabaseR\x04natsR\btemporalR\x03tlsR\x05drainR\bdata_dirR\x10streaming_driverR\fintegrationsR\robservabilityR\x06sentryR\tanalyticsR\x03llmR\apreview\"\xa9\x01\n" +
+	"\x10\vJ\x04\b\v\x10\fJ\x04\b\f\x10\rJ\x04\b\r\x10\x0eJ\x04\b\x0e\x10\x0fJ\x04\b\x13\x10\x14J\x04\b\x14\x10\x15J\x04\b(\x10)J\x04\b2\x103J\x04\b3\x104J\x04\b<\x10=J\x04\bF\x10GJ\x04\bZ\x10[R\rcontrol_planeR\bdatabaseR\x04natsR\btemporalR\x03tlsR\x05drainR\bdata_dirR\x10streaming_driverR\fintegrationsR\robservabilityR\x06sentryR\tanalyticsR\x03llmR\apreview\"\x92\x01\n" +
+	"\x10ChatFollowConfig\x12~\n" +
+	"\aenabled\x18\x01 \x01(\bBd\x82\xce\x18`\n" +
+	"\x1bRELIANT_CHAT_FOLLOW_ENABLED*ALet people start or set chats that follow their project's sharingR\aenabled\"\xa9\x01\n" +
 	"\x17ChatCollaborationConfig\x12\x8d\x01\n" +
 	"\aenabled\x18\x01 \x01(\bBs\x82\xce\x18o\n" +
 	"\"RELIANT_CHAT_COLLABORATION_ENABLED*ILet chat owners and managers grant people view, reply or manage on a chatR\aenabled\"\xcc\a\n" +
@@ -1089,31 +1156,33 @@ func file_reliant_config_v1_api_server_config_proto_rawDescGZIP() []byte {
 	return file_reliant_config_v1_api_server_config_proto_rawDescData
 }
 
-var file_reliant_config_v1_api_server_config_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_reliant_config_v1_api_server_config_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_reliant_config_v1_api_server_config_proto_goTypes = []any{
 	(*ApiServerConfig)(nil),         // 0: reliant.config.v1.ApiServerConfig
-	(*ChatCollaborationConfig)(nil), // 1: reliant.config.v1.ChatCollaborationConfig
-	(*OrgsConfig)(nil),              // 2: reliant.config.v1.OrgsConfig
-	(*durationpb.Duration)(nil),     // 3: google.protobuf.Duration
-	(*NotificationsConfig)(nil),     // 4: reliant.config.v1.NotificationsConfig
+	(*ChatFollowConfig)(nil),        // 1: reliant.config.v1.ChatFollowConfig
+	(*ChatCollaborationConfig)(nil), // 2: reliant.config.v1.ChatCollaborationConfig
+	(*OrgsConfig)(nil),              // 3: reliant.config.v1.OrgsConfig
+	(*durationpb.Duration)(nil),     // 4: google.protobuf.Duration
+	(*NotificationsConfig)(nil),     // 5: reliant.config.v1.NotificationsConfig
 }
 var file_reliant_config_v1_api_server_config_proto_depIdxs = []int32{
-	3,  // 0: reliant.config.v1.ApiServerConfig.jwt_jwks_snapshot_max_age:type_name -> google.protobuf.Duration
-	3,  // 1: reliant.config.v1.ApiServerConfig.worktree_landed_idle:type_name -> google.protobuf.Duration
-	3,  // 2: reliant.config.v1.ApiServerConfig.worktree_reclaim_quiet:type_name -> google.protobuf.Duration
-	3,  // 3: reliant.config.v1.ApiServerConfig.worktree_reclaim_grace:type_name -> google.protobuf.Duration
-	3,  // 4: reliant.config.v1.ApiServerConfig.worktree_live_shed_idle:type_name -> google.protobuf.Duration
-	3,  // 5: reliant.config.v1.ApiServerConfig.payload_blob_gc_horizon:type_name -> google.protobuf.Duration
-	3,  // 6: reliant.config.v1.ApiServerConfig.pre_stop_delay:type_name -> google.protobuf.Duration
-	3,  // 7: reliant.config.v1.ApiServerConfig.shutdown_timeout:type_name -> google.protobuf.Duration
-	2,  // 8: reliant.config.v1.ApiServerConfig.orgs:type_name -> reliant.config.v1.OrgsConfig
-	1,  // 9: reliant.config.v1.ApiServerConfig.chat_collaboration:type_name -> reliant.config.v1.ChatCollaborationConfig
-	4,  // 10: reliant.config.v1.ApiServerConfig.notifications:type_name -> reliant.config.v1.NotificationsConfig
-	11, // [11:11] is the sub-list for method output_type
-	11, // [11:11] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	4,  // 0: reliant.config.v1.ApiServerConfig.jwt_jwks_snapshot_max_age:type_name -> google.protobuf.Duration
+	4,  // 1: reliant.config.v1.ApiServerConfig.worktree_landed_idle:type_name -> google.protobuf.Duration
+	4,  // 2: reliant.config.v1.ApiServerConfig.worktree_reclaim_quiet:type_name -> google.protobuf.Duration
+	4,  // 3: reliant.config.v1.ApiServerConfig.worktree_reclaim_grace:type_name -> google.protobuf.Duration
+	4,  // 4: reliant.config.v1.ApiServerConfig.worktree_live_shed_idle:type_name -> google.protobuf.Duration
+	4,  // 5: reliant.config.v1.ApiServerConfig.payload_blob_gc_horizon:type_name -> google.protobuf.Duration
+	4,  // 6: reliant.config.v1.ApiServerConfig.pre_stop_delay:type_name -> google.protobuf.Duration
+	4,  // 7: reliant.config.v1.ApiServerConfig.shutdown_timeout:type_name -> google.protobuf.Duration
+	3,  // 8: reliant.config.v1.ApiServerConfig.orgs:type_name -> reliant.config.v1.OrgsConfig
+	2,  // 9: reliant.config.v1.ApiServerConfig.chat_collaboration:type_name -> reliant.config.v1.ChatCollaborationConfig
+	5,  // 10: reliant.config.v1.ApiServerConfig.notifications:type_name -> reliant.config.v1.NotificationsConfig
+	1,  // 11: reliant.config.v1.ApiServerConfig.chat_follow:type_name -> reliant.config.v1.ChatFollowConfig
+	12, // [12:12] is the sub-list for method output_type
+	12, // [12:12] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_reliant_config_v1_api_server_config_proto_init() }
@@ -1128,7 +1197,7 @@ func file_reliant_config_v1_api_server_config_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_config_v1_api_server_config_proto_rawDesc), len(file_reliant_config_v1_api_server_config_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
