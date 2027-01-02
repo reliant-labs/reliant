@@ -13,6 +13,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
+	"github.com/reliant-labs/reliant/internal/callmachine"
 	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -51,6 +52,27 @@ func TestCancelChatToolCalls_CancelsInFlightCallsOnAllThreads(t *testing.T) {
 	assert.Empty(t, result.UndeliverableToolCalls)
 	assert.ElementsMatch(t, []string{rootExecuting, rootPending, childExecuting}, canceler.cancelledIDs(),
 		"unlike interrupt, pause must reach the spawned sub-agent's thread too")
+}
+
+// A call stopped by a hold does not read as if the user had stopped it.
+func TestCancelChatToolCalls_SaysWhyItStopped(t *testing.T) {
+	t.Parallel()
+
+	repo, cleanup := db.SetupTestDB(t)
+	t.Cleanup(cleanup)
+	ctx := context.Background()
+	svc := New(Deps{Repo: rowreads.WithRepo(repo), Chats: chataccess.NewFromORM(repo.ORM()), Signaler: &recordingThreadInterruptSignaler{}, ToolCanceler: newRecordingThreadInterruptCanceler()})
+	for held, want := range map[bool]string{false: callmachine.UserPausedAgent, true: callmachine.ChatHeld} {
+		fx := newInterruptFixture(t, repo, "test-user")
+		id := "toolu_" + uuid.NewString()
+		insertInterruptToolCall(t, repo, id, fx.chatID, fx.rootThreadID, "bash", core.ToolCallStatusExecuting)
+		_, err := svc.CancelChatToolCalls(ctx, CancelChatToolCallsOpts{UserID: fx.userID, ChatID: fx.chatID, Held: held})
+		require.NoError(t, err)
+		call, err := rowreads.Of(repo).GetToolCall(ctx, id)
+		require.NoError(t, err)
+		require.NotNil(t, call.ErrorMessage)
+		assert.Equal(t, want, *call.ErrorMessage)
+	}
 }
 
 func TestCancelChatToolCalls_LeavesOtherChatsAlone(t *testing.T) {
