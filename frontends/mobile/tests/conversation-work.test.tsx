@@ -7,7 +7,6 @@ import { Action } from "../src/components/action";
 import { Conversation, type TranscriptNavigation } from "../src/components/conversation";
 import { WorkActivityFold, WorkActivityRow } from "../src/components/work-activity";
 import { ActiveSpawnRoster, SpawnActivityRow } from "../src/components/spawn-activity";
-import * as spawnActivity from "../src/lib/spawn-activity";
 import { ComposerOptions } from "../src/components/composer-options";
 import { InputSchema } from "../src/gen/reliant/v1/workflow_v2_pb";
 import { ChatRunningIndicator } from "../src/components/chat-running-indicator";
@@ -428,8 +427,7 @@ it("offers older history even when the transcript is too short to scroll", async
   await act(async () => {
     tree = create(<Conversation chat={mockChat} />);
   });
-  const header = tree.root.findByType(FlatList).props.ListHeaderComponent;
-  expect(header.props.label).toBe("Load older messages");
+  const header = tree.root.findAllByType(Action).find((node) => node.props.label === "Load older messages")!;
   expect(mockLoadOlder).not.toHaveBeenCalled();
   await act(async () => header.props.onPress());
   expect(mockLoadOlder).toHaveBeenCalledTimes(1);
@@ -647,11 +645,11 @@ it("disables configuration until authoritative metadata arrives", async () => {
   act(() => tree.unmount());
 });
 
-it("shows owner spawn and independent roster, never to viewers, and handles terminal updates", async () => {
+it("shows spawns to everyone and the roster to the owner, and handles terminal updates", async () => {
   const originalMessages = mockState.messages;
   const originalThreads = mockState.threads;
   const originalWorkflows = mockState.workflowStatus;
-  const projection = jest.spyOn(spawnActivity, "spawnProjection");
+  const openThread = jest.fn();
   let tree!: ReturnType<typeof create>;
   try {
     mockState.messages = [
@@ -675,17 +673,17 @@ it("shows owner spawn and independent roster, never to viewers, and handles term
         chat_id: "chat",
         thread: "child",
         origin: "spawn",
-        title: "Research",
+        title: "Research from its thread",
         status: "running",
         created_at: "2026-01-01T00:00:00Z",
       },
     ] as unknown as typeof mockState.threads;
     mockMeta = mockChat; // Parent is idle; child remains visible.
     await act(async () => {
-      tree = create(<Conversation chat={mockChat} />);
+      tree = create(<Conversation chat={mockChat} onOpenThread={openThread} />);
     });
     expect(tree.root.findByType(ActiveSpawnRoster).props.agents).toMatchObject([
-      { name: "Research", status: "running" },
+      { name: "Research from its thread", status: "running" },
     ]);
     expect(tree.root.findAllByType(SpawnActivityRow).map((row) => row.props.spawn)).toContainEqual(
       expect.objectContaining({ name: "Research", status: "running" }),
@@ -694,22 +692,24 @@ it("shows owner spawn and independent roster, never to viewers, and handles term
     mockState.workflowStatus = {
       child: { status: "completed", timestamp: "2026-01-01T00:01:00Z" },
     };
-    await act(async () => tree.update(<Conversation chat={mockChat} />));
-    expect(tree.root.findAllByType(ActiveSpawnRoster)).toHaveLength(0);
+    await act(async () => tree.update(<Conversation chat={mockChat} onOpenThread={openThread} />));
+    expect(tree.root.findByType(ActiveSpawnRoster).props.agents).toEqual([]);
     expect(tree.root.findAllByType(SpawnActivityRow).map((row) => row.props.spawn)).toContainEqual(
       expect.objectContaining({ name: "Research", status: "completed" }),
     );
 
     for (const accessLevel of [undefined, ChatAccessLevel.VIEW, ChatAccessLevel.REPLY]) {
       mockMeta = { ...mockChat, viewerAccess: true, accessLevel } as Chat;
-      projection.mockClear();
-      await act(async () => tree.update(<Conversation chat={mockMeta!} />));
-      expect(tree.root.findAllByType(SpawnActivityRow)).toHaveLength(0);
+      await act(async () => tree.update(<Conversation chat={mockMeta!} onOpenThread={openThread} />));
+      // As on web: the row opens the agent's thread, the strip is the owner's.
+      const row = tree.root.findByType(SpawnActivityRow);
+      expect(row.props.spawn).toMatchObject({ id: "child", name: "Research from its thread" });
+      row.props.onOpen({ id: "child", name: "Research" });
+      expect(openThread).toHaveBeenLastCalledWith({ id: "child", name: "Research" });
       expect(tree.root.findAllByType(ActiveSpawnRoster)).toHaveLength(0);
-      expect(projection).not.toHaveBeenCalled();
       // Give each access level a fresh projection transition from owner.
       mockMeta = mockChat;
-      await act(async () => tree.update(<Conversation chat={mockChat} />));
+      await act(async () => tree.update(<Conversation chat={mockChat} onOpenThread={openThread} />));
     }
   } finally {
     if (tree) act(() => tree.unmount());
@@ -717,7 +717,6 @@ it("shows owner spawn and independent roster, never to viewers, and handles term
     mockState.threads = originalThreads;
     mockState.workflowStatus = originalWorkflows;
     mockMeta = mockChat;
-    projection.mockRestore();
   }
 });
 

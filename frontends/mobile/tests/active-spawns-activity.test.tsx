@@ -2,7 +2,7 @@ import { expect, it } from "@jest/globals";
 import type { ChatState } from "@reliantlabs/sdk/client";
 import { act, create } from "react-test-renderer";
 import { Text } from "react-native";
-import { ActiveSpawnRoster } from "../src/components/spawn-activity";
+import { SpawnActivityRow } from "../src/components/spawn-activity";
 import { activeSpawns } from "../src/lib/spawn-activity";
 
 it.each([
@@ -13,7 +13,7 @@ it.each([
   ["constructor", "Thinking"],
   [undefined, "Running"],
   ["", "Running"],
-])("renders thread activity %s as %s in the roster", (activity, label) => {
+])("renders thread activity %s as %s on its row", (activity, label) => {
   const threads = [
     {
       chat_id: "chat",
@@ -28,10 +28,11 @@ it.each([
   expect(agents[0].activity).toBe(label);
   let tree!: ReturnType<typeof create>;
   act(() => {
-    tree = create(<ActiveSpawnRoster agents={agents} active />);
+    tree = create(<SpawnActivityRow spawn={agents[0]} active />);
   });
-  act(() => tree.root.findByProps({ accessibilityLabel: "Active agents" }).props.onPress());
-  expect(tree.root.findByProps({ accessibilityLabel: `Research, ${label}` })).toBeTruthy();
+  expect(
+    tree.root.findAllByProps({ accessibilityLabel: `Research, ${label}` }).length,
+  ).toBeGreaterThan(0);
   expect(
     tree.root.findAllByType(Text).map((node) => [node.props.children].flat().join("")),
   ).toContain(label);

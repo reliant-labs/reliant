@@ -23,7 +23,9 @@ import { chatWebUrl } from "../lib/chat-action-link";
 import { webBaseUrl } from "../lib/chat-web-origin";
 import type { openConversation } from "../lib/chats";
 import { useLargeText } from "../lib/large-text";
+import { runControl } from "../lib/run-controls";
 import { usePalette } from "../lib/theme";
+import type { OpenAgentThread } from "../lib/use-agent-threads";
 import type { MenuItem } from "./action-menu";
 import { AgentRuns } from "./agent-runs";
 import { ChatRenameForm } from "./chat-rename-form";
@@ -67,6 +69,7 @@ export function ChatHeader({
   manage,
   contextUsage,
   session,
+  onOpenThread,
   trailingClearance = 0,
 }: {
   chat: Chat;
@@ -80,6 +83,7 @@ export function ChatHeader({
   manage?: readonly MenuItem[];
   contextUsage?: { used: number; limit: number } | null;
   session?: ReturnType<typeof openConversation>;
+  onOpenThread?: OpenAgentThread;
   trailingClearance?: number;
 }) {
   const c = usePalette();
@@ -237,7 +241,7 @@ export function ChatHeader({
                 ) : null}
               </View>
             ) : null}
-            {session && !readOnly && !chat.viewerAccess
+            {session && onOpenThread && owner
               ? row("person.2", "Agent runs", () => setPanel("agents"))
               : null}
             <View style={[styles.group, { borderColor: c.border }]}>
@@ -268,8 +272,12 @@ export function ChatHeader({
             ) : null}
           </>
         ) : null}
-        {panel === "agents" && session && !readOnly && !chat.viewerAccess ? (
-          <AgentRuns key={session.chatId} session={session} rootWorkflowId={chat.workflowId} />
+        {panel === "agents" && session && onOpenThread && owner ? (
+          <AgentRuns
+            session={session}
+            runPaused={runControl(chat) === "resume"}
+            onOpen={(...agent) => choose(() => onOpenThread(...agent))}
+          />
         ) : null}
         {panel === "rename" ? (
           <ChatRenameForm
