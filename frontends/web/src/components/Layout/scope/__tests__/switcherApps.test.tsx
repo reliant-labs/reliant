@@ -111,6 +111,7 @@ function ownerWorld() {
 const group = (fields: Partial<ScopeGroup> & Pick<ScopeGroup, "id" | "name">): ScopeGroup => ({
   orgId: "org",
   createdBy: "me",
+  visibility: "org",
   membership: "explicit",
   tagRule: [],
   memberIds: [],

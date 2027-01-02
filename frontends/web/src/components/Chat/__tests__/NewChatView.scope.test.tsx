@@ -170,6 +170,7 @@ const group = (id: string, name: string, memberIds: string[], extra: Record<stri
   name,
   orgId: "org",
   createdBy: "me",
+  visibility: "private",
   memberIds,
   membership: "explicit",
   tagRule: [],

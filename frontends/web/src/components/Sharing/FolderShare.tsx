@@ -4,7 +4,8 @@
  * The Share dialog of a folder: a folder has no access setting of its own, so
  * sharing one is sharing the projects in it. The person's own private ones are
  * listed with nothing ticked; other people's can only be shared by their
- * owners.
+ * owners. Sharing from a folder only its owner sees also shows its name, and
+ * the dialog says so.
  *
  * Someone who may edit the folder sends one request for the ticked projects
  * (folderRequest). Anyone else may not change the folder, so each ticked
@@ -37,6 +38,8 @@ import { orgNameOf } from "./shareTargets";
 
 /** Said once, where sharing a project in a folder is chosen. */
 export const FOLDER_NAME_NOTE = "People who can open a project in this folder also see the folder’s name.";
+/** The same, for a folder only its owner sees: sharing from it changes that. */
+export const PRIVATE_FOLDER_SHARE_NOTE = "Only you see this folder now. Sharing also shows its name to people who can open a project in it.";
 
 const projectCount = (n: number) => `${n} ${n === 1 ? "project" : "projects"}`;
 
@@ -177,7 +180,7 @@ export function FolderShare({ group: opened, onClose }: { group: ScopeGroup; onC
           <>
             <ProjectDisclosure />
             <p className="text-meta text-muted-foreground">
-              Sharing a project shares none of its chats. {PROJECT_APPS_NOTE} {FOLDER_NAME_NOTE}
+              Sharing a project shares none of its chats. {PROJECT_APPS_NOTE} {group.visibility === "org" ? FOLDER_NAME_NOTE : PRIVATE_FOLDER_SHARE_NOTE}
             </p>
           </>
         )}

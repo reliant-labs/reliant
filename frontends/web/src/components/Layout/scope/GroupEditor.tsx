@@ -3,7 +3,8 @@
 /**
  * New folder / Edit folder (project groups, owner 2026-11-29): a name and the
  * projects in it, and Delete. A folder only tidies projects: it has no access
- * setting (its Share button shares the projects in it, ShareDialog).
+ * setting (its Share button shares the projects in it, ShareDialog). Editing
+ * one never changes who sees it; one only its owner sees says so.
  *
  * A project is in one folder and its owner picks it, so the list offers the
  * person's own projects and says which folder one would move out of. Someone
@@ -344,7 +345,7 @@ export function GroupEditorDialog({
           )}
           <p className="text-meta text-muted-foreground" data-testid="group-editor-about">
             Only a project’s owner can put it in a folder, and it is in one folder at a time.
-            {folderOrg ? ` ${FOLDER_NAME_NOTE}` : ""}
+            {group?.visibility === "private" ? " Only you see this folder." : folderOrg ? ` ${FOLDER_NAME_NOTE}` : ""}
           </p>
         </div>
 

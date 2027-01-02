@@ -44,7 +44,7 @@ vi.mock("../../../hooks/project-catalog-queries", async (original) => ({
   useProjectCatalog: () => ({ catalog: undefined, isLoading: false, error: null }),
 }));
 const projectGroups = vi.hoisted(() => [
-  { id: "g1", name: "Platform", orgId: "org", createdBy: "me", membership: "explicit", tagRule: [], memberIds: ["p1"], canEdit: true },
+  { id: "g1", name: "Platform", orgId: "org", createdBy: "me", visibility: "org", membership: "explicit", tagRule: [], memberIds: ["p1"], canEdit: true },
 ]);
 const chats = vi.hoisted(() => [
   {

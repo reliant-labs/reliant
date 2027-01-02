@@ -46,6 +46,12 @@ export interface ScopeGroup {
   orgId: string | null;
   /** Who made it: shown when two folders have one name. */
   createdBy: string;
+  /**
+   * "private": only its creator sees it. There is no setting for it: a folder
+   * made here is the org's, and a private one stays private until its owner
+   * shares projects from it.
+   */
+  visibility: "private" | "org";
   /** "tag_rule" (deprecated) only for a folder an older client made one. */
   membership: GroupMembership;
   /** A tag rule's tags (an OR); [] for an explicit group. */
@@ -66,6 +72,8 @@ export function scopeGroupFromProto(group: ProjectGroup): ScopeGroup {
     name: group.name,
     orgId: group.orgId || null,
     createdBy: group.createdByUserId,
+    // Unset reads as private: nothing is widened on a guess.
+    visibility: group.visibility === ResourceVisibility.ORG ? "org" : "private",
     membership: group.membership === ProjectGroupMembership.TAG_RULE ? "tag_rule" : "explicit",
     tagRule: [...group.tagRule],
     memberIds: [...group.memberProjectIds],
@@ -248,10 +256,12 @@ export type FolderEdit =
  *   share_added_projects  false: a folder never shares what is added to it,
  *                         and one that had that on has it turned off.
  *
- * A folder has no access setting: it is the org's, seen by those who can open
- * a project in it (PRIVATE only where there are no organizations, which
- * refuses ORG). Someone who may not edit it sends their member change alone:
- * the server refuses anything else from them.
+ * A new folder is the org's, seen by those who can open a project in it
+ * (PRIVATE where there are no organizations, which refuses ORG). Editing never
+ * changes who sees a folder: visibility left out keeps a private one private.
+ * Sharing projects from a folder is its owner's choice to show it, so that
+ * sends ORG. Someone who may not edit it sends their member change alone: the
+ * server refuses anything else from them.
  */
 export function folderRequest(change: NewFolder): CreateProjectGroupRequest;
 export function folderRequest(change: FolderEdit): UpdateProjectGroupRequest;
@@ -272,13 +282,16 @@ export function folderRequest(change: NewFolder | FolderEdit): CreateProjectGrou
   const members = (ids: readonly string[]) => create(ProjectGroupMembersSchema, { projectIds: [...ids] });
   if (change.kind === "members") return create(UpdateProjectGroupRequestSchema, { ...base, members: members(change.memberIds) });
 
-  const asEditor = { ...base, visibility: group.orgId ? ResourceVisibility.ORG : undefined, shareAddedProjects: false };
-  if (change.kind === "share") return create(UpdateProjectGroupRequestSchema, { ...asEditor, shareProjectIds: [...change.projectIds] });
+  if (change.kind === "share") {
+    return create(UpdateProjectGroupRequestSchema, { ...base, visibility: ResourceVisibility.ORG, shareAddedProjects: false, shareProjectIds: [...change.projectIds] });
+  }
 
   const name = change.name.trim();
   const sameMembers = change.memberIds.length === group.memberIds.length && change.memberIds.every((id, i) => id === group.memberIds[i]);
   return create(UpdateProjectGroupRequestSchema, {
-    ...asEditor,
+    ...base,
+    visibility: group.visibility === "org" ? ResourceVisibility.ORG : undefined,
+    shareAddedProjects: false,
     name: name !== group.name ? name : undefined,
     members: group.membership === "explicit" && !sameMembers ? members(change.memberIds) : undefined,
   });

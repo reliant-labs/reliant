@@ -34,6 +34,7 @@ const projects: ScopeProject[] = [
 const group = (fields: Partial<ScopeGroup> & Pick<ScopeGroup, "id" | "name">): ScopeGroup => ({
   orgId: "org",
   createdBy: "me",
+  visibility: "org",
   membership: "explicit",
   tagRule: [],
   memberIds: [],
@@ -45,7 +46,11 @@ const platform = group({ id: "g-platform", name: "Platform", memberIds: ["forge"
 const mobile = group({ id: "g-mobile", name: "Mobile", membership: "tag_rule", tagRule: ["team:mobile", "kind:expo"], memberIds: ["taskapp", "taskapp-2"] });
 
 describe("a folder as the UI reads it", () => {
-  it("maps the wire group, leaving out the access settings the screens no longer have", () => {
+  it("reads an unset visibility as private: nothing is widened on a guess", () => {
+    expect(scopeGroupFromProto(create(ProjectGroupSchema, { id: "g", name: "Old" })).visibility).toBe("private");
+  });
+
+  it("maps the wire group, leaving out the settings the screens no longer have", () => {
     const wire = create(ProjectGroupSchema, {
       id: "g",
       orgId: "org",
@@ -63,6 +68,7 @@ describe("a folder as the UI reads it", () => {
       name: "Mobile",
       orgId: "org",
       createdBy: "sam",
+      visibility: "private",
       membership: "tag_rule",
       tagRule: ["team:mobile"],
       memberIds: ["taskapp"],

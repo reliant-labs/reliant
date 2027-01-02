@@ -134,6 +134,7 @@ const platform: ScopeGroup = {
   name: "Platform",
   orgId: "org",
   createdBy: "me",
+  visibility: "org",
   membership: "explicit",
   tagRule: [],
   memberIds: ["p-api", "p-web"],
