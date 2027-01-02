@@ -152,6 +152,9 @@ const (
 	// ProjectServiceListProjectTagsProcedure is the fully-qualified name of the ProjectService's
 	// ListProjectTags RPC.
 	ProjectServiceListProjectTagsProcedure = "/reliant.v1.ProjectService/ListProjectTags"
+	// ProjectServiceSetAppProjectProcedure is the fully-qualified name of the ProjectService's
+	// SetAppProject RPC.
+	ProjectServiceSetAppProjectProcedure = "/reliant.v1.ProjectService/SetAppProject"
 )
 
 // ProjectServiceClient is a client for the reliant.v1.ProjectService service.
@@ -391,6 +394,19 @@ type ProjectServiceClient interface {
 	// own and those shared with the org), by tag.
 	// forge:custom — counts tags over the projects the caller may read
 	ListProjectTags(context.Context, *connect.Request[v1.ListProjectTagsRequest]) (*connect.Response[v1.ListProjectTagsResponse], error)
+	// SetAppProject makes project_id the project that holds the org's app
+	// app_name, the org being project_id's. It changes no one's access to the
+	// app, redeploys nothing and deletes nothing. An app scheduled for
+	// deletion may be given too: its deletion is unchanged.
+	//
+	// Only a person signed in to the app may ask, who owns project_id and
+	// either owns the project that holds the app now, or is an owner or admin
+	// of the organization when none does. An app held by someone else's
+	// project is PERMISSION_DENIED when the caller may read that project, and
+	// NOT_FOUND otherwise. ABORTED when the app is no longer in
+	// expected_project_id.
+	// forge:custom — moves an app's owning link between the caller's own projects
+	SetAppProject(context.Context, *connect.Request[v1.SetAppProjectRequest]) (*connect.Response[v1.SetAppProjectResponse], error)
 }
 
 // NewProjectServiceClient constructs a client for the reliant.v1.ProjectService service. By
@@ -657,6 +673,12 @@ func NewProjectServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		setAppProject: connect.NewClient[v1.SetAppProjectRequest, v1.SetAppProjectResponse](
+			httpClient,
+			baseURL+ProjectServiceSetAppProjectProcedure,
+			connect.WithSchema(projectServiceMethods.ByName("SetAppProject")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -701,6 +723,7 @@ type projectServiceClient struct {
 	previewProjectMachineMove   *connect.Client[v1.PreviewProjectMachineMoveRequest, v1.PreviewProjectMachineMoveResponse]
 	setProjectTags              *connect.Client[v1.SetProjectTagsRequest, v1.SetProjectTagsResponse]
 	listProjectTags             *connect.Client[v1.ListProjectTagsRequest, v1.ListProjectTagsResponse]
+	setAppProject               *connect.Client[v1.SetAppProjectRequest, v1.SetAppProjectResponse]
 }
 
 // CreateProject calls reliant.v1.ProjectService.CreateProject.
@@ -896,6 +919,11 @@ func (c *projectServiceClient) SetProjectTags(ctx context.Context, req *connect.
 // ListProjectTags calls reliant.v1.ProjectService.ListProjectTags.
 func (c *projectServiceClient) ListProjectTags(ctx context.Context, req *connect.Request[v1.ListProjectTagsRequest]) (*connect.Response[v1.ListProjectTagsResponse], error) {
 	return c.listProjectTags.CallUnary(ctx, req)
+}
+
+// SetAppProject calls reliant.v1.ProjectService.SetAppProject.
+func (c *projectServiceClient) SetAppProject(ctx context.Context, req *connect.Request[v1.SetAppProjectRequest]) (*connect.Response[v1.SetAppProjectResponse], error) {
+	return c.setAppProject.CallUnary(ctx, req)
 }
 
 // ProjectServiceHandler is an implementation of the reliant.v1.ProjectService service.
@@ -1135,6 +1163,19 @@ type ProjectServiceHandler interface {
 	// own and those shared with the org), by tag.
 	// forge:custom — counts tags over the projects the caller may read
 	ListProjectTags(context.Context, *connect.Request[v1.ListProjectTagsRequest]) (*connect.Response[v1.ListProjectTagsResponse], error)
+	// SetAppProject makes project_id the project that holds the org's app
+	// app_name, the org being project_id's. It changes no one's access to the
+	// app, redeploys nothing and deletes nothing. An app scheduled for
+	// deletion may be given too: its deletion is unchanged.
+	//
+	// Only a person signed in to the app may ask, who owns project_id and
+	// either owns the project that holds the app now, or is an owner or admin
+	// of the organization when none does. An app held by someone else's
+	// project is PERMISSION_DENIED when the caller may read that project, and
+	// NOT_FOUND otherwise. ABORTED when the app is no longer in
+	// expected_project_id.
+	// forge:custom — moves an app's owning link between the caller's own projects
+	SetAppProject(context.Context, *connect.Request[v1.SetAppProjectRequest]) (*connect.Response[v1.SetAppProjectResponse], error)
 }
 
 // NewProjectServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -1397,6 +1438,12 @@ func NewProjectServiceHandler(svc ProjectServiceHandler, opts ...connect.Handler
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	projectServiceSetAppProjectHandler := connect.NewUnaryHandler(
+		ProjectServiceSetAppProjectProcedure,
+		svc.SetAppProject,
+		connect.WithSchema(projectServiceMethods.ByName("SetAppProject")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/reliant.v1.ProjectService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ProjectServiceCreateProjectProcedure:
@@ -1477,6 +1524,8 @@ func NewProjectServiceHandler(svc ProjectServiceHandler, opts ...connect.Handler
 			projectServiceSetProjectTagsHandler.ServeHTTP(w, r)
 		case ProjectServiceListProjectTagsProcedure:
 			projectServiceListProjectTagsHandler.ServeHTTP(w, r)
+		case ProjectServiceSetAppProjectProcedure:
+			projectServiceSetAppProjectHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1640,4 +1689,8 @@ func (UnimplementedProjectServiceHandler) SetProjectTags(context.Context, *conne
 
 func (UnimplementedProjectServiceHandler) ListProjectTags(context.Context, *connect.Request[v1.ListProjectTagsRequest]) (*connect.Response[v1.ListProjectTagsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.ProjectService.ListProjectTags is not implemented"))
+}
+
+func (UnimplementedProjectServiceHandler) SetAppProject(context.Context, *connect.Request[v1.SetAppProjectRequest]) (*connect.Response[v1.SetAppProjectResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.ProjectService.SetAppProject is not implemented"))
 }
