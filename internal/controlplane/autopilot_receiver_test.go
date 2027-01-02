@@ -33,7 +33,7 @@ func TestAutopilotReceiver_SpeaksControlPlanesWireContract(t *testing.T) {
 		switch r.URL.Path {
 		case autopilotListPath:
 			if body["pageToken"] == "" {
-				_, _ = w.Write([]byte(`{"receivers":[{"activationId":"a","orgId":"o","filter":{"severities":["critical","warning"],"envKinds":["persistent"]}},{"activationId":"b"}],"nextPageToken":"b"}`))
+				_, _ = w.Write([]byte(`{"receivers":[{"activationId":"a","orgId":"o","filter":{"severities":["critical","warning"],"envKinds":["persistent"]},"scope":{"projects":["shop"],"repos":["github.com/acme/shop"]}},{"activationId":"b","scope":{}}],"nextPageToken":"b"}`))
 				return
 			}
 			_, _ = w.Write([]byte(`{"receivers":[{"activationId":"c"}]}`))
@@ -52,8 +52,9 @@ func TestAutopilotReceiver_SpeaksControlPlanesWireContract(t *testing.T) {
 	listed, err := c.ListAutopilotReceivers(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, []ListedAutopilotReceiver{
-		{ActivationID: "a", Severities: []string{"critical", "warning"}}, {ActivationID: "b"}, {ActivationID: "c"},
-	}, listed, "every page, with each receiver's severities")
+		{ActivationID: "a", Severities: []string{"critical", "warning"}, Projects: []string{"shop"}, Repos: []string{"github.com/acme/shop"}},
+		{ActivationID: "b"}, {ActivationID: "c"},
+	}, listed, "every page, with each receiver's severities and scope")
 	require.NoError(t, c.UpsertAutopilotReceiver(ctx, AutopilotReceiver{
 		ActivationID: "t-2", UserID: "u-1", URL: "https://r.test/hooks/t-2", Token: "whk_y", Severities: []string{"*"},
 	}))

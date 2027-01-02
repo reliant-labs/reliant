@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
@@ -28,13 +27,19 @@ import (
 // organization; disabling or deleting it removes the receiver. The token is
 // never shown to anyone.
 //
+// The scope is the project's apps and repositories (alert_scope.go). The
+// control plane reads an empty one as every environment of the organization,
+// so a project with nothing to scope by is not connected: its automation stays
+// on, its connection says why, and Sweep connects it once there is something.
+//
 // The writes happen where the user acts (TriggerService), and Sweep converges
 // what they miss: a receiver whose activation is gone, paused, or no longer
 // declared `source: alerting` is removed, and an enabled activation whose
 // receiver is missing (a failed write, a declaration that just became
 // `source: alerting`) is provisioned, and so is one whose receiver delivers
-// other severities than the declaration now asks for, whose last provision
-// left its token pending (see connect), or whose last provision is recorded as
+// other severities than the declaration now asks for, holds another scope than
+// the project's (an app linked, moved or removed), whose last provision left
+// its token pending (see connect), or whose last provision is recorded as
 // failed (see Provision).
 
 // DefaultAlertSeverities are what a `source: alerting` webhook that names no
@@ -143,19 +148,33 @@ func (a *Alerting) Manages(t *core.Trigger) bool { return a != nil && IsAlerting
 // only renewed (an edit, a sweep). It is false when the old token must end: the
 // person rotated it, or the automation was off.
 //
+// The scope is read first, so a provision that cannot read it, or that has
+// none to send, stages nothing; the latter disconnects the trigger
+// (leaveUnconnected) and returns an unconnectableError.
+//
 // A failure is the svcerr kind the person enabling the trigger is told, with
 // the control plane's (or the store's) error kept as its cause: the remote
 // verdict is never forwarded as it is.
 func (a *Alerting) connect(ctx context.Context, t *core.Trigger, keepPrevious bool) error {
+	scope, err := a.scope(ctx, t.ProjectID)
+	if err != nil {
+		return provisionError(err)
+	}
+	if why := scope.unconnectable(); why != "" {
+		// Sweep removes a receiver this leaves behind.
+		if err := a.leaveUnconnected(ctx, t.ID, scope); err != nil {
+			logging.WarnContext(ctx, "could not remove the alert receiver of a project that cannot be connected", "trigger_id", t.ID, "error", err)
+		}
+		return why
+	}
 	token, hash, err := a.stagedToken(ctx, t, keepPrevious)
 	if err != nil {
 		return provisionError(err)
 	}
-	projects, repos := a.scope(ctx, t.ProjectID)
 	severities := alertSeveritiesOf(t)
 	if err := a.receivers.UpsertAutopilotReceiver(ctx, controlplane.AutopilotReceiver{
 		ActivationID: t.ID, UserID: t.UserID, URL: WebhookURL(a.publicURL, t.ID), Token: token,
-		Projects: projects, Repos: repos, Severities: severities,
+		Projects: scope.projects, Repos: scope.repos, Severities: severities,
 	}); err != nil {
 		return provisionError(fmt.Errorf("provision alert receiver: %w", err))
 	}
@@ -163,8 +182,30 @@ func (a *Alerting) connect(ctx context.Context, t *core.Trigger, keepPrevious bo
 		return provisionError(fmt.Errorf("store the alert receiver's token: %w", err))
 	}
 	logging.InfoContext(ctx, "alert receiver provisioned for a trigger", "trigger_id", t.ID, "user_id", t.UserID,
-		"projects", projects, "repos", len(repos), "severities", severities)
+		"projects", scope.projects, "repos", len(scope.repos), "severities", severities)
+	if len(scope.leftOut) > 0 {
+		logging.WarnContext(ctx, "left out of an alert receiver's scope what the control plane cannot store",
+			"trigger_id", t.ID, "project_id", t.ProjectID, "left_out", scope.leftOut)
+	}
 	return nil
+}
+
+// leaveUnconnected disconnects a trigger whose project's scope cannot be sent:
+// what its receiver holds is another scope, perhaps the whole organization's
+// alerts. Its tokens end first, so nothing is delivered even while the removal
+// fails. Removing a receiver that does not exist succeeds.
+func (a *Alerting) leaveUnconnected(ctx context.Context, triggerID string, scope alertScope) error {
+	logging.InfoContext(ctx, "not connecting an automation to alerts", "trigger_id", triggerID,
+		"reason", string(scope.unconnectable()), "left_out", scope.leftOut)
+	// A token nobody is handed.
+	_, hash, err := NewWebhookToken()
+	if err != nil {
+		return err
+	}
+	if err := a.store.SetTriggerWebhookTokenHash(ctx, triggerID, hash); err != nil {
+		err = fmt.Errorf("end the alert receiver's old token: %w", err)
+	}
+	return errors.Join(err, a.Retire(ctx, triggerID))
 }
 
 // stagedToken is the token this provision hands the control plane, and its
@@ -265,40 +306,6 @@ func (a *Alerting) Retire(ctx context.Context, triggerID string) error {
 	return nil
 }
 
-// scope is what the control plane routes to t: the environments of the
-// project's forge project and of every repository it holds. A project whose
-// facts cannot be read right now is scoped by what could be read; one with
-// none at all receives every environment of the org, which a project with a
-// remote never is.
-func (a *Alerting) scope(ctx context.Context, projectID string) (projects, repos []string) {
-	seen := map[string]bool{}
-	addRepo := func(u *string) {
-		if u == nil {
-			return
-		}
-		if r := strings.TrimSpace(*u); r != "" && !seen[r] {
-			seen[r] = true
-			repos = append(repos, r)
-		}
-	}
-	if p, err := a.store.GetProject(ctx, projectID); err != nil || p == nil {
-		logging.WarnContext(ctx, "could not read a project to scope its alert receiver", "project_id", projectID, "error", err)
-	} else {
-		if p.ForgeProjectName != nil && strings.TrimSpace(*p.ForgeProjectName) != "" {
-			projects = append(projects, strings.TrimSpace(*p.ForgeProjectName))
-		}
-		addRepo(p.RemoteURL)
-	}
-	if rs, err := a.store.ListReposByProject(ctx, projectID); err != nil {
-		logging.WarnContext(ctx, "could not list a project's repositories to scope its alert receiver", "project_id", projectID, "error", err)
-	} else {
-		for _, r := range rs {
-			addRepo(r.RemoteURL)
-		}
-	}
-	return projects, repos
-}
-
 // AlertingReport is what one sweep did.
 type AlertingReport struct {
 	// Skipped is true when another replica held the sweep.
@@ -307,6 +314,9 @@ type AlertingReport struct {
 	Removed, Provisioned int
 	// Refiltered counts receivers re-provisioned for changed severities.
 	Refiltered int
+	// Rescoped counts receivers re-provisioned because the project's apps or
+	// repositories are no longer the scope they hold.
+	Rescoped int
 	// Unpromoted counts receivers re-provisioned because their trigger was
 	// left with a pending token: a provision whose handover or promotion
 	// failed.
@@ -369,10 +379,10 @@ func (a *Alerting) Sweep(ctx context.Context) (AlertingReport, error) {
 	}
 
 	var errs []error
-	held := map[string][]string{} // activation id -> the severities its receiver delivers
+	held := map[string]controlplane.ListedAutopilotReceiver{} // by activation id
 	for _, r := range have {
 		id := r.ActivationID
-		held[id] = r.Severities
+		held[id] = r
 		if want[id] != nil {
 			continue
 		}
@@ -386,11 +396,13 @@ func (a *Alerting) Sweep(ctx context.Context) (AlertingReport, error) {
 	// A receiver is (re)provisioned when it is missing, when it delivers
 	// other severities than the declaration asks for now (the reconciler
 	// re-projected an edited declaration, which no one's enable provisioned),
-	// or when its trigger was left with a pending token (a provision whose
-	// handover or promotion failed: which token the control plane holds is
-	// then unknown, and only a provision that completes settles it; it hands
-	// over the same pending token, so retrying rotates nothing). All wait
-	// out the grace, which the re-projection and each token write restart.
+	// when it holds another scope than the project's now (nothing else
+	// re-sends one when an app is linked or moved), or when its trigger was
+	// left with a pending token (a provision whose handover or promotion
+	// failed: which token the control plane holds is then unknown, and only a
+	// provision that completes settles it; it hands over the same pending
+	// token, so retrying rotates nothing). All wait out the grace, which the
+	// re-projection and each token write restart.
 	// One whose last provision is recorded as failed is repeated on every
 	// pass without the grace: that provision is over, and its owner is told
 	// of the failure until one succeeds.
@@ -399,10 +411,36 @@ func (a *Alerting) Sweep(ctx context.Context) (AlertingReport, error) {
 		if t.UpdatedAt.After(cutoff) && !failed[id] {
 			continue
 		}
-		severities, isHeld := held[id]
-		stale := isHeld && !sameSeverities(severities, alertSeveritiesOf(t))
+		receiver, isHeld := held[id]
+		// Read before any token is staged: one that cannot be connected is
+		// looked at on every pass, and must not be given a token each time.
+		scope, err := a.scope(ctx, t.ProjectID)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("trigger %s: %w", id, err))
+			if !isHeld {
+				_ = a.recordAttempt(ctx, t, func() error { return provisionError(err) })
+			}
+			continue
+		}
+		if why := scope.unconnectable(); why != "" {
+			_ = a.recordAttempt(ctx, t, func() error {
+				if !isHeld {
+					return why
+				}
+				if err := a.leaveUnconnected(ctx, id, scope); err != nil {
+					errs = append(errs, fmt.Errorf("trigger %s: %w", id, err))
+					return why
+				}
+				report.Removed++
+				logging.InfoContext(ctx, "removed an alert receiver whose project cannot be connected", "trigger_id", id, "reason", string(why))
+				return why
+			})
+			continue
+		}
+		stale := isHeld && !sameSeverities(receiver.Severities, alertSeveritiesOf(t))
+		rescoped := isHeld && !scope.heldBy(receiver)
 		unpromoted := false
-		if isHeld && !stale {
+		if isHeld && !stale && !rescoped {
 			creds, err := a.store.GetTriggerWebhookCredentials(ctx, id)
 			if err != nil {
 				errs = append(errs, fmt.Errorf("trigger %s: read its token: %w", id, err))
@@ -425,7 +463,11 @@ func (a *Alerting) Sweep(ctx context.Context) (AlertingReport, error) {
 		case stale:
 			report.Refiltered++
 			logging.InfoContext(ctx, "re-provisioned an alert receiver whose severities the declaration changed",
-				"trigger_id", id, "had", severities, "now", alertSeveritiesOf(t))
+				"trigger_id", id, "had", receiver.Severities, "now", alertSeveritiesOf(t))
+		case rescoped:
+			report.Rescoped++
+			logging.InfoContext(ctx, "re-provisioned an alert receiver whose project's apps or repositories changed",
+				"trigger_id", id, "had_projects", receiver.Projects, "had_repos", receiver.Repos)
 		case unpromoted:
 			report.Unpromoted++
 			logging.InfoContext(ctx, "re-provisioned an alert receiver whose last token was never promoted", "trigger_id", id)

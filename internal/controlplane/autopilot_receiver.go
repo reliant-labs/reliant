@@ -43,7 +43,7 @@ type AutopilotReceiver struct {
 	URL, Token string
 	// Projects (forge project names) and Repos (git remotes, any spelling)
 	// scope it to the automation's project's environments. Both empty: every
-	// environment of the organization.
+	// environment of the organization, which triggers.Alerting never sends.
 	Projects, Repos []string
 	// Severities are the alert severities delivered (the filter's
 	// severities). Empty sends no filter: the control plane's default.
@@ -56,6 +56,9 @@ type ListedAutopilotReceiver struct {
 	// Severities are the stored filter's severities; nil when the control
 	// plane reported none.
 	Severities []string
+	// Projects and Repos are the stored scope: names sorted, remotes as
+	// "host/owner/name". Both empty: every environment of the organization.
+	Projects, Repos []string
 }
 
 // AutopilotError is a refusal of the control plane's: Code is the Connect
@@ -102,6 +105,10 @@ func (c *client) ListAutopilotReceivers(ctx context.Context) ([]ListedAutopilotR
 				Filter       struct {
 					Severities []string `json:"severities"`
 				} `json:"filter"`
+				Scope struct {
+					Projects []string `json:"projects"`
+					Repos    []string `json:"repos"`
+				} `json:"scope"`
 			} `json:"receivers"`
 			NextPageToken string `json:"nextPageToken"`
 		}
@@ -109,7 +116,8 @@ func (c *client) ListAutopilotReceivers(ctx context.Context) ([]ListedAutopilotR
 			return nil, err
 		}
 		for _, r := range resp.Receivers {
-			out = append(out, ListedAutopilotReceiver{ActivationID: r.ActivationID, Severities: r.Filter.Severities})
+			out = append(out, ListedAutopilotReceiver{ActivationID: r.ActivationID, Severities: r.Filter.Severities,
+				Projects: r.Scope.Projects, Repos: r.Scope.Repos})
 		}
 		if resp.NextPageToken == "" || resp.NextPageToken == token {
 			return out, nil
