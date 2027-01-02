@@ -189,6 +189,60 @@ func TestTheTokenEndsWhereTheReceiverCannotBeRemoved(t *testing.T) {
 	assert.NotContains(t, rec.held, "t")
 }
 
+// An unconnectable scope is safe only if deletion or token invalidation
+// succeeds. Otherwise the old receiver can still deliver unrelated alerts.
+func TestUnconnectableCleanupRecordsWhetherDeliveryStopped(t *testing.T) {
+	for _, keepPrevious := range []bool{true, false} {
+		for _, attempt := range []string{"provision", "sweep"} {
+			for _, safeguard := range []string{"neither", "deletion", "token invalidation"} {
+				t.Run(fmt.Sprintf("keepPrevious=%t/%s/%s", keepPrevious, attempt, safeguard), func(t *testing.T) {
+					ctx := context.Background()
+					a, rec, st := newAlertingFixture()
+					st.project, st.repos = &core.Project{ID: "p"}, nil
+					tr := alertingTrigger("t", true, a.now().Add(-time.Hour))
+					st.activations = []*core.Trigger{tr}
+					rec.held["t"] = controlplane.AutopilotReceiver{}
+					oldToken, oldHash, err := NewWebhookToken()
+					require.NoError(t, err)
+					st.hashes["t"] = oldHash
+					if safeguard != "deletion" {
+						rec.deleteErr = errors.New("control plane unavailable")
+					}
+					if safeguard != "token invalidation" {
+						st.tokenErr = errors.New("database write failed")
+					}
+
+					if attempt == "provision" {
+						err = a.Provision(ctx, tr, keepPrevious)
+					} else {
+						_, err = a.Sweep(ctx)
+					}
+					if safeguard == "neither" {
+						require.Error(t, err)
+						assert.ErrorIs(t, err, rec.deleteErr)
+						assert.ErrorIs(t, err, st.tokenErr)
+						assert.Equal(t, alertsNotConnected, st.failures["t"])
+						assert.Contains(t, rec.held, "t")
+						assert.True(t, st.opens("t", oldToken))
+					} else {
+						if attempt == "provision" || rec.deleteErr == nil {
+							require.NoError(t, err)
+						} else {
+							require.ErrorIs(t, err, rec.deleteErr, "the sweep still reports failed deletion")
+						}
+						assert.Equal(t, noScopeSentence, st.failures["t"])
+						if safeguard == "deletion" {
+							assert.NotContains(t, rec.held, "t")
+						} else {
+							assert.False(t, st.opens("t", oldToken))
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
 // Where the receiver is removed, an edit leaves the token alone, since another
 // provision may be handing it over; a rotation or a fresh enable ends it.
 func TestOnlyARotationEndsTheTokenOfARemovedReceiver(t *testing.T) {

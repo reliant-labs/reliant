@@ -162,8 +162,12 @@ func (a *Alerting) connect(ctx context.Context, t *core.Trigger, keepPrevious bo
 	}
 	if why := scope.unconnectable(); why != "" {
 		// Sweep removes a receiver this leaves behind.
-		if err := a.leaveUnconnected(ctx, t.ID, keepPrevious, scope); err != nil {
+		disconnected, err := a.leaveUnconnected(ctx, t.ID, keepPrevious, scope)
+		if err != nil {
 			logging.WarnContext(ctx, "could not remove the alert receiver of a project that cannot be connected", "trigger_id", t.ID, "error", err)
+		}
+		if !disconnected {
+			return provisionError(err)
 		}
 		return why
 	}
@@ -196,21 +200,23 @@ func (a *Alerting) connect(ctx context.Context, t *core.Trigger, keepPrevious bo
 // anyway (keepPrevious false), the trigger is given a token nobody holds, so
 // nothing is delivered. Otherwise the tokens are left alone: another provision
 // may be handing one over. Removing a receiver that does not exist succeeds.
-func (a *Alerting) leaveUnconnected(ctx context.Context, triggerID string, keepPrevious bool, scope alertScope) error {
+// The boolean reports whether either deletion or token invalidation succeeded,
+// even when the other safeguard failed.
+func (a *Alerting) leaveUnconnected(ctx context.Context, triggerID string, keepPrevious bool, scope alertScope) (bool, error) {
 	logging.InfoContext(ctx, "not connecting an automation to alerts", "trigger_id", triggerID,
 		"reason", string(scope.unconnectable()), "left_out", scope.leftOut)
 	removeErr := a.Retire(ctx, triggerID)
 	if removeErr == nil && keepPrevious {
-		return nil
+		return true, nil
 	}
 	_, hash, err := NewWebhookToken()
 	if err != nil {
-		return errors.Join(removeErr, err)
+		return removeErr == nil, errors.Join(removeErr, err)
 	}
 	if err := a.store.SetTriggerWebhookTokenHash(ctx, triggerID, hash); err != nil {
-		return errors.Join(removeErr, fmt.Errorf("end the alert receiver's old token: %w", err))
+		return removeErr == nil, errors.Join(removeErr, fmt.Errorf("end the alert receiver's old token: %w", err))
 	}
-	return removeErr
+	return true, removeErr
 }
 
 // stagedToken is the token this provision hands the control plane, and its
@@ -432,8 +438,12 @@ func (a *Alerting) Sweep(ctx context.Context) (AlertingReport, error) {
 				if !isHeld {
 					return why
 				}
-				if err := a.leaveUnconnected(ctx, id, true, scope); err != nil {
+				disconnected, err := a.leaveUnconnected(ctx, id, true, scope)
+				if err != nil {
 					errs = append(errs, fmt.Errorf("trigger %s: %w", id, err))
+					if !disconnected {
+						return provisionError(err)
+					}
 					return why
 				}
 				report.Removed++

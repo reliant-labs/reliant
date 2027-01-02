@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package cmd
+package usercmd
 
 import (
 	"context"
@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn/cliconntest"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
@@ -74,7 +75,7 @@ func proto3str(s string) *string { return &s }
 
 func newMCPHarness(t *testing.T) *fakeMCP {
 	t.Helper()
-	isolateCLI(t)
+	cliconntest.Isolate(t)
 	fake := &fakeMCP{}
 	mux := http.NewServeMux()
 	p1, h1 := reliantv1connect.NewMCPServiceHandler(fake)
@@ -92,7 +93,7 @@ func newMCPHarness(t *testing.T) *fakeMCP {
 func TestMCPListShowsTheProjectsServers(t *testing.T) {
 	fake := newMCPHarness(t)
 
-	out, err := executeRoot(t, "mcp", "list", "--project", "shop")
+	out, err := executeIn(t, "", "mcp", "list", "--project", "shop")
 	require.NoError(t, err)
 	assert.Equal(t, "Bearer rlat_login", fake.bearer)
 	assert.Equal(t, []string{"p-shop"}, fake.projects, "--project resolves a name to its id")
@@ -102,7 +103,7 @@ func TestMCPListShowsTheProjectsServers(t *testing.T) {
 	assert.Regexp(t, `tickets\s+healthy\s+1\s+project\s+python3 \$\{projectPath\}/tools/tickets_mcp.py`, out)
 	assert.Contains(t, out, `lsp: MCP server "lsp" exited before completing the handshake.`)
 
-	out, err = executeRoot(t, "mcp", "list", "--project", "/home/me/api", "--json")
+	out, err = executeIn(t, "", "mcp", "list", "--project", "/home/me/api", "--json")
 	require.NoError(t, err)
 	var doc struct {
 		ProjectID string         `json:"project_id"`
@@ -113,42 +114,42 @@ func TestMCPListShowsTheProjectsServers(t *testing.T) {
 	require.Len(t, doc.Servers, 3)
 	assert.Equal(t, mcpServerRow{Name: "docs", Status: "disabled", Scope: "local", Transport: "http", Target: "https://docs.example.test/mcp"}, doc.Servers[0])
 
-	_, err = executeRoot(t, "mcp", "list", "--project", "nope")
+	_, err = executeIn(t, "", "mcp", "list", "--project", "nope")
 	assert.ErrorContains(t, err, `no project of yours is named "nope"`)
 }
 
 func TestMCPToolsNamesWhatAnAgentCalls(t *testing.T) {
 	newMCPHarness(t)
 
-	out, err := executeRoot(t, "mcp", "tools", "tickets", "--project", "p-shop")
+	out, err := executeIn(t, "", "mcp", "tools", "tickets", "--project", "p-shop")
 	require.NoError(t, err)
 	assert.Regexp(t, `ticket_status\s+mcp__tickets__ticket_status\s+Status of one ticket\.\n`, out)
 	assert.NotContains(t, out, "Longer text")
 
-	out, err = executeRoot(t, "mcp", "tools", "tickets", "--project", "p-shop", "--json")
+	out, err = executeIn(t, "", "mcp", "tools", "tickets", "--project", "p-shop", "--json")
 	require.NoError(t, err)
 	assert.Contains(t, out, `"agent_name": "mcp__tickets__ticket_status"`)
 
-	_, err = executeRoot(t, "mcp", "tools", "missing", "--project", "p-shop")
+	_, err = executeIn(t, "", "mcp", "tools", "missing", "--project", "p-shop")
 	assert.ErrorContains(t, err, `no MCP server "missing" is configured for this project`)
 }
 
 func TestMCPRestart(t *testing.T) {
 	fake := newMCPHarness(t)
 
-	out, err := executeRoot(t, "mcp", "restart", "tickets", "--project", "shop")
+	out, err := executeIn(t, "", "mcp", "restart", "tickets", "--project", "shop")
 	require.NoError(t, err)
 	assert.Contains(t, out, "tickets: Server restarted successfully")
 
-	_, err = executeRoot(t, "mcp", "restart", "lsp", "--project", "shop")
+	_, err = executeIn(t, "", "mcp", "restart", "lsp", "--project", "shop")
 	assert.ErrorContains(t, err, "lsp did not restart: Failed to restart server: command not found")
 	assert.Equal(t, []string{"p-shop/tickets", "p-shop/lsp"}, fake.restarted)
 
 	// An agent's shell may look, and is refused the restart before any call.
 	t.Setenv(daemonpolicy.AgentShellEnv, "1")
-	_, err = executeRoot(t, "mcp", "restart", "tickets", "--project", "shop")
+	_, err = executeIn(t, "", "mcp", "restart", "tickets", "--project", "shop")
 	assert.ErrorIs(t, err, errAgentCannotRestartMCP)
 	assert.Len(t, fake.restarted, 2)
-	_, err = executeRoot(t, "mcp", "list", "--project", "shop")
+	_, err = executeIn(t, "", "mcp", "list", "--project", "shop")
 	assert.NoError(t, err)
 }
