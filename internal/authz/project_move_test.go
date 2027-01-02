@@ -63,7 +63,7 @@ func TestProjectOrgMove(t *testing.T) {
 	project := func(owner string, org *string) *core.Project {
 		return &core.Project{ID: "p-" + owner, UserID: owner, OrgID: org}
 	}
-	ctx := person(WithMembership(context.Background(), m))
+	ctx := person(WithGrants(WithMembership(context.Background(), m), grantTable{}))
 	cases := []struct {
 		name    string
 		ctx     context.Context

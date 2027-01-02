@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/ctxkeys"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/rctx"
+	"github.com/reliant-labs/reliant/pkg/daemonwire"
 )
 
 // list_machines and manage_machine act on the CALLER's own machines — what
@@ -59,6 +60,18 @@ type MachineSummary struct {
 	Load string `json:"load,omitempty"`
 }
 
+// ResizeOutcome is what a resized machine does next.
+type ResizeOutcome int
+
+const (
+	// ResizeAtNextStart: the machine is stopped and has the size when it starts.
+	ResizeAtNextStart ResizeOutcome = iota
+	// ResizeStarting: the machine was never created and starts now.
+	ResizeStarting
+	// ResizeNotStarted: as ResizeStarting, but the start was refused.
+	ResizeNotStarted
+)
+
 // MachineController reads and acts on the user's machines. internal/app
 // implements it over the daemon registry, the daemon router and the control
 // plane, none of which this package may import.
@@ -78,7 +91,7 @@ type MachineController interface {
 	// instead present the delegated token bound to exactly daemonID.
 	StartMachine(ctx context.Context, userID, daemonID string, unattended bool) error
 	StopMachine(ctx context.Context, userID, daemonID string) error
-	ResizeMachine(ctx context.Context, userID, daemonID, size string) error
+	ResizeMachine(ctx context.Context, userID, daemonID, size string) (ResizeOutcome, error)
 	// ActivationMachine is the machine the stored trigger activation that
 	// launched chatID targets, or "" when none launched it.
 	ActivationMachine(ctx context.Context, chatID string) (string, error)
@@ -166,7 +179,7 @@ func (l *listMachinesTool) Execute(ctx *rctx.ToolContext, _ ListMachinesParams) 
 
 type ManageMachineParams struct {
 	MachineID string `json:"machine_id" jsonschema:"required,description=Machine id from list_machines. Never guess one."`
-	Action    string `json:"action" jsonschema:"required,enum=start,enum=stop,enum=resize,enum=label,description=start wakes a suspended machine. stop suspends a running one. resize changes a suspended machine's size; it takes effect at its next start. label sets or removes the machine's durable labels\\, which decide the machine pools it is in."`
+	Action    string `json:"action" jsonschema:"required,enum=start,enum=stop,enum=resize,enum=label,description=start wakes a suspended machine. stop suspends a running one. resize changes a suspended machine's size; it takes effect at its next start\\, and a failed machine that was never created starts right away. label sets or removes the machine's durable labels\\, which decide the machine pools it is in."`
 	Size      string `json:"size,omitempty" jsonschema:"enum=s1,enum=s2,enum=m,enum=l,enum=xl,enum=2xl,enum=3xl,description=The new size. resize only."`
 	// Labels and Remove are label's: merged into the machine's current
 	// labels, the result replaces them (DaemonRegistryService.SetMachineLabels).
@@ -178,7 +191,7 @@ const manageMachineDescription = `Start, stop, resize or label one of the user's
 
 - start: wake a suspended machine. Compute is billed while it runs, so an interactive call raises an approval card and runs only once the user approves it, unless their approvals setting is never or skip all.
 - stop: suspend a running machine. No card. Never the machine this run executes on.
-- resize: change a SUSPENDED machine's size (s1, s2, m, l, xl, 2xl, 3xl); it takes effect when it next starts. Needs an approval card, like start. To resize a running machine: stop, resize, then start.
+- resize: change a SUSPENDED machine's size (s1, s2, m, l, xl, 2xl, 3xl); it takes effect when it next starts. A failed machine that was never created starts right away. Needs an approval card, like start. To resize a running machine: stop, resize, then start.
 - label: set labels (merged into the current ones) and/or remove label keys. A machine pool's members are the machines whose labels match its selector, so labelling a machine moves it into or out of pools, and so changes where pool-bound activations run: it needs an approval card showing the exact resulting labels, unless the user's approvals setting is never or skip all. Use manage_machine_pool to define the pools themselves.
 
 Unattended runs may only start the machine their trigger activation targets.`
@@ -357,6 +370,10 @@ func (t *machineTool) PrepareAutomation(ctx *rctx.ToolContext, call ToolCall, un
 			from = "its current size"
 		}
 		title = fmt.Sprintf("Resize machine %s (%s) from %s to %s? It takes effect when the machine next starts.", machine.Name, machine.ID, from, size)
+		if machine.State == string(daemonwire.LifecyclePhaseFailed) {
+			// The only failed machine a resize is allowed on was never created.
+			title = fmt.Sprintf("Resize machine %s (%s) from %s to %s and start it now? Compute is billed while it runs.", machine.Name, machine.ID, from, size)
+		}
 	}
 	return ActivationPreview{Title: title, Hash: machineApprovalHash(action, id, size)}, !standingApproval(ctx.Context, t.controller, caller), nil
 }
@@ -458,8 +475,15 @@ func (t *machineTypedTool) Execute(ctx *rctx.ToolContext, p ManageMachineParams)
 		slog.InfoContext(ctx.Context, "machine change without a card: the owner's approvals setting allows it", "chat_id", ctx.ChatID, "tool_call_id", callID, "action", action, "machine_id", id, "size", size)
 	}
 	if action == "resize" {
-		if err := o.controller.ResizeMachine(ctx.Context, caller.userID, id, size); err != nil {
+		outcome, err := o.controller.ResizeMachine(ctx.Context, caller.userID, id, size)
+		if err != nil {
 			return NewTextErrorResponse("Could not resize machine " + id + " (a running machine must be stopped first): " + err.Error()), nil
+		}
+		switch outcome {
+		case ResizeStarting:
+			return NewTextResponse(fmt.Sprintf("Machine %s is now size %s and is starting now.", id, size)), nil
+		case ResizeNotStarted:
+			return NewTextResponse(fmt.Sprintf("Machine %s is now size %s. Saved, but the machine didn't start.", id, size)), nil
 		}
 		return NewTextResponse(fmt.Sprintf("Machine %s is now size %s; it takes effect when it next starts.", id, size)), nil
 	}

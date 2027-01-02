@@ -93,14 +93,15 @@ func (e *SearchCutShortError) Error() string {
 // project's repos after adoption.
 //
 // checkout is the project's checkout ON machine (projectcheckout): the
-// directory searched is that machine's, never projects.path.
+// directory searched is that machine's, never projects.path. The machine is
+// asked as userID: discovery acts as the user it is given.
 //
 // An error means the machine could not answer (unreachable, asleep, the
 // project folder missing on it): the caller must say so rather than claim the
 // project has no repos. A nil error with no repos means the machine looked and
 // found none (NoReposMessage).
-func AdoptFromDaemon(ctx context.Context, database AdoptStore, machine DaemonCommander, project *db.Project, checkout string) ([]*core.Repo, error) {
-	resp, err := discoverOn(ctx, machine, project.UserID, checkout, adoptDiscoverTimeoutMs)
+func AdoptFromDaemon(ctx context.Context, database AdoptStore, machine DaemonCommander, userID string, project *db.Project, checkout string) ([]*core.Repo, error) {
+	resp, err := discoverOn(ctx, machine, userID, checkout, adoptDiscoverTimeoutMs)
 	if err != nil {
 		logging.WarnContext(ctx, "repo adoption: discover failed", "error", err, "project_id", project.ID, "path", checkout)
 		return nil, err
@@ -171,7 +172,7 @@ const refreshDiscoverTimeoutMs = 10_000
 //
 // It never fails the workspace: a machine that cannot answer, or a row that
 // cannot be written, is logged, and the workspace gets the repos registered.
-func RefreshFromDaemon(ctx context.Context, database AdoptStore, machine DaemonCommander, project *db.Project, checkout string, registered []*core.Repo) []*core.Repo {
+func RefreshFromDaemon(ctx context.Context, database AdoptStore, machine DaemonCommander, userID string, project *db.Project, checkout string, registered []*core.Repo) []*core.Repo {
 	if len(registered) == 0 || checkout == "" {
 		return registered
 	}
@@ -182,7 +183,7 @@ func RefreshFromDaemon(ctx context.Context, database AdoptStore, machine DaemonC
 		}
 		have[filepath.Clean(r.RelativePath)] = true
 	}
-	resp, err := discoverOn(ctx, machine, project.UserID, checkout, refreshDiscoverTimeoutMs)
+	resp, err := discoverOn(ctx, machine, userID, checkout, refreshDiscoverTimeoutMs)
 	if err != nil {
 		logging.InfoContext(ctx, "repo refresh: could not look for repositories added to the project; the workspace gets the registered ones",
 			"error", err, "project_id", project.ID, "path", checkout)

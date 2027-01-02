@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
@@ -222,6 +223,36 @@ func (s *MachineResumeWakeSuite) TestHeldRunWakesItsMachineOnResume() {
 		"the wake runs after the resumed LLM call and before its tool batch")
 }
 
+// A run that was paused for its whole wait for the machine goes on without it.
+// Resumed, its first tool call finds the machine awake, however soon it comes.
+func (s *MachineResumeWakeSuite) TestRunPausedForItsWholeWaitWakesItsMachine() {
+	e, m, input := s.setup("chat-wake-never-up")
+	m.asleep = true
+	checks := 0
+	e.env.OnActivity("PreflightDaemonCheck", mock.Anything, mock.Anything).
+		Return(func(context.Context, map[string]interface{}) (map[string]interface{}, error) {
+			checks++
+			if checks == 1 {
+				return map[string]interface{}{"waiting": true}, nil
+			}
+			return map[string]interface{}{"without_machine": true}, nil
+		})
+	e.parentTurn = func(turn int) ([]map[string]interface{}, error) {
+		if turn <= 2 {
+			return []map[string]interface{}{shellCall(fmt.Sprintf("tc%d", turn))}, nil
+		}
+		return nil, nil
+	}
+
+	e.env.ExecuteWorkflow(DynamicWorkflow, input)
+
+	s.Require().True(e.env.IsWorkflowCompleted())
+	s.Require().NoError(e.env.GetWorkflowError())
+	s.Equal(2, checks)
+	s.Equal([]string{"ok", "ok"}, m.toolRuns)
+	s.Equal(1, m.wakeChecks, "only the first step checks")
+}
+
 // A run that never leaves its machine idle does no wake at all: back-to-back
 // turns cost no activity, so the common case pays nothing.
 func (s *MachineResumeWakeSuite) TestBusyRunNeverChecks() {
@@ -345,4 +376,46 @@ func TestMachineResumeWaker_WakesThePlacedMemberOnItsOwnClock(t *testing.T) {
 
 	require.NoError(t, env.GetWorkflowError())
 	require.Equal(t, []string{"m-gpus", "m-gpus", "chat-pin"}, woke)
+}
+
+// A run that was paused for its whole wait starts without its machine. Its
+// first machine step wakes it, also right after the resume, and only that one.
+func TestMachineResumeWaker_WakesAMachineThatWasNeverUp(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		withoutMachine bool
+		wakes          int
+	}{
+		"paused for the whole wait": {true, 1},
+		"its machine was up":        {false, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			env := (&temporaltest.WorkflowTestSuite{}).NewTestWorkflowEnvironment()
+			env.RegisterActivityWithOptions(func(map[string]interface{}) (map[string]interface{}, error) {
+				return map[string]interface{}{"without_machine": tc.withoutMachine}, nil
+			}, activity.RegisterOptions{Name: "PreflightDaemonCheck"})
+			wakes := 0
+			env.RegisterActivityWithOptions(func(map[string]interface{}) (map[string]interface{}, error) {
+				wakes++
+				return map[string]interface{}{"ready": true}, nil
+			}, activity.RegisterOptions{Name: "MachineResumeWake"})
+			env.ExecuteWorkflow(func(ctx workflow.Context) error {
+				actCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: time.Minute})
+				withoutMachine, err := waitForMachine(ctx, actCtx, map[string]interface{}{"chat_id": "c1"}, workflow.Now(ctx), nil)
+				if err != nil {
+					return err
+				}
+				w := newMachineResumeWaker(ctx, map[string]interface{}{"chat_id": "c1"})
+				w.root.neverUp = withoutMachine
+				for range 2 {
+					w.beforeMachineStep(ctx, ctx, nil, nil, false)
+					w.machineStepDone(ctx, nil)
+				}
+				return nil
+			})
+			require.NoError(t, env.GetWorkflowError())
+			assert.Equal(t, tc.wakes, wakes)
+		})
+	}
 }

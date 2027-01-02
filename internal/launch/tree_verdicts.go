@@ -16,6 +16,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 	"github.com/reliant-labs/reliant/internal/workflow/validation"
+	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowsource"
 )
 
@@ -215,8 +216,8 @@ func (c *treeVerdictCache) add(key [sha256.Size]byte, v *treeVerdict) {
 // runVerdictKey identifies the analysis a run is admitted by: the root's
 // definition, the name it is validated as (it decides which refs are the root
 // itself) and every scope field resolution reads.
-func runVerdictKey(scope Scope, workflowName string, wf *reliantv1.Workflow) (key [sha256.Size]byte, keyed bool) {
-	return treeVerdictKey(wf, "run",
+func runVerdictKey(kind string, scope Scope, workflowName string, wf *reliantv1.Workflow) (key [sha256.Size]byte, keyed bool) {
+	return treeVerdictKey(wf, kind,
 		workflowName, scope.UserID, scope.ProjectID, scope.DaemonID, scope.CatalogPin, scope.draftRoot,
 		strconv.FormatBool(scope.ProjectFirst), strconv.FormatBool(scope.draftOptional),
 	)
@@ -273,6 +274,9 @@ type treeVerdict struct {
 	// two different ways within the analysis (a sync landed mid-way): the
 	// verdict is not kept.
 	keepable bool
+	// missed is whether a child was not found. It is the verdict's own, so a
+	// call answered by a saved verdict, or by another call's, knows it too.
+	missed bool
 	// lookupErr is the last child or preset load that failed to read the store.
 	lookupErr error
 	// result is every finding. Callers share it and must not change it.
@@ -315,10 +319,13 @@ func newTreeVerdict() *treeVerdict {
 	return &treeVerdict{children: map[string][sha256.Size]byte{}, presets: map[string][sha256.Size]byte{}, keepable: true}
 }
 
+// refused reports whether the verdict has an error, which is what err returns.
+func (v *treeVerdict) refused() bool { return v.result != nil && v.result.HasErrors() }
+
 // err is the verdict as validateResolvedWorkflowTree returns it: a fresh
 // error per call, so no caller shares one.
 func (v *treeVerdict) err(workflowName string) error {
-	if v.result == nil || !v.result.HasErrors() {
+	if !v.refused() {
 		return nil
 	}
 	return &ValidationError{
@@ -330,6 +337,9 @@ func (v *treeVerdict) err(workflowName string) error {
 func (v *treeVerdict) recordChild(ref string, wf *reliantv1.Workflow, err error) {
 	if readFailed(err) {
 		v.lookupErr = err
+	}
+	if errors.Is(err, workflowref.ErrNotFound) {
+		v.missed = true
 	}
 	digest, ok := workflowDigest(wf, err)
 	v.record(v.children, ref, digest, ok && !readFailed(err))

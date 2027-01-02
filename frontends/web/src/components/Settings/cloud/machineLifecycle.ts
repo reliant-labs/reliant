@@ -134,6 +134,19 @@ export interface LifecyclePlan {
   recoveryHint: string | null
 }
 
+// The status message of a machine that could not be created.
+const NEVER_CREATED_MESSAGE = "This machine couldn't be created because its settings were refused."
+
+/**
+ * Whether changing this machine's settings also starts it: one that was never
+ * created is tried again right away. Any other failed machine stays failed. The
+ * message is the only field that tells them apart; if its wording changes, this
+ * is false.
+ */
+export function startsAfterChange(machine: { status: number; lastStatusMessage?: string }): boolean {
+  return machine.status === MACHINE_STATUS_FAILED && !!machine.lastStatusMessage?.trim().startsWith(NEVER_CREATED_MESSAGE)
+}
+
 /** The subset of a Daemon this policy reads. */
 interface MachineLike {
   daemonType: string

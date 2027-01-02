@@ -19,10 +19,13 @@ type Grants interface {
 	// control-plane docs/design/chat-collaboration.md §4.2): "" and no error
 	// when they hold none.
 	ChatMemberRole(ctx context.Context, chatID, userID string) (core.ChatMemberRole, error)
-	// ProjectGrants is which of projectIDs userID was named on
-	// (project_members; per-person-sharing.md §2.1). A project absent from the
-	// answer is one they were not named on.
-	ProjectGrants(ctx context.Context, userID string, projectIDs []string) (map[string]bool, error)
+	// ProjectGrants is userID's role on each of projectIDs they hold one on:
+	// their project_members row's (per-person-sharing.md §2.1), and owner for
+	// a project whose user_id they are. A project absent from the answer is
+	// one they hold nothing on.
+	ProjectGrants(ctx context.Context, userID string, projectIDs []string) (map[string]core.ProjectRole, error)
+	// ProjectOwners is every owner of projectID, its user_id first.
+	ProjectOwners(ctx context.Context, projectID string) ([]string, error)
 }
 
 type grantsKey struct{}
@@ -89,43 +92,73 @@ func chatGrant(ctx context.Context, userID string, r resource) (core.ChatMemberR
 	return role, nil
 }
 
-// namedOnProject is nil when userID was named on projectID. "" is no project,
-// and, like no name, ErrDenied. No Grants wired is ErrDenied, logged at ERROR;
-// an error reading them is ErrMembershipUnavailable (fail closed, and not an
-// answer).
-func namedOnProject(ctx context.Context, userID, projectID string) error {
+// projectRole is userID's role on projectID: core.ProjectRoleViewer or
+// core.ProjectRoleOwner, and a value this build does not know is viewer. It is
+// ErrDenied when they hold none ("" is no project) or no Grants is wired
+// (logged at ERROR), and ErrMembershipUnavailable when the role could not be
+// read (fail closed, and not an answer).
+func projectRole(ctx context.Context, userID, projectID string) (core.ProjectRole, error) {
 	if projectID == "" {
-		return ErrDenied
+		return "", ErrDenied
 	}
 	g := grantsOf(ctx)
 	if g == nil {
 		logging.ErrorContext(ctx, "[authz] no grants reader on the context or the process; no project grant admits anyone (authz.SetProcessGrants was never called)",
 			"user_id", userID, "project_id", projectID)
-		return ErrDenied
+		return "", ErrDenied
 	}
 	held, err := g.ProjectGrants(ctx, userID, []string{projectID})
 	if err != nil {
 		logging.WarnContext(ctx, "[authz] could not read a project grant; denying", "user_id", userID, "project_id", projectID, "error", err)
-		return ErrMembershipUnavailable
+		return "", ErrMembershipUnavailable
 	}
-	if !held[projectID] {
-		return ErrDenied
+	role, ok := held[projectID]
+	switch {
+	case !ok:
+		return "", ErrDenied
+	case role != core.ProjectRoleOwner:
+		return core.ProjectRoleViewer, nil
 	}
-	return nil
+	return role, nil
+}
+
+// namedOnProject is nil when userID holds any role on projectID, which reads
+// it and the chats that follow it; else projectRole's refusal.
+func namedOnProject(ctx context.Context, userID, projectID string) error {
+	_, err := projectRole(ctx, userID, projectID)
+	return err
+}
+
+// projectOwners is every owner of projectID (Grants.ProjectOwners). It is asked
+// where a second owner keeps the caller from acting, so, unlike a grant, no
+// Grants wired is no answer either: both are ErrMembershipUnavailable.
+func projectOwners(ctx context.Context, projectID string) ([]string, error) {
+	g := grantsOf(ctx)
+	if g == nil {
+		logging.ErrorContext(ctx, "[authz] no grants reader on the context or the process; a project's owners are unknown (authz.SetProcessGrants was never called)",
+			"project_id", projectID)
+		return nil, ErrMembershipUnavailable
+	}
+	owners, err := g.ProjectOwners(ctx, projectID)
+	if err != nil {
+		logging.WarnContext(ctx, "[authz] could not read a project's owners; denying", "project_id", projectID, "error", err)
+		return nil, ErrMembershipUnavailable
+	}
+	return owners, nil
 }
 
 // PrefetchProjectGrants is ctx for a list about to decide projects for userID:
-// the grants those decisions would read are read now, in one statement, and
-// answered from that read. Call it on the context that serves viewers, and use
-// what it returns only for that list's decisions: a removal made after it is
-// not seen there. A failed read is every such decision's failed read, so each
-// hides its project. A list that needs no grant reads nothing.
+// the roles those decisions would read are read now, in one statement, and
+// answered from that read. Use what it returns only for that list's decisions:
+// a removal made after it is not seen there. A failed read is every such
+// decision's failed read. A list that needs no role reads nothing.
 func PrefetchProjectGrants(ctx context.Context, userID string, projects []*core.Project) context.Context {
 	var ids []string
 	for _, p := range projects {
-		// Only a live project of an org, another person's and not shared
-		// with that org, is ever read through a grant.
-		if p != nil && p.UserID != userID && p.DeleteAfter == nil && orgOf(p.OrgID) != "" && p.Visibility != core.VisibilityOrg {
+		// Every live project of an org that is another person's is asked
+		// about, shared or not and whatever the credential: its role says
+		// whether they own it.
+		if p != nil && p.UserID != userID && p.DeleteAfter == nil && orgOf(p.OrgID) != "" {
 			ids = append(ids, p.ID)
 		}
 	}
@@ -133,8 +166,12 @@ func PrefetchProjectGrants(ctx context.Context, userID string, projects []*core.
 }
 
 // PrefetchChatProjectGrants is PrefetchProjectGrants for a list of chats, whose
-// projects ChatReadsProject and a following chat's read ask about.
+// projects ChatReadsProject and a following chat's read ask about. Call it on
+// the context that serves viewers: only such a read of a chat asks a role.
 func PrefetchChatProjectGrants[C chatRecord](ctx context.Context, userID string, chats []C) context.Context {
+	if !servesViewers(ctx) || !personCredential(ctx) {
+		return ctx
+	}
 	var ids []string
 	for _, chat := range chats {
 		if owner, _ := chatOwner(chat); owner == userID || ChatProjectShared(chat) {
@@ -150,7 +187,7 @@ func PrefetchChatProjectGrants[C chatRecord](ctx context.Context, userID string,
 func prefetchGrants(ctx context.Context, userID string, projectIDs []string) context.Context {
 	g := grantsOf(ctx)
 	// A read no decision on ctx would make is not made.
-	if g == nil || userID == "" || len(projectIDs) == 0 || !servesViewers(ctx) || !personCredential(ctx) || endUserBound(ctx) {
+	if g == nil || userID == "" || len(projectIDs) == 0 || endUserBound(ctx) {
 		return ctx
 	}
 	read := &readProjectGrants{Grants: g, userID: userID, asked: make(map[string]bool, len(projectIDs))}
@@ -167,22 +204,23 @@ type readProjectGrants struct {
 	Grants
 	userID string
 	// asked is the projects the read covered; held and err are its answer.
-	asked, held map[string]bool
-	err         error
+	asked map[string]bool
+	held  map[string]core.ProjectRole
+	err   error
 }
 
 // ProjectGrants implements Grants.
-func (g *readProjectGrants) ProjectGrants(ctx context.Context, userID string, projectIDs []string) (map[string]bool, error) {
+func (g *readProjectGrants) ProjectGrants(ctx context.Context, userID string, projectIDs []string) (map[string]core.ProjectRole, error) {
 	if userID != g.userID {
 		return g.Grants.ProjectGrants(ctx, userID, projectIDs)
 	}
-	held := make(map[string]bool, len(projectIDs))
+	held := make(map[string]core.ProjectRole, len(projectIDs))
 	for _, id := range projectIDs {
 		if !g.asked[id] {
 			return g.Grants.ProjectGrants(ctx, userID, projectIDs)
 		}
-		if g.held[id] {
-			held[id] = true
+		if role, ok := g.held[id]; ok {
+			held[id] = role
 		}
 	}
 	return held, g.err

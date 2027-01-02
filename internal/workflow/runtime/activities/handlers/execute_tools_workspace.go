@@ -160,6 +160,9 @@ func (a *ExecuteToolsActivity) ensureBatchWorkspace(
 			project = home
 		}
 	}
+	if out.blocked = machineRefusal(ctx, chat, project); out.blocked != "" {
+		return out
+	}
 	// A chat that is working again in a worktree the sweep archived under it
 	// (its work had landed and it had gone quiet) gets it back: the row is
 	// made live before anything runs, and the repair below recreates the
@@ -197,7 +200,7 @@ func (a *ExecuteToolsActivity) ensureBatchWorkspace(
 	}
 	selector := toolDaemonSelector(worktreeDaemon, threadBoundExplicit(threadBound, worktreeDaemon, chatDaemonSelector(chat, rtx.DaemonSelector)))
 	inBranch := worktree != nil && !worktree.IsMain && worktree.Path != ""
-	checkout := resolveCallCheckout(ctx, a.repo, a.machines, project, selector, !inBranch)
+	checkout := resolveCallCheckout(ctx, a.repo, a.machines, chat.UserID, project, selector, !inBranch)
 	if checkout.missing != nil {
 		// Not a stuck run: every machine call of the batch answers with the
 		// reason and the way out, and the next batch checks again.
@@ -276,7 +279,7 @@ func (a *ExecuteToolsActivity) ensureBatchWorkspace(
 		return out
 	}
 
-	resp, err := ensureWorkspace(ctx, ensurer, project.UserID, selector, req)
+	resp, err := ensureWorkspace(ctx, ensurer, chat.UserID, selector, req)
 	unanswered := advertised != "" && toolexec.GroupWorkspaceUnanswered(err)
 	if err != nil {
 		logging.WarnContext(ctx, "[ExecuteTools] Could not check the batch's working directory",
@@ -293,7 +296,7 @@ func (a *ExecuteToolsActivity) ensureBatchWorkspace(
 	if err == nil && ranNowhere(resp, mainPath) {
 		logging.WarnContext(ctx, "[ExecuteTools] Batch's folder and the project's main checkout are missing; its machine calls are refused",
 			"chatID", rtx.ChatID, "path", path, "mainCheckout", mainPath, "answered", resp.Path, "detail", resp.Detail)
-		missing := a.describeMissingFolder(ctx, project, checkout.daemonID, path, mainPath)
+		missing := a.describeMissingFolder(ctx, chat.UserID, project, checkout.daemonID, path, mainPath)
 		if inBranch && samePath(path, worktree.Path) {
 			missing.branch, missing.reason = worktree.Branch, resp.Detail
 		}
@@ -306,7 +309,7 @@ func (a *ExecuteToolsActivity) ensureBatchWorkspace(
 		again := req
 		again.Audience = ""
 		out.recheck = func(ctx context.Context) string {
-			resp, err := ensureWorkspace(ctx, ensurer, project.UserID, selector, again)
+			resp, err := ensureWorkspace(ctx, ensurer, chat.UserID, selector, again)
 			return retirementRefusal(path, retire, resp, err)
 		}
 		return out
@@ -462,7 +465,7 @@ func (a *ExecuteToolsActivity) reviveWorktree(ctx context.Context, chat *db.Chat
 	worktree.DeletedAt = nil
 	logging.InfoContext(ctx, "[ExecuteTools] Brought back the chat's archived worktree", "chatID", chat.ID, "worktreeID", worktree.ID, "path", worktree.Path)
 	if a.updates != nil {
-		if err := a.updates.EmitUserRefetch(ctx, project.UserID, db.RefetchWorktreeChanges, db.RefetchOpts{ProjectID: &project.ID, WorktreeID: &worktree.ID}); err != nil {
+		if err := a.updates.EmitUserRefetch(ctx, chat.UserID, db.RefetchWorktreeChanges, db.RefetchOpts{ProjectID: &project.ID, WorktreeID: &worktree.ID}); err != nil {
 			logging.WarnContext(ctx, "[ExecuteTools] Could not announce the revived worktree", "worktreeID", worktree.ID, "error", err)
 		}
 	}

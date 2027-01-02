@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"go.temporal.io/sdk/temporal"
@@ -458,10 +459,17 @@ func (f fakeChats) GetRunPlacementChat(_ context.Context, id string) (*core.RunP
 	return nil, core.ErrChatNotFound
 }
 
+// ownProjects reads every project as this user's.
+type ownProjects string
+
+func (p ownProjects) GetProject(_ context.Context, id string) (*core.Project, error) {
+	return &core.Project{ID: id, UserID: string(p)}, nil
+}
+
 func TestPlaceRunActivity(t *testing.T) {
 	chats := fakeChats{"chat-1": {ID: "chat-1", UserID: "u", ProjectID: "proj", MachinePoolID: "pool-1", ActiveDaemonID: "id-b"}}
 	store := newFakeRunStore(memberRow("a", "connected", 0), memberRow("b", "connected", 1))
-	act := PlaceRunActivity{Chats: chats, Placer: NewRunPlacer(store, store, store)}
+	act := PlaceRunActivity{Chats: chats, Projects: ownProjects("u"), Placer: NewRunPlacer(store, store, store)}
 
 	tests := []struct {
 		name     string
@@ -555,4 +563,92 @@ func TestPlaceRun_Exclude(t *testing.T) {
 			t.Fatalf("got %+v, %v; want b", got, err)
 		}
 	})
+}
+
+// runRows is each run's status; a run that is not in it has no row.
+type runRows map[string]core.WorkflowStatus
+
+func (r runRows) LoadWorkflow(_ context.Context, id string) (*core.Workflow, error) {
+	status, ok := r[id]
+	if !ok {
+		return nil, nil
+	}
+	return &core.Workflow{ID: id, Status: status}, nil
+}
+
+// A paused run takes a member that is free and awake. Otherwise it waits
+// without waking one.
+func TestPlaceRun_WhilePaused(t *testing.T) {
+	ctx := context.Background()
+	runs := runRows{"wf-1": core.Paused()}
+	place := func(members ...core.MachinePoolMemberRow) (PlaceRunOutput, []string) {
+		t.Helper()
+		s, waker := newFakeRunStore(members...), &recordingWaker{}
+		out, err := NewRunPlacer(s, s, s).WithQueue(&fakeQueue{}).WithWaker(waker).WithRuns(runs).PlaceRun(ctx, poolRequest(""))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out, waker.woke
+	}
+	if out, _ := place(memberRow("a", "connected", 0)); out.DaemonID != "id-a" {
+		t.Fatalf("got %+v, want the free member", out)
+	}
+	out, woke := place(memberRow("a", "suspended", 0))
+	if !out.Waiting || !out.Paused || len(woke) != 0 {
+		t.Fatalf("got %+v, woke %v; want a paused wait and no wake", out, woke)
+	}
+	runs["wf-1"] = core.Active()
+	if out, woke = place(memberRow("a", "suspended", 0)); !out.Waiting || out.Paused || len(woke) != 1 {
+		t.Fatalf("resumed: got %+v, woke %v; want the member woken", out, woke)
+	}
+}
+
+// A paused run holds no slot back from a run behind it: its place stops
+// counting once it stops asking, and is not taken again while it is paused.
+func TestPlaceRun_APausedWaiterLetsALaterRunPass(t *testing.T) {
+	ctx := context.Background()
+	s, q, now := newFakeRunStore(memberRow("a", "connected", 2)), &fakeQueue{}, t0
+	runs := runRows{"wf-1": core.Active(), "wf-2": core.Active()}
+	placer := NewRunPlacer(s, s, s).WithQueue(q).WithRuns(runs).WithClock(func() time.Time { return now })
+	later := poolRequest("")
+	later.WorkflowID, later.ChatID = "wf-2", "chat-2"
+	ask := func(req RunRequest) PlaceRunOutput {
+		t.Helper()
+		out, err := placer.PlaceRun(ctx, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if out := ask(poolRequest("")); !out.Waiting || out.Paused || !q.has(RunWaiterKey("wf-1", "")) {
+		t.Fatalf("got %+v, want a wait in the queue", out)
+	}
+	runs["wf-1"] = core.Paused()
+	for range 4 {
+		now = now.Add(5 * time.Minute)
+		if out := ask(poolRequest("")); !out.Paused {
+			t.Fatalf("got %+v, want a paused wait", out)
+		}
+		if out := ask(later); !out.Waiting {
+			t.Fatalf("got %+v, want the later run to wait: no slot is free", out)
+		}
+	}
+	s.members[0] = memberRow("a", "connected", 1)
+	if out := ask(later); out.DaemonID != "id-a" {
+		t.Fatalf("got %+v, want the slot for the run that can work", out)
+	}
+}
+
+// A chat is given no member, and none is woken, for a project its owner
+// doesn't own.
+func TestPlaceRunActivity_ChatOfTwoPeople(t *testing.T) {
+	chats := fakeChats{"chat-1": {ID: "chat-1", UserID: "u", ProjectID: "proj"}}
+	store := newFakeRunStore(memberRow("a", "connected", 0))
+	act := PlaceRunActivity{Chats: chats, Projects: ownProjects("u-other"), Placer: NewRunPlacer(store, store, store)}
+
+	out, err := act.Execute(context.Background(), PlaceRunInput{ChatID: "chat-1", WorkflowID: "wf-1", Pool: "cicd"})
+
+	if err != nil || out.DaemonID != "" || out.Waiting {
+		t.Fatalf("got %+v %v, want no member and no wait", out, err)
+	}
 }

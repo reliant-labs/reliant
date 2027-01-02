@@ -4,10 +4,11 @@ package runtime
 import (
 	"time"
 
-	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/workflow/model"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
+
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/workflow/model"
 )
 
 // ── Waking the machine when a run resumes ───────────────────────────────
@@ -44,6 +45,11 @@ import (
 // machineResumeWakeChangeID gates the wake for histories recorded before it:
 // replaying one must not schedule a MachineResumeWake it never ran.
 const machineResumeWakeChangeID = "wake-machine-on-run-resume"
+
+// firstWakeAfterPauseChangeID is recorded by a run whose first machine step
+// follows its start within machineResumeWakeAfter and wakes the machine all the
+// same, because the run was paused for its whole wait for it (neverUp).
+const firstWakeAfterPauseChangeID = "wake-machine-after-paused-start"
 
 // machineResumeWakeAfter is the quiet stretch after which a machine step
 // first checks that the machine is awake. Short enough to catch any idle
@@ -93,6 +99,9 @@ type machineWakeTarget struct {
 	// preflight, for the root). Zero for a member the run has not used yet:
 	// its first step checks it, since nothing proves it awake.
 	lastMachineStep time.Time
+	// neverUp: the run started without this machine, paused for its whole wait
+	// for it. Its first step there wakes it however soon it comes.
+	neverUp bool
 	// inflight is the wake in progress, which every other thread that needs
 	// the machine meanwhile waits on instead of starting its own.
 	inflight workflow.Future
@@ -173,7 +182,11 @@ func (w *machineResumeWaker) beforeMachineStep(callerCtx, actCtx workflow.Contex
 		return
 	}
 	if workflow.Now(callerCtx).Sub(t.lastMachineStep) < machineResumeWakeAfter {
-		return
+		// A run has neverUp without the marker when a newer worker answered
+		// its check and an older one then took this step: no wake, as recorded.
+		if !t.neverUp || workflow.GetVersion(callerCtx, firstWakeAfterPauseChangeID, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
+			return
+		}
 	}
 	if workflow.GetVersion(callerCtx, machineResumeWakeChangeID, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
 		return
@@ -182,6 +195,7 @@ func (w *machineResumeWaker) beforeMachineStep(callerCtx, actCtx workflow.Contex
 	t.inflight = future
 	defer func() {
 		t.inflight = nil
+		t.neverUp = false
 		t.lastMachineStep = workflow.Now(callerCtx)
 		settable.Set(nil, nil)
 	}()
