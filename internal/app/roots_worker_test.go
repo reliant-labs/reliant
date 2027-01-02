@@ -58,6 +58,9 @@ func TestWorkerStopsTakingWorkFirst(t *testing.T) {
 		// The deleted-project purge (internal/db/project_schedule.go).
 		"project_purge",
 		"project_app_deletions",
+		// Who can open each app's project (internal/appaudience): what a pass
+		// leaves stays due for the next worker's.
+		"app_audiences",
 		"account_recorder",
 		"streaming_hub",
 		"temporal_client",

@@ -22,6 +22,7 @@ import (
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
 	"github.com/reliant-labs/reliant/internal/agentruns"
+	"github.com/reliant-labs/reliant/internal/appaudience"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/automationcred"
@@ -2283,6 +2284,68 @@ func (p *ProjectAppDeletions) Run(ctx context.Context) error {
 		})
 		if err != nil && ctx.Err() == nil {
 			logging.WarnContext(ctx, "project app deletions: the pass failed; the next pass retries", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+		}
+	}
+}
+
+// Who can open each hosted app's project, as the control plane keeps it
+// (internal/appaudience): database triggers mark an app due at every change,
+// and this sends it. Until then the control plane decides from the old copy,
+// so a pass is frequent.
+const (
+	// appAudienceInterval is how often a pass runs.
+	appAudienceInterval = 5 * time.Second
+	// appAudienceBatch bounds the apps a pass sends.
+	appAudienceBatch = 200
+	// appAudienceReportInterval is how often the unsent changes are logged:
+	// an alert reads the line, and treats an hour without one as a stopped
+	// sender.
+	appAudienceReportInterval = 10 * time.Minute
+)
+
+// AppAudiences sends the due apps every appAudienceInterval, until its context
+// ends.
+type AppAudiences struct {
+	audiences appaudience.Service
+}
+
+// AppAudiencesDeps is the sender.
+type AppAudiencesDeps struct {
+	Audiences appaudience.Service
+}
+
+// NewAppAudiences builds the send loop.
+//
+//forge:root-only worker
+func NewAppAudiences(d AppAudiencesDeps) (*AppAudiences, error) {
+	return &AppAudiences{audiences: d.Audiences}, nil
+}
+
+// Run runs a pass, then one every appAudienceInterval, until ctx ends. Each app
+// is claimed before its call, so replicas do not send one app at once.
+func (a *AppAudiences) Run(ctx context.Context) error {
+	ticker := time.NewTicker(appAudienceInterval)
+	defer ticker.Stop()
+	var reported time.Time
+	for {
+		err := observe.RunRoot(ctx, "worker.app_audience", func(ctx context.Context) error {
+			// Reported first, so a slow pass never holds the line back.
+			var reportErr error
+			if time.Since(reported) >= appAudienceReportInterval {
+				if reportErr = a.audiences.ReportBacklog(ctx); reportErr == nil {
+					reported = time.Now()
+				}
+			}
+			_, err := a.audiences.Converge(ctx, appAudienceBatch)
+			return errors.Join(reportErr, err)
+		})
+		if err != nil && ctx.Err() == nil {
+			logging.WarnContext(ctx, "app audience: the pass failed; the next pass retries", "error", err)
 		}
 		select {
 		case <-ctx.Done():

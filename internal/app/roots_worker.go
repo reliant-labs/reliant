@@ -107,9 +107,12 @@ type Worker struct {
 	// ProjectAppDeletions retries the hosted-app deletions of deleted
 	// projects the control plane did not answer.
 	ProjectAppDeletions *ProjectAppDeletions
-	Recorder            *AccountRecorder
-	Streaming           *StreamingHub
-	Temporal            *TemporalClient
+	// AppAudiences tells the control plane who can open each hosted app's
+	// project.
+	AppAudiences *AppAudiences
+	Recorder     *AccountRecorder
+	Streaming    *StreamingHub
+	Temporal     *TemporalClient
 	// Updates publishes the user and chat updates the services commit; it
 	// has no lifecycle, and orders the hubs after the Temporal client. NATS
 	// starts before the client, which publishes stop nudges on it

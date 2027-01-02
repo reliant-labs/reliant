@@ -33,7 +33,7 @@ import { worktreeServiceKeys } from "@/hooks/worktree-service-hooks_gen";
 import { logger } from "@/lib/logger";
 import { toast } from "@/lib/toast-manager";
 import type { ProjectCatalogRow } from "@/services/projects/catalog";
-import { MERGE_RESTORE_DAYS, machinesOf, mergeMoveLines } from "@/services/projects/projectMerge";
+import { MERGE_RESTORE_DAYS, listOf, machinesOf, mergeMoveLines } from "@/services/projects/projectMerge";
 import { useProjectStore } from "@/store/projectStore";
 
 /** Mounted while open: the parent renders it for one chosen pair and unmounts it to close. */
@@ -73,6 +73,8 @@ export function MergeProjectsDialog({ source, target, onClose }: MergeProjectsDi
   const blockers = preview?.blockers ?? [];
   const blocked = blockers.length > 0;
   const lines = mergeMoveLines(preview?.counts, target.name);
+  // The apps the source owns become the target's; the counts don't name them.
+  const apps = source.apps.filter((app) => app.owns).map((app) => app.name);
 
   async function handleMerge() {
     if (!preview || blocked) return;
@@ -174,8 +176,14 @@ export function MergeProjectsDialog({ source, target, onClose }: MergeProjectsDi
                     </li>
                   ))}
                 </ul>
-              ) : (
+              ) : apps.length === 0 ? (
                 <p className="text-ui text-muted-foreground">Nothing: {source.name} has no chats, workspaces or checkouts.</p>
+              ) : null}
+              {apps.length > 0 && (
+                <p className="mt-1.5 text-ui text-muted-foreground text-pretty" data-testid="merge-projects-apps">
+                  {apps.length === 1 ? "Its app" : "Its apps"} {listOf(apps)} {apps.length === 1 ? "moves" : "move"} too. Project
+                  sharing doesn’t limit who sees {apps.length === 1 ? "this app" : "these apps"}.
+                </p>
               )}
             </section>
 

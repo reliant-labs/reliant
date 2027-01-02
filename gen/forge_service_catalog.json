@@ -693,6 +693,8 @@
         "AccountRecorder",
         "AccountUsagePoller",
         "AgentRuns",
+        "AppAudiences",
+        "Appaudience",
         "ChangeController",
         "ChatUpdateHub",
         "Chatprlinks",
@@ -102368,6 +102370,55 @@
       "implementation_candidates": []
     },
     {
+      "id": "AppAudiences",
+      "name": "AppAudiences",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/app.AppAudiences",
+      "source": {
+        "path": "internal/app/providers_worker.go",
+        "symbol": "NewAppAudiences"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "Appaudience",
+      "name": "Appaudience",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/appaudience.Service",
+      "source": {
+        "path": "internal/appaudience/contract.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/appaudience.MockService",
+          "source": {
+            "path": "internal/appaudience/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/appaudience.forgeMiddlewareService",
+          "source": {
+            "path": "internal/appaudience/middleware_gen.go",
+            "symbol": "forgeMiddlewareService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/appaudience.service",
+          "source": {
+            "path": "internal/appaudience/service.go",
+            "symbol": "service"
+          },
+          "methods": []
+        }
+      ]
+    },
+    {
       "id": "Approval",
       "name": "Approval",
       "kind": "component",
@@ -106111,6 +106162,45 @@
       ],
       "providers": [
         "UpdatePublisher"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "AppAudiences",
+      "field": "Audiences",
+      "interface": "github.com/reliant-labs/reliant/internal/appaudience.Service",
+      "methods": [],
+      "candidates": [
+        "Appaudience"
+      ],
+      "providers": [
+        "Appaudience"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Appaudience",
+      "field": "ControlPlane",
+      "interface": "github.com/reliant-labs/reliant/internal/appaudience.ControlPlane",
+      "methods": [],
+      "candidates": [
+        "CallerControlPlane",
+        "ControlPlaneAccounts",
+        "InternalControlPlane"
+      ],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Appaudience",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -115098,6 +115188,14 @@
       "component": "Account.Purger",
       "source": {
         "path": "internal/handlers/account/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Appaudience.ControlPlane",
+      "source": {
+        "path": "internal/appaudience/contract.go",
         "symbol": "New"
       }
     },

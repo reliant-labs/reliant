@@ -328,10 +328,11 @@ var shareGuard = struct {
 	shareRPCs []string
 }{
 	visibilityWriters: map[string]string{
-		"internal/store/share_event_repo_ext.go": "ApplyShareChange, the one writer, and the shared lists' read predicates",
-		"internal/store/gtm_workflow_links.go":   "ListGTMWorkflowDrafts' read predicate; it writes nothing",
-		"internal/store/chat_repo_ext.go":        "moveChatToProjectSQL stores a following chat private as it moves; it never shares",
-		"internal/viewertest/viewertest.go":      "the viewer-matrix fixture seeds a shared row; imported by _test.go files only",
+		"internal/store/share_event_repo_ext.go":  "ApplyShareChange, the one writer, and the shared lists' read predicates",
+		"internal/store/gtm_workflow_links.go":    "ListGTMWorkflowDrafts' read predicate; it writes nothing",
+		"internal/store/app_audience_repo_ext.go": "ReadAppAudience' read of whether a project is shared, to tell the control plane; it writes nothing",
+		"internal/store/chat_repo_ext.go":         "moveChatToProjectSQL stores a following chat private as it moves; it never shares",
+		"internal/viewertest/viewertest.go":       "the viewer-matrix fixture seeds a shared row; imported by _test.go files only",
 		// control-plane docs/design/org-project-move.md §1.2, D7.
 		"internal/store/project_org_move_repo_ext.go": "MoveProjectOrg clears every share of a project moving to another org, with a share_events row (moved) each; it never shares",
 		// ProjectGroupService: project_groups.visibility is who sees the GROUP.

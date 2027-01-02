@@ -158,10 +158,11 @@ var projectMergeColumns = []projectMergeColumn{
 	{
 		table: "project_hosted_apps", column: "project_id", policy: projectMergeMove,
 		why: "The apps the source owns are the target's: a link is one per app (org, name), so none collides, " +
-			"and the merged projects share their org.",
+			"and the merged projects share their org. The person merging chose the target for them.",
 		// A merge is a person moving the app: a restore no longer takes it back.
-		steps: []string{`UPDATE project_hosted_apps SET project_id = ?1, kept_from_project_id = NULL,
-			kept_from_linked_by = NULL, kept_from_created_project = NULL, updated_at = NOW() WHERE project_id = ?0`},
+		steps: []string{`UPDATE project_hosted_apps SET project_id = ?1, linked_by = '` + AppLinkedByPerson + `',
+			kept_from_project_id = NULL, kept_from_linked_by = NULL, kept_from_created_project = NULL,
+			updated_at = NOW() WHERE project_id = ?0`},
 		other: true,
 	},
 	{
