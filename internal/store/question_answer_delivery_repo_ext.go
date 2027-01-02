@@ -13,8 +13,10 @@ import (
 
 // An on_answer: continue question's answer is a message to its chat that is
 // owed from the moment it is recorded until the chat accepts it
-// (questions.answer_delivery_due_at). These are the debt's writes; the
-// question handler sends the message (internal/handlers/question/node_answer.go).
+// (questions.answer_delivery_due_at). An answer a run waits for is owed the same
+// way until the run is sent it. These are the debt's writes; the question
+// handler sends the message (internal/handlers/question/node_answer.go) and the
+// signal (waiting_answer.go).
 //
 // resolved_at names the answer a debt is for: a refused answer is forgotten and
 // another may be recorded on the same question, so every write here says which
@@ -25,6 +27,10 @@ import (
 const (
 	answerDeliveryRetryMin = time.Minute
 	answerDeliveryRetryMax = time.Hour
+	// waitingAnswerRetryMax is the longest wait for an answer a run waits for:
+	// short, because a person may continue a run that had ended and the run
+	// then waits for the answer again.
+	waitingAnswerRetryMax = 5 * time.Minute
 )
 
 // DueAnswer is one recorded answer still to be sent.
@@ -158,13 +164,19 @@ func GetOwedAnswer(ctx context.Context, db orm.Context, id string) (*DueAnswer, 
 // first, and moves each one's next attempt on, in one statement: of two
 // replicas sweeping at once each answer is taken by one, and one whose attempt
 // dies is due again without anything releasing it.
+//
+// Of a held chat (chat_holds), an answer a run waits for is taken only if it was
+// saved before the hold began: nothing is answered in a held chat, and an answer
+// that slipped in beside the hold is not sent. One sent as a message (async) is
+// refused by the send itself.
 const claimDueAnswerDeliveriesSQL = `
 UPDATE questions SET answer_delivery_due_at = ?0::timestamptz
-    + LEAST(GREATEST(?0::timestamptz - resolved_at, make_interval(secs => ?1)), make_interval(secs => ?2))
+    + LEAST(GREATEST(?0::timestamptz - resolved_at, make_interval(secs => ?1)), make_interval(secs => CASE WHEN async THEN ?2 ELSE ?4 END))
 WHERE id IN (
-    SELECT id FROM questions
-    WHERE answer_delivery_due_at IS NOT NULL AND answer_delivery_due_at <= ?0::timestamptz
-    ORDER BY answer_delivery_due_at
+    SELECT q.id FROM questions q
+    WHERE q.answer_delivery_due_at IS NOT NULL AND q.answer_delivery_due_at <= ?0::timestamptz
+      AND (q.async OR NOT EXISTS (SELECT 1 FROM chat_holds h WHERE h.chat_id = q.chat_id AND h.created_at <= q.resolved_at))
+    ORDER BY q.answer_delivery_due_at
     LIMIT ?3
     FOR UPDATE SKIP LOCKED)
 RETURNING id, COALESCE(answer_delivery_by_person, false) AS by_person, resolved_at AS recorded_at, answer_delivery_after_run AS after_run`
@@ -173,7 +185,7 @@ RETURNING id, COALESCE(answer_delivery_by_person, false) AS by_person, resolved_
 func ClaimDueAnswerDeliveries(ctx context.Context, db orm.Context, now time.Time, limit int) ([]DueAnswer, error) {
 	var due []DueAnswer
 	if err := db.Bun().NewRaw(claimDueAnswerDeliveriesSQL, now,
-		answerDeliveryRetryMin.Seconds(), answerDeliveryRetryMax.Seconds(), limit).Scan(ctx, &due); err != nil {
+		answerDeliveryRetryMin.Seconds(), answerDeliveryRetryMax.Seconds(), limit, waitingAnswerRetryMax.Seconds()).Scan(ctx, &due); err != nil {
 		return nil, fmt.Errorf("failed to claim the answers due to be sent: %w", err)
 	}
 	return due, nil
