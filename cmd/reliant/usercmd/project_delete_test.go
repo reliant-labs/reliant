@@ -52,6 +52,10 @@ func (f *fakeDeleteClient) ListProjects(context.Context, *connect.Request[relian
 	return connect.NewResponse(&reliantv1.ListProjectsResponse{Projects: f.projects}), nil
 }
 
+func (f *fakeDeleteClient) ListProjectDaemons(context.Context, *connect.Request[reliantv1.ListProjectDaemonsRequest]) (*connect.Response[reliantv1.ListProjectDaemonsResponse], error) {
+	return connect.NewResponse(&reliantv1.ListProjectDaemonsResponse{}), nil
+}
+
 func (f *fakeDeleteClient) DeleteProject(_ context.Context, req *connect.Request[reliantv1.DeleteProjectRequest]) (*connect.Response[reliantv1.DeleteProjectResponse], error) {
 	if f.deleteErr != nil {
 		return nil, f.deleteErr
