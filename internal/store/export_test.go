@@ -17,6 +17,7 @@ const (
 	ListMemberAgentMessagesSQL              = listMemberAgentMessagesSQL
 	MemberVisibleMessage                    = memberVisibleMessage
 	ListBackgroundedProcessToolCallsSQL     = listBackgroundedProcessToolCallsSQL
+	ListSpawnChildrenForThreadSQL           = listSpawnChildrenForThreadSQL
 	MemoryRecentMessagesSQL                 = memoryRecentMessages + ` SELECT id FROM recent`
 	MemoryTouchedMessages                   = memoryTouchedMessages
 	ChatHeldAttachmentsSQL                  = chatHeldAttachmentsSQL
