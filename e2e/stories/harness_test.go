@@ -271,6 +271,13 @@ type harnessConfig struct {
 	mcpBinder    toolexec.MCPContextBinder
 	toolsOptions []func(*tools.ToolsOptions)
 	daemonClient daemon.Client
+	interceptors []interceptor.WorkerInterceptor
+}
+
+// WithWorkerInterceptor adds an interceptor to the story's worker, for a story
+// that must hold one of its activities back.
+func WithWorkerInterceptor(i interceptor.WorkerInterceptor) HarnessOption {
+	return func(cfg *harnessConfig) { cfg.interceptors = append(cfg.interceptors, i) }
 }
 
 // WithDaemonClient swaps the daemon client the default in-process tool
@@ -431,7 +438,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		TriggerLauncher: triggerLauncher,
 		CatalogPins:     pins,
 		// Counts the story's progress for its waits (waitClock).
-		WorkflowInterceptors: []interceptor.WorkerInterceptor{&progressInterceptor{n: progress}},
+		WorkflowInterceptors: append([]interceptor.WorkerInterceptor{&progressInterceptor{n: progress}}, cfg.interceptors...),
 	})
 	require.NoError(t, err, "create story worker")
 	workerRun := make(chan error, 1)
