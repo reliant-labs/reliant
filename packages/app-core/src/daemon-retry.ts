@@ -4,6 +4,18 @@
  */
 export const DAEMON_ACTION_RETRY_MS = 120_000;
 
+/**
+ * The error reasons that mean the machine is on its way: starting, asleep,
+ * waking, or reconnecting.
+ */
+export const DAEMON_CONNECTING_REASONS = [
+  "daemon_starting",
+  "daemon_suspended",
+  "daemon_waking",
+  "daemon_not_connected",
+  "daemon_reconnecting",
+] as const;
+
 export interface RetryDaemonActionOptions<T> {
   action: () => Promise<T>;
   isRetryable: (error: unknown) => boolean;

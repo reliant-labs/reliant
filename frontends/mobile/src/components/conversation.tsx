@@ -1,9 +1,9 @@
 import type { JsonValue } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FAILED_SEND_PREFIX } from "@reliantlabs/sdk/client";
-import { isPersonMessage } from "@reliantlabs/app-core/transcript-message";
-import { createFoldKeys, liveFoldIndex } from "@reliantlabs/app-core/transcript-timeline";
+import { isLocalOnlyMessageId } from "@reliantlabs/sdk/client";
+import { withQuote } from "@reliantlabs/app-core/quote-reply";
+import { isFromAgent } from "@reliantlabs/app-core/transcript-message";
 import {
   useCallback,
   useEffect,
@@ -12,19 +12,13 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ComponentRef,
   type ReactNode,
 } from "react";
-import { FlatList, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { Keyboard, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { ApprovalService } from "../gen/reliant/v1/approval_pb";
-import { WaitService, WaitState, type Wait } from "../gen/reliant/v1/wait_pb";
-import {
-  ChatAccessLevel,
-  ChatActivity,
-  DisplayStyle,
-  MessageRole,
-  type Chat,
-} from "../gen/reliant/v1/chat_pb";
-import { activityLabel, chatRecency } from "../lib/agent-history";
+import { ChatAccessLevel, ChatActivity, type Chat } from "../gen/reliant/v1/chat_pb";
+import { activityLabel } from "../lib/agent-history";
 import { chats, openConversation, workflows } from "../lib/chats";
 import {
   eligibleWorkflowScalars,
@@ -38,41 +32,33 @@ import { modeInput, modelInputPath, modelOverride } from "../lib/composer-option
 import { runControl } from "../lib/run-controls";
 import { usePalette } from "../lib/theme";
 import { useLargeText } from "../lib/large-text";
-import { questionProjection } from "../lib/surfaced-question";
-import { transcriptRows } from "../lib/transcript-rows";
-import { activeSpawns, spawnProjection } from "../lib/spawn-activity";
+import { activeSpawns } from "../lib/spawn-activity";
 import { useAttachments } from "../lib/use-attachments";
+import type { OpenAgentThread } from "../lib/use-agent-threads";
 import { useDismissUnread } from "../lib/use-dismiss-unread";
+import { useTranscriptRows } from "../lib/use-transcript-rows";
 import { webBaseUrl } from "../lib/chat-web-origin";
 import { Action } from "./action";
-import { AgentMarkdown } from "./agent-markdown";
 import { AttachmentControls } from "./attachment-controls";
 import { ChatActions } from "./chat-actions";
-import { ChatRunningIndicator } from "./chat-running-indicator";
 import { ComposerOptions, type ModelSelection } from "./composer-options";
-import { MessageAttachment } from "./message-attachment";
 import { NativeIconButton } from "./native-icon";
-import { WorkActivityFold } from "./work-activity";
-import { ActiveSpawnRoster, SpawnActivityRow } from "./spawn-activity";
+import { ActiveSpawnRoster } from "./spawn-activity";
 import { QueuedMessages } from "./queued-messages";
+import { ReplyToPartSheet } from "./reply-to-part-sheet";
 import {
-  scrollToListEnd,
-  transcriptHorizontalPadding,
-  transcriptMaxWidth,
-  useTranscriptViewport,
-} from "./use-transcript-viewport";
+  TranscriptList,
+  type TranscriptListHandle,
+  type TranscriptNavigation,
+} from "./transcript-list";
 import { DockNote, ScrollDock } from "./scroll-dock";
 import { InputSurface } from "./text-field";
 
 const approvals = connectClient(ApprovalService);
-const waitService = connectClient(WaitService);
 
 type ContextUsageListener = (chatId: string, usage: { used: number; limit: number } | null) => void;
 
-export type TranscriptNavigation = {
-  canJumpToBottom: boolean;
-  jumpToBottom: () => void;
-};
+export type { TranscriptNavigation };
 type NavigationListener = (chatId: string, navigation: TranscriptNavigation | null) => void;
 
 export function Conversation({
@@ -86,6 +72,8 @@ export function Conversation({
   onSessionChange,
   onTranscriptNavigationChange,
   transcriptJumpControls,
+  onBranch,
+  onOpenThread,
 }: {
   chat: Chat;
   review?: { focus: ReviewFocus };
@@ -98,6 +86,8 @@ export function Conversation({
   onSessionChange?: (chatId: string, session: ReturnType<typeof openConversation> | null) => void;
   onTranscriptNavigationChange?: NavigationListener;
   transcriptJumpControls?: ReactNode;
+  onBranch?: (chatId: string, messageId: string) => void;
+  onOpenThread?: OpenAgentThread;
 }) {
   const chatId = chat.id;
   const [session, setSession] = useState<ReturnType<typeof openConversation>>();
@@ -133,6 +123,8 @@ export function Conversation({
       onContextUsage={onContextUsage}
       onTranscriptNavigationChange={onTranscriptNavigationChange}
       transcriptJumpControls={transcriptJumpControls}
+      onBranch={onBranch}
+      onOpenThread={onOpenThread}
     />
   ) : null;
 }
@@ -148,6 +140,8 @@ function Transcript({
   onContextUsage,
   onTranscriptNavigationChange,
   transcriptJumpControls,
+  onBranch,
+  onOpenThread,
 }: {
   session: ReturnType<typeof openConversation>;
   chat: Chat;
@@ -159,6 +153,8 @@ function Transcript({
   onContextUsage?: ContextUsageListener;
   onTranscriptNavigationChange?: NavigationListener;
   transcriptJumpControls?: ReactNode;
+  onBranch?: (chatId: string, messageId: string) => void;
+  onOpenThread?: OpenAgentThread;
 }) {
   const colors = usePalette();
   const largeText = useLargeText();
@@ -168,28 +164,9 @@ function Transcript({
   const error = useSyncExternalStore(session.subscribe, session.getError);
   const [text, setText] = useState("");
   const [dockHeight, setDockHeight] = useState(0);
-  const list = useRef<FlatList<(typeof messages)[number]>>(null);
-  const followLatest = useRef(true);
-  const listSize = useRef<{ width: number; height: number }>(null);
-  const contentHeight = useRef(0);
-  const readingActivity = useRef(false);
-  const userScrolling = useRef(false);
-  const [canJumpToBottom, setCanJumpToBottom] = useState(false);
-  const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingJump = useRef<{ id: string; attempts: number } | null>(null);
-  const cancelJump = useCallback(() => {
-    if (retry.current) clearTimeout(retry.current);
-    retry.current = null;
-    pendingJump.current = null;
-  }, []);
-  useEffect(() => cancelJump, [cancelJump]);
-  const holdTranscript = useCallback(() => {
-    // Opening a fold, and then loading its tool details, should grow below
-    // the tapped line rather than making the composer pull the list to its end.
-    readingActivity.current = true;
-    followLatest.current = false;
-    setCanJumpToBottom(true);
-  }, []);
+  const composer = useRef<ComponentRef<typeof TextInput>>(null);
+  const [replyTo, setReplyTo] = useState<{ open: boolean; text: string }>();
+  const list = useRef<TranscriptListHandle>(null);
   const [model, setModel] = useState<(ModelSelection & { workflow: string }) | null>(null);
   const [options, setOptions] = useState<{
     workflow: string;
@@ -268,6 +245,7 @@ function Transcript({
     refetchOnWindowFocus: "always",
   });
   const control = runControl(current);
+  const runPaused = control === "resume";
   const activity = current.activity;
   const running = activity === ChatActivity.RUNNING;
   const runLabel = running ? "Thinking" : activityLabel[activity];
@@ -402,205 +380,30 @@ function Transcript({
     chat.id,
     active && canInspectToolBodies && !!current.unread && !state.syncPending,
   );
-  // Fold keys outlive each rebuild, so an older page does not remount a fold.
-  const [foldKeys] = useState(createFoldKeys);
-  const viewer = !!current.viewerAccess;
-  const timeline = useMemo(
-    () => transcriptRows(state, { ownerDetails: canInspectToolBodies, viewer, foldKeys }),
-    [state, canInspectToolBodies, viewer, foldKeys],
-  );
-  const projectQuestion = useMemo(
-    () => (canInspectToolBodies ? questionProjection(state) : undefined),
-    [state, canInspectToolBodies],
-  );
-  // A bounded, chat-scoped snapshot; absence from a page is never evidence of
-  // absence. The SDK does not expose the waits refetch event, so do not claim
-  // an open snapshot is still live or poll in the background.
-  const canReadWaitDetails =
-    canInspectToolBodies &&
-    !!meta.data &&
-    current.accessLevel === undefined &&
-    state.chatId === chat.id;
-  const waitSnapshot = useQuery({
-    queryKey: ["chat-waits-snapshot", chat.id],
-    enabled: canReadWaitDetails && !!chat.id && timeline.some((row) => row.surfacedWait),
-    queryFn: ({ signal }) => waitService.listWaits({ chatId: chat.id, pageSize: 100 }, { signal }),
-    refetchOnWindowFocus: "always",
+  const messages = useTranscriptRows(state, current, {
+    ownerDetails: canInspectToolBodies,
+    // A bounded snapshot of the chat's waits is the owner's to read.
+    waits: canInspectToolBodies && !!meta.data && current.accessLevel === undefined,
+    runPaused,
   });
-  const waitsByCall = useMemo(() => {
-    const index = new Map<string, Wait | null>();
-    if (!canReadWaitDetails || waitSnapshot.isError) return index;
-    for (const wait of waitSnapshot.data?.waits ?? []) {
-      if (wait.chatId !== chat.id || !wait.toolCallId) continue;
-      index.set(wait.toolCallId, index.has(wait.toolCallId) ? null : wait);
-    }
-    return index;
-  }, [canReadWaitDetails, chat.id, waitSnapshot.data, waitSnapshot.isError]);
   const fetchBodies = useCallback(
     (ids: string[], options?: { signal?: AbortSignal }) =>
       session.fetchContentBlockBodies(ids, options),
     [session],
   );
-  const {
-    chatId: stateChatId,
-    messages: stateMessages,
-    streaming,
-    threads,
-    toolCalls,
-    workflowStatus,
-  } = state;
-  const projectSpawn = useMemo(
-    () =>
-      canInspectToolBodies
-        ? spawnProjection({
-            chatId: stateChatId,
-            messages: stateMessages,
-            streaming,
-            threads,
-            toolCalls,
-            workflowStatus,
-          })
-        : undefined,
-    [
-      canInspectToolBodies,
-      stateChatId,
-      stateMessages,
-      streaming,
-      threads,
-      toolCalls,
-      workflowStatus,
-    ],
-  );
+  const { threads, workflowStatus } = state;
   const roster = useMemo(
     () =>
-      canInspectToolBodies ? activeSpawns({ chatId: stateChatId, threads, workflowStatus }) : [],
-    [canInspectToolBodies, stateChatId, threads, workflowStatus],
-  );
-  const messages = useMemo(() => {
-    return timeline.flatMap((message) => {
-      const { work } = message;
-      const prompt =
-        message.surfaced === "machine"
-          ? current.noMachine
-            ? "The agent needs a machine. Connect one in the web app."
-            : "The agent asked for a machine."
-          : message.surfaced === "automation"
-            ? "Automation drafted. Review and create it in the web app."
-            : undefined;
-      const spawn = projectSpawn?.(message);
-      const question = projectQuestion?.(message);
-      const waitCall = message.surfacedWait ? message.contentBlocks[0]?.toolCallId : undefined;
-      const storedWait = waitCall ? waitsByCall.get(waitCall) : undefined;
-      const wait = message.surfacedWait
-        ? {
-            title: storedWait?.title || "Wait",
-            status: storedWait
-              ? storedWait.state === WaitState.CANCELLED
-                ? "Cancelled"
-                : storedWait.state === WaitState.DELIVERED
-                  ? "Result delivered"
-                  : storedWait.state === WaitState.RESOLVED
-                    ? "Resolved"
-                    : storedWait.state === WaitState.OPEN
-                      ? "Registered"
-                      : "Status unknown"
-              : "Status unknown",
-          }
-        : undefined;
-      const { body } = message;
-      const unconfirmed = message.id.startsWith(FAILED_SEND_PREFIX);
-      if (
-        !body &&
-        message.attachments.length === 0 &&
-        !unconfirmed &&
-        !work &&
-        !spawn &&
-        !question &&
-        !wait &&
-        !prompt
-      )
-        return [];
-      return [
-        {
-          ...message,
-          unconfirmed,
-          spawn,
-          question,
-          wait,
-          prompt,
-        },
-      ];
-    });
-  }, [timeline, projectSpawn, projectQuestion, waitsByCall, current.noMachine]);
-
-  const messagesRef = useRef(messages);
-  useEffect(() => {
-    messagesRef.current = messages;
-  }, [messages]);
-  const restoreIndex = useCallback(
-    (id: string) => {
-      const index = messagesRef.current.findIndex((message) => message.id === id);
-      if (index < 0) return;
-      cancelJump();
-      pendingJump.current = { id, attempts: 0 };
-      list.current?.scrollToIndex({ index, animated: false, viewPosition: 0 });
-    },
-    [cancelJump],
-  );
-  const cancelIndexRecovery = useCallback(
-    (id: string) => {
-      if (pendingJump.current?.id === id) cancelJump();
-    },
-    [cancelJump],
-  );
-  const { cancelResize, onLayout, onScroll, onContentSizeChange, CellRendererComponent } =
-    useTranscriptViewport(
-      list,
-      followLatest,
-      restoreIndex,
-      cancelIndexRecovery,
-      preservePositionOnResize,
-    );
-  const updateScrollPosition = (nativeEvent: Parameters<typeof onScroll>[0], user: boolean) => {
-    if (onScroll(nativeEvent)) return;
-    if (readingActivity.current || (preservePositionOnResize && !user)) return;
-    const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
-    // The keyboard moved the end, not the person.
-    const resized =
-      listSize.current && Math.abs(listSize.current.height - layoutMeasurement.height) > 1;
-    if (!user && resized) return;
-    const atBottom = contentSize.height - layoutMeasurement.height - contentOffset.y < 72;
-    followLatest.current = atBottom;
-    setCanJumpToBottom(!atBottom);
-  };
-  const hasMessages = messages.length > 0;
-  const jumpToBottom = useCallback(() => {
-    cancelJump();
-    cancelResize();
-    userScrolling.current = false;
-    readingActivity.current = false;
-    followLatest.current = true;
-    setCanJumpToBottom(false);
-    scrollToListEnd(list.current, true);
-  }, [cancelJump, cancelResize]);
-  useEffect(() => {
-    onTranscriptNavigationChange?.(chat.id, hasMessages ? { canJumpToBottom, jumpToBottom } : null);
-  }, [chat.id, onTranscriptNavigationChange, canJumpToBottom, hasMessages, jumpToBottom]);
-  useEffect(
-    () => () => onTranscriptNavigationChange?.(chat.id, null),
-    [chat.id, onTranscriptNavigationChange],
+      canInspectToolBodies
+        ? activeSpawns({ chatId: chat.id, threads, workflowStatus }, runPaused)
+        : [],
+    [canInspectToolBodies, chat.id, threads, workflowStatus, runPaused],
   );
 
   async function send() {
     if (!canSend || sendInFlight.current || runInFlight.current) return;
     if (!pendingSend.current && !canConfigure && (activeModel || activeOptions)) return;
-    cancelJump();
-    cancelResize();
-    userScrolling.current = false;
-    setCanJumpToBottom(false);
-    readingActivity.current = false;
-    followLatest.current = true;
-    scrollToListEnd(list.current, false);
+    list.current?.followLatest();
     const body = text.trim();
     const ids = uploads.attachmentIds;
     const scalarDraft = scalarRef.current.token === scalarToken ? scalarRef.current.values : {};
@@ -664,9 +467,31 @@ function Transcript({
     }
   }
 
-  const liveIndex = liveFoldIndex(messages, running, (message) => !!message.work);
-  const liveWorkId = messages[liveIndex]?.work?.id;
-  const showRunLabel = activity !== ChatActivity.ERROR && !liveWorkId;
+  function addQuote(markdown: string) {
+    pendingSend.current = null;
+    setText(withQuote(text, markdown));
+  }
+  function focusComposer() {
+    composer.current?.focus();
+    composer.current?.setSelection?.(text.length, text.length);
+  }
+
+  // Streaming is keyed by thread, so compare the messages themselves.
+  const liveIds = useMemo(
+    () => new Set(Object.values(state.streaming).map(({ id }) => id)),
+    [state.streaming],
+  );
+  // Only its owner can branch a chat, from a message the server holds.
+  const canBranch = canConfigure && !current.generalChat;
+  const savedIds = useMemo(
+    () =>
+      new Set(
+        state.messages.flatMap(({ id }) =>
+          isLocalOnlyMessageId(id) || liveIds.has(id) ? [] : [id],
+        ),
+      ),
+    [state.messages, liveIds],
+  );
   if (accessLost) {
     return (
       <View style={styles.conversation}>
@@ -697,196 +522,57 @@ function Transcript({
           ) : null}
         </View>
       ) : null}
-      <FlatList
+      <TranscriptList
         ref={list}
-        data={messages}
-        ListHeaderComponent={
-          state.pagination?.hasMore ? (
-            <Action
-              label="Load older messages"
-              colors={colors}
-              onPress={() => {
-                holdTranscript();
-                void session.loadOlder().catch(() => undefined);
-              }}
-            />
-          ) : undefined
+        id={chat.id}
+        rows={messages}
+        chat={current}
+        running={running}
+        runLabel={activity === ChatActivity.ERROR ? undefined : runLabel}
+        active={active}
+        preservePositionOnResize={preservePositionOnResize}
+        bottomInset={dockHeight}
+        fetchBodies={canInspectToolBodies ? fetchBodies : undefined}
+        older={
+          state.pagination?.hasMore
+            ? { load: () => void session.loadOlder().catch(() => undefined) }
+            : undefined
         }
-        ListFooterComponent={
-          runLabel && showRunLabel ? (
-            <ChatRunningIndicator label={runLabel} live={running && active} />
-          ) : undefined
-        }
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={[styles.transcript, { paddingBottom: 16 + dockHeight }]}
-        scrollIndicatorInsets={{ bottom: dockHeight }}
-        keyboardShouldPersistTaps="handled"
-        // Lets onLayout scroll to an end that is real only once the keyboard is up.
-        scrollToOverflowEnabled
-        maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
-        CellRendererComponent={CellRendererComponent}
-        onLayout={(event) => {
-          const { width, height } = event.nativeEvent.layout;
-          const last = listSize.current;
-          listSize.current = { width, height };
-          onLayout(event);
-          // The keyboard shortens the list without scrolling it. The native view
-          // is still sliding to this height, so its own idea of the end is the
-          // old one. A new width also rewraps the rows, and the viewport follows
-          // that itself.
-          if (followLatest.current && last?.width === width && last.height !== height)
-            list.current?.scrollToOffset({
-              offset: Math.max(0, contentHeight.current - height),
-              animated: true,
-            });
-        }}
-        onScrollBeginDrag={() => {
-          cancelJump();
-          cancelResize();
-          readingActivity.current = false;
-          userScrolling.current = true;
-          followLatest.current = false;
-        }}
-        onScrollEndDrag={({ nativeEvent }) => {
-          if (userScrolling.current) updateScrollPosition(nativeEvent, true);
-          if (Math.abs(nativeEvent.velocity?.y ?? 0) < 0.01) userScrolling.current = false;
-        }}
-        onMomentumScrollEnd={({ nativeEvent }) => {
-          if (userScrolling.current) updateScrollPosition(nativeEvent, true);
-          userScrolling.current = false;
-        }}
-        // Resize, insertion, and programmatic jumps emit scroll events too.
-        // Only an actual gesture should resume iOS live-follow.
-        onScroll={({ nativeEvent }) => updateScrollPosition(nativeEvent, userScrolling.current)}
-        onScrollToIndexFailed={({ index, averageItemLength }) => {
-          const pending = pendingJump.current;
-          if (!pending || pending.attempts >= 5) {
-            cancelJump();
-            return;
-          }
-          pending.attempts++;
-          // Jump near the unmeasured row, let the list render there, then retry.
-          list.current?.scrollToOffset({
-            offset: Math.max(0, averageItemLength * index),
-            animated: false,
-          });
-          if (retry.current) clearTimeout(retry.current);
-          retry.current = setTimeout(() => {
-            retry.current = null;
-            if (pendingJump.current !== pending) return;
-            const nextIndex = messagesRef.current.findIndex((message) => message.id === pending.id);
-            if (nextIndex < 0) return cancelJump();
-            list.current?.scrollToIndex({
-              index: nextIndex,
-              animated: false,
-              viewPosition: 0,
-            });
-          }, 100);
-        }}
-        scrollEventThrottle={32}
-        onContentSizeChange={(width, height) => {
-          contentHeight.current = height;
-          onContentSizeChange(width, height);
-          if (followLatest.current) scrollToListEnd(list.current, false);
-        }}
-        onStartReached={() => {
-          if (state.pagination?.hasMore && !followLatest.current)
-            void session.loadOlder().catch(() => undefined);
-        }}
-        onStartReachedThreshold={0.25}
-        ListEmptyComponent={
+        empty={
           !state.syncPending ? (
             <Text style={[styles.empty, { color: colors.quiet }]}>No messages yet.</Text>
           ) : undefined
         }
-        renderItem={({ item }) => {
-          const isYou =
-            isPersonMessage(item) &&
-            (!item.authorUserId || (!current.viewerAccess && item.authorUserId === current.userId));
-          const label =
-            item.sender?.title ||
-            item.authorName ||
-            (isYou ? "You" : item.role === MessageRole.ASSISTANT ? "Agent" : "Participant");
-          if (item.kind === "notice" || item.kind === "compaction") {
-            const tone =
-              item.displayStyle === DisplayStyle.WARNING
-                ? colors.attention
-                : item.displayStyle === DisplayStyle.SUCCESS
-                  ? colors.success
-                  : colors.quiet;
-            return (
-              <Text selectable style={[styles.systemNote, { color: tone }]}>
-                {item.kind === "compaction"
-                  ? "Conversation continued from earlier context"
-                  : item.body}
-              </Text>
-            );
-          }
-          const time =
-            item.body &&
-            !item.continuation &&
-            item.role === MessageRole.ASSISTANT &&
-            item.kind === "message"
-              ? chatRecency(item.createdAt)
-              : "";
-          const work = item.work ? (
-            <WorkActivityFold
-              work={item.work}
-              isLive={active && item.work.id === liveWorkId}
-              onInspect={holdTranscript}
-              fetchBodies={canInspectToolBodies ? fetchBodies : undefined}
-            />
-          ) : null;
-          return (
-            <View style={styles.message}>
-              {!isYou &&
-              item.role === MessageRole.USER &&
-              (item.body || item.attachments.length > 0) ? (
-                <Text style={[styles.author, { color: colors.quiet }]}>{label}</Text>
-              ) : null}
-              {item.attachments.length > 0 ? (
-                <View style={[styles.attachments, isYou && styles.trailingAttachments]}>
-                  {item.attachments.map((attachment, index) => (
-                    <MessageAttachment key={attachment.id || index} attachment={attachment} />
-                  ))}
-                </View>
-              ) : null}
-              {item.body ? (
-                <View
-                  style={isYou ? [styles.yours, { backgroundColor: colors.surface }] : undefined}
-                >
-                  {item.role === MessageRole.ASSISTANT && item.kind === "message" ? (
-                    <AgentMarkdown content={item.body} />
-                  ) : (
-                    <Text selectable style={[styles.body, { color: colors.ink }]}>
-                      {item.body}
-                    </Text>
-                  )}
-                </View>
-              ) : null}
-              {time ? <Text style={[styles.meta, { color: colors.quiet }]}>{time}</Text> : null}
-              {item.unconfirmed ? (
-                <Text style={{ color: colors.danger }}>Send unconfirmed</Text>
-              ) : null}
-              {work}
-              {item.question ? (
-                <View style={{ gap: 8 }}>
-                  <Text style={{ color: colors.quiet }}>{item.question.status}</Text>
-                  {item.question.text ? <AgentMarkdown content={item.question.text} /> : null}
-                </View>
-              ) : null}
-              {item.wait ? (
-                <View accessibilityLabel={`${item.wait.title}: ${item.wait.status}`}>
-                  <Text style={{ color: colors.ink }}>{item.wait.title}</Text>
-                  <Text style={{ color: colors.quiet }}>{item.wait.status}</Text>
-                </View>
-              ) : null}
-              {item.prompt ? <Text style={{ color: colors.ink }}>{item.prompt}</Text> : null}
-              {item.spawn ? <SpawnActivityRow spawn={item.spawn} active={active} /> : null}
-            </View>
-          );
-        }}
+        onReplyToPart={
+          // A draft being sent is cleared once it is, and its quote with it.
+          canWrite && !sending
+            ? (row) =>
+                isFromAgent(row) || liveIds.has(row.messageId)
+                  ? undefined
+                  : () => {
+                      Keyboard.dismiss();
+                      setReplyTo({ open: true, text: row.prose });
+                    }
+            : undefined
+        }
+        onBranch={
+          onBranch && canBranch
+            ? ({ messageId }) =>
+                savedIds.has(messageId) ? () => onBranch(chat.id, messageId) : undefined
+            : undefined
+        }
+        onOpenThread={onOpenThread}
+        onNavigationChange={onTranscriptNavigationChange}
       />
+      {replyTo ? (
+        <ReplyToPartSheet
+          visible={replyTo.open}
+          text={replyTo.text}
+          onClose={() => setReplyTo({ ...replyTo, open: false })}
+          onReply={addQuote}
+          onReplied={focusComposer}
+        />
+      ) : null}
       {transcriptJumpControls ? (
         // Beside the dock, not in it: the blur covers only what is in there.
         <View pointerEvents="box-none" style={[styles.jumps, { bottom: dockHeight }]}>
@@ -910,7 +596,9 @@ function Transcript({
           />
         ) : null}
         <View pointerEvents="box-none" style={styles.footer}>
-          {roster.length ? <ActiveSpawnRoster agents={roster} active={active} /> : null}
+          {canInspectToolBodies && onOpenThread ? (
+            <ActiveSpawnRoster agents={roster} active={active} onOpen={onOpenThread} />
+          ) : null}
           {runError || runNotice ? (
             <DockNote accessibilityRole="alert" style={{ color: colors.danger }}>
               {runError || runNotice}
@@ -993,6 +681,7 @@ function Transcript({
                   }}
                 >
                   <TextInput
+                    ref={composer}
                     accessibilityLabel="Message"
                     placeholder="Describe a task…"
                     placeholderTextColor={colors.quiet}
@@ -1042,15 +731,6 @@ function Transcript({
 
 const styles = StyleSheet.create({
   conversation: { flex: 1, minWidth: 0, minHeight: 0 },
-  transcript: {
-    flexGrow: 1,
-    paddingHorizontal: transcriptHorizontalPadding,
-    paddingVertical: 16,
-    gap: 16,
-    width: "100%",
-    maxWidth: transcriptMaxWidth,
-    alignSelf: "center",
-  },
   status: {
     paddingHorizontal: 16,
     minHeight: 34,
@@ -1061,21 +741,6 @@ const styles = StyleSheet.create({
   statusText: { flex: 1, minWidth: 140, paddingVertical: 6, fontSize: 13 },
   notice: { paddingHorizontal: 16, paddingVertical: 8, fontSize: 13 },
   empty: { textAlign: "center", padding: 24 },
-  message: { gap: 6, maxWidth: "100%" },
-  meta: { fontSize: 12, paddingTop: 2 },
-  attachments: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  trailingAttachments: { justifyContent: "flex-end" },
-
-  systemNote: { fontSize: 13, lineHeight: 19, paddingVertical: 4 },
-  yours: {
-    alignSelf: "flex-end",
-    maxWidth: "90%",
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 16,
-  },
-  author: { fontSize: 12, fontWeight: "600", marginBottom: 3 },
-  body: { fontSize: 16, lineHeight: 24 },
   jumps: { position: "absolute", left: 0, right: 0, alignItems: "center" },
   footer: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, gap: 6 },
   composer: {

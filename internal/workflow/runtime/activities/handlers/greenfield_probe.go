@@ -139,8 +139,9 @@ type codePresenceResult struct {
 	Error       string   `json:"error"`
 }
 
-// greenfieldStore reads the existing guidance message.
+// greenfieldStore reads the existing guidance message and the chat's project.
 type greenfieldStore interface {
+	GetProject(ctx context.Context, id string) (*db.Project, error)
 	GetMessage(ctx context.Context, id string) (*db.Message, error)
 }
 
@@ -248,6 +249,17 @@ func (a *GreenfieldProbeActivity) run(ctx context.Context, input GreenfieldProbe
 	}
 	if a.prober == nil {
 		return GreenfieldOutcomeNoDaemonRouter, 0, nil
+	}
+
+	project, err := a.repo.GetProject(ctx, chat.ProjectID)
+	if err != nil {
+		return GreenfieldOutcomeProbeFailed, 0, fmt.Errorf("load project: %w", err)
+	}
+	if err := chatMayUseMachine(ctx, chat, project); err != nil {
+		if machineCheckFailed(err) {
+			return GreenfieldOutcomeProbeFailed, 0, err
+		}
+		return GreenfieldOutcomeNoMachine, 0, nil
 	}
 
 	// A reset that replays from before this activity runs it again; the

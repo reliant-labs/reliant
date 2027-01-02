@@ -20,6 +20,14 @@ vi.mock("@/hooks/project-catalog-queries", () => ({
   useProjectCatalog: () => ({ catalog: state.catalog, isLoading: false, error: null, refetch: () => {} }),
 }));
 
+// An org admin's dialog; a member's is RemoveProjectModal.kept.test.tsx.
+vi.mock("@/components/Forge/orgAuthority", () => ({ useOrgAuthority: () => "admin" }));
+vi.mock("@/hooks/chat-queries", () => ({
+  useChatList: () => ({ data: [] }),
+  useArchivedChats: () => ({ data: [], hasNextPage: false }),
+}));
+vi.mock("@/hooks/trigger-queries", () => ({ useTriggers: () => ({ data: [] }) }));
+
 const { RemoveProjectModal, appsThatGo } = await import("../RemoveProjectModal");
 
 const chip = (name: string, repoId: string, hosted = true): AppChipModel => ({

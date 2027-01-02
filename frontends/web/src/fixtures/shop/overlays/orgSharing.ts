@@ -3,20 +3,20 @@
 /**
  * The `org-sharing` overlay: the project-groups org (overlays/projectGroups.ts)
  * as the owner found it (org-sharing, 2026-12-22): Alex's projects are
- * private, so the org's group "Reliant Labs" looks empty to teammates.
+ * private, so the org's folder "Reliant Labs" shows teammates nothing.
  *
  *   control-plane, forge, reliant, landing-page   Alex's, private
  *   growth                                        Alex's, shared with the org
  *   design-system                                 Sam's, shared with Alex (a viewer)
  *
  *   Reliant Labs  explicit, the org's, Alex edits it: Alex's four private
- *                 projects, and one of Sam's Alex cannot read (never named)
- *   Design        explicit, the org's, Alex may not edit it: only projects
- *                 private to other people, so it resolves to nothing for Alex
+ *                 projects
+ *   Design        explicit, the org's, Alex may not edit it, and it holds
+ *                 nothing Alex can open
  *
- * For Settings › Projects, the Projects page, a project's header, the group
- * editor's share prompt and a teammate's empty group. Read-only, like every
- * overlay: the screens open their dialogs, nothing is written.
+ * For Settings › Members › Shared, the Projects page, a project's header and
+ * the folder dialogs. Read-only, like every overlay: the screens open their
+ * dialogs, nothing is written.
  */
 
 import { create } from "@bufbuild/protobuf";
@@ -96,7 +96,7 @@ const catalog = () =>
 const own = PROJECTS.filter((p) => p.owner === "alex");
 const projects = () => packJson(ListProjectsResponseSchema, { projects: own.map(project), total: own.length });
 
-function group(fields: { id: string; name: string; members: string[]; canEdit: boolean; hidden: boolean }): ProjectGroup {
+function group(fields: { id: string; name: string; members: string[]; canEdit: boolean }): ProjectGroup {
   const memberProjectIds = fields.members.map(id);
   return create(ProjectGroupSchema, {
     id: fields.id,
@@ -108,15 +108,14 @@ function group(fields: { id: string; name: string; members: string[]; canEdit: b
     memberProjectIds,
     memberCount: memberProjectIds.length,
     canEdit: fields.canEdit,
-    hasUnreadableMembers: fields.hidden,
     createdAt: at(30 * DAY),
     updatedAt: at(2 * DAY),
   });
 }
 
 const groups = (): ProjectGroup[] => [
-  group({ id: ORG_SHARING_IDS.reliantLabs, name: "Reliant Labs", members: ["control-plane", "forge", "landing-page", "reliant"], canEdit: true, hidden: true }),
-  group({ id: ORG_SHARING_IDS.design, name: "Design", members: [], canEdit: false, hidden: true }),
+  group({ id: ORG_SHARING_IDS.reliantLabs, name: "Reliant Labs", members: ["control-plane", "forge", "landing-page", "reliant"], canEdit: true }),
+  group({ id: ORG_SHARING_IDS.design, name: "Design", members: [], canEdit: false }),
 ];
 
 export function orgSharingOverlay(): FixturePack {

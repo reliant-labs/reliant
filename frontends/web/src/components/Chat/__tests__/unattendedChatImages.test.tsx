@@ -173,8 +173,8 @@ function seedMessages(messages: Message[]) {
   queryClient.setQueryData(messageKeys.list(CHAT), { messages, hasMore: false, oldestSeq: 0 });
 }
 
-function seedChat(launchKind: string) {
-  seedChatDetail({ id: CHAT, projectId: "project-1", title: "Run", launchKind } as never);
+function seedChat(launchKind: string, overrides: { historyUnattended?: boolean } = {}) {
+  seedChatDetail({ id: CHAT, projectId: "project-1", title: "Run", launchKind, ...overrides } as never);
 }
 
 function providers(children: ReactNode) {
@@ -203,6 +203,15 @@ describe("remote images in the chat of a run nobody watches", () => {
     expect(screen.getByText("[image: reference]")).toBeInTheDocument();
     expect(screen.getByText("[image: linked]")).toBeInTheDocument();
     expect(screen.getByText("[image: table]")).toBeInTheDocument();
+    expectNothingLoaded();
+  });
+
+  it("shows them as text in a person's branch of such a run", async () => {
+    seedChat("chat.start", { historyUnattended: true });
+    seedMessages([message(1, MessageRole.USER, "go"), answer]);
+    await openChat();
+
+    expect(screen.getByText("[image: inline]")).toBeInTheDocument();
     expectNothingLoaded();
   });
 

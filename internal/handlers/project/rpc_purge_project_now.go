@@ -79,6 +79,8 @@ func (s *Service) PurgeProjectNow(
 		}
 		apps = appDeletionsToProto(results)
 	}
+	// Before the purge takes the links of the apps that stay.
+	s.rehomeKeptApps(ctx, project.ID, userID, apps)
 	s.startPurge(ctx, claim)
 	return connect.NewResponse(&pb.PurgeProjectNowResponse{MachineRemovals: removals, AppDeletions: apps}), nil
 }

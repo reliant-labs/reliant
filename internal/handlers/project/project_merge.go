@@ -22,8 +22,8 @@ import (
 const ReasonProjectMergeBlocked = "project_merge_blocked"
 
 // mergeableProjects admits a merge of sourceID into targetID: two different
-// projects, both the caller's own (owned by them, and writable by them:
-// authz.CanWriteProject, which a project scheduled for deletion is not), in
+// projects, both the caller's own (theirs by user_id, and theirs to manage:
+// authz.CanManageProject, which a project scheduled for deletion is not), in
 // one organization. A project the caller does not own, cannot write or that
 // is scheduled for deletion is NotFound, as for any project they may not
 // write; an organization membership that cannot be read now is Unavailable.
@@ -62,7 +62,7 @@ func (s *Service) ownWritableProject(ctx context.Context, userID, id string) (*d
 	if !authz.CanAccessPersonal(ctx, userID, p.UserID) {
 		return nil, core.ErrProjectNotFound
 	}
-	if err := authz.WriteProjectDenial(ctx, userID, p); err != nil {
+	if err := authz.ManageProjectDenial(ctx, userID, p); err != nil {
 		if errors.Is(err, authz.ErrMembershipUnavailable) {
 			return nil, svcerr.WithCause(svcerr.Unavailable("could not verify organization membership; try again"), err)
 		}
@@ -127,6 +127,8 @@ func projectMergeBlockersProto(blockers []core.ProjectMergeBlocker) []*pb.Projec
 			pbb.Kind = pb.ProjectMergeBlockerKind_PROJECT_MERGE_BLOCKER_KIND_RUNNING_WORK
 		case core.ProjectMergeSameMachine:
 			pbb.Kind = pb.ProjectMergeBlockerKind_PROJECT_MERGE_BLOCKER_KIND_SAME_MACHINE
+		case core.ProjectMergeOtherOwners:
+			pbb.Kind = pb.ProjectMergeBlockerKind_PROJECT_MERGE_BLOCKER_KIND_OTHER_OWNERS
 		}
 		if b.DaemonID != "" {
 			pbb.DaemonId = &b.DaemonID

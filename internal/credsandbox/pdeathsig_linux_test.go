@@ -166,18 +166,18 @@ func TestSandbox_InitDiesWithTheProcessThatStartedIt(t *testing.T) {
 
 // waitExited blocks until the process behind pidfd has exited with every
 // thread, and reports false if the test's deadline (less a margin to report
-// it) comes first.
+// it) comes first. It fails the test itself when that deadline had passed
+// before the wait began: then nothing was waited for, and the process was not
+// seen to outlive anything.
 func waitExited(t *testing.T, pidfd int) bool {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Minute)
+	began := time.Now()
+	deadline := began.Add(2 * time.Minute)
 	if d, ok := t.Deadline(); ok {
 		deadline = d.Add(-30 * time.Second)
 	}
 	for {
-		left := time.Until(deadline)
-		if left <= 0 {
-			return false
-		}
+		left := max(time.Until(deadline), 0)
 		fds := []unix.PollFd{{Fd: int32(pidfd), Events: unix.POLLIN}}
 		n, err := unix.Poll(fds, int(min(left, time.Minute).Milliseconds()))
 		if errors.Is(err, unix.EINTR) {
@@ -186,6 +186,10 @@ func waitExited(t *testing.T, pidfd int) bool {
 		require.NoError(t, err)
 		if n > 0 {
 			return true
+		}
+		if left == 0 {
+			require.True(t, began.Before(deadline), "no time to wait for the process to exit: the package's time limit, go test -timeout, is used up")
+			return false
 		}
 	}
 }

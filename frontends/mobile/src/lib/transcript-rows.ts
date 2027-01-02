@@ -12,10 +12,28 @@ import { createWorkProjection, durableToolStatus, heldMessages, toolCallOwners, 
 type Message = ChatState["messages"][number];
 type Block = Message["contentBlocks"][number];
 
+/** The parts of a chat's state its rows are made of. */
+export type TranscriptState = Pick<
+  ChatState,
+  | "chatId"
+  | "messages"
+  | "streaming"
+  | "threads"
+  | "toolCalls"
+  | "toolResults"
+  | "workflowStatus"
+  | "pendingQuestions"
+  | "asyncQuestions"
+>;
+
 /** One row of the native transcript: a slice of a message, or a fold of work. */
 export type TranscriptMessage = Message & {
   body: string;
   kind: "message" | "notice" | "compaction";
+  /** The message this row is from. `id` can be a slice's or a fold's key instead. */
+  messageId: string;
+  /** All the message says, on the row that carries its time; else empty. */
+  prose: string;
   /** An earlier slice of a message: its time and attachments are on a later row. */
   continuation: boolean;
   surfaced?: SurfacedKind;
@@ -52,6 +70,8 @@ export interface TranscriptOptions {
   viewer?: boolean;
   /** Fold keys from earlier builds, so a fold keeps its row as history arrives. */
   foldKeys?: FoldKeys;
+  /** One sub-agent's transcript instead of the chat's. */
+  thread?: string;
 }
 
 /**
@@ -60,14 +80,14 @@ export interface TranscriptOptions {
  * native policy.
  */
 export function transcriptRows(
-  state: ChatState,
-  { ownerDetails = false, viewer = false, foldKeys = createFoldKeys() }: TranscriptOptions = {},
+  state: TranscriptState,
+  { ownerDetails = false, viewer = false, foldKeys = createFoldKeys(), thread: only }: TranscriptOptions = {},
 ): TranscriptMessage[] {
   const policy = mobileTranscriptPolicy({ ownerDetails: ownerDetails && !viewer, viewer });
   const messages = heldMessages(state);
   const spawned = new Set(
     state.threads
-      .filter((thread) => thread.chat_id === state.chatId && thread.origin === "spawn")
+      .filter((thread) => thread.chat_id === state.chatId && thread.origin === "spawn" && thread.thread !== only)
       .flatMap((thread) => [thread.thread, thread.workflow_id].filter(Boolean)),
   );
   // Root threads have three spellings; folds must see one.
@@ -77,6 +97,7 @@ export function transcriptRows(
     policy,
     threadOf: (thread) => (spawned.has(thread) ? { isMain: false, isSpawn: true } : undefined),
     collapseSpawns: true,
+    isVisible: only ? (thread) => thread === only : undefined,
     message: (message: Message, thread) => ({ type: "message" as const, message, workflow: { thread: threadKey(thread) } }),
   });
 
@@ -108,7 +129,9 @@ export function transcriptRows(
   const project = createWorkProjection(state, ownerDetails && !viewer);
   const row = (message: Message, over: Partial<TranscriptMessage>): TranscriptMessage => ({
     ...message,
+    messageId: message.id,
     body: "",
+    prose: "",
     kind: "message",
     continuation: false,
     surfacedSpawn: false,
@@ -165,6 +188,7 @@ export function transcriptRows(
       id: key,
       kind,
       body: textOf(shown),
+      prose: chrome ? textOf(segments) : "",
       attachments: chrome ? message.attachments : [],
       contentBlocks: slice
         ? shown.flatMap((segment) => segment.blocks ?? [])

@@ -1,3 +1,4 @@
+import { DEFAULT_COPY_PATHS, normalizeWorkspaceName } from "@reliantlabs/app-core/workspace-create";
 import { randomUUID } from "expo-crypto";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -46,8 +47,7 @@ export function CreateWorkspace({
       live.current = false;
     };
   }, []);
-  // Matches web's normalizeWorkspaceName: whitespace runs become hyphens.
-  const finalName = name.trim().replace(/\s+/g, "-");
+  const finalName = normalizeWorkspaceName(name);
   const submit = async () => {
     if (!finalName || inFlight.current) return;
     inFlight.current = true;
@@ -63,7 +63,7 @@ export function CreateWorkspace({
         name: finalName,
         branch: finalName,
         baseBranch: base.trim() || undefined,
-        copyFiles: [".env", ".env.local"],
+        copyFiles: [...DEFAULT_COPY_PATHS],
         force: false,
         idempotencyKey: key,
       });

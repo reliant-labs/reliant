@@ -48,7 +48,9 @@ var generatorMode bool
 //     [temporalobs.NewMetricsWorkerInterceptor()] (internal/workersetup/setup.go).
 //     Its workflow inbound is a pass-through today, but it is mirrored so a
 //     future interceptor that issues workflow commands is covered by this test.
-//     workflowPanicInjector follows it, as it did on the generator's worker:
+//     The stop order interceptor (runtime.NewStopOrderInterceptor) decides
+//     which resume ends a pause, so a run's replay needs it.
+//     workflowPanicInjector follows them, as it did on the generator's worker:
 //     the workflow_panic fixtures were recorded panicking, so they must replay
 //     panicking. It touches no other workflow.
 //
@@ -62,7 +64,7 @@ func newProductionMirroredReplayer(t *testing.T) worker.WorkflowReplayer {
 
 	replayer, err := worker.NewWorkflowReplayerWithOptions(worker.WorkflowReplayerOptions{
 		DataConverter:            rtemporal.NewFlexibleDataConverter(),
-		Interceptors:             []interceptor.WorkerInterceptor{temporalobs.NewMetricsWorkerInterceptor(), &workflowPanicInjector{}},
+		Interceptors:             []interceptor.WorkerInterceptor{temporalobs.NewMetricsWorkerInterceptor(), v2.NewStopOrderInterceptor(), &workflowPanicInjector{}},
 		DisableDeadlockDetection: true,
 	})
 	if err != nil {

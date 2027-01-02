@@ -798,7 +798,7 @@ func TestStoppedAgentsSuccessor_RememberedAgentsAreAttendedToo(t *testing.T) {
 			return SpawnHandoff{ToolCallID: id, ParentThread: "t", ChildThread: id, ChildInputs: map[string]interface{}{InputKeyUnattended: true}}
 		}
 		written, other := handoff("written"), handoff("other")
-		tracker.seedStoppedSpawns([]SpawnHandoff{written, other})
+		tracker.seedStoppedSpawns(nil, []SpawnHandoff{written, other})
 		tracker.recordThreadWake(ThreadWakeSignal{Thread: "written", FromUser: true, OwnerPresent: present})
 
 		got := stoppedAgentsSuccessorInput(WorkflowInput{Inputs: map[string]interface{}{InputKeyUnattended: true}, ExecContext: &ExecutionContext{Thread: "t"}},

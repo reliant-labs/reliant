@@ -26,6 +26,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   View,
@@ -35,7 +36,12 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { chatSearchResults, MOBILE_CHAT_SEARCH_POLICY } from "@reliantlabs/app-core/chat-search";
 
 import { Action } from "../src/components/action";
+import { useActionMenu } from "../src/components/action-menu";
+import { AgentThread } from "../src/components/agent-thread";
 import { ChatHeader } from "../src/components/chat-header";
+import { ChatNoticeBar } from "../src/components/chat-notice-bar";
+import { ChatRenameForm } from "../src/components/chat-rename-form";
+import { ChatSheet } from "../src/components/chat-sheet";
 import { ChatSearch } from "../src/components/chat-search";
 import { Conversation, type TranscriptNavigation } from "../src/components/conversation";
 import { CreateWorkspace } from "../src/components/create-workspace";
@@ -44,12 +50,13 @@ import { NativeIconButton } from "../src/components/native-icon";
 import { NewChat, type NewChatHandle } from "../src/components/new-chat";
 import { ReadOnlyLanding } from "../src/components/read-only-landing";
 import { RunDetailPanel } from "../src/components/run-detail-panel";
+import { ShareChatSheet } from "../src/components/share-chat-sheet";
 import { TranscriptJumpControls } from "../src/components/transcript-jump-controls";
 import { ProjectPicker, RunsPanel } from "../src/components/workspace-panels";
 import { WorkspaceSidebar } from "../src/components/workspace-sidebar";
 import { useRecentMachineFilter } from "../src/lib/recent-machine-filter";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import type { Chat } from "../src/gen/reliant/v1/chat_pb";
+import { ChatState, type Chat } from "../src/gen/reliant/v1/chat_pb";
 import { useAuth } from "../src/lib/auth/use-auth";
 import { PERSON_MODE } from "../src/lib/auth/person";
 import {
@@ -65,11 +72,19 @@ import {
   loadOrganizationPreference,
   saveOrganizationPreference,
 } from "../src/lib/organization-preference";
+import { chatWebUrl } from "../src/lib/chat-action-link";
+import { webBaseUrl } from "../src/lib/chat-web-origin";
+import { useAgentThreads } from "../src/lib/use-agent-threads";
+import { useChatCommands } from "../src/lib/use-chat-commands";
 import { chatLayout, isDuoDisplay } from "../src/lib/chat-layout";
 import { chats, projects, type openConversation } from "../src/lib/chats";
 import { ControlPlaneReadError } from "../src/lib/control-plane-read";
 import type { ReviewFocus } from "../src/lib/inbox-item";
-import { loadLastConversation, saveLastConversation } from "../src/lib/last-conversation";
+import {
+  forgetLastConversation,
+  loadLastConversation,
+  saveLastConversation,
+} from "../src/lib/last-conversation";
 import {
   subscribeNotificationTarget,
   type NotificationTarget,
@@ -101,6 +116,13 @@ function routeScreen(pathname: string): Route | null {
 }
 
 type Screen = "conversation" | "new" | "inbox" | "runs" | "run-detail";
+
+/** A view still laid out beneath another: not to be touched or read out. */
+const underneath = {
+  pointerEvents: "none",
+  accessibilityElementsHidden: true,
+  importantForAccessibility: "no-hide-descendants",
+} as const;
 
 // Centered in the side rail's gutter, above its four tabs.
 const JUMP_IN_RAIL = { right: 24, width: 48, bottom: 252 };
@@ -159,7 +181,8 @@ function Organizations({
   const [switchDestination, setSwitchDestination] = useState<Screen>();
   const [pendingRoute, setPendingRoute] = useState<"inbox" | "chats">();
   const [runScope, setRunScope] = useState<{ route: Route; orgId: string; retired?: true }>();
-  // A chat left open in another organization while the Agents tab was hidden.
+  // An open chat left behind while the Agents tab was hidden: another
+  // organization's, or one just archived or deleted.
   const [retiredRoute, setRetiredRoute] = useState<Route>();
   const agentsVisible = useShell()?.agentsVisible ?? true;
   useEffect(() => {
@@ -346,6 +369,9 @@ function Organizations({
       route={activeRoute}
       navigate={navigate}
       replace={replace}
+      retireRoute={(open) => {
+        if (open?.startsWith("chat:")) setRetiredRoute(open);
+      }}
       restore={transition.restore}
     />
   );
@@ -388,6 +414,7 @@ function Agents({
   route,
   navigate,
   replace,
+  retireRoute,
   restore,
 }: {
   subject: string;
@@ -403,6 +430,8 @@ function Agents({
   route: Route | null;
   navigate?: (path: RoutePath) => void;
   replace?: (path: "/") => void;
+  /** Leave the open chat's address without navigating to Agents. */
+  retireRoute: (open: Route | null) => void;
   restore: boolean;
 }) {
   const { width, height } = useWindowDimensions();
@@ -450,14 +479,22 @@ function Agents({
     },
     [],
   );
-  const [transcriptNavigation, setTranscriptNavigation] = useState<{
-    chatId: string;
-    navigation: TranscriptNavigation;
-  }>();
+  const {
+    path: threadPath,
+    parent: threadParent,
+    openThread: showThread,
+    back: leaveThread,
+    close: closeThreads,
+  } = useAgentThreads(screen === "conversation" ? selected?.id : undefined);
+  const openThreadId = threadPath.at(-1)?.id;
+  // By chat or thread: a chat stays mounted under its agents' threads.
+  const [transcriptNavigation, setTranscriptNavigation] = useState<
+    Record<string, TranscriptNavigation | undefined>
+  >({});
   const showTranscriptNavigation = useCallback(
-    (chatId: string, navigation: TranscriptNavigation | null) => {
-      setTranscriptNavigation((current) =>
-        navigation ? { chatId, navigation } : current?.chatId === chatId ? undefined : current,
+    (id: string, navigation: TranscriptNavigation | null) => {
+      setTranscriptNavigation(({ [id]: _, ...others }) =>
+        navigation ? { ...others, [id]: navigation } : others,
       );
     },
     [],
@@ -596,10 +633,19 @@ function Agents({
     setPickingProject(false);
     setPickingOrg(false);
   }, []);
+  const openThread = useCallback<typeof showThread>(
+    (...agent) => {
+      stopOpening();
+      Keyboard.dismiss();
+      showThread(...agent);
+    },
+    [showThread, stopOpening],
+  );
   const showChat = useCallback(
     (chat: Chat, focus?: ReviewFocus, restore = false) => {
       stopOpening();
       leaveOverlays();
+      closeThreads();
       setSelected(chat);
       setReview(focus ? { focus } : undefined);
       setScreen("conversation");
@@ -610,7 +656,7 @@ function Agents({
       if (subject)
         void saveLastConversation(orgId ? JSON.stringify([subject, orgId]) : subject, chat.id);
     },
-    [leaveOverlays, stopOpening, subject, orgId],
+    [closeThreads, leaveOverlays, stopOpening, subject, orgId],
   );
   const openChat = useCallback(
     (chatId: string, options?: { quietly?: boolean; focus?: ReviewFocus }) => {
@@ -736,6 +782,14 @@ function Agents({
     searching,
     split,
   ]);
+  useEffect(() => {
+    if (!openThreadId || !agentsVisible || pickingOrg || searching || (!split && drawer)) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      leaveThread();
+      return true;
+    });
+    return () => sub.remove();
+  }, [agentsVisible, drawer, leaveThread, openThreadId, pickingOrg, searching, split]);
   const openNotification = useEffectEvent((target: NotificationTarget) => {
     // The target lives in Agents, whichever tab the tap arrived on.
     if (!agentsVisible) shell?.revealAgents();
@@ -801,6 +855,106 @@ function Agents({
     void client.invalidateQueries({ queryKey: ["recent-chats"] });
   }
 
+  // Read after a server call answers, when the screen or the tab may have changed since.
+  const onScreen = useRef<{
+    chatId?: string;
+    threadId?: string;
+    screen?: Screen;
+    visible: boolean;
+  }>({
+    visible: agentsVisible,
+  });
+  useLayoutEffect(() => {
+    onScreen.current = {
+      chatId: screen === "conversation" ? selected?.id : undefined,
+      threadId: openThreadId,
+      screen,
+      visible: agentsVisible,
+    };
+    // Another organization's workspace may be showing once this one is gone.
+    return () => {
+      onScreen.current = { visible: false };
+    };
+  }, [screen, selected?.id, openThreadId, agentsVisible]);
+  const commands = useChatCommands({
+    orgId,
+    isOpen: (chatId) =>
+      onScreen.current.visible && onScreen.current.chatId === chatId && !onScreen.current.threadId,
+    place: () => JSON.stringify(onScreen.current),
+    leave: (chatId, gone) => {
+      if (onScreen.current.chatId === chatId) {
+        if (onScreen.current.visible) showScreen("new");
+        else {
+          // Navigating now would pull the person over to Agents.
+          setScreen("new");
+          retireRoute(routeState.current.route);
+        }
+      }
+      if (!gone) return;
+      setSelected((current) => (current?.id === chatId ? undefined : current));
+      if (subject)
+        void forgetLastConversation(orgId ? JSON.stringify([subject, orgId]) : subject, chatId);
+    },
+    show: (chat) => {
+      if (onScreen.current.visible) showChat(chat);
+    },
+  });
+  function renamed(chat: Chat) {
+    client.setQueryData<Chat>(["chat-detail", chat.id], (current) =>
+      current ? { ...current, title: chat.title } : current,
+    );
+    setSelected((current) =>
+      current?.id === chat.id ? { ...current, title: chat.title } : current,
+    );
+    client.setQueriesData<{ chats: Chat[] }>({ queryKey: ["recent-chats"] }, (data) =>
+      data
+        ? {
+            ...data,
+            chats: data.chats.map((item) =>
+              item.id === chat.id ? { ...item, title: chat.title } : item,
+            ),
+          }
+        : data,
+    );
+    void client.invalidateQueries({ queryKey: ["recent-chats"] });
+    void client.invalidateQueries({ queryKey: ["search-chats"] });
+  }
+  const chatMenu = useActionMenu();
+  const [renaming, setRenaming] = useState<Chat>();
+  function showChatMenu(chat: Chat, anchor?: number) {
+    Keyboard.dismiss();
+    const url = chatWebUrl(webBaseUrl, chat.id);
+    const archived = chat.state === ChatState.ARCHIVED;
+    chatMenu.show({
+      title: chat.title || "Untitled chat",
+      anchor,
+      items: [
+        ...(archived
+          ? []
+          : [
+              {
+                label: "Rename chat",
+                icon: "pencil" as const,
+                onPress: () => setRenaming(chat),
+              },
+            ]),
+        ...(url && !archived
+          ? [
+              {
+                label: "Share chat link",
+                icon: "square.and.arrow.up" as const,
+                onPress: () => void Share.share({ message: url }).catch(() => undefined),
+              },
+            ]
+          : []),
+        ...commands.manageItems(chat),
+      ],
+    });
+  }
+  const notice = commands.notice ? (
+    <ChatNoticeBar notice={commands.notice} onDismiss={commands.dismissNotice} />
+  ) : null;
+
   const sidebarVisible = split ? splitSidebar : drawer;
   const openSidebar = useCallback(() => {
     stopOpening();
@@ -808,14 +962,16 @@ function Agents({
     if (split) setSplitSidebar(true);
     else setDrawer(true);
   }, [split, stopOpening]);
+  // Over an agent's thread the same swipe goes back, as it does elsewhere on iOS.
   const edgeSwipe = useSidebarEdgeSwipe(
-    !sidebarVisible && !searching && !pickingProject,
-    openSidebar,
+    openThreadId
+      ? !searching && (split || !drawer)
+      : !sidebarVisible && !searching && !pickingProject,
+    openThreadId ? leaveThread : openSidebar,
   );
+  const transcriptId = openThreadId ?? selected?.id;
   const navigation =
-    screen === "conversation" && transcriptNavigation?.chatId === selected?.id
-      ? transcriptNavigation?.navigation
-      : undefined;
+    screen === "conversation" && transcriptId ? transcriptNavigation[transcriptId] : undefined;
   const transcriptJumps = useMemo(
     () =>
       navigation
@@ -896,6 +1052,7 @@ function Agents({
           scopeProjectIds={scopeProjectIds}
           pinned={pinned}
           orgId={orgId}
+          onMenu={readOnly ? undefined : showChatMenu}
           mainWorktrees={recent.data?.mainWorktrees}
           selected={screen === "conversation" ? selected?.id : undefined}
           loading={recent.isPending}
@@ -915,6 +1072,7 @@ function Agents({
           onRuns={readOnly ? undefined : () => showScreen("runs")}
           onRetry={() => void recent.refetch()}
         />
+        {!split && !searching ? notice : null}
       </View>
     );
   // Share the Conversation query so details follow refreshed access and run metadata.
@@ -931,6 +1089,8 @@ function Agents({
     },
   });
   const headerChat = chatDetails.data ?? selected;
+  const chatError = chatDetails.error ? ConnectError.from(chatDetails.error).code : undefined;
+  const chatUnavailable = chatError === Code.NotFound || chatError === Code.PermissionDenied;
   const moved = headerChat && movedOrganization(organizations, orgId, headerChat, subject);
   const currentTitle = recentChats.find(({ id }) => id === selectedId)?.title || headerChat?.title;
   const title =
@@ -958,6 +1118,7 @@ function Agents({
   const chromeTop = nativeHeader ? Math.max(headerHeight, top) : 0;
   const sidebarToolbar = duoPortrait && sidebarVisible && !searching;
   const alignChatHeader = sidebarToolbar && screen === "conversation";
+  const headerClearance = alignChatHeader ? Math.max(0, 116 - right - 54) : undefined;
   const contentInsets = nativeHeader
     ? {
         // The status cluster sits at the far right in Duo portrait, so the
@@ -970,6 +1131,12 @@ function Agents({
         paddingBottom: bottomEdge,
       }
     : undefined;
+
+  const inlineJumps =
+    // Over the text, so only when there is somewhere to go.
+    !duo && !covered && transcriptJumps?.canJumpToBottom ? (
+      <TranscriptJumpControls {...transcriptJumps} />
+    ) : undefined;
 
   // Expo Router registers toolbar options by element identity. Recreating
   // children while the native stack applies those options can make it
@@ -1110,6 +1277,29 @@ function Agents({
           onClose={() => setCreatingWorkspace(undefined)}
         />
       ) : null}
+      {chatMenu.element}
+      {commands.sheets}
+      <ShareChatSheet
+        chat={commands.sharingChat}
+        orgName={organizations.find((org) => org.id === commands.sharingChat?.orgId)?.name}
+        onClose={commands.closeSharing}
+        onConfirm={commands.setShared}
+      />
+      <ChatSheet
+        visible={!!renaming}
+        onClose={() => setRenaming(undefined)}
+        title="Rename chat"
+        closeLabel="Cancel"
+      >
+        {renaming ? (
+          <ChatRenameForm
+            chat={renaming}
+            title={renaming.title}
+            onRenamed={renamed}
+            onDone={() => setRenaming(undefined)}
+          />
+        ) : null}
+      </ChatSheet>
       <KeyboardAvoidingView
         style={styles.shell}
         // Android draws edge to edge, so its window does not resize either.
@@ -1186,10 +1376,10 @@ function Agents({
                 )}
               </View>
             ) : null}
-            {screen === "conversation" && headerChat ? (
+            {screen === "conversation" && headerChat && !openThreadId ? (
               <ChatHeader
                 key={headerChat.id}
-                trailingClearance={alignChatHeader ? Math.max(0, 116 - right - 54) : undefined}
+                trailingClearance={headerClearance}
                 chat={headerChat}
                 title={title}
                 projectName={subtitle}
@@ -1201,6 +1391,7 @@ function Agents({
                     ? conversationSession
                     : undefined
                 }
+                onOpenThread={openThread}
                 contextUsage={
                   contextUsage &&
                   contextUsage.chatId === headerChat.id &&
@@ -1210,33 +1401,23 @@ function Agents({
                     ? contextUsage.usage
                     : null
                 }
+                onCompact={
+                  headerChat.state === ChatState.ARCHIVED
+                    ? undefined
+                    : () => void commands.compact(headerChat.id)
+                }
                 readOnly={readOnly || chatDetails.isError}
-                onRenamed={(chat) => {
-                  client.setQueryData<Chat>(["chat-detail", chat.id], (current) =>
-                    current ? { ...current, title: chat.title } : current,
-                  );
-                  setSelected((current) =>
-                    current?.id === chat.id ? { ...current, title: chat.title } : current,
-                  );
-                  client.setQueriesData<{ chats: Chat[] }>(
-                    { queryKey: ["recent-chats"] },
-                    (data) =>
-                      data
-                        ? {
-                            ...data,
-                            chats: data.chats.map((item) =>
-                              item.id === chat.id ? { ...item, title: chat.title } : item,
-                            ),
-                          }
-                        : data,
-                  );
-                  void client.invalidateQueries({ queryKey: ["recent-chats"] });
-                  void client.invalidateQueries({ queryKey: ["search-chats"] });
-                }}
+                onRenamed={renamed}
+                manage={
+                  readOnly || headerChat.viewerAccess || chatDetails.isError
+                    ? undefined
+                    : commands.manageItems(headerChat)
+                }
                 onToggleSidebar={nativeHeader ? undefined : toggleSidebar}
                 sidebarVisible={sidebarVisible}
               />
             ) : null}
+            {covered ? null : notice}
             {screen === "conversation" && moved ? (
               <View style={[styles.banner, { borderColor: c.border }]}>
                 <Text style={{ flex: 1, color: c.ink }}>
@@ -1282,24 +1463,58 @@ function Agents({
             </View>
             {selected ? (
               <View style={[styles.pane, screen !== "conversation" && styles.hidden]}>
-                <Conversation
-                  key={selected.id}
-                  chat={selected}
-                  review={review}
-                  readOnly={readOnly}
-                  active={screen === "conversation" && !covered && agentsVisible}
-                  preservePositionOnResize={duo}
-                  bottomInset={nativeHeader ? bottomEdge : 0}
-                  onContextUsage={showContextUsage}
-                  onSessionChange={showSession}
-                  onTranscriptNavigationChange={showTranscriptNavigation}
-                  transcriptJumpControls={
-                    // Over the text, so only when there is somewhere to go.
-                    !duo && !covered && transcriptJumps?.canJumpToBottom ? (
-                      <TranscriptJumpControls {...transcriptJumps} />
-                    ) : undefined
-                  }
-                />
+                {/* Under an agent's thread the chat keeps its layout, and so its place. */}
+                <View style={styles.pane} {...(openThreadId ? underneath : undefined)}>
+                  <Conversation
+                    key={selected.id}
+                    chat={selected}
+                    review={review}
+                    readOnly={readOnly}
+                    active={screen === "conversation" && !openThreadId && !covered && agentsVisible}
+                    preservePositionOnResize={duo}
+                    bottomInset={nativeHeader ? bottomEdge : 0}
+                    onContextUsage={showContextUsage}
+                    onSessionChange={showSession}
+                    onBranch={
+                      readOnly
+                        ? undefined
+                        : (_, messageId) => commands.branch(headerChat ?? selected, messageId)
+                    }
+                    onTranscriptNavigationChange={showTranscriptNavigation}
+                    onOpenThread={openThread}
+                    transcriptJumpControls={openThreadId ? undefined : inlineJumps}
+                  />
+                </View>
+                {headerChat && conversationSession?.chatId === headerChat.id
+                  ? threadPath.map((agent, index) => {
+                      const showing = agent.id === openThreadId;
+                      return (
+                        <View
+                          key={agent.id}
+                          style={[styles.cover, { backgroundColor: c.background }]}
+                          {...(showing ? undefined : underneath)}
+                        >
+                          <AgentThread
+                            agent={agent}
+                            parent={threadPath[index - 1] ?? (showing ? threadParent : undefined)}
+                            chat={headerChat}
+                            session={conversationSession}
+                            readOnly={readOnly}
+                            verified={!chatDetails.isError && !chatDetails.isPlaceholderData}
+                            unavailable={chatUnavailable}
+                            active={showing && !covered && agentsVisible}
+                            preservePositionOnResize={duo}
+                            bottomInset={nativeHeader ? bottomEdge : 0}
+                            trailingClearance={headerClearance}
+                            onBack={leaveThread}
+                            onOpenThread={openThread}
+                            onNavigationChange={showTranscriptNavigation}
+                            transcriptJumpControls={showing ? inlineJumps : undefined}
+                          />
+                        </View>
+                      );
+                    })
+                  : null}
               </View>
             ) : null}
             {screen === "inbox" && !readOnly ? (
@@ -1358,7 +1573,9 @@ function Agents({
                 onRetry={() => void (term && !readOnly ? search.refetch() : recent.refetch())}
                 projectNames={projectNames}
                 scopeLabel={readOnly ? "Recent chats only" : projectName}
+                onMenu={readOnly ? undefined : showChatMenu}
               />
+              {notice}
             </View>
           ) : null}
         </View>
@@ -1461,6 +1678,7 @@ const styles = StyleSheet.create({
   sidebar: { minHeight: 0, borderRightWidth: StyleSheet.hairlineWidth },
   pane: { flex: 1, minWidth: 0, minHeight: 0 },
   hidden: { display: "none" },
+  cover: { ...StyleSheet.absoluteFill },
   toBottomEdge: { paddingBottom: 0 },
   jumpRail: { position: "absolute", zIndex: 2 },
   appBar: {

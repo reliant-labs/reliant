@@ -202,8 +202,18 @@ func (a *CallLLMActivity) buildRequest(ctx context.Context, src requestSource) (
 	// machine with no checkout leaves it unset; the tools say why.
 	turnSelector := toolDaemonSelector(worktreeDaemonID, threadBoundExplicit(worktreeThreadBound, worktreeDaemonID, chatDaemonSelector(chat, rtx.DaemonSelector)))
 	var turnCheckout callCheckout
+	// In a project the chat's owner doesn't own, the turn has no machine and
+	// an empty project config.
+	mayUseMachine := true
 	if !chat.GeneralChat {
-		turnCheckout = resolveCallCheckout(ctx, a.repo, a.machines, project, turnSelector, worktreePath == "")
+		why := chatMayUseMachine(ctx, chat, project)
+		if machineCheckFailed(why) {
+			return nil, fmt.Errorf("check the chat may use a machine for its project: %w", why)
+		}
+		mayUseMachine = why == nil
+	}
+	if !chat.GeneralChat && mayUseMachine {
+		turnCheckout = resolveCallCheckout(ctx, a.repo, a.machines, chat.UserID, project, turnSelector, worktreePath == "")
 	}
 	projectPath := turnCheckout.main.Path
 
@@ -217,7 +227,9 @@ func (a *CallLLMActivity) buildRequest(ctx context.Context, src requestSource) (
 	// The project config (skills, memory, MCP servers) is the one the machine
 	// this turn's tools run on synced: routed as ExecuteTools routes them.
 	var projectCfg *cfgpkg.Config
-	if !chat.GeneralChat {
+	if !chat.GeneralChat && !mayUseMachine {
+		projectCfg = &cfgpkg.Config{}
+	} else if !chat.GeneralChat {
 		projectCfg, err = a.getProjectConfig(ctx, project,
 			configMachine(ctx, a.machines, chat.UserID, toolDaemonSelector(worktreeDaemonID, threadBoundExplicit(worktreeThreadBound, worktreeDaemonID, rtx.DaemonSelector))))
 		if err != nil {
@@ -278,7 +290,7 @@ func (a *CallLLMActivity) buildRequest(ctx context.Context, src requestSource) (
 		MaxTokens:           explicitMaxTokens,
 		WorkingDir:          workingDir,
 		TagPrefsReader:      a.repo,
-		Local:               a.localModelSpec(worktreeDaemonID, chat.NoMachine),
+		Local:               a.localModelSpec(worktreeDaemonID, chat.NoMachine || !mayUseMachine),
 		CacheTTL: func(ctx context.Context, provider string) string {
 			if src.compaction != nil {
 				return a.heldCacheTTL(ctx, chat.ID, thread, provider)
@@ -435,6 +447,7 @@ func (a *CallLLMActivity) buildRequest(ctx context.Context, src requestSource) (
 		// owning daemon over default resolution.
 		toolCtx := toolexec.WithDaemonSelector(ctx, toolDaemonSelector(worktreeDaemonID, threadBoundExplicit(worktreeThreadBound, worktreeDaemonID, rtx.DaemonSelector)))
 		toolsResult := a.getAvailableTools(toolCtx, chat, workingDir, worktreeDaemonID, projectCfg, toolRequest{
+			MachineRefused:   !mayUseMachine,
 			Preloaded:        toolFilter,
 			Loadable:         loadable,
 			Permission:       permission,
@@ -551,7 +564,7 @@ func (a *CallLLMActivity) buildRequest(ctx context.Context, src requestSource) (
 	var scope groupScope
 	promptWorktreePath := worktreePath
 	if !chat.GeneralChat && len(projects) > 1 {
-		projectCheckouts = chatProjectCheckouts(ctx, a.repo, a.machines, projects, turnCheckout, turnCheckout.pin(turnSelector))
+		projectCheckouts = chatProjectCheckouts(ctx, a.repo, a.machines, chat, projects, turnCheckout, turnCheckout.pin(turnSelector))
 		// Match execute_tools: the chat's own workspace can use its folder;
 		// a thread's workspace or an explicit run path cannot.
 		chatRoot := worktreePath
@@ -561,11 +574,11 @@ func (a *CallLLMActivity) buildRequest(ctx context.Context, src requestSource) (
 		runPath := groupRunPath(chat, rtx.ProjectPath, turnCheckout, worktreePath)
 		inChatWorkspace := !worktreeThreadBound && !threadBoundToMain && (chatRoot == "" || samePath(turnCheckout.path(runPath, worktreePath), chatRoot))
 		inPrimaryMain := inChatWorkspace && worktreePath == ""
-		if inChatWorkspace && chatRoot != "" {
+		if mayUseMachine && inChatWorkspace && chatRoot != "" {
 			if src.compaction != nil {
 				folder, folderStatement = statedGroupFolder(chat, projects, projectCheckouts, src.compaction.GroupFolder)
 			} else {
-				folder, folderStatement = a.turnGroupFolder(ctx, chat, project.UserID, turnCheckout.pin(turnSelector), turnCheckout.daemonID, projects, projectCheckouts)
+				folder, folderStatement = a.turnGroupFolder(ctx, chat, chat.UserID, turnCheckout.pin(turnSelector), turnCheckout.daemonID, projects, projectCheckouts)
 			}
 		}
 		if folder != nil {

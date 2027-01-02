@@ -24,8 +24,8 @@ const (
 	TypeFileReference AttachmentType = "file_reference"
 	// TypeDocument - binary document files (PDF, etc.) sent natively to LLMs
 	TypeDocument AttachmentType = "document"
-	// TypeVideo - generated video clips. Never sent to a model; served to the
-	// UI with Range support.
+	// TypeVideo - video clips, generated or uploaded. Never sent to a model;
+	// served to the UI with Range support.
 	TypeVideo AttachmentType = "video"
 	// TypeDisplay - an image a tool showed the USER (present_image): rendered
 	// in the chat timeline like any tool image, never replayed to a model.
@@ -37,6 +37,12 @@ const (
 	// TypeUnsupported - files that cannot be attached
 	TypeUnsupported AttachmentType = "unsupported"
 )
+
+// Types lists every AttachmentType, so a test can take each one down every
+// path that saves or shows attachments.
+func Types() []AttachmentType {
+	return []AttachmentType{TypeImage, TypeFileReference, TypeDocument, TypeVideo, TypeDisplay, TypeUnsupported}
+}
 
 // DocumentExtensions are binary document files sent to the LLM natively rather
 // than as extracted text. PDFs are read on demand (and paginated) via the
@@ -344,6 +350,9 @@ func (t AttachmentType) IsSupported() bool {
 func SupportedExtensions() string {
 	var exts []string
 	for ext := range ImageExtensions {
+		exts = append(exts, ext)
+	}
+	for ext := range VideoExtensions {
 		exts = append(exts, ext)
 	}
 	for ext := range DocumentExtensions {

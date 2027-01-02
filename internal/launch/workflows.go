@@ -957,6 +957,46 @@ func (l *Launcher) validateWorkflowTree(ctx context.Context, userID, workflowNam
 // (treeVerdicts): a tree whose root and every dependency are unchanged is not
 // analysed again.
 func validateResolvedWorkflowTree(ctx context.Context, repo WorkflowResolver, scope Scope, workflowName string, wf *reliantv1.Workflow) error {
+	// A child that is missing is often only a warning, which this drops (a
+	// workflow_event naming a workflow nobody has), and saying where it lives
+	// reads every machine's catalog. So the tree is analysed without asking,
+	// and again with the answer when it is refused.
+	var unhinted WorkflowResolver // no store stays no store
+	if repo != nil {
+		unhinted = unhintedResolver{repo}
+	}
+	verdict, err := analyzeRunTree(ctx, unhinted, scope, workflowName, wf, "run")
+	if err == nil && verdict.missed && verdict.lookupErr == nil && verdict.refused() {
+		verdict, err = analyzeRunTree(ctx, repo, scope, workflowName, wf, "run-hinted")
+	}
+	if err != nil {
+		// The call ended before there was a verdict, which says nothing
+		// about the definition.
+		return &WorkflowLookupError{Err: fmt.Errorf("validate workflow '%s': %w", workflowName, err)}
+	}
+	if verdict.lookupErr != nil {
+		// A store outage is not a permanent verdict on the definition.
+		var lookupErr *WorkflowLookupError
+		if errors.As(verdict.lookupErr, &lookupErr) {
+			return lookupErr
+		}
+		return &WorkflowLookupError{Err: fmt.Errorf("validate workflow '%s': %w", workflowName, verdict.lookupErr)}
+	}
+	return verdict.err(workflowName)
+}
+
+// unhintedResolver resolves as the resolver it wraps does, but leaves out where
+// a missing workflow is provided.
+type unhintedResolver struct{ WorkflowResolver }
+
+func (unhintedResolver) WorkflowSourceDiagnostic(context.Context, string, string, string) (string, error) {
+	return "", nil
+}
+
+// analyzeRunTree is the memoized analysis of wf as a run of it in scope loads
+// it from repo. kind keeps apart the verdicts of resolvers that word a miss
+// differently. The error is ctx's.
+func analyzeRunTree(ctx context.Context, repo WorkflowResolver, scope Scope, workflowName string, wf *reliantv1.Workflow, kind string) (*treeVerdict, error) {
 	loadChild := func(ref string) (*reliantv1.Workflow, error) {
 		return resolveRunWorkflow(ctx, repo, scope, ref)
 	}
@@ -978,26 +1018,11 @@ func validateResolvedWorkflowTree(ctx context.Context, repo WorkflowResolver, sc
 		PresetLoader:         loadPreset,
 		CanonicalWorkflowRef: workflowName,
 	}
-	var verdict *treeVerdict
-	if key, keyed := runVerdictKey(scope, workflowName, wf); keyed {
-		var err error
-		if verdict, err = treeVerdicts.analyze(ctx, key, wf, opts); err != nil {
-			// The call ended before there was a verdict, which says nothing
-			// about the definition.
-			return &WorkflowLookupError{Err: fmt.Errorf("validate workflow '%s': %w", workflowName, err)}
-		}
-	} else {
-		verdict = analyzeRecorded(wf, opts)
+	key, keyed := runVerdictKey(kind, scope, workflowName, wf)
+	if !keyed {
+		return analyzeRecorded(wf, opts), nil
 	}
-	if verdict.lookupErr != nil {
-		// A store outage is not a permanent verdict on the definition.
-		var lookupErr *WorkflowLookupError
-		if errors.As(verdict.lookupErr, &lookupErr) {
-			return lookupErr
-		}
-		return &WorkflowLookupError{Err: fmt.Errorf("validate workflow '%s': %w", workflowName, verdict.lookupErr)}
-	}
-	return verdict.err(workflowName)
+	return treeVerdicts.analyze(ctx, key, wf, opts)
 }
 
 // refuseChatStart refuses a chat start of a workflow whose Chat trigger is

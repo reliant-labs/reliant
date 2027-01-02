@@ -10,8 +10,9 @@
  *   ProjectShareStateButton   "Private · Share" or "Shared with Acme · Share":
  *                             the state, which opens the Share dialog
  *   ProjectShareControl       the state and a Share button, for Settings' table
- *   useShareProjectDialog     the one way to open a project's Share dialog
- *                             (ShareDialog.tsx), mounted once per list
+ *   useShareProjectDialog     the one way to open a project's or a folder's
+ *                             Share dialog (ShareDialog.tsx), mounted once per
+ *                             list
  *
  * Offered on the same terms as ProjectSharingSection (canShareProject): a
  * control plane, a project of an org, and the caller owns it. A viewer of a
@@ -25,9 +26,10 @@ import Button from "@/components/forge-ui/button";
 import Tooltip from "@/components/forge-ui/tooltip";
 import { useActiveOrg } from "@/hooks/useOrgs";
 import { cn } from "@/lib/utils";
+import type { ScopeGroup } from "@/lib/projectGroups";
 import type { Project } from "@/store/projectStore";
 
-import { ShareDialog } from "./ShareDialog";
+import { ShareDialog, type ShareTarget } from "./ShareDialog";
 import { orgNameOf } from "./shareTargets";
 
 /** "Private" or "Shared with <org>": the state in words. */
@@ -36,24 +38,28 @@ export function projectShareStateLabel(project: Pick<Project, "visibility">, org
 }
 
 /**
- * The share dialog for one project at a time, for a list: `openShare(project)`
- * opens it, `dialog` is mounted once beside the list, and `orgName(project)`
- * names the project's org.
+ * The Share dialog for one project or folder at a time, for a list:
+ * `openShare(project)` or `openFolderShare(group)` opens it, `dialog` is
+ * mounted once beside the list, and `orgName(project)` names the project's
+ * org.
  */
 export function useShareProjectDialog({ onClosed }: { onClosed?: () => void } = {}): {
   openShare: (project: Project) => void;
+  openFolderShare: (group: ScopeGroup) => void;
   orgName: (project: Pick<Project, "org_id">) => string;
   dialog: ReactNode;
 } {
   const { orgs } = useActiveOrg();
-  const [target, setTarget] = useState<Project | null>(null);
+  const [target, setTarget] = useState<ShareTarget | null>(null);
   const orgName = useCallback((project: Pick<Project, "org_id">) => orgNameOf(orgs, project.org_id), [orgs]);
+  const openShare = useCallback((project: Project) => setTarget({ type: "project", project }), []);
+  const openFolderShare = useCallback((group: ScopeGroup) => setTarget({ type: "folder", group }), []);
   const close = () => {
     setTarget(null);
     onClosed?.();
   };
-  const dialog = target ? <ShareDialog target={{ type: "project", project: target }} onClose={close} /> : null;
-  return { openShare: setTarget, orgName, dialog };
+  const dialog = target ? <ShareDialog target={target} onClose={close} /> : null;
+  return { openShare, openFolderShare, orgName, dialog };
 }
 
 /**

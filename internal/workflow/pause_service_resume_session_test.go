@@ -26,11 +26,16 @@ func TestResumeWorkflow_CarriesTheResumeSession(t *testing.T) {
 	require.NoError(t, ps.ResumeWorkflow(context.Background(), "wf-1", "chat-1", nil))
 	require.NoError(t, ps.ResumeWorkflow(WithResumeSession(context.Background(), ""), "wf-1", "chat-1", nil))
 
-	require.Len(t, tc.signalCalls, 3)
-	assert.Equal(t, SignalResume, tc.signalCalls[0].signalName)
-	assert.Equal(t, map[string]interface{}{auth.SessionSignalKey: "owner-session"}, tc.signalCalls[0].arg)
-	assert.Nil(t, tc.signalCalls[1].arg, "no session: the payload is what it always was")
-	assert.Nil(t, tc.signalCalls[2].arg, "a blank session marks nothing")
+	var payloads []any
+	for _, call := range tc.signalCalls {
+		if call.signalName == SignalResume {
+			payloads = append(payloads, call.arg)
+		}
+	}
+	require.Len(t, payloads, 3)
+	assert.Equal(t, map[string]interface{}{auth.SessionSignalKey: "owner-session"}, payloads[0])
+	assert.Nil(t, payloads[1], "no session: the payload is what it always was")
+	assert.Nil(t, payloads[2], "a blank session marks nothing")
 }
 
 func TestResumeInterruptedWorkflow_CarriesTheResumeSession(t *testing.T) {

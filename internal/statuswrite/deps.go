@@ -23,6 +23,7 @@ type Tx interface {
 // store.WorkflowExtStore satisfies it.
 type Workflows interface {
 	UpdateWorkflowStatus(ctx context.Context, id string, status core.WorkflowStatus) error
+	CompareAndSwapWorkflowStatus(ctx context.Context, id string, newStatus, expected core.WorkflowStatus) (bool, error)
 	LoadWorkflow(ctx context.Context, id string) (*core.Workflow, error)
 	CascadeTerminalStatusToDescendants(ctx context.Context, parentID string, reason core.WorkflowStopReason) error
 	ReapOrphanedWorkflowDescendants(ctx context.Context) ([]core.ReapedWorkflow, error)

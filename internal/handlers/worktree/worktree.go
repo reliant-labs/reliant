@@ -338,7 +338,7 @@ func (s *Service) listProjectRepos(ctx context.Context, userID string, project *
 	if err != nil {
 		return nil, err
 	}
-	repos, err = repopkg.AdoptFromDaemon(ctx, s.deps.Repo, repopkg.OnDaemon(s.deps.Router, target.machine.DaemonID), project, target.checkout.Path)
+	repos, err = repopkg.AdoptFromDaemon(ctx, s.deps.Repo, repopkg.OnDaemon(s.deps.Router, target.machine.DaemonID), userID, project, target.checkout.Path)
 	if err != nil {
 		return nil, s.repoDiscoveryError(ctx, userID, target, err)
 	}
@@ -362,7 +362,7 @@ func (s *Service) workspaceRepos(ctx context.Context, userID string, project *db
 	if err != nil || adopted || s.deps.Router == nil {
 		return repos, err
 	}
-	return repopkg.RefreshFromDaemon(ctx, s.deps.Repo, repopkg.OnDaemon(s.deps.Router, target.machine.DaemonID), project, target.checkout.Path, repos), nil
+	return repopkg.RefreshFromDaemon(ctx, s.deps.Repo, repopkg.OnDaemon(s.deps.Router, target.machine.DaemonID), userID, project, target.checkout.Path, repos), nil
 }
 
 // repoDiscoveryError is the answer when the project's machine could not say

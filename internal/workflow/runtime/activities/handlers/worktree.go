@@ -127,6 +127,9 @@ func (a *CreateWorktreeActivity) Execute(ctx context.Context, input ActivityInpu
 	if err != nil {
 		return CreateWorktreeOutput{}, fmt.Errorf("failed to get project: %w", err)
 	}
+	if err := chatMayUseMachine(ctx, chat, project); err != nil {
+		return CreateWorktreeOutput{}, machineRefusedError(err)
+	}
 
 	// The worktree goes on the machine this run's tools execute on, chosen
 	// exactly as ExecuteTools chooses it (toolDaemonSelector): the run's own
@@ -169,7 +172,7 @@ func (a *CreateWorktreeActivity) Execute(ctx context.Context, input ActivityInpu
 		// (a project cloned onto a cloud machine, a manual `git init`), so
 		// adopt what actually exists on the machine the worktree goes on —
 		// not the user's default, which may not have the checkout.
-		repos, err = repopkg.AdoptFromDaemon(ctx, a.repo, repopkg.OnDaemon(a.daemonRouter, ownerDaemonID), project, checkout.Path)
+		repos, err = repopkg.AdoptFromDaemon(ctx, a.repo, repopkg.OnDaemon(a.daemonRouter, ownerDaemonID), chat.UserID, project, checkout.Path)
 		if err != nil {
 			// The machine could not answer; that is not "no repos", and a
 			// retry may find it connected.
@@ -178,7 +181,7 @@ func (a *CreateWorktreeActivity) Execute(ctx context.Context, input ActivityInpu
 	} else {
 		// A nested repository cloned into the project since it was
 		// registered gets its checkout too.
-		repos = repopkg.RefreshFromDaemon(ctx, a.repo, repopkg.OnDaemon(a.daemonRouter, ownerDaemonID), project, checkout.Path, repos)
+		repos = repopkg.RefreshFromDaemon(ctx, a.repo, repopkg.OnDaemon(a.daemonRouter, ownerDaemonID), chat.UserID, project, checkout.Path, repos)
 	}
 	if len(repos) == 0 {
 		return CreateWorktreeOutput{}, errors.New(repopkg.NoReposMessage(checkout.Path))
@@ -381,6 +384,9 @@ func (a *DeleteWorktreeActivity) Execute(ctx context.Context, input DeleteWorktr
 	project, err := a.rows.GetProject(ctx, chat.ProjectID)
 	if err != nil {
 		return DeleteWorktreeOutput{}, fmt.Errorf("failed to get project: %w", err)
+	}
+	if err := chatMayUseMachine(ctx, chat, project); err != nil {
+		return DeleteWorktreeOutput{}, machineRefusedError(err)
 	}
 
 	// Look up the worktree record to get its path

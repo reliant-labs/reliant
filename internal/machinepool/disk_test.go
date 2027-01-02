@@ -252,8 +252,9 @@ func TestPlaceRunActivity_Disk(t *testing.T) {
 	s := diskRunStore(t, map[string]uint64{"low": 60, "room": 60})
 	q := &fakeQueue{chatDisk: map[string]core.PlacementDisk{"chat-urgent": needs(30, 10)}}
 	act := PlaceRunActivity{
-		Chats:  fakeChats{"chat-1": {ID: "chat-1", UserID: "u", ProjectID: "proj"}, "chat-urgent": {ID: "chat-urgent", UserID: "u", ProjectID: "proj"}},
-		Placer: NewRunPlacer(s, s, s).WithQueue(q).WithClock(func() time.Time { return t0 }),
+		Projects: ownProjects("u"),
+		Chats:    fakeChats{"chat-1": {ID: "chat-1", UserID: "u", ProjectID: "proj"}, "chat-urgent": {ID: "chat-urgent", UserID: "u", ProjectID: "proj"}},
+		Placer:   NewRunPlacer(s, s, s).WithQueue(q).WithClock(func() time.Time { return t0 }),
 	}
 	in := PlaceRunInput{ChatID: "chat-1", WorkflowID: "wf-1", Pool: "cicd", MinFreeDiskBytes: 100 * gib, DiskPerRunBytes: 10 * gib}
 	if out, err := act.Execute(context.Background(), in); err != nil || !out.Waiting {

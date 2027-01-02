@@ -17,7 +17,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/projectcheckout"
-	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/toolexec/toolexectest"
 )
@@ -178,7 +177,7 @@ func TestProjectDirHeal_NeverCreatesADeployMadeProjectsDirectory(t *testing.T) {
 
 	router := &mkdirRecordingRouter{}
 	svc := newProjectService(t, rowreads.WithRepo(repo), router)
-	svc.deps.AppLinks = madeForApps{made.ID}
+	svc.deps.AppLinks = madeForApps{ids: []string{made.ID}}
 	require.NoError(t, svc.ensureProjectDirsOnDaemon(userID, "daemon-1"))
 
 	router.mu.Lock()
@@ -186,31 +185,18 @@ func TestProjectDirHeal_NeverCreatesADeployMadeProjectsDirectory(t *testing.T) {
 	require.Equal(t, []string{plain.Path}, router.mkdired, "only the plain project is healed")
 }
 
-// madeForApps is HostedAppLinks answering that its projects were made by a
-// deploy (store.ListProjectsCreatedForApps, proven against a database in
-// internal/store).
-type madeForApps []string
-
-func (madeForApps) ListProjectHostedAppLinks(context.Context, []string) ([]core.ProjectHostedAppLink, error) {
-	return nil, nil
+// madeForApps is HostedAppLinks answering that no folder is made for its
+// projects (store.ListProjectsWithNoFolderToMake, proven against a database in
+// internal/store). The heal calls nothing else of it.
+type madeForApps struct {
+	HostedAppLinks
+	ids []string
 }
 
-func (madeForApps) AppsOnlyDeletedProjectsHold(context.Context, string, []string) ([]string, error) {
-	return nil, nil
-}
-
-func (madeForApps) OrgAppProject(context.Context, string, string) (string, error) {
-	return "", nil
-}
-
-func (madeForApps) SetAppProject(context.Context, store.SetAppProjectInput) error {
-	return nil
-}
-
-func (m madeForApps) ListProjectsCreatedForApps(_ context.Context, ids []string) ([]string, error) {
+func (m madeForApps) ListProjectsWithNoFolderToMake(_ context.Context, ids []string) ([]string, error) {
 	var out []string
 	for _, id := range ids {
-		for _, made := range m {
+		for _, made := range m.ids {
 			if id == made {
 				out = append(out, id)
 			}

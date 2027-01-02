@@ -14,7 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import Button from "../forge-ui/button";
 import Textarea from "../forge-ui/textarea";
 import { useSurface } from "../../lib/surfaceContext";
-import { markdownOfSlice } from "../../lib/quoteReply";
+import { markdownOfPart } from "../../lib/quoteReply";
 import { ComposerSheet } from "./ComposerSheet";
 import { quoteInComposer } from "./quoteTarget";
 
@@ -37,9 +37,8 @@ export function ReplyToPartDialog({ chatId, text, onClose }: { chatId: string; t
 
   const reply = () => {
     const { selectionStart = 0, selectionEnd = 0 } = field.current ?? {};
-    const part = selectionEnd > selectionStart ? markdownOfSlice(text, selectionStart, selectionEnd) : "";
     onClose();
-    quoteInComposer(chatId, part.trim() ? part : text);
+    quoteInComposer(chatId, markdownOfPart(text, selectionStart, selectionEnd));
   };
 
   return (

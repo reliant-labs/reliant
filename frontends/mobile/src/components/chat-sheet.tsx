@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import { useLargeText } from "../lib/large-text";
 import { usePalette } from "../lib/theme";
 
 export type ChatSheetProps = {
@@ -10,6 +11,8 @@ export type ChatSheetProps = {
   title: string;
   onBack?: () => void;
   rightAction?: ReactNode;
+  /** "Cancel" where closing throws away what was typed. */
+  closeLabel?: "Done" | "Cancel";
   testID?: string;
   scroll?: boolean;
   children: ReactNode;
@@ -23,12 +26,25 @@ export function ChatSheet({
   title,
   onBack,
   rightAction,
+  closeLabel = "Done",
   testID,
   scroll = true,
   children,
 }: ChatSheetProps) {
   const colors = usePalette();
   const ios = Platform.OS === "ios";
+  const largeText = useLargeText();
+  // At large text sizes the title goes under the buttons and scrolls away with
+  // the content: pinned, it could leave a small screen no room for the rest.
+  const heading = (
+    <Text
+      accessibilityRole="header"
+      numberOfLines={largeText && !scroll ? 2 : undefined}
+      style={[styles.title, !largeText && styles.fillTitle, { color: colors.ink }]}
+    >
+      {title}
+    </Text>
+  );
   return (
     <Modal
       visible={visible}
@@ -58,17 +74,15 @@ export function ChatSheet({
                 <Text style={{ color: colors.action }}>Back</Text>
               </Pressable>
             ) : null}
-            <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
-              {title}
-            </Text>
+            {largeText ? <View style={styles.fillTitle} /> : heading}
             {rightAction ?? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Done"
+                accessibilityLabel={closeLabel}
                 onPress={onClose}
                 style={styles.headerButton}
               >
-                <Text style={{ color: colors.action, fontWeight: "600" }}>Done</Text>
+                <Text style={{ color: colors.action, fontWeight: "600" }}>{closeLabel}</Text>
               </Pressable>
             )}
           </View>
@@ -78,10 +92,14 @@ export function ChatSheet({
               automaticallyAdjustKeyboardInsets={ios}
               contentContainerStyle={styles.content}
             >
+              {largeText ? heading : null}
               {children}
             </ScrollView>
           ) : (
-            <View style={styles.fill}>{children}</View>
+            <>
+              {largeText ? <View style={styles.pinnedTitle}>{heading}</View> : null}
+              <View style={styles.fill}>{children}</View>
+            </>
           )}
         </SafeAreaView>
       </SafeAreaProvider>
@@ -99,6 +117,8 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   headerButton: { minWidth: 44, minHeight: 44, justifyContent: "center", alignItems: "center" },
-  title: { flex: 1, paddingVertical: 8, fontSize: 17, fontWeight: "600" },
+  fillTitle: { flex: 1 },
+  pinnedTitle: { paddingHorizontal: 20 },
+  title: { paddingVertical: 8, fontSize: 17, fontWeight: "600" },
   content: { paddingHorizontal: 20, paddingBottom: 24, gap: 8 },
 });

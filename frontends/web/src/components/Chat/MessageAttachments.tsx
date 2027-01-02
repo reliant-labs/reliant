@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Attachment } from "../../api/client";
 import { FileIcon } from "../FileBrowser/FileIcon";
 import { ImagePreviewModal } from "./ImagePreviewModal";
+import { isVideoMimeType, MessageGeneratedVideos } from "./MessageGeneratedVideos";
 import { TextAttachmentModal, isTextAttachment } from "./TextAttachmentModal";
 import { isImageMimeType, useAttachmentBlobUrls } from "./useAttachmentBlobUrls";
 
@@ -31,10 +32,14 @@ export function MessageAttachments({
 
   if (!attachments || attachments.length === 0) return null;
 
+  // A video plays where it was sent, in the same player as a tool's.
+  const chips = attachments.filter((attachment) => !isVideoMimeType(attachment.mimeType));
+
   return (
     <>
-      <div className={`flex flex-wrap gap-1 pt-1 ${className}`}>
-        {attachments.map((attachment) => {
+      <MessageGeneratedVideos attachments={attachments} className="my-0 w-full" />
+      {chips.length > 0 && <div className={`flex flex-wrap gap-1 pt-1 ${className}`}>
+        {chips.map((attachment) => {
           const mimeType = attachment.mimeType || '';
           const isImage = isImageMimeType(mimeType);
           
@@ -88,7 +93,7 @@ export function MessageAttachments({
             />
           );
         })}
-      </div>
+      </div>}
       
       {previewImage && (
         <ImagePreviewModal

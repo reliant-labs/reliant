@@ -599,9 +599,9 @@ const SURFACES: Surface[] = [
     harness: { overlays: ['project-selector'] },
   },
   {
-    // A project group as the scope (project groups): the nav's chip names
+    // A folder as the scope: the nav's chip names
     // Platform, the breadcrumb reads All projects / Platform / Project, the
-    // nav lists the group's projects, and the Overview is theirs.
+    // nav lists the folder's projects, and the Overview is theirs.
     name: 'scope-group',
     path: '/forge/p/forge?group=grp-platform',
     on: ['desktop'],
@@ -609,11 +609,11 @@ const SURFACES: Surface[] = [
     harness: { overlays: ['project-groups'] },
   },
   {
-    // A new chat on a project group (Chat/NewChatScopeChip): the shell is on
-    // Platform, so the home's new chat starts on Group Platform, and its
-    // picker lists the groups, then the projects, each labelled by what
-    // starting there does to the machine, with "+ New group" (the shell's
-    // group editor) at its foot.
+    // A new chat on a folder (Chat/NewChatScopeChip): the shell is on
+    // Platform, so the home's new chat starts on Folder Platform, and its
+    // picker lists the folders, then the projects, each labelled by what
+    // starting there does to the machine, with "+ New folder" (the shell's
+    // folder editor) at its foot.
     name: 'new-chat-group',
     path: '/?group=grp-platform',
     on: ['desktop'],
@@ -628,7 +628,7 @@ const SURFACES: Surface[] = [
     harness: { overlays: ['project-groups-new-chat'] },
   },
   {
-    // A project group's section in the chat list, under the pointer: the
+    // A folder's section in the chat list, under the pointer: the
     // fixture chat was started on Platform, so it is listed under Platform,
     // and the heading shows its `+` (New chat in Platform), as a project's does.
     name: 'sidebar-group-new-chat',
