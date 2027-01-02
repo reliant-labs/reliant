@@ -50,12 +50,12 @@ func validateInvokeToolNode(node *reliantv1.Node, nodePath []string, result *Res
 }
 
 // ungatedNodeExposedToolNames are the node-exposed tools a refusal may name.
-// Validation knows no caller's entitlements, so a feature-gated tool is never
-// named: the message would tell anyone it exists.
+// Validation knows no caller's entitlements, so a tool not every org is
+// offered is never named: the message would tell anyone it exists.
 func ungatedNodeExposedToolNames() []string {
 	out := make([]string, 0, len(names.NodeExposedToolNames))
 	for _, tool := range names.NodeExposedToolNames {
-		if _, gated := toolcatalog.FeatureGated(tool); !gated {
+		if !toolcatalog.HiddenWithoutCaller(tool) {
 			out = append(out, tool)
 		}
 	}

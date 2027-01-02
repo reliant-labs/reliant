@@ -99,7 +99,7 @@ const RELIANT_KEYS = [
 ].map((k) => `reliant.v1.${k}`);
 /** GtmService: its reads and in-memory writes are exercised in gtm.test.ts, which asks each with a request that names the sample org. */
 const GTM_KEYS = GtmService.methods.map((m) => `reliant.v1.GtmService/${m.name}`);
-/** WorkService: only the gate is in the app pack (no org has Tasks); the `work` overlay answers the rest. */
+/** WorkService: only the gate is in the app pack, answering off; the `work` overlay answers the rest. */
 const WORK_KEYS = ["reliant.v1.WorkService/GetWorkAccess"];
 const CONTROL_PLANE_KEYS = [
   ...["GetCurrentUserBillingEmail", "GetCurrentUserComputeEligibility", "GetCurrentUserComputeSubscription", "GetCurrentUserComputeUsage",

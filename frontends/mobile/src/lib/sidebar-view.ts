@@ -1,10 +1,6 @@
 import { CHAT_SORT_OPTIONS, type ChatSortOption } from "@reliantlabs/app-core";
-import * as SecureStore from "expo-secure-store";
-import { useEffect, useState } from "react";
-import { Platform } from "react-native";
 
-import { sessionKey } from "./auth/session-store";
-import { apiBaseUrl } from "./connect";
+import { useRememberedView } from "./remembered-view";
 
 export type ChatShow = "all" | "active" | "archived";
 
@@ -40,62 +36,21 @@ export function parseSidebarView(raw: string | null): SidebarView {
   }
 }
 
-const writes = new Map<string, Promise<void>>();
-
-async function load(key: string): Promise<SidebarView> {
-  if (Platform.OS === "web") return DEFAULT_SIDEBAR_VIEW;
-  // A read after a write must see its result, even when SecureStore is slow.
-  await writes.get(key);
-  try {
-    return parseSidebarView(await SecureStore.getItemAsync(key));
-  } catch {
-    return DEFAULT_SIDEBAR_VIEW;
-  }
-}
-
-function save(key: string, { show, sort, folded }: SidebarView) {
-  if (Platform.OS === "web") return;
-  // The archive is a place to look something up, not one to reopen the app in.
-  const value = JSON.stringify({ show: show === "archived" ? "all" : show, sort, folded });
-  const write = (writes.get(key) ?? Promise.resolve())
-    .then(() =>
-      SecureStore.setItemAsync(key, value, {
-        keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-      }),
-    )
-    .catch(() => {});
-  writes.set(key, write);
-}
+// The archive is a place to look something up, not one to reopen the app in.
+const stored = (view: SidebarView): SidebarView => ({
+  ...view,
+  show: view.show === "archived" ? "all" : view.show,
+});
 
 /** The chat list's view, kept per person and organization on this phone. */
 export function useSidebarView(subject: string, orgId?: string) {
-  const key = subject
-    ? `sidebar-view.${sessionKey(JSON.stringify([apiBaseUrl, subject, orgId ?? ""]))}`
-    : null;
-  const [state, setState] = useState<{ key: string | null; view: SidebarView; changed?: true }>({
-    key,
-    view: DEFAULT_SIDEBAR_VIEW,
-  });
-  const view = state.key === key ? state.view : DEFAULT_SIDEBAR_VIEW;
-  useEffect(() => {
-    if (!key) return;
-    let cancelled = false;
-    void load(key).then((stored) => {
-      if (cancelled) return;
-      // A choice made before the read came back is the newer one.
-      setState((current) =>
-        current.key === key && current.changed ? current : { key, view: stored },
-      );
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [key]);
-  const change = (patch: Partial<SidebarView>) => {
-    const next = { ...view, ...patch };
-    setState({ key, view: next, changed: true });
-    if (key) save(key, next);
-  };
+  const { view, change } = useRememberedView(
+    "sidebar-view",
+    subject,
+    orgId,
+    parseSidebarView,
+    stored,
+  );
   return {
     view,
     setShow: (show: ChatShow) => change({ show }),

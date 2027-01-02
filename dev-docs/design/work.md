@@ -1,10 +1,10 @@
 # Tasks and goals (the `work` feature)
 
-Status: in progress. Direction agreed with the owner on 2026-12-31. For the Reliant Labs org
-first, customers later. It replaces our own use of Linear and GitHub issues for planned work.
+Status: in progress. Direction agreed with the owner on 2026-12-31. On for every organization
+(see "Who can use it"). It replaces our own use of Linear and GitHub issues for planned work.
 
 "Owner" below marks what the owner decided. "Default" marks a choice made here that the owner
-has not ruled on; change it freely before customers get the feature.
+has not ruled on. Customers have the feature, so changing one keeps the v1 compatibility rules.
 
 ## What people see
 
@@ -100,6 +100,27 @@ member.
 10. Order is priority, then position, then number, in lane lists and in "claim next" alike.
     Position only orders tasks of equal priority within a lane.
 11. A lane change is a person's act, as is every other change to the board itself.
+
+## Limits
+
+What an organization may hold (`internal/work/contract.go`). A create past one is refused with
+ResourceExhausted, reason `work_limit`, and a message that says what is full and what makes room.
+
+| | Agents stop at | People stop at |
+|---|---|---|
+| Lanes of the board | (only people change lanes) | 50 |
+| Tags | 500 | 1,000 |
+| Open goals | 1,000 | 2,000 |
+| Links on a task or goal | 200 | 400 |
+| Open waits on a task | 50 | 100 |
+| Comments by agents on a task or goal | 500 | (a person's are not limited) |
+| Tasks agents created that are in triage | 500 | (filing is not limited) |
+| Tasks in all, by number, for agents to create more | 100,000 | (not limited) |
+
+The wait that repeated failures add is not counted. A person is never held up by what agents added. Room is made by accepting or dropping a proposal,
+closing a goal, removing a tag or link, or clearing a wait. The limit is checked in the creating
+transaction, under the board lock or the task's or goal's row, so creates that race admit only what
+fits.
 
 ## Claims
 
@@ -236,12 +257,49 @@ system.
 
 ## Who can use it
 
-`featuregate.Work`, key `work`, through control-plane's org entitlement, exactly as
-`featuregate.Engine` does it (`featuregate.NewEntitled`): checked by nav, every rpc and every
-tool, for live members only, failing closed. Not GTM's deprecated env list, and not Changes:
-Changes decides what a page shows and has no authority over data.
+Every organization, for its live members (owner: on for everyone). `featuregate.Work` (key
+`work`) is a `featuregate.Public` feature: no staff grant, no opt-in, no plan. One gate
+(`workGate`, `internal/app/providers_work.go`) answers nav, every rpc and every tool, and fails
+closed. It is not Changes, which decides what a page shows and has no authority over data.
 
-Shipped dark: until staff grant `work` to an org, nobody sees it.
+- A deployment with no organizations (no control plane) has no Tasks.
+- `RELIANT_WORK_ALL_ORGS=false` (`WorkConfig.all_orgs`, default true; read by the API server
+  and the worker, at start) is the off switch: only the orgs holding control-plane's `work` org
+  entitlement keep Tasks (`featuregate.NewEntitled`, as `featuregate.Engine` works). Nothing is
+  deleted; an org that loses Tasks gets its rows back when it is turned on again.
+- A surface that knows no caller (the tool reference, workflow validation) names the work
+  tools, because the feature is Public. Who may run them is still asked per caller.
+
+### Post-release verification and rollback
+
+After the production release, the release operator must complete this checklist and record
+its results against the release. Local tests are not evidence of live enablement.
+
+1. Verify that all live API and worker replicas run the intended release, have
+   `RELIANT_WORK_ALL_ORGS` unset (default true) or true, and have completed their rollout.
+   Check deployment readiness, restarts, API errors and worker failures against the
+   pre-release baseline; a partial rollout or a new sustained error increase fails the check.
+2. Sign in as an ordinary live member of an organization that previously had no `work`
+   entitlement (no staff grant or new entitlement). Reload the web app, select that org,
+   and verify Tasks appears and its board loads. Confirm `WorkService.GetWorkAccess`
+   reports `enabled=true` and `WorkService.ListWorkLanes` succeeds for the same org.
+3. In that org, run `list_work` through an agent on the deployed worker. It must succeed
+   (an empty result is valid), not merely appear in the tool reference. Compare its org
+   context with the browser and RPC checks; missing tools, access denials, execution errors
+   or disagreement between API and worker fail verification.
+4. With a separate authenticated user who is not a member of that org, attempt the same
+   org's `WorkService.ListWorkLanes` and `list_work` operation using that user's own
+   credentials. Both must refuse access and return no org data. Tasks must not become
+   accessible through a direct page URL either. `GetWorkAccess`, if queried, must not
+   report enabled for this non-member. Any cross-org disclosure fails verification.
+
+If any check fails, stop the rollout and redeploy with `RELIANT_WORK_ALL_ORGS=false`
+for **both API and worker**; this is read at process start, so updating configuration alone
+is not rollback. Verify all replicas have rolled over and are healthy, then repeat the
+browser, RPC and worker-tool checks: the previously unentitled org must lose Tasks access,
+an already entitled org must retain it, and the non-member must still be refused. This
+restores entitlement-only access without deleting Tasks data. Record the failure and
+rollback results before attempting enablement again.
 
 ## Storage
 
@@ -293,11 +351,11 @@ Priority: `urgent`, `high`, `medium`, `low`, `none`.
 
 ## Order
 
-1. Foundation: migration, domain, `WorkService`, gate. Dark.
+1. Foundation: migration, domain, `WorkService`, gate.
 2. Agent tools; web; import of our open Linear and GitHub work.
 3. Triggers, the claim sweep, and one real build, review, fix, ship loop on our own tasks.
 4. Tasks that live in GitHub, then Linear.
-5. Roadmap view and customers.
+5. Roadmap view.
 
 ## Not doing
 
